@@ -55,9 +55,12 @@ struct BlunderShieldView: View {
             session.start()
             return
         }
+        // `-shieldSeconds 90` gives the tap tests time for the simulator to settle before a tap.
+        let seconds = UserDefaults.standard.double(forKey: "shieldSeconds")
         let made = BlunderShieldSession(mistakes: training?.openMistakes ?? [], library: puzzles.library,
                                         rating: puzzles.progress.rating, engine: engine, store: puzzles,
-                                        sounds: SoundPlayer.shared)
+                                        sounds: SoundPlayer.shared,
+                                        limit: seconds > 0 ? seconds : BlunderShieldSession.defaultLimit)
         session = made
         made.start()
     }
@@ -135,29 +138,56 @@ struct BlunderShieldView: View {
 // MARK: - The ring
 
 /// The gold ring in the corner: it empties as the seconds run out, with the seconds in it.
+///
+/// The ring is one smooth linear sweep started when the position comes up, and the number ticks
+/// once a second, so nothing redraws twenty times a second while the player thinks. After the
+/// pick the ring stops where it was.
 private struct ShieldRing: View {
     let session: BlunderShieldSession
     let theme: BoardTheme
     private let size: CGFloat = 44
+    @State private var fill: Double = 1
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 0.05, paused: session.stage != .choosing)) { timeline in
-            let left = remaining(at: timeline.date)
-            ZStack {
-                Circle()
-                    .stroke(theme.trainingAccent.opacity(0.18), lineWidth: 3.5)
-                Circle()
-                    .trim(from: 0, to: left / session.limit)
-                    .stroke(theme.trainingAccent, style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                Text("\(Int(left.rounded(.up)))")
+        ZStack {
+            Circle()
+                .stroke(theme.trainingAccent.opacity(0.18), lineWidth: 3.5)
+            Circle()
+                .trim(from: 0, to: fill)
+                .stroke(theme.trainingAccent, style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            TimelineView(.periodic(from: session.startedAt, by: 1)) { timeline in
+                let left = Int(remaining(at: timeline.date).rounded(.up))
+                Text("\(left)")
                     .font(.app(.headline, weight: .bold).monospacedDigit())
                     .foregroundStyle(theme.trainingAccent)
+                    .accessibilityLabel("\(left) seconds left")
             }
-            .frame(width: size, height: size)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(Int(left.rounded(.up))) seconds left")
         }
+        .frame(width: size, height: size)
+        .accessibilityElement(children: .combine)
+        .onAppear(perform: sweep)
+        .onChange(of: session.startedAt) { sweep() }
+        .onChange(of: session.stage) { _, stage in
+            guard stage != .choosing else { return }
+            // Stop the sweep where it is.
+            var still = Transaction()
+            still.disablesAnimations = true
+            withTransaction(still) { fill = remaining(at: .now) / session.limit }
+        }
+    }
+
+    /// Fills the ring, then lets it run down over the seconds left.
+    private func sweep() {
+        guard session.stage == .choosing else {
+            fill = remaining(at: .now) / session.limit
+            return
+        }
+        var still = Transaction()
+        still.disablesAnimations = true
+        let left = remaining(at: .now)
+        withTransaction(still) { fill = left / session.limit }
+        withAnimation(.linear(duration: left)) { fill = 0 }
     }
 
     private func remaining(at date: Date) -> Double {

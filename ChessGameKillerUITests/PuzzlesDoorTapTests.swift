@@ -21,7 +21,9 @@ final class PuzzlesDoorTapTests: TapTestCase {
 
     /// Blunder Shield opens for a free player, a move card can be picked, and Close comes back.
     func testBlunderShieldOpensAndAPickCounts() {
-        openDoor("Puzzles", Self.free)
+        // A long ring: the simulator can take many seconds to settle before a tap lands, and a
+        // tap that lands after the ring ran out would count as a miss.
+        openDoor("Puzzles", Self.free + ["-shieldSeconds", "90"])
         let row = buttons(startingWith: "Blunder Shield")
         tap(row, "Blunder Shield")
         expectRoom("Blunder Shield", after: "Tapping Blunder Shield")
