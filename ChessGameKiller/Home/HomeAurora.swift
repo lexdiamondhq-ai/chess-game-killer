@@ -968,9 +968,9 @@ struct HomeAuroraNextRival: View {
                 HStack(spacing: 8) {
                     if let lockedBy {
                         // Who opens it, in place of Play; the picture still opens the hall.
-                        pill("Beat \(lockedBy.shortName)", symbol: "lock.fill")
+                        pill(RivalLadder.lockWords(after: lockedBy, beat: lockedBy.shortName), symbol: "lock.fill")
                             .opacity(0.7)
-                            .accessibilityLabel("Locked. Beat \(lockedBy.name) first")
+                            .accessibilityLabel("Locked. \(RivalLadder.lockWords(after: lockedBy, beat: lockedBy.name))")
                     } else {
                         Button(action: play) {
                             pill(card.upNext?.inProgress == true ? "Resume" : "Play", symbol: "play.fill", main: true)

@@ -416,7 +416,7 @@ struct RivalHallWords: View {
             HStack(spacing: 8) {
                 Image(systemName: "lock.fill")
                     .font(.system(size: 13, weight: .semibold))
-                Text("Beat \((film.previous?.name ?? "").lowercasedFirstWord) to face \(film.rival.name.lowercasedFirstWord)")
+                Text(RivalLadder.lockWords(film.level, beat: (film.previous?.name ?? "").lowercasedFirstWord))
                     .font(.app(size: 14, weight: .semibold))
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
@@ -425,7 +425,7 @@ struct RivalHallWords: View {
             .frame(maxWidth: .infinity, minHeight: 50)
             .background(Capsule().fill(.white.opacity(0.06)))
             .overlay(Capsule().strokeBorder(.white.opacity(0.14), lineWidth: 1))
-            .accessibilityLabel("Locked. Beat \(film.previous?.name ?? "the rival before") first.")
+            .accessibilityLabel("Locked. \(RivalLadder.lockWords(film.level, beat: film.previous?.name ?? "the rival before")).")
         }
     }
 }
@@ -499,7 +499,7 @@ struct RivalFilmEnding: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
                 } else {
-                    Text("Beat \((film.previous?.name ?? "").lowercasedFirstWord) first")
+                    Text(RivalLadder.lockWords(film.level, beat: (film.previous?.name ?? "").lowercasedFirstWord))
                         .font(.app(size: 15, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.6))
                         .lineLimit(1)
@@ -518,7 +518,7 @@ struct RivalFilmEnding: View {
         .buttonStyle(HomeStagePress())
         .disabled(!open)
         .accessibilityLabel(open ? "Face \(film.rival.name)"
-                                 : "Locked. Beat \(film.previous?.name ?? "the rival before") first.")
+                                 : "Locked. \(RivalLadder.lockWords(film.level, beat: film.previous?.name ?? "the rival before")).")
         .accessibilityHint(open ? "Starts the game" : "")
     }
 }
