@@ -450,7 +450,7 @@ fun DnaPage(onBack: () -> Unit, open: (String) -> Unit, onPlay: () -> Unit) {
     val graded = Dna.graded.size
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().testTag("dna-page")) {
         LearnTopBar("Learn", "Chess DNA", onBack)
-        Text("Coach Leo reads every move of your games against the rivals and finds where the points go.",
+        Text("How you really play, read from every move of your recent games.",
             style = Type.small.copy(fontSize = 14.sp), modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
         Column(Modifier.padding(16.dp).fillMaxWidth().card(padding = 18.dp, glow = Palette.violet), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row {

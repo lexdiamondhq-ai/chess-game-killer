@@ -45,7 +45,7 @@ struct ChessDNA: Equatable {
             case .counterpuncher: return "You're hard to put away. You absorb pressure, wait for their slip, then hit back."
             case .grinder: return "You like long games. You keep pieces on, squeeze, and win the endgame."
             case .builder: return "You set up soundly and avoid risks. Your games are calm until you decide they aren't."
-            case .allRounder: return "No one style fits you: you play the position in front of you."
+            case .allRounder: return "No one style fits you. You play the position in front of you."
             }
         }
 
@@ -139,12 +139,19 @@ struct ChessDNA: Equatable {
             return "Balanced"
         }
 
-        /// The comparison in full: "Safer than 8 in 10", or "Like most players".
+        /// The comparison in plain words: "Safer than most", "Much safer than most" once 9 in 10
+        /// real players are on the other side, or "Like most players".
         var comparison: String {
             guard let standing else { return "Not enough yet" }
-            if standing.isAhead { return "\(kind.compared.more) than \(RealPlayers.Standing.inTen(standing.below)) in 10" }
-            if standing.isBehind { return "\(kind.compared.less) than \(RealPlayers.Standing.inTen(standing.above)) in 10" }
+            if standing.isAhead { return Self.past(kind.compared.more, share: standing.below) }
+            if standing.isBehind { return Self.past(kind.compared.less, share: standing.above) }
             return "Like most players"
+        }
+
+        /// "Quieter than most", or "Much quieter than most" when 9 in 10 are on the other side.
+        private static func past(_ words: String, share: Double) -> String {
+            guard RealPlayers.Standing.inTen(share) == 9 else { return "\(words) than most" }
+            return "Much \(words.prefix(1).lowercased() + words.dropFirst()) than most"
         }
     }
 
