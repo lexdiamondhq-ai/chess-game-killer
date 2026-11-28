@@ -232,7 +232,7 @@ struct ArmyView: View {
         "2 per pawn's worth taken, 10 per promotion, 20 per checkmate.",
         "Stronger rivals are worth more, up to 3× against the Ashen King.",
         "Games with Undo, a played hint, talking it through or Analyze earn half.",
-        "Leaving a game unfinished counts as a loss.",
+        "Quitting a game counts as a loss: Resign, or a new game started over it. Stepping away does not.",
         "Piece of the Match earns 5 more; revenge on a rival that keeps taking a piece earns 15.",
         "On the line: a named piece staked in New Game earns double on a win; on a loss the rival holds it, earning nothing, until you beat that rival.",
     ]

@@ -945,6 +945,9 @@ struct HomeAuroraNextRival: View {
     let play: () -> Void
     let change: () -> Void
     let meet: () -> Void
+    /// The game against this rival is under way: the pill picks it up, and says so aloud too
+    /// (VoiceOver read "Play" under a pill that said Resume).
+    private var resumes: Bool { card.upNext?.inProgress == true }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
@@ -990,10 +993,10 @@ struct HomeAuroraNextRival: View {
                             .accessibilityLabel("Locked. \(RivalLadder.lockWords(after: lockedBy, beat: lockedBy.name))")
                     } else {
                         Button(action: play) {
-                            pill(card.upNext?.inProgress == true ? "Resume" : "Play", symbol: "play.fill", main: true)
+                            pill(resumes ? "Resume" : "Play", symbol: "play.fill", main: true)
                         }
                             .buttonStyle(HomeStagePress())
-                            .accessibilityLabel("Play \(rival.name)")
+                            .accessibilityLabel(resumes ? "Resume your game against \(rival.name)" : "Play \(rival.name)")
                         Button(action: change) { pill("Options", symbol: "slider.horizontal.3") }
                             .buttonStyle(HomeStagePress())
                             .accessibilityLabel("Change the next game")

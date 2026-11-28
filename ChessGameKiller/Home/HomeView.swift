@@ -838,6 +838,7 @@ extension HomeView {
                 CastleRoomScreen(room: room, theme: pieceTheme)
                     .environment(vault)
                     .environment(puzzles)
+                    .environment(training)
             }
             .fullScreenCover(item: $hall) { visit in
                 RivalsHall(start: visit.start, intro: visit.intro, begin: { level in

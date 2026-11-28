@@ -162,7 +162,7 @@ enum HouseRule: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .help: return "Help halves the reward"
-        case .leaving: return "Leaving a game is a loss"
+        case .leaving: return "Quitting a game is a loss"
         case .grudges: return "Rivals hold grudges"
         case .stakes: return "A piece on the line can be taken"
         }
@@ -173,7 +173,7 @@ enum HouseRule: String, CaseIterable, Identifiable {
         case .help:
             return "Undo, played hints and talking it through are always there. A game with any of them earns your pieces half the XP."
         case .leaving:
-            return "Starting a new game mid-game counts as a loss for your pieces. Going home only pauses it."
+            return "Starting a new game mid-game counts as a loss, like resigning. Going home or closing the app only pauses it."
         case .grudges:
             return "A rival that takes the same piece three times holds a grudge. Win with that piece making a capture for bonus XP."
         case .stakes:

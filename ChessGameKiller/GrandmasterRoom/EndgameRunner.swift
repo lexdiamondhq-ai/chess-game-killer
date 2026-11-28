@@ -113,6 +113,9 @@ final class EndgameRunner {
     /// No slips and no hints so far.
     var isClean: Bool { slips == 0 && hintsUsed == 0 }
 
+    /// The XP for solving a study: what an opening drill earns, more without a slip or a hint.
+    static func practiceXP(clean: Bool) -> Int { clean ? 8 : 4 }
+
     // MARK: Playing
 
     func start() {

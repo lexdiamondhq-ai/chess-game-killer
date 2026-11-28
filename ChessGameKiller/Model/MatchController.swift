@@ -677,28 +677,91 @@ final class MatchController {
     /// The game so far, for the player's saved games. Nil before the first move.
     func savedGame() -> SavedGame? {
         guard hasStarted, game.plyCount > 0 else { return nil }
-        let moments = reelLog.values.sorted { $0.ply < $1.ply }.map { moment in
-            SavedMoment(
-                ply: moment.ply, grade: moment.grade.rawValue, san: moment.san, uci: moment.uci,
-                byWhite: moment.color == .white, fenBefore: moment.fenBefore, fenAfter: moment.fenAfter,
-                best: moment.best, bestUCI: moment.bestUCI, bestLine: moment.bestLine, reply: moment.reply,
-                before: moment.before, after: moment.after,
-                beforeEval: moment.beforeEval, afterEval: moment.afterEval
-            )
-        }
         return SavedGame.make(
             id: gameID, date: startedAt, opponent: opponentName,
             level: setup.level.rawValue,
             playerColor: setup.playerColor,
             winner: winner, isOver: isOver, accuracy: accuracy,
-            positions: game.positionFENs, moves: game.moves, moments: moments,
+            positions: game.positionFENs, moves: game.moves, moments: savedMoments,
             clock: setup.timeControl
         )
+    }
+
+    /// The coach's grades so far, in the order the moves were played.
+    private var savedMoments: [SavedMoment] {
+        reelLog.values.sorted { $0.ply < $1.ply }.map { SavedMoment($0) }
     }
 
     /// A rough quality score for the person's moves this game, 0 to 100.
     var accuracy: Int? {
         SavedGame.accuracy(of: gradeCounts)
+    }
+
+    // MARK: Kept while the app is away
+
+    /// The game under way as it stands, to be written down and picked up after the app has been
+    /// closed (`pickUp`). Nil when there is nothing to come back to: no move on the board yet,
+    /// or the game is over.
+    var kept: KeptGame? {
+        guard hasStarted, !isOver, setup.opponent == .computer, !game.playedUCIs.isEmpty else { return nil }
+        return KeptGame(
+            id: gameID, startedAt: startedAt, level: setup.level.rawValue,
+            playerIsWhite: setup.playerColor == .white, clock: setup.timeControl.rawValue, stake: setup.stake,
+            start: startPosition.fen, moves: game.playedUCIs, assisted: wasAssisted,
+            whiteSeconds: clock.map { Self.seconds($0.remaining(for: .white)) },
+            blackSeconds: clock.map { Self.seconds($0.remaining(for: .black)) },
+            moments: savedMoments
+        )
+    }
+
+    private static func seconds(_ time: Duration) -> Double {
+        Double(time.components.seconds) + Double(time.components.attoseconds) / 1e18
+    }
+
+    /// Puts a kept game back on the board as it stood: the same rival, side, clock and moves,
+    /// the time each side had left and the grades so far. Only into a controller with no game
+    /// yet (the app has just opened). The game then waits out of sight, as under any screen,
+    /// until `resume()`: the rival never moves behind the home. False, with nothing changed,
+    /// when the game can't be played again.
+    @discardableResult
+    func pickUp(_ kept: KeptGame) -> Bool {
+        guard !hasStarted, !kept.moves.isEmpty,
+              let level = Level(rawValue: kept.level),
+              let control = TimeControl(rawValue: kept.clock),
+              let position = Position(fen: kept.start)
+        else { return false }
+        // Tried on a board of its own first, so a game that won't play leaves this one untouched.
+        let trial = GameModel(position: position)
+        guard trial.replay(kept.moves), !trial.isGameOver else { return false }
+
+        var same = Setup()
+        same.level = level
+        same.playerColor = kept.playerIsWhite ? .white : .black
+        same.timeControl = control
+        same.stake = kept.stake
+        suspend()
+        start(same, from: position)
+        // No greeting: the rival has been sitting here all along.
+        clearRivalLine()
+        // The grades so far go back on with their moves, each with the square its piece began
+        // the game on, so the reel at the end can still name the piece.
+        let grades = Dictionary(kept.moments.map { ($0.ply, $0) }, uniquingKeysWith: { first, _ in first })
+        game.replay(kept.moves) { [self] uci in
+            guard let moment = grades[game.plyCount] else { return }
+            var reel = moment.reel
+            reel.origin = game.ledger?.origin(of: Square(String(uci.dropFirst(2).prefix(2))))
+            reelLog[moment.ply] = reel
+            gradeLog[moment.ply] = moment.moveGrade
+        }
+        gameID = kept.id
+        startedAt = kept.startedAt
+        wasAssisted = kept.assisted
+        if let white = kept.whiteSeconds, let black = kept.blackSeconds {
+            clock?.restore(white: .seconds(white), black: .seconds(black))
+        }
+        // The work owed for the position as it stands now starts once the board is in sight.
+        restartWork()
+        return true
     }
 
     // MARK: The clock

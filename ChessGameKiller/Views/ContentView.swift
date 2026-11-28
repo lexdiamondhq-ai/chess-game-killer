@@ -111,7 +111,8 @@ struct ContentView: View {
         _showingHome = State(initialValue: home)
         _homeLit = State(initialValue: home)
         _showingWelcome = State(initialValue: welcome)
-        _showingNewGame = State(initialValue: startsWithNewGame && !home && !welcome)
+        // A game picked up from before the app was closed is on the board: nothing asks for a new one.
+        _showingNewGame = State(initialValue: startsWithNewGame && !home && !welcome && match?.isUnderway != true)
         _coachExpanded = State(initialValue: coachOpen)
     }
 
@@ -248,6 +249,9 @@ struct ContentView: View {
             }
             .onAppear {
                 syncCoachSettings()
+                // A game picked up from before the app was closed waits like any game under a
+                // screen (`MatchController.pickUp`); with its board already in sight, it goes on.
+                if match.isSuspended, !boardHidden { match.resume() }
                 // A game left unfinished when a new one starts is still kept.
                 match.onArchive = { [vault] game in vault.record(game) }
                 // So is a finished game against a person, and it counts for the day. Leo grades
@@ -262,7 +266,8 @@ struct ContentView: View {
                 }
                 hookUpDaily()
                 match.onAbandon = { [army] ledger, setup, assisted in
-                    // Walking away from a game counts as a loss.
+                    // Leaving a game for a new one counts as a loss, like resigning. Stepping away
+                    // and coming back does not (`KeptGames`).
                     army.record(ledger, playerColor: setup.playerColor, won: false,
                                 stakes: GameStakes(level: setup.level, assisted: assisted, staked: setup.stake))
                 }
@@ -489,6 +494,7 @@ struct ContentView: View {
             .onReceive(NotificationCenter.default.publisher(for: LiveGameLink.notification)) { _ in openLiveGame() }
             // The game under way on the Lock Screen and in the Dynamic Island.
             .modifier(LiveGameFollow(match: match))
+            .modifier(KeepsGame(match: match))
             .onChange(of: match.reelLog.count) { _, _ in
                 // The last grades can land just after the game ends.
                 if match.isOver { recordGame() }
