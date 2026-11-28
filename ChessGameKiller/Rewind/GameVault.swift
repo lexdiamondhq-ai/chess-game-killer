@@ -23,6 +23,7 @@ final class GameVault {
             .appendingPathComponent("games.json")
         let games = url.map { Self.load(from: $0) } ?? []
         RivalBoardsEarned.note(games)
+        RivalRatingReached.note(games)
         return GameVault(games: games, fileURL: url)
     }
 
@@ -67,6 +68,8 @@ final class GameVault {
             games.insert(game, at: index)
             if games.count > Self.limit { games.removeLast(games.count - Self.limit) }
         }
+        // A better rating can open a rival for free players without beating the one before.
+        if fileURL != nil, game.result != .unfinished { RivalRatingReached.note(games) }
         save()
     }
 

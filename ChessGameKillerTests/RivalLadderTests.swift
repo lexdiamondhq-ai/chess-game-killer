@@ -118,4 +118,54 @@ final class RivalLadderTests: XCTestCase {
         XCTAssertNil(RivalFilm.of(.beginner).previous)
         XCTAssertEqual(RivalFilm.of(.grandmaster).previous?.name, "The Lionheart")
     }
+
+    // MARK: Your rating opens rivals (Alex, 2026-11-28)
+
+    func testReachingARivalsRatingOpensItWithoutBeatingTheOneBefore() {
+        let ladder = RivalLadder(beatenNames: ["the cub"], bestRating: 1600)
+        XCTAssertTrue(ladder.isOpen(.casual))
+        XCTAssertTrue(ladder.isOpen(.club), "1600 reaches the Berserker's rating")
+        XCTAssertFalse(ladder.isOpen(.expert), "the Lionheart needs 2000 or a win over the Berserker")
+        XCTAssertEqual(ladder.current, .casual, "the hall still opens on the first rival not yet beaten")
+    }
+
+    func testRatingNeverOpensTheAshenKing() {
+        let ladder = RivalLadder(beatenNames: [], bestRating: 3000)
+        XCTAssertTrue(ladder.isOpen(.expert))
+        XCTAssertFalse(ladder.isOpen(.grandmaster), "only a win over the Lionheart opens the Ashen King")
+    }
+
+    func testJustBelowTheRatingStaysLocked() {
+        XCTAssertFalse(RivalLadder(beatenNames: [], bestRating: 1199).isOpen(.casual))
+        XCTAssertTrue(RivalLadder(beatenNames: [], bestRating: 1200).isOpen(.casual))
+    }
+
+    func testTheLockSaysBothWaysIn() {
+        XCTAssertEqual(RivalLadder.lockWords(.casual, beat: "the cub"), "Beat the cub or reach 1200")
+        XCTAssertEqual(RivalLadder.lockWords(.expert, beat: "the berserker"), "Beat the berserker or reach 2000")
+        XCTAssertEqual(RivalLadder.lockWords(.grandmaster, beat: "the lionheart"), "Beat the lionheart")
+        XCTAssertEqual(RivalLadder.lockWords(after: MatchController.Level.casual.rival, beat: "Hunter"),
+                       "Beat Hunter or reach 1600")
+    }
+
+    func testTheBestRatingIsKeptWhenItDips() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "RivalRatingReached"))
+        defaults.removePersistentDomain(forName: "RivalRatingReached")
+        let wins = (0..<6).map { _ in game(.club, .win) }
+        RivalRatingReached.note(wins, defaults: defaults)
+        let best = RivalRatingReached.best(defaults)
+        XCTAssertGreaterThanOrEqual(best, 1200)
+        XCTAssertTrue(RivalLadder(defaults: defaults).isOpen(.casual))
+
+        let losses = wins + (0..<6).map { _ in game(.beginner, .loss) }
+        RivalRatingReached.note(losses, defaults: defaults)
+        XCTAssertEqual(RivalRatingReached.best(defaults), best, "a lower rating never locks a rival again")
+    }
+
+    private func game(_ level: MatchController.Level, _ result: SavedGame.Result) -> SavedGame {
+        let base = RewindSample.game()
+        return SavedGame(id: UUID(), date: .now, opponent: level.rival.name, level: level.rawValue,
+                         playerIsWhite: true, result: result, accuracy: 80,
+                         positions: base.positions, moves: base.moves, moments: base.moments)
+    }
 }

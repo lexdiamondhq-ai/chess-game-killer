@@ -94,6 +94,24 @@ enum RivalIntros {
     }
 }
 
+/// The best Home rating (`HomeLadder.yourRating`) the player has ever reached, kept so a rival
+/// it opened stays open when the rating later dips.
+enum RivalRatingReached {
+    static let key = "rivals.bestRating"
+
+    static func best(_ defaults: UserDefaults = .standard) -> Int {
+        defaults.integer(forKey: key)
+    }
+
+    /// Raises the saved best to the rating these games give, if it is higher.
+    static func note(_ games: [SavedGame], defaults: UserDefaults = .standard) {
+        let start = HomeLadder.savedStart(defaults)
+        guard let rating = HomeLadder(games: games, start: start).yourRating,
+              rating > best(defaults) else { return }
+        defaults.set(rating, forKey: key)
+    }
+}
+
 struct RivalLadder {
     /// Lowercased names of every opponent beaten.
     let beatenNames: Set<String>
@@ -106,16 +124,45 @@ struct RivalLadder {
     /// Every rival open, no climb: Premium players, and the app's own test builds (Alex,
     /// 2026-11-08: "should we open it all to premium users?").
     var allOpen = false
+    /// The best Home rating the player has reached. A rival opens once it reaches that rival's
+    /// rating, even if the one before was never beaten, so a player who got better needn't climb
+    /// through every weaker rival (Alex, 2026-11-28: "Your rating opens rivals"). The Ashen King
+    /// is never opened this way: he still waits for a win over the Lionheart.
+    var bestRating: Int = 0
 
-    init(beatenNames: Set<String>, start: MatchController.Level = RivalLadder.gate, allOpen: Bool = false) {
+    init(beatenNames: Set<String>, start: MatchController.Level = RivalLadder.gate, allOpen: Bool = false,
+         bestRating: Int = 0) {
         self.beatenNames = beatenNames
         self.start = start
         self.allOpen = allOpen
+        self.bestRating = bestRating
     }
 
     init(defaults: UserDefaults = .standard) {
         self.init(beatenNames: RivalBoardsEarned.names(defaults), start: Self.savedStart(defaults),
-                  allOpen: Self.opensEverything(defaults))
+                  allOpen: Self.opensEverything(defaults), bestRating: RivalRatingReached.best(defaults))
+    }
+
+    /// The rating that opens this rival without beating the one before: its own rating. Nil for
+    /// the Cub (always open) and the Ashen King (only a win over the Lionheart opens him).
+    static func ratingThatOpens(_ level: MatchController.Level) -> Int? {
+        switch level {
+        case .beginner, .grandmaster: return nil
+        default: return level.rating
+        }
+    }
+
+    /// What opens a locked rival, for its lock: "Beat the hunter or reach 1600", or just
+    /// "Beat the lionheart" for the Ashen King. `name` is how the rival before is written there.
+    static func lockWords(_ level: MatchController.Level, beat name: String) -> String {
+        guard let rating = ratingThatOpens(level) else { return "Beat \(name)" }
+        return "Beat \(name) or reach \(rating)"
+    }
+
+    /// The same, for the rival after `previous`.
+    static func lockWords(after previous: Rival, beat name: String) -> String {
+        let next = MatchController.Level(rawValue: previous.level.rawValue + 1) ?? .grandmaster
+        return lockWords(next, beat: name)
     }
 
     /// Where the welcome's pick is kept.
@@ -154,6 +201,7 @@ struct RivalLadder {
     }
 
     func isOpen(_ level: MatchController.Level) -> Bool {
+        if let rating = Self.ratingThatOpens(level), bestRating >= rating { return true }
         guard !allOpen, level.rawValue > max(Self.gate.rawValue, start.rawValue),
               let previous = MatchController.Level(rawValue: level.rawValue - 1) else { return true }
         return beaten(previous.rival)
