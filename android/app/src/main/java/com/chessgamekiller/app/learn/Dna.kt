@@ -245,7 +245,7 @@ object Dna {
         val worst = scored.minByOrNull { it.score!! } ?: return null
         val g = graded.mapNotNull { it.grade }
         val sharp = g.sumOf { it.checksAndCaptures }.toDouble() / g.sumOf { it.moves }.coerceAtLeast(1)
-        if (best.score!! - worst.score!! < 12) return "All-rounder" to "No one style fits you: you play the position in front of you."
+        if (best.score!! - worst.score!! < 12) return "All-rounder" to "No one style fits you. You play the position in front of you."
         return when (best.area) {
             DnaArea.TACTICS -> "Tactician" to "You see the shots: forks, pins and pieces left loose."
             DnaArea.SAFETY -> if (sharp > 0.3) "Bold and careful" to "You attack, and you rarely leave a piece hanging." else "Guardian" to "You keep your pieces safe. Rivals have to earn every point."

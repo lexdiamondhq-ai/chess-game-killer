@@ -153,8 +153,8 @@ final class ChessDNATests: XCTestCase {
         XCTAssertGreaterThan(aggression.value ?? 0, 0.9)
         XCTAssertGreaterThan(risk.value ?? 0, 0.9)
         XCTAssertEqual(aggression.word, "Aggressive")
-        XCTAssertEqual(aggression.comparison, "More aggressive than 9 in 10")
-        XCTAssertEqual(risk.comparison, "More daring than 9 in 10")
+        XCTAssertEqual(aggression.comparison, "Much more aggressive than most")
+        XCTAssertEqual(risk.comparison, "Much more daring than most")
     }
 
     func testMaterialGoingInALostGameIsNotASacrifice() {
@@ -184,12 +184,23 @@ final class ChessDNATests: XCTestCase {
         let dna = ChessDNA.make(games: games)
         XCTAssertEqual(dna.style, .builder)
         XCTAssertEqual(dna.traits.first { $0.kind == .aggression }?.word, "Quiet")
-        XCTAssertEqual(dna.traits.first { $0.kind == .aggression }?.comparison, "Quieter than 9 in 10")
+        XCTAssertEqual(dna.traits.first { $0.kind == .aggression }?.comparison, "Much quieter than most")
         XCTAssertEqual(dna.traits.first { $0.kind == .risk }?.word, "Safe")
-        XCTAssertEqual(dna.traits.first { $0.kind == .risk }?.comparison, "Safer than 9 in 10")
+        XCTAssertEqual(dna.traits.first { $0.kind == .risk }?.comparison, "Much safer than most")
         // Long enough games with nothing traded early: a little more patient than most, not clearly.
         XCTAssertEqual(dna.traits.first { $0.kind == .patience }?.word, "Balanced")
         XCTAssertEqual(dna.traits.first { $0.kind == .patience }?.comparison, "Like most players")
+    }
+
+    func testHabitBarsSayItInPlainWords() {
+        func words(_ kind: ChessDNA.Trait.Kind, below: Double, above: Double) -> String {
+            ChessDNA.Trait(kind: kind, standing: RealPlayers.Standing(below: below, above: above)).comparison
+        }
+        XCTAssertEqual(words(.patience, below: 0.7, above: 0.3), "More patient than most")
+        XCTAssertEqual(words(.patience, below: 0.05, above: 0.95), "Much quicker than most")
+        XCTAssertEqual(words(.endgames, below: 0.95, above: 0.05), "Much stronger than most")
+        XCTAssertEqual(words(.risk, below: 0.2, above: 0.8), "Safer than most")
+        XCTAssertEqual(words(.aggression, below: 0.5, above: 0.5), "Like most players")
     }
 
     func testPlayingAsBlackReadsBlacksMoves() {
