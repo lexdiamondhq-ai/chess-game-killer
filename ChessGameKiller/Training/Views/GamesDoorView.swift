@@ -292,7 +292,7 @@ struct RecentGameRow: View {
     }
 
     private var detail: String {
-        var parts = ["\(game.moveCount) moves", game.date.formatted(.relative(presentation: .named))]
+        var parts = [game.movesLabel, game.date.formatted(.relative(presentation: .named))]
         if let accuracy = game.accuracy { parts.insert("\(accuracy)% accuracy", at: 0) }
         return parts.joined(separator: " · ")
     }

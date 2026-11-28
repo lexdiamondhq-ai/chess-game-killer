@@ -12,7 +12,9 @@ struct WelcomeFlow: View {
     let finish: (_ play: Bool, _ choice: WelcomeChoice) -> Void
 
     @State private var page: Int
-    @State private var choice = WelcomeChoice()
+    @State private var choice: WelcomeChoice
+    /// The saved choice a replay (Settings › How it works) started from; nil the first time.
+    private let replaying: WelcomeChoice?
     @AppStorage("sculpted3D") private var sculpted3D = true
     @AppStorage(HomeLayout.key) private var sheet = HomeLayout.defaultOn
     @AppStorage(HomeToneMode.key) private var toneMode = HomeToneMode.defaultMode
@@ -27,6 +29,9 @@ struct WelcomeFlow: View {
         self.canStartGame = canStartGame
         self.finish = finish
         _page = State(initialValue: min(max(page, 0), Self.pages - 1))
+        let replaying = Welcome.isReplay() ? WelcomeChoice.saved() : nil
+        self.replaying = replaying
+        _choice = State(initialValue: replaying ?? WelcomeChoice())
     }
 
     private var theme: BoardTheme { .named(choice.look) }
@@ -140,14 +145,15 @@ struct WelcomeFlow: View {
         guard page == Self.pages - 1 else { return "Continue" }
         // The first time, Road to the Throne plays next and ends on the home, not in a game.
         if filmComesNext { return "Begin" }
-        return canStartGame ? "Play \(rival.name)" : "Done"
+        return canStartGame ? "Play \(rival.name.lowercasedFirstWord)" : "Done"
     }
 
     /// The intro film follows this welcome (once, the first time).
     private var filmComesNext: Bool { IntroFilm.shouldShow() }
 
     private func done(play: Bool) {
-        choice.apply()
+        // A replay keeps the player's own settings, and saves only what they changed here.
+        if let replaying { choice.apply(replaying: replaying) } else { choice.apply() }
         Welcome.markSeen()
         finish(play, choice)
     }

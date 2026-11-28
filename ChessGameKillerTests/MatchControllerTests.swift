@@ -274,6 +274,42 @@ final class MatchControllerTests: XCTestCase {
         XCTAssertEqual(sounds.played.last, .check)
     }
 
+    /// The player's move and the rival's reply are the same recordings, so they are remembered
+    /// as one voice: the reply is never the very knock just heard, and never cuts it short.
+    func testAMoveAndTheRivalsReplyShareOneVoice() {
+        XCTAssertEqual(SoundPlayer.voice(of: .move), .rivalMove)
+        XCTAssertEqual(SoundPlayer.voice(of: .capture), .rivalCapture)
+        for sound in GameSound.allCases where sound != .move && sound != .capture {
+            XCTAssertEqual(SoundPlayer.voice(of: sound), sound)
+        }
+    }
+
+    /// Off the game screen (lessons, rooms, puzzles) a capture that gives check is heard as the
+    /// check, as it is in a game: check is the bigger news.
+    func testACaptureWithCheckSoundsAsCheckOnALessonsBoard() throws {
+        let position = try XCTUnwrap(Position(fen: "4k3/4p3/8/8/8/8/8/4RK2 w - - 0 1"))
+        let game = GameModel(position: position)
+        XCTAssertTrue(game.playEngineMove("e1e7"))
+        XCTAssertTrue(game.lastPlayed?.isCapture == true)
+        XCTAssertTrue(game.lastPlayed?.givesCheck == true)
+        let sounds = SilentSounds()
+        MoveSound.play(in: game, on: sounds)
+        XCTAssertEqual(sounds.played, [.check])
+    }
+
+    /// A rematch puts no piece on the line: every stake is chosen afresh, on the New Game sheet.
+    func testARematchPutsNoPieceOnTheLine() {
+        let match = MatchController(engine: nil, sounds: nil)
+        var setup = MatchController.Setup()
+        setup.stake = .queen
+        match.startTapping(setup)
+        XCTAssertEqual(match.setup.stake, .queen)
+        match.rematch()
+        XCTAssertNil(match.setup.stake)
+        XCTAssertEqual(match.setup.level, setup.level)
+        XCTAssertEqual(match.setup.playerColor, setup.playerColor)
+    }
+
     func testCheckmateIsReviewedAsCheckmate() async {
         let match = MatchController(engine: FakeEngine(), sounds: nil)
         match.startTapping()

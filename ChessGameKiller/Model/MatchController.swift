@@ -366,13 +366,14 @@ final class MatchController {
             guard game.plyCount - lastLinePly >= 3, chance() < 0.75 else { return }
         }
         guard let text = RivalVoice.line(for: moment, level: setup.level, pick: chance()) else { return }
-        say(text)
+        say(text, answer: moment == .drawDeclined)
     }
 
-    /// Puts `text` in the rival's line for a few seconds, longer for a longer line.
-    func say(_ text: String) {
+    /// Puts `text` in the rival's line for a few seconds, longer for a longer line. An `answer`
+    /// to the player's own question is shown whatever the Rival banter switch says.
+    func say(_ text: String, answer: Bool = false) {
         lastLinePly = game.plyCount
-        let line = RivalLine(id: nextLineID, text: text)
+        let line = RivalLine(id: nextLineID, text: text, isAnswer: answer)
         nextLineID += 1
         rivalLine = line
         lineExpiry?.cancel()
@@ -407,9 +408,12 @@ final class MatchController {
         }
     }
 
-    /// The same game again: same rival, same side, same clock, from the same position.
+    /// The same game again: same rival, same side, same clock, from the same position. No piece
+    /// is on the line in it: every stake is chosen afresh, on the New Game sheet.
     func rematch() {
-        start(setup, from: startPosition)
+        var again = setup
+        again.stake = nil
+        start(again, from: startPosition)
     }
 
     func tap(_ square: Square) {
@@ -1245,12 +1249,14 @@ final class MatchController {
         let byRival = !game.humanColors.contains(move.color)
         if move.givesCheck, !game.isGameOver {
             sounds.play(.check, after: landing)
+        } else if move.isCastle {
+            // Two soft tocks, king then rook, whoever castles: the rival's castling is two
+            // pieces set down as well.
+            sounds.play(.castle, after: landing)
         } else if byRival {
             sounds.play(move.isCapture ? .rivalCapture : .rivalMove, after: landing)
         } else if move.isCapture {
             sounds.play(.capture, after: landing)
-        } else if move.isCastle {
-            sounds.play(.castle, after: landing)
         } else {
             // A timed game is heard with its clock: the piece lands, then the clock is pressed.
             sounds.play(clock == nil ? .move : .clockMove, after: landing)

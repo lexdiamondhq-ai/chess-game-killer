@@ -161,7 +161,8 @@ struct SculptedTrainingBoard: View {
             let frame = camera.frame(of: square, in: size)
             Color.clear
                 .frame(width: frame.width, height: frame.height)
-                .position(x: frame.midX, y: frame.midY)
+                // The element is made on the square's own frame, before `.position` (which takes the
+                // whole board's room): VoiceOver's focus box and touch then sit on the square.
                 .accessibilityElement()
                 .accessibilityLabel(accessibilityLabel(square))
                 .accessibilityAddTraits(onTap == nil ? [] : .isButton)
@@ -169,6 +170,7 @@ struct SculptedTrainingBoard: View {
                     guard let onTap else { return }
                     withAnimation(.snappy(duration: 0.22)) { onTap(square) }
                 }
+                .position(x: frame.midX, y: frame.midY)
         }
         .allowsHitTesting(false)
     }

@@ -213,9 +213,15 @@ struct RoomFilm: View {
             .accessibilityAction { finish() }
             .onAppear(perform: start)
             .onDisappear { player?.pause() }
-            .onReceive(NotificationCenter.default.publisher(for: AVPlayerItem.didPlayToEndTimeNotification)) { note in
+            // The end can be posted off the main thread: brought back to it, as the other films do.
+            .onReceive(NotificationCenter.default.publisher(for: AVPlayerItem.didPlayToEndTimeNotification)
+                .receive(on: DispatchQueue.main)) { note in
                 guard let item = note.object as? AVPlayerItem, item === player?.currentItem else { return }
                 finish()
+            }
+            // Leaving the app pauses a film; coming back picks it up where it stopped.
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+                player?.play()
             }
     }
 

@@ -243,6 +243,17 @@ final class ChallengeTests: XCTestCase {
         XCTAssertEqual(FriendResultWords.detail(FriendGameState.sample(clock: nil)), "No clock")
     }
 
+    /// A daily game has no chess clock, but its rows say its days, not "No clock".
+    func testADailyGameIsNotCalledNoClock() {
+        var game = FriendGame(code: "ABCDEF", token: "token", seat: .white, isCreator: true)
+        XCTAssertEqual(game.clockLabel, "No clock")
+        game.days = 2
+        XCTAssertEqual(game.clockLabel, "2 days a move")
+        game.days = nil
+        game.clock = FriendClock(initial: 600, increment: 0)
+        XCTAssertEqual(game.clockLabel, "10+0")
+    }
+
     func testTheInviteSaysWhoWhatClockAndWhichSide() throws {
         let url = try XCTUnwrap(URL(string: "https://play.chess-game-killer.workers.dev/c/7KQ2XM"))
         let tenMinutes = FriendClock(initial: 600, increment: 0)

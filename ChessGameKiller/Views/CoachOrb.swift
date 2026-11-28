@@ -982,10 +982,16 @@ private struct CoachPanel: View {
         .font(.app(.subheadline, weight: .semibold))
         .lineLimit(1)
         .minimumScaleFactor(0.8)
+        // Larger Text can't cut a word here either, as in the dock.
+        .dynamicTypeSize(...DynamicTypeSize.large)
         .frame(maxWidth: .infinity)
     }
 
     private enum EndLink: Hashable { case rematch, newGame, home, review, highlights }
+
+    /// The room each side of a link's word. Four links (a win with a next rival to face) sit
+    /// closer, so "Review game" isn't cut on the narrower phones; each is still 44 pt tall.
+    private var linkInset: CGFloat { endLinkKinds.count > 3 ? 6 : 12 }
 
     private var endLinkKinds: [EndLink] {
         var links: [EndLink] = []
@@ -1024,7 +1030,7 @@ private struct CoachPanel: View {
         Button(action: action) {
             Text(title)
                 .foregroundStyle(Color.primary.opacity(0.82))
-                .padding(.horizontal, 12)
+                .padding(.horizontal, linkInset)
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
         }
@@ -1075,7 +1081,7 @@ private struct CoachPanel: View {
         } label: {
             Text("Review game")
                 .foregroundStyle(Color.primary.opacity(0.82))
-                .padding(.horizontal, 12)
+                .padding(.horizontal, linkInset)
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
         }
@@ -1103,7 +1109,7 @@ private struct CoachPanel: View {
         } label: {
             Text("Highlights")
                 .foregroundStyle(Color.primary.opacity(0.82))
-                .padding(.horizontal, 12)
+                .padding(.horizontal, linkInset)
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
         }

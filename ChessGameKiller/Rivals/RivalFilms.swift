@@ -73,10 +73,6 @@ struct RivalFilm {
     static let all: [RivalFilm] = MatchController.Level.allCases.map(of)
 }
 
-/// Who you may face. The Cub, the Hunter and the Berserker are always open; the Lionheart
-/// opens once you beat the Berserker, and the Ashen King once you beat the Lionheart (Alex,
-/// 2026-11-07). A win is read from the rivals you have beaten (`RivalBoardsEarned`), which keeps
-/// wins saved under a rival's former name ("The 1600s").
 /// The rivals whose welcome film you've seen. Home's Play shows the film every time now
 /// (Alex, 2026-11-09); this only keeps the record.
 enum RivalIntros {
@@ -112,6 +108,12 @@ enum RivalRatingReached {
     }
 }
 
+/// Who you may face. Only the Cub is always open. Every other rival opens once you beat the one
+/// before it (Alex, 2026-11-08), or once your best Home rating reaches its own (Alex, 2026-11-28);
+/// a rating never opens the Ashen King, who still waits for a win over the Lionheart. The
+/// welcome's pick opens every rival up to it, and Premium opens them all. A win is read from the
+/// rivals you have beaten (`RivalBoardsEarned`), which keeps wins saved under a rival's former
+/// name ("The 1600s").
 struct RivalLadder {
     /// Lowercased names of every opponent beaten.
     let beatenNames: Set<String>
@@ -234,15 +236,39 @@ final class RivalTheme {
     /// The rival whose theme the player holds.
     @ObservationIgnored private var loaded: MatchController.Level?
     @ObservationIgnored private var playing: MatchController.Level?
+    @ObservationIgnored private var observers: [NSObjectProtocol] = []
 
     private init() {
         on = UserDefaults.standard.object(forKey: Self.key) as? Bool ?? true
+        watchTheSound()
     }
 
     func toggle() {
         on.toggle()
         UserDefaults.standard.set(on, forKey: Self.key)
         if !on { stop() }
+    }
+
+    /// A call, Siri or an alarm stops the theme without a word: it comes back when they end,
+    /// as Home's strings do (`HomeMusic.watchTheSound`). Should the phone's sound restart under
+    /// the app, the player is made again. With no rival game under way, `pickUp` does nothing.
+    private func watchTheSound() {
+        let center = NotificationCenter.default
+        let session = AVAudioSession.sharedInstance()
+        observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: session,
+                                            queue: .main) { note in
+            let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+            guard raw == AVAudioSession.InterruptionType.ended.rawValue else { return }
+            MainActor.assumeIsolated { RivalTheme.shared.pickUp() }
+        })
+        observers.append(center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: session,
+                                            queue: .main) { _ in
+            MainActor.assumeIsolated {
+                RivalTheme.shared.player = nil
+                RivalTheme.shared.loaded = nil
+                RivalTheme.shared.pickUp()
+            }
+        })
     }
 
     /// Whether a game has a rival's theme: every game against the computer.

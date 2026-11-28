@@ -69,6 +69,11 @@ struct IntroFilmView: View {
                 // The last frame holds; Begin is there in case the time watch missed its moment.
                 if let item = note.object as? AVPlayerItem, item === player?.currentItem { raiseBegin() }
             }
+            // Leaving the app pauses a film; coming back picks it up where it stopped, as the
+            // Learn film does. Left frozen, Begin never rose (it waits for the film to get there).
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+                if !finished { player?.play() }
+            }
     }
 
     private var begin: some View {

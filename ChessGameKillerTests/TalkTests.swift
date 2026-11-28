@@ -1026,13 +1026,38 @@ final class TalkTests: XCTestCase {
         XCTAssertEqual(sends, 0, "opening the talk isn't help")
 
         rig.typeAndSend("his bishop eyes f2")
-        XCTAssertEqual(sends, 1)
         await waitUntil("Leo has answered") { session.phase == .answered && !session.isSpeaking }
+        XCTAssertEqual(sends, 1)
         session.talkAgain()
-        XCTAssertEqual(sends, 1, "talking again counts once the words go")
+        XCTAssertEqual(sends, 1, "talking again counts once Leo has checked the new words")
         rig.typeAndSend("h6")
-        XCTAssertEqual(sends, 2)
         await waitUntil("Leo has answered again") { session.phase == .answered && !session.isSpeaking }
+        XCTAssertEqual(sends, 2)
+    }
+
+    func testATalkWithNoAnswerIsNotCountedForTheGame() async {
+        // No connection, or the server gives up before the verdicts: nothing of Leo's reached the
+        // player, so the game has had no help.
+        let failures: [[TalkTestTransport.Step]] = [[.fail(TalkFailure.offline)], [.event(.failed("upstream"))]]
+        for steps in failures {
+            let failing = TalkTestRig(steps)
+            var counted = 0
+            failing.session.onSend = { counted += 1 }
+            failing.session.open()
+            failing.typeAndSend("h6 and my knight is safe")
+            await waitUntil("it fails") { failing.session.phase == .failed }
+            XCTAssertEqual(counted, 0, "a talk with no answer is no help")
+            failing.session.close()
+        }
+
+        // The verdicts came before the rest failed: they are the help, so this talk counts.
+        let rig = TalkTestRig([.event(.checked(TalkTestData.check)), .event(.failed("upstream"))])
+        var sends = 0
+        rig.session.onSend = { sends += 1 }
+        rig.session.open()
+        rig.typeAndSend("his bishop eyes f2")
+        await waitUntil("the verdicts are in") { sends == 1 || rig.session.phase == .failed }
+        XCTAssertEqual(sends, 1)
     }
 
     func testStopSpeakingQuietsLeo() async {

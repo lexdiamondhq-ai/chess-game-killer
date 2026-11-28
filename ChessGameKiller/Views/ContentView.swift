@@ -321,12 +321,15 @@ struct ContentView: View {
     }
 
     /// A screen is open over Home: training, today's move, puzzles, games, the army, a lesson,
-    /// a session, Leo, or Analyze.
+    /// a session, Leo, Analyze, or a game with a person.
     private var coversHome: Bool {
         showingTraining || showingDaily || showingPuzzles || showingGames || showingArmy
             || coach.presentedLesson != nil || coach.presentedSession != nil || talk != nil || showingAnalyze
             // The intro film: Home's strings rest under Leo's voice.
             || introAfterWelcome != nil
+            // A game with a friend, a daily game or an online one has no music of its own, and
+            // Home's strings don't play on under it.
+            || challenges?.isPresenting == true
     }
 
     /// The game screen with its sheets and full-screen covers.
@@ -532,11 +535,17 @@ struct ContentView: View {
                 if presenting {
                     closeCovers()
                     showingDaily = false
-                } else if DailyLink.pending {
-                    // Today's Move was asked for during a friend game: it opens now that the game has closed.
-                    openDaily()
-                } else if !match.hasStarted, !showingHome {
-                    showingNewGame = true
+                    // A rival's theme belongs to his game: it rests under a game with a person.
+                    RivalTheme.shared.stop(fade: 0.6)
+                } else {
+                    // Back on a rival game still under way: its theme picks up again.
+                    if !showingHome, match.hasStarted, !match.isOver { RivalTheme.shared.resume(match.setup) }
+                    if DailyLink.pending {
+                        // Today's Move was asked for during a friend game: it opens now that the game has closed.
+                        openDaily()
+                    } else if !match.hasStarted, !showingHome {
+                        showingNewGame = true
+                    }
                 }
             }
             .onChange(of: match.clock?.running, initial: true) { _, running in
@@ -801,8 +810,10 @@ struct ContentView: View {
         } else {
             showingHome = false
         }
-        // Back to a rival game under way: its theme picks up where going home faded it.
-        if match.hasStarted, !match.isOver { RivalTheme.shared.resume(match.setup) }
+        // Back to a rival game under way: its theme picks up where going home faded it. Under a
+        // game with a person (the rival game's Lock Screen tile was tapped during one) it waits
+        // until that game closes.
+        if match.hasStarted, !match.isOver, challenges?.isPresenting != true { RivalTheme.shared.resume(match.setup) }
     }
 
     private func goHome() {
@@ -1226,6 +1237,9 @@ struct ContentView: View {
     /// Adds a finished game against the computer to the army, and announces
     /// the best thing a piece earned.
     private func recordArmy() {
+        // A game given up before a move was played is no game for the army: no XP, no game
+        // counted, and a piece on the line is not taken (as it doesn't make the day, above).
+        guard match.game.plyCount > 0 else { return }
         guard match.setup.opponent == .computer, let ledger = match.game.ledger else { return }
         let won = match.winner.map { $0 == match.setup.playerColor }
         // The news is kept on the army (`lastNews`), and the end-of-game summary shows it as

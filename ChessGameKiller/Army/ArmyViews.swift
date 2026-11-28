@@ -231,7 +231,7 @@ struct ArmyView: View {
         "1 per game, 3 per win, 2 more if the piece is still standing.",
         "2 per pawn's worth taken, 10 per promotion, 20 per checkmate.",
         "Stronger rivals are worth more, up to 3× against the Ashen King.",
-        "Games with Undo or a played hint earn half.",
+        "Games with Undo, a played hint, talking it through or Analyze earn half.",
         "Leaving a game unfinished counts as a loss.",
         "Piece of the Match earns 5 more; revenge on a rival that keeps taking a piece earns 15.",
         "On the line: a named piece staked in New Game earns double on a win; on a loss the rival holds it, earning nothing, until you beat that rival.",
@@ -392,7 +392,7 @@ struct ArmyView: View {
             RankPips(rank: record.rank, color: record.rank.pageColor(for: piece, theme: theme))
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(record.name ?? slot.title), \(slot.title), \(record.rank.title), \(record.wins) wins\(heldBy)")
+        .accessibilityLabel("\(record.name ?? slot.title), \(slot.title), \(record.rank.title), \(record.wins == 1 ? "1 win" : "\(record.wins) wins")\(heldBy)")
     }
 
     /// The pieces with the most experience.
@@ -434,7 +434,7 @@ struct ArmyView: View {
             }
             Spacer(minLength: 0)
             VStack(alignment: .trailing, spacing: 1) {
-                Text("\(record.wins) wins")
+                Text(record.wins == 1 ? "1 win" : "\(record.wins) wins")
                     .font(.app(.subheadline, weight: .semibold).monospacedDigit())
                 Text("\(record.captures) taken")
                     .font(.app(.caption).monospacedDigit())

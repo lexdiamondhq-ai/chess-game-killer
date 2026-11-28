@@ -28,9 +28,11 @@ enum RivalBoardsEarned {
         Set(defaults.stringArray(forKey: key) ?? [])
     }
 
-    /// Adds every rival beaten in these games.
+    /// Adds every rival beaten in these games. Only a game against a rival counts (it has his
+    /// level): a friend, or a player on a chess site, can carry a rival's name, and beating them
+    /// beats no rival.
     static func note(_ games: [SavedGame], defaults: UserDefaults = .standard) {
-        let beaten = Set(games.filter { $0.result == .win }.map { $0.opponent.lowercased() })
+        let beaten = Set(games.filter { $0.result == .win && $0.level != nil }.map { $0.opponent.lowercased() })
         let all = names(defaults).union(beaten)
         if all.count != names(defaults).count {
             defaults.set(all.sorted(), forKey: key)
