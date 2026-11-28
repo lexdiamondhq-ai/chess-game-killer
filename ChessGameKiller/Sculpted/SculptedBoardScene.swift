@@ -67,6 +67,23 @@ struct SculptedPresence: Equatable {
 struct SculptedFinale: Equatable {
     let kingID: Int
     let square: Square
+    /// The game was over before this board was drawn (a finished game opened again): the king
+    /// is shown already down, with no fall to watch.
+    var settled = false
+
+    /// The same king going over on the same square, acted out or not.
+    func isSameEnding(as other: SculptedFinale?) -> Bool {
+        other?.kingID == kingID && other?.square == square
+    }
+}
+
+/// The end of a drawn game: nobody's king falls. Both keep their feet, each in a soft warm
+/// light, and the studio dims halfway.
+struct SculptedTruce: Equatable {
+    /// The two kings' squares.
+    let squares: [Square]
+    /// The game was over before this board was drawn: its light is simply there.
+    var settled = false
 }
 
 /// Everything the 3D board shows, copied out of the game so the scene can tell what changed.
@@ -86,6 +103,8 @@ struct SculptedBoardState: Equatable {
     var heirlooms: [Int: Heirloom] = [:]
     /// Set once the game is decided.
     var finale: SculptedFinale?
+    /// Set once the game is drawn.
+    var truce: SculptedTruce?
     /// Seen from the player's chair, or from above with each piece inside its square (Flat).
     var framing: SculptedCamera.Framing = .standing
     /// The board hangs in the open with nothing under or around it (the King's hall): no glass
@@ -188,6 +207,14 @@ final class SculptedBoardScene {
             return SculptedBoardScene.translation(pivot) * simd_float4x4(turn) * SculptedBoardScene.translation(-pivot)
         }
     }
+    /// How far the studio is dimmed now (`dim`), so a cut-out piece dressed in the meantime
+    /// is as dim as the rest.
+    private var hush: CGFloat = 0
+    /// The soft lights under the two kings of a drawn game.
+    private var truceGlows: [SCNNode] = []
+    /// Counts the draws shown and ended, so a light still waiting for its moment when the board
+    /// has been set up again stays off.
+    private var truceTurn = 0
     /// Where the finale's camera leans in, kept through a resize.
     private var leanPoint: SIMD3<Float>?
     /// When the red under a king in check shows: as the checking piece lands.
@@ -368,6 +395,10 @@ final class SculptedBoardScene {
             // A board about to turn around walks the camera itself.
             endFinale(animated: animate && old.flipped == new.flipped)
         }
+        // A draw's hush lifts the same way.
+        if old.truce != nil, new.truce == nil {
+            endTruce(animated: animate)
+        }
         labelsNode.isHidden = !new.showsCoordinates
         surroundNode.isHidden = new.floating
         if old.framing != new.framing {
@@ -377,9 +408,18 @@ final class SculptedBoardScene {
             orbit(flipped: new.flipped, animated: animate && old.flipped != new.flipped)
         }
         let landing = updatePieces(from: old, to: new, animated: animate)
-        if let finale = new.finale, old.finale != finale {
-            // Once the last move has landed.
-            playFinale(finale, after: animate ? Self.finaleWait(afterLanding: landing) : 0, animated: animate)
+        if let finale = new.finale, !finale.isSameEnding(as: old.finale) {
+            // Once the last move has landed. A game that was over already is only shown.
+            let acted = animate && !finale.settled
+            playFinale(finale, after: acted ? Self.finaleWait(afterLanding: landing) : 0, animated: acted)
+        } else if let finale = new.finale, old.framing != new.framing, let king = nodes[finale.kingID] {
+            // Dressed for the other view, the king stays down.
+            topple(king, after: 0, animated: false)
+        }
+        if let truce = new.truce, old.truce?.squares != truce.squares {
+            // As the last move lands.
+            let acted = animate && !truce.settled
+            playTruce(truce, after: acted ? landing : 0, animated: acted)
         }
         if new.checkedKing == nil || old.checkedKing != new.checkedKing || old.lastMove != new.lastMove {
             // A new check shows as the checking piece lands.
@@ -961,29 +1001,7 @@ final class SculptedBoardScene {
         let fallTime = Self.fallTime(reduced: reduce)
         // The red under the king gives way to the glow as it goes over; a king already down has none.
         checkFadesAt = animated ? Date().addingTimeInterval(delay + fallTime * 0.3) : Date.distantPast
-
-        // Tip over sideways, so the crown falls across the player's view.
-        let away = SIMD3<Float>(camera.azimuth == 0 ? 1 : -1, 0, 0)
-        let direction = local(away, in: node)
-        let axis = local(simd_cross(SculptedCamera.up, away), in: node)
-        let pivot = direction * node.baseRadius
-        let yaw = node.rest
-        // A king already lying flat stays down rather than tipping up off the board.
-        let reach: Float = node.lies ? 0 : 84 * .pi / 180
-        fallenLie = Lie(pivot: pivot, axis: axis, reach: reach)
-        let model = node.model
-        let fall = SCNAction.customAction(duration: fallTime) { _, elapsed in
-            let u = Float(Double(elapsed) / fallTime)
-            // Slow to start, then down, with a small bounce as it hits the stone.
-            let drop = Ease.slowStart(min(u / 0.82, 1))
-            let bounce: Float = u > 0.82 ? 0.06 * sin(.pi * (u - 0.82) / 0.18) : 0
-            let angle = reach * (drop - bounce)
-            let turn = simd_quatf(angle: angle, axis: axis)
-            model.simdTransform = Self.translation(pivot) * simd_float4x4(turn) * Self.translation(-pivot)
-                * yaw
-        }
-        node.root.runAction(.sequence([.wait(duration: delay), fall]), forKey: "pose")
-        node.contact.runAction(.sequence([.wait(duration: delay), .fadeOpacity(to: 0.4, duration: fallTime)]), forKey: "contact")
+        topple(node, after: delay, animated: animated)
 
         // A warm glow on the stone where the king lies.
         finaleGlow?.removeFromParentNode()
@@ -1006,7 +1024,7 @@ final class SculptedBoardScene {
 
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
             guard let self, self.fallenID == finale.kingID else { return }
-            self.dim(true, duration: reduce ? 0 : 1.0)
+            self.dim(1, duration: reduce ? 0 : 1.0)
             // A board turning around keeps its walk.
             if !reduce, self.cameraNode.action(forKey: "orbit") == nil {
                 let point = SculptedCamera.position(of: finale.square)
@@ -1014,6 +1032,53 @@ final class SculptedBoardScene {
                 self.leanIn(toward: point)
             }
         }
+    }
+
+    /// How far over the king goes.
+    private static let fallReach: Float = 84 * .pi / 180
+
+    /// Lays the losing king down, `delay` seconds from now. The carved king tips over sideways
+    /// about the edge of its foot, so the crown falls across the player's view. The cut-out king,
+    /// seen from straight above, can't tip up off the board: it turns onto its side where it
+    /// stands, crown to the player's right, as a king laid down is drawn in a chess book.
+    private func topple(_ node: PieceNode, after delay: Double, animated: Bool) {
+        let fallTime = Self.fallTime(reduced: UIAccessibility.isReduceMotionEnabled || !animated)
+        // Slow to start, then down, with a small bounce as it hits the stone.
+        let progress: (CGFloat) -> Float = { elapsed in
+            let u = Float(Double(elapsed) / fallTime)
+            let drop = Ease.slowStart(min(u / 0.82, 1))
+            let bounce: Float = u > 0.82 ? 0.06 * sin(.pi * (u - 0.82) / 0.18) : 0
+            return drop - bounce
+        }
+        let fall: SCNAction
+        if node.flat {
+            // The picture and its shadow turn in place; the shadow stays where the light throws it.
+            fallenLie = nil
+            node.model.removeAction(forKey: "lie")
+            let parts = node.model.childNodes
+            let reach = Self.fallReach
+            fall = SCNAction.customAction(duration: fallTime) { _, elapsed in
+                let turn = simd_quatf(angle: -reach * progress(elapsed), axis: SculptedCamera.up)
+                for part in parts { part.simdOrientation = turn * Self.flat }
+            }
+        } else {
+            let away = SIMD3<Float>(camera.azimuth == 0 ? 1 : -1, 0, 0)
+            let direction = local(away, in: node)
+            let axis = local(simd_cross(SculptedCamera.up, away), in: node)
+            let pivot = direction * node.baseRadius
+            let yaw = node.rest
+            // A king already lying flat stays down rather than tipping up off the board.
+            let reach: Float = node.lies ? 0 : Self.fallReach
+            fallenLie = Lie(pivot: pivot, axis: axis, reach: reach)
+            let model = node.model
+            fall = SCNAction.customAction(duration: fallTime) { _, elapsed in
+                let turn = simd_quatf(angle: reach * progress(elapsed), axis: axis)
+                model.simdTransform = Self.translation(pivot) * simd_float4x4(turn) * Self.translation(-pivot)
+                    * yaw
+            }
+        }
+        node.root.runAction(.sequence([.wait(duration: delay), fall]), forKey: "pose")
+        node.contact.runAction(.sequence([.wait(duration: delay), .fadeOpacity(to: 0.4, duration: fallTime)]), forKey: "contact")
     }
 
     /// Back to the full studio and the usual camera, with the king on its feet.
@@ -1024,7 +1089,21 @@ final class SculptedBoardScene {
         if let id = fallenID, let node = nodes[id] {
             node.root.removeAction(forKey: "pose")
             node.contact.opacity = 1
-            if animated, !UIAccessibility.isReduceMotionEnabled, let lie = fallenLie, lie.reach > 0 {
+            if node.flat {
+                // The cut-out king turns back upright where it stands.
+                let parts = node.model.childNodes
+                if animated, !UIAccessibility.isReduceMotionEnabled, let from = parts.first?.simdOrientation {
+                    let upright = SCNAction.customAction(duration: Lie.riseTime) { _, elapsed in
+                        let turn = simd_slerp(from, Self.flat, Ease.smooth(Float(Double(elapsed) / Lie.riseTime)))
+                        for part in parts { part.simdOrientation = turn }
+                    }
+                    node.model.runAction(upright, forKey: "lie")
+                } else {
+                    node.model.removeAction(forKey: "lie")
+                    for part in parts { part.simdOrientation = Self.flat }
+                }
+                setPose(node, y: 0)
+            } else if animated, !UIAccessibility.isReduceMotionEnabled, let lie = fallenLie, lie.reach > 0 {
                 // The king gets up over a quarter of a second rather than in one frame. A walk
                 // home that starts right now (a rematch) takes the rise over: see `animateMove`.
                 rising = (id, lie, CACurrentMediaTime())
@@ -1043,7 +1122,7 @@ final class SculptedBoardScene {
         fallenLie = nil
         leanPoint = nil
         checkFadesAt = nil
-        dim(false, duration: animated ? 0.4 : 0)
+        dim(0, duration: animated ? 0.4 : 0)
         cameraNode.removeAction(forKey: "finale")
         let resting = camera
         if animated, !UIAccessibility.isReduceMotionEnabled {
@@ -1113,15 +1192,60 @@ final class SculptedBoardScene {
         return node
     }
 
-    /// The studio lights down to a warm hush for the finale, or back up.
-    private func dim(_ dimmed: Bool, duration: Double) {
+    /// The studio lights down to a warm hush for the game's ending, or back up: all the way down
+    /// (`level` 1) for a fallen king, halfway for a draw, 0 for the full studio.
+    private func dim(_ level: CGFloat, duration: Double) {
+        hush = level
         SCNTransaction.begin()
         SCNTransaction.animationDuration = duration
-        keyLight?.intensity = look.key * (dimmed ? 0.5 : 1)
-        rimLight?.intensity = look.rim * (dimmed ? 0.6 : 1)
-        scene.lightingEnvironment.intensity = look.environment * (dimmed ? 0.55 : 1)
-        SculptedFlatSet.dim(dimmed)
+        keyLight?.intensity = look.key * (1 - 0.5 * level)
+        rimLight?.intensity = look.rim * (1 - 0.4 * level)
+        scene.lightingEnvironment.intensity = look.environment * (1 - 0.45 * level)
+        // The cut-out pieces light themselves, so this board's follow by hand.
+        for node in nodes.values where node.flat { SculptedFlatSet.dim(node.model, to: level) }
         SCNTransaction.commit()
+    }
+
+    // MARK: A drawn game
+
+    /// How far the studio dims for a draw: half of a fallen king's hush (`BoardEnding.hush`).
+    private static let truceHush: CGFloat = 0.5
+
+    /// Nobody won: `delay` seconds from now a soft warm light gathers under each king and the
+    /// studio dims halfway. No king falls, and the camera stays where it is.
+    private func playTruce(_ truce: SculptedTruce, after delay: Double, animated: Bool) {
+        truceGlows.forEach { $0.removeFromParentNode() }
+        truceGlows = []
+        truceTurn += 1
+        let turn = truceTurn
+        let reduce = UIAccessibility.isReduceMotionEnabled || !animated
+        for square in truce.squares {
+            let glow = SCNNode(geometry: Self.mark(size: 2.2, color: look.finaleGlow, alpha: 0.85, mask: MarkImages.glow))
+            glow.simdPosition = SculptedCamera.position(of: square) + SIMD3(0, 0.0025, 0)
+            glow.simdOrientation = Self.flat
+            glow.renderingOrder = 7
+            glow.castsShadow = false
+            glow.opacity = 0
+            glow.runAction(.sequence([.wait(duration: delay), .fadeOpacity(to: 0.6, duration: reduce ? 0 : 0.8)]))
+            effectsNode.addChildNode(glow)
+            truceGlows.append(glow)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            // A board set up again in the meantime keeps its full studio.
+            guard let self, self.truceTurn == turn else { return }
+            self.dim(Self.truceHush, duration: reduce ? 0 : 1.0)
+        }
+    }
+
+    /// Back to the full studio, the kings' lights gone.
+    private func endTruce(animated: Bool) {
+        truceTurn += 1
+        for glow in truceGlows {
+            glow.removeAllActions()
+            glow.runAction(.sequence([.fadeOut(duration: 0.2), .removeFromParentNode()]))
+        }
+        truceGlows = []
+        dim(0, duration: animated ? 0.4 : 0)
     }
 
     /// The camera drifts closer, its gaze moving toward the fallen king.
@@ -1264,6 +1388,7 @@ final class SculptedBoardScene {
         if node.flat != framing.lying {
             let kind = node.piece.kind, color = node.piece.color
             let flatModel = framing.lying ? SculptedFlatSet.makePiece(kind, color: color, look: look) : nil
+            if let flatModel { SculptedFlatSet.dim(flatModel, to: hush) }
             let model = flatModel ?? assets.makePiece(kind, color: color, look: look)
             node.root.replaceChildNode(node.model, with: model)
             node.model = model

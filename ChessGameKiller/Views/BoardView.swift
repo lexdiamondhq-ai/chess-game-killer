@@ -5,6 +5,8 @@ import UIKit
 /// The interactive board: tap a piece to see its moves, tap a dot to play.
 /// With hints on, the coach's best move is in a spotlight: the rest of the board dims and
 /// the piece and its square stay lit (`HintSpotlight`). A taken piece tips over and falls away.
+/// However a game ends, the board acts it out (`BoardEnding`): the losing king goes over and
+/// the board dims around it, or, in a draw, both kings stand in a soft light.
 struct BoardView: View {
     let match: MatchController
     var theme: BoardTheme = .neon
@@ -29,10 +31,12 @@ struct BoardView: View {
     @AppStorage("sculpted3D") private var sculpted3D = true
     @AppStorage(Heirloom.settingKey) private var showsHeirloom = true
     @AppStorage(BoardTheme.coordinatesKey) private var showsCoordinates = true
-    /// Bumps a moment after each game the player wins, for the haptic.
-    @State private var wins = 0
     /// Bumps as each move's piece arrives on the flat board, for the haptic.
     @State private var landed = 0
+    /// The ending the flat board shows now: set a beat after the game ends, once the last move
+    /// has landed, and nil while a game is going.
+    @State private var shownEnding: BoardEnding?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var game: GameModel { match.game }
     private var flipped: Bool { match.isBoardFlipped }
@@ -45,6 +49,8 @@ struct BoardView: View {
                 flatBoard
             }
         }
+        // The end of the game in the hand, on either board, once it has been seen.
+        .modifier(EndingFeel(match: match))
         // The better move the person missed, for a moment after they tap the coach's verdict.
         .overlay {
             if let missed = match.missedMove {
@@ -72,6 +78,18 @@ struct BoardView: View {
     /// wait for touchdown on the 3D board. The person's own move stays instant under the finger.
     static func flatLandingDelay(for move: PlayedMove, in game: GameModel) -> TimeInterval {
         game.humanColors.contains(move.color) || UIAccessibility.isReduceMotionEnabled ? 0 : 0.3
+    }
+
+    /// On a flat board the losing king starts to go over this long after the last move has landed...
+    static let flatFallBeat: TimeInterval = 0.25
+    /// ...and takes this long to come to rest.
+    static let flatFallTime: TimeInterval = 0.6
+
+    /// Seconds until the losing king has come to rest on a flat board, when the last move lands
+    /// `landing` seconds from now (0 for a game decided off the board). With Reduce Motion it
+    /// doesn't fall: it is simply down.
+    static func flatFinaleDelay(afterLanding landing: TimeInterval) -> TimeInterval {
+        landing + flatFallBeat + (UIAccessibility.isReduceMotionEnabled ? 0 : flatFallTime)
     }
 
     /// Width over height of the board: the 3D board, seen at an angle, is wider than tall
@@ -109,14 +127,37 @@ struct BoardView: View {
             }
         }
         .sensoryFeedback(.selection, trigger: game.selected) { _, new in hapticsOn && new != nil }
-        .sensoryFeedback(.success, trigger: wins) { _, _ in hapticsOn }
-        .onChange(of: match.winner) { _, winner in
-            guard let winner, game.humanColors.contains(winner) else { return }
-            // A moment after the end, once the player has seen it.
-            Task { @MainActor in
-                try? await Task.sleep(for: .seconds(0.4))
-                wins += 1
-            }
+        // A board drawn on a game already over shows its ending as it stands; one that sees the
+        // game end acts it out.
+        .onChange(of: match.ending, initial: true) { old, ending in
+            showEnding(ending, acted: old != ending && match.endingIsLive)
+        }
+    }
+
+    /// Shows the game's ending on the flat board. Acted out, the last move lands first; then the
+    /// losing king goes over and the squares dim around it (in a draw they dim half as far, and
+    /// both kings keep their feet). A new game stands the king back up.
+    private func showEnding(_ ending: BoardEnding?, acted: Bool) {
+        guard let ending else {
+            withAnimation(.easeOut(duration: 0.25)) { shownEnding = nil }
+            return
+        }
+        guard acted else {
+            shownEnding = ending
+            return
+        }
+        // A game decided off the board (a resignation, the clock) has no piece in the air.
+        var landing: TimeInterval = 0
+        if match.outcome == nil, let last = game.lastPlayed {
+            landing = Self.flatLandingDelay(for: last, in: game)
+        }
+        let wait: TimeInterval = landing + (ending.loser == nil ? 0 : Self.flatFallBeat)
+        let number = match.gameNumber
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(wait))
+            // A new game started in the meantime has nothing to show.
+            guard match.gameNumber == number, match.ending == ending else { return }
+            withAnimation(reduceMotion ? nil : .easeIn(duration: Self.flatFallTime)) { shownEnding = ending }
         }
     }
 
@@ -166,6 +207,8 @@ struct BoardView: View {
                 dotsOverPieces(size: sq)
             }
             checkCallout(size: sq)
+                // The fallen king says it all, as on the 3D board: no "Checkmate" over it.
+                .opacity(match.ending == nil ? 1 : 0)
             // A flag that falls mid-promotion puts the pawn back; this just makes sure
             // the picker never outlives the game.
             if let promotion = game.pendingPromotion, !match.isOver {
@@ -240,12 +283,19 @@ struct BoardView: View {
         return [best.to: true]
     }
 
+    /// The squares the ending on show is about: the fallen king's, or both kings' in a draw.
+    private var endingSquares: Set<Square> {
+        guard let shownEnding else { return [] }
+        return Set(shownEnding.kings(among: game.pieces).map(\.square))
+    }
+
     private func squares(size: CGFloat) -> some View {
-        VStack(spacing: 0) {
+        let lit: Set<Square> = endingSquares
+        return VStack(spacing: 0) {
             ForEach(0..<8, id: \.self) { row in
                 HStack(spacing: 0) {
                     ForEach(0..<8, id: \.self) { column in
-                        squareView(square(column: column, row: row), column: column, row: row, size: size)
+                        squareView(square(column: column, row: row), column: column, row: row, size: size, lit: lit)
                     }
                 }
             }
@@ -259,7 +309,7 @@ struct BoardView: View {
         })
     }
 
-    private func squareView(_ square: Square, column: Int, row: Int, size: CGFloat) -> some View {
+    private func squareView(_ square: Square, column: Int, row: Int, size: CGFloat, lit: Set<Square>) -> some View {
         let isLight = (square.fileIndex + square.rankIndex) % 2 == 1
         let labelColor = isLight ? theme.labelOnLight : theme.labelOnDark
         let occupant = game.piece(at: square)
@@ -292,9 +342,11 @@ struct BoardView: View {
                         .shadow(color: theme.glows ? ring : .clear, radius: size * 0.08)
                 }
             }
-            if game.checkedKing == square {
+            // The red under a mated king gives way to the ending's light as the king goes over.
+            if game.checkedKing == square, shownEnding == nil {
                 CheckSquareMark(color: theme.check, size: size)
             }
+            endingMark(lit: lit.contains(square), size: size)
             // The coach's best move in a spotlight: its two squares glow.
             if let best, square == best.from || square == best.to {
                 SpotlightMark(size: size, isTarget: square == best.to)
@@ -323,6 +375,23 @@ struct BoardView: View {
         .accessibilityAddTraits(.isButton)
         .accessibilityAction {
             withAnimation(.snappy(duration: 0.22)) { match.tap(square) }
+        }
+    }
+
+    /// How dark the squares get once a king has fallen; a draw dims them half as far.
+    private static let endingDim: Double = 0.42
+
+    /// A finished game on one square: the board goes quiet (`BoardEnding.hush`), and the square
+    /// under a king the ending is about (`lit`) keeps a warm light instead, as the 3D board's stone does.
+    @ViewBuilder private func endingMark(lit: Bool, size: CGFloat) -> some View {
+        if let shownEnding {
+            if lit {
+                let gold = HintSpotlight.gold
+                RadialGradient(colors: [gold.opacity(0.5 * shownEnding.hush), gold.opacity(0)],
+                               center: .center, startRadius: 0, endRadius: size * 0.7)
+            } else {
+                Rectangle().fill(Color.black.opacity(Self.endingDim * shownEnding.hush))
+            }
         }
     }
 
@@ -366,7 +435,10 @@ struct BoardView: View {
         ZStack(alignment: .topLeading) {
             ForEach(game.pieces) { placed in
                 let place = cell(of: placed.square)
+                let lean = fallPose(of: placed, column: place.column)
                 PieceImage(piece: placed.piece, theme: theme, size: size, onBoard: true, heirloom: heirloom(of: placed))
+                    // Once the game is decided, the losing king lies on its side.
+                    .rotationEffect(lean.angle, anchor: lean.pivot)
                     .scaleEffect(game.selected == placed.square || match.heldSquare == placed.square ? PieceImage.liftedScale : 1)
                     // A move waiting for its ✓ stands there faintly, not yet played.
                     .opacity(match.heldSquare == placed.square ? 0.6 : 1)
@@ -387,6 +459,17 @@ struct BoardView: View {
         .animation(.snappy(duration: 0.45), value: flipped)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+
+    /// How a piece stands or lies: the losing king, once the ending is on show, tipped over about
+    /// the edge of its foot toward the middle of the board, as a taken piece tips (`CaptureFall`);
+    /// every other piece upright. A king's pivot never changes, so only its angle moves.
+    private func fallPose(of placed: PlacedPiece, column: Int) -> (angle: Angle, pivot: UnitPoint) {
+        guard placed.piece.kind == .king else { return (.zero, .center) }
+        let turn: CGFloat = column < 4 ? 1 : -1
+        let footY: CGFloat = theme.spritePieces ? 0.5 + SpriteFrame.of(theme.imageName(for: placed.piece)).lift : 0.9
+        let fallen = shownEnding?.loser == placed.piece.color
+        return (.degrees(fallen ? Double(80 * turn) : 0), UnitPoint(x: 0.5 + 0.2 * turn, y: footY))
     }
 
     /// The move dots again, faintly over the pieces, so a dot behind a tall piece's head
@@ -486,6 +569,94 @@ enum MoveFeel: Equatable {
         case .capture: return .impact(weight: .medium)
         case .bigCapture: return heavy ? .impact(weight: .heavy) : .impact(weight: .medium)
         case .check: return .impact(flexibility: .rigid, intensity: 0.8)
+        }
+    }
+}
+
+/// How a game's ending feels in the hand, once it has been seen: the bright rise of a win, one
+/// low thud for a loss, two even taps for a draw.
+enum EndFeel: Equatable {
+    case won, lost, drawn
+
+    /// The ending from the side of `player`.
+    init(_ ending: BoardEnding, player: Piece.Color) {
+        switch ending {
+        case .fallen(let loser): self = loser == player ? .lost : .won
+        case .drawn: self = .drawn
+        }
+    }
+
+    var feedback: SensoryFeedback {
+        switch self {
+        case .won: return .success
+        case .lost: return .impact(weight: .heavy)
+        case .drawn: return .impact(weight: .medium)
+        }
+    }
+
+    /// A draw's second tap comes this long after its first.
+    static let echoGap: TimeInterval = 0.13
+}
+
+/// The end of a game felt in the hand, the moment its ending has been seen on the board
+/// (`MatchController.endingDelay`): on the flat board and the 3D one alike, for a win, a loss
+/// and a draw. A game that was already over when it was opened is not felt again.
+private struct EndingFeel: ViewModifier {
+    let match: MatchController
+
+    @AppStorage("haptics") private var hapticsOn = true
+    /// The feel of the latest ending seen, and how many there have been.
+    @State private var felt: Felt?
+    /// Bumps for a draw's second tap.
+    @State private var echoes = 0
+
+    private struct Felt: Equatable {
+        let count: Int
+        let feel: EndFeel
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .sensoryFeedback(trigger: felt) { _, new in
+                guard hapticsOn, let new else { return nil }
+                return new.feel.feedback
+            }
+            .sensoryFeedback(trigger: echoes) { _, _ in
+                hapticsOn ? EndFeel.drawn.feedback : nil
+            }
+            .onChange(of: match.ending) { _, ending in
+                guard let ending, match.endingIsLive else { return }
+                let feel = EndFeel(ending, player: match.setup.playerColor)
+                let wait = match.endingDelay
+                let number = match.gameNumber
+                Task { @MainActor in
+                    try? await Task.sleep(for: .seconds(wait))
+                    // A new game started in the meantime is not this one.
+                    guard match.gameNumber == number, match.ending == ending else { return }
+                    felt = Felt(count: (felt?.count ?? 0) + 1, feel: feel)
+                    guard feel == .drawn else { return }
+                    try? await Task.sleep(for: .seconds(EndFeel.echoGap))
+                    echoes += 1
+                }
+            }
+    }
+}
+
+extension MatchController {
+    /// Tells the match which board it is drawn on, so what is heard and felt lands with what is
+    /// seen: the 3D board's pieces take a moment to touch down and its king a while to fall, the
+    /// flat board's are quicker. The clocks for a move landing, a mated king falling and an
+    /// ending decided off the board (`landingDelay`, `finaleDelay`, `restDelay`).
+    func keepTime(threeD: Bool) {
+        let game = self.game
+        if threeD {
+            landingDelay = { move in SculptedBoardScene.landingDelay(for: move, in: game) }
+            finaleDelay = { move in SculptedBoardScene.finaleDelay(for: move, in: game) }
+            restDelay = { decisive in decisive ? SculptedBoardScene.finaleDelay(afterLanding: 0) : MatchController.drawBeat }
+        } else {
+            landingDelay = { move in BoardView.flatLandingDelay(for: move, in: game) }
+            finaleDelay = { move in BoardView.flatFinaleDelay(afterLanding: BoardView.flatLandingDelay(for: move, in: game)) }
+            restDelay = { decisive in decisive ? BoardView.flatFinaleDelay(afterLanding: 0) : MatchController.drawBeat }
         }
     }
 }

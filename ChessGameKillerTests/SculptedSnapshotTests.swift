@@ -271,6 +271,84 @@ final class SculptedSnapshotTests: XCTestCase {
         window.isHidden = true
     }
 
+    /// A game decided away from the board (a resignation, the clock) ends on the board all the
+    /// same: the losing king goes over and the lights drop, tilted and from above, where the
+    /// cut-out king turns onto its side. The next game stands it back up in the full studio.
+    func testAKingLaidDownOnEveryBoard() throws {
+        for framing in [SculptedCamera.Framing.standing, .seated] {
+            let view = framing == .standing ? "tilted" : "above"
+            var before = SculptedBoardState(pieces: Self.pieces, lastMove: LastMove(from: .g8, to: .f6))
+            before.framing = framing
+            let (scene, window) = try stage(before)
+            var after = before
+            after.finale = SculptedFinale(kingID: Square.e1.rawValue, square: .e1)
+            scene.apply(after, animated: true)
+            // The king is down, the lights have dropped and the camera has leaned in.
+            RunLoop.main.run(until: Date().addingTimeInterval(SculptedBoardScene.finaleDelay(afterLanding: 0) + 1.2))
+            try save(scene.snapshot(), "ending-3d-king-down-\(view)")
+            scene.apply(before, animated: true)
+            RunLoop.main.run(until: Date().addingTimeInterval(1.2))
+            try save(scene.snapshot(), "ending-3d-next-game-\(view)")
+            window.isHidden = true
+        }
+    }
+
+    /// A drawn game: nobody's king falls. A soft light gathers under each king and the studio
+    /// dims halfway, tilted and from above.
+    func testADrawOnEveryBoard() throws {
+        for framing in [SculptedCamera.Framing.standing, .seated] {
+            var before = SculptedBoardState(pieces: Self.pieces, lastMove: LastMove(from: .g8, to: .f6))
+            before.framing = framing
+            let (scene, window) = try stage(before)
+            var after = before
+            after.truce = SculptedTruce(squares: [.e1, .e8])
+            scene.apply(after, animated: true)
+            RunLoop.main.run(until: Date().addingTimeInterval(1.8))
+            try save(scene.snapshot(), "ending-3d-draw-\(framing == .standing ? "tilted" : "above")")
+            window.isHidden = true
+        }
+    }
+
+    /// The lights say how a game ended: all the way down around a fallen king, halfway for a
+    /// draw, and back up for the next game. Each ending here is one that was over before its
+    /// board was drawn (a finished game opened again), so it is simply there, with no fall to
+    /// watch and the camera where it always is. The stone is read where nothing stands.
+    func testTheLightsFollowTheEnding() throws {
+        for framing in [SculptedCamera.Framing.standing, .seated] {
+            let view = framing == .standing ? "tilted" : "above"
+            var plain = SculptedBoardState(pieces: Self.pieces)
+            plain.framing = framing
+            let (scene, window) = try stage(plain)
+            let bright = try XCTUnwrap(Self.stone(in: scene.snapshot(), of: scene))
+
+            var lost = plain
+            lost.finale = SculptedFinale(kingID: Square.e8.rawValue, square: .e8, settled: true)
+            scene.apply(lost, animated: true)
+            RunLoop.main.run(until: Date().addingTimeInterval(1.0))
+            let kingDown = scene.snapshot()
+            try save(kingDown, "ending-3d-opened-king-down-\(view)")
+            let low = try XCTUnwrap(Self.stone(in: kingDown, of: scene))
+
+            scene.apply(plain, animated: true)
+            RunLoop.main.run(until: Date().addingTimeInterval(1.2))
+            let again = try XCTUnwrap(Self.stone(in: scene.snapshot(), of: scene))
+
+            var drawn = plain
+            drawn.truce = SculptedTruce(squares: [.e1, .e8], settled: true)
+            scene.apply(drawn, animated: true)
+            RunLoop.main.run(until: Date().addingTimeInterval(1.0))
+            let draw = scene.snapshot()
+            try save(draw, "ending-3d-opened-draw-\(view)")
+            let half = try XCTUnwrap(Self.stone(in: draw, of: scene))
+
+            XCTAssertGreaterThan(bright, 0.03, "\(view): the board drew")
+            XCTAssertLessThan(half, bright * 0.97, "\(view): a draw dims the studio")
+            XCTAssertLessThan(low, half * 0.97, "\(view): a fallen king dims it further")
+            XCTAssertEqual(again, bright, accuracy: bright * 0.04, "\(view): the next game has the full studio back")
+            window.isHidden = true
+        }
+    }
+
     /// Bxd8: a queen taken slows the move, lands with a puff of dust and shakes the board.
     func testBigCaptureInMotion() throws {
         let fen = "r2qk2r/ppp2ppp/2n2n2/3pp1B1/1b2P3/2NP1N2/PPP2PPP/R2QKB1R w KQkq - 0 7"
@@ -379,6 +457,19 @@ final class SculptedSnapshotTests: XCTestCase {
         guard drawn else { return nil }
         let alpha = max(CGFloat(bytes[3]) / 255, 0.001)
         return (CGFloat(bytes[0]) / 255 / alpha, CGFloat(bytes[1]) / 255 / alpha, CGFloat(bytes[2]) / 255 / alpha)
+    }
+
+    /// How bright the stone is where nothing stands and neither king's light reaches, from 0 to 1:
+    /// four empty squares at the edges of the Italian Game (two light, two dark), averaged.
+    private static func stone(in image: UIImage, of scene: SculptedBoardScene) -> CGFloat? {
+        let size = scene.view.bounds.size
+        var total: CGFloat = 0
+        for square in [Square.a4, .a5, .h4, .h5] {
+            let point = scene.camera.screenPoint(SculptedCamera.position(of: square), in: size)
+            guard let pixel = color(of: image, at: point, in: size) else { return nil }
+            total += (pixel.red + pixel.green + pixel.blue) / 3
+        }
+        return total / 4
     }
 
     /// A square piece of the picture, by fractions of its size, at full resolution.

@@ -138,18 +138,9 @@ struct ContentView: View {
     /// The Ashen King's game, or the Cub's, is on screen with nothing over it: turned sideways,
     /// the phone shows his hall or the forest (`BroadcastView`). Every other screen stays upright.
     private var hallOpen: Bool { BroadcastHall(match.setup.level) != nil && match.hasStarted && !boardCovered }
-    /// Seconds from a game ending until its summary opens: long enough for the losing king to
-    /// fall on the 3D board, and one short beat when nothing on the board is moving (a draw,
-    /// or any ending on a flat board).
-    private var summaryWait: TimeInterval {
-        // Decided off the board: a resignation, the clock, a draw agreed.
-        guard match.outcome == nil, let last = match.game.lastPlayed else {
-            let kingFalls = match.winner != nil && BoardView.playsIn3D(theme, setting: sculpted3D)
-            return kingFalls ? SculptedBoardScene.finaleDelay(afterLanding: 0) + 0.7 : 0.9
-        }
-        if match.game.isCheckmate { return match.finaleDelay(last) + 0.7 }
-        return match.landingDelay(last) + 0.9
-    }
+    /// Seconds from a game ending until its summary opens: once the ending has been seen on
+    /// the board (the losing king is down, a draw's lights have settled), and one beat more.
+    private var summaryWait: TimeInterval { match.endingDelay + 0.7 }
 
     /// Starting a game now would cost the one in progress: the rival it is against, so the
     /// screens that start games can ask first.
@@ -310,9 +301,9 @@ struct ContentView: View {
                 recordGame()
                 // A game played to its end makes the day; resigning before a move doesn't.
                 if match.game.plyCount > 0 { daily.record(.game) }
-                // Let the last move land and the king fall, then open the summary. A game that
-                // ended off the board (a resignation, a draw agreed, a flag) has nothing to
-                // watch, so its summary comes after one short beat.
+                // Let the last move land and the ending play out on the board (the king goes
+                // over for a mate, a resignation or a flag alike; a draw's lights settle),
+                // then open the summary.
                 let number = match.gameNumber
                 let wait = summaryWait
                 Task { @MainActor in
@@ -1348,15 +1339,7 @@ struct ContentView: View {
     /// The move's sound and the end of a game are heard when they are seen: on the 3D board
     /// when the piece touches down and when the mated king has settled.
     private func timeSounds(threeD: Bool) {
-        if threeD {
-            let game = match.game
-            match.landingDelay = { move in SculptedBoardScene.landingDelay(for: move, in: game) }
-            match.finaleDelay = { move in SculptedBoardScene.finaleDelay(for: move, in: game) }
-        } else {
-            let game = match.game
-            match.landingDelay = { move in BoardView.flatLandingDelay(for: move, in: game) }
-            match.finaleDelay = { _ in 0.4 }
-        }
+        match.keepTime(threeD: threeD)
     }
 
     /// Closing the sheet without starting still begins a game, with last time's choices.

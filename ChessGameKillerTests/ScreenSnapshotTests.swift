@@ -14,7 +14,8 @@ final class ScreenSnapshotTests: XCTestCase {
     private var saved: [String: Any?] = [:]
 
     override func setUp() async throws {
-        for key in ["boardTheme", "matchRival", "sculpted3D", "showBestMoves", "showSecondBest", "rivalBanter"] {
+        for key in ["boardTheme", "matchRival", "sculpted3D", "showBestMoves", "showSecondBest", "rivalBanter",
+                    BoardTilt.storageKey] {
             saved[key] = defaults.object(forKey: key)
         }
         // The rival's greeting would stand in for its line in every picture.
@@ -115,6 +116,68 @@ final class ScreenSnapshotTests: XCTestCase {
             match.tap(.a1)
         }, settle: 4)
         XCTAssertTrue(match.isOver)
+    }
+
+    /// Every way a game ends is acted out on the game screen's board, not only a mate. On the
+    /// tilted 3D board the player gives up and their own king goes over (drawn before the
+    /// summary opens, then with it). Seen from above, a mate turns the cut-out king onto its
+    /// side. A stalemate leaves both kings standing in a soft light, from above and tilted. And
+    /// a flat board lays the king down and lights the kings the same way.
+    func testEveryEndingOnTheGameScreen() throws {
+        defaults.set("gilded", forKey: "boardTheme")
+        defaults.set(false, forKey: "matchRival")
+        // A back-rank mate for Black, the person: Ra1.
+        let mate = try XCTUnwrap(Position(fen: "r5k1/5ppp/8/8/8/8/5PPP/6K1 b - - 0 1"))
+        // Qf7 leaves Black's king nowhere to go: stalemate.
+        let stale = try XCTUnwrap(Position(fen: "7k/8/6K1/8/8/8/8/5Q2 w - - 0 1"))
+        // The Italian Game with White, the person, to move. Set up rather than played, so giving
+        // it up leaves nothing behind in the player's games, army or day.
+        let italian = try XCTUnwrap(Position(fen: "r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/2N2N2/PPPP1PPP/R1BQK2R w KQkq - 6 5"))
+        func game(from position: Position, as color: Piece.Color) -> MatchController {
+            let match = MatchController(engine: nil, sounds: nil)
+            match.chance = { 0 }
+            match.start(MatchController.Setup(opponent: .computer, playerColor: color, level: .beginner), from: position)
+            return match
+        }
+
+        // The tilted 3D board: the player resigns.
+        defaults.set(true, forKey: "sculpted3D")
+        defaults.set(BoardTilt.tilted.rawValue, forKey: BoardTilt.storageKey)
+        for (name, settle) in [("ending-screen-resigned-tilted", 2.2), ("ending-screen-resigned-tilted-summary", 4.5)] {
+            let match = game(from: italian, as: .white)
+            try snapshot(name, match: match, then: { match.resign() }, settle: settle)
+            XCTAssertEqual(match.ending, .fallen(loser: .white))
+        }
+
+        // From above: the player mates, then a stalemate.
+        defaults.set(BoardTilt.flat.rawValue, forKey: BoardTilt.storageKey)
+        let mating = game(from: mate, as: .black)
+        try snapshot("ending-screen-mate-above", match: mating, then: {
+            mating.tap(.a8)
+            mating.tap(.a1)
+        }, settle: 4.5)
+        XCTAssertEqual(mating.ending, .fallen(loser: .white))
+        for tilt in [BoardTilt.flat, .tilted] {
+            defaults.set(tilt.rawValue, forKey: BoardTilt.storageKey)
+            let drawn = game(from: stale, as: .white)
+            try snapshot("ending-screen-draw-\(tilt == .flat ? "above" : "tilted")", match: drawn, then: {
+                drawn.tap(.f1)
+                drawn.tap(.f7)
+            }, settle: 4)
+            XCTAssertEqual(drawn.ending, .drawn)
+        }
+
+        // A flat board (3D pieces off): the player resigns, then a stalemate.
+        defaults.set(false, forKey: "sculpted3D")
+        let lost = game(from: italian, as: .white)
+        try snapshot("ending-screen-resigned-2d", match: lost, wait: 1.5, then: { lost.resign() }, settle: 4)
+        XCTAssertEqual(lost.ending, .fallen(loser: .white))
+        let stalemated = game(from: stale, as: .white)
+        try snapshot("ending-screen-draw-2d", match: stalemated, wait: 1.5, then: {
+            stalemated.tap(.f1)
+            stalemated.tap(.f7)
+        }, settle: 4)
+        XCTAssertEqual(stalemated.ending, .drawn)
     }
 
     /// Hints on and the king tapped, on the whole game screen: castling, the best move, in the
