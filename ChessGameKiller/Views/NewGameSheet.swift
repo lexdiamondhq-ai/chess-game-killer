@@ -326,7 +326,7 @@ struct NewGameSheet: View {
     }
 
     private var playTitle: String {
-        if lockedBy != nil { return lockWords }
+        if let lockedBy { return RivalLadder.lockWords(draftLevel, beat: lockedBy.name.lowercasedFirstWord) }
         if let army, let stake { return "Play for \(army.displayName(of: stake))" }
         if let army, let prisoner { return "Rescue \(army.displayName(of: prisoner))" }
         return "Play \(draftRival.name.lowercasedFirstWord)"
@@ -581,7 +581,7 @@ private struct RivalCard: View {
 
     /// "Beat the hunter or reach 1600": what opens the rival in front.
     private var lockWords: String {
-        RivalLadder.lockWords(draftLevel, beat: lockedBy?.name.lowercasedFirstWord ?? "the rival before")
+        lockedBy.map { RivalLadder.lockWords(after: $0, beat: $0.name.lowercasedFirstWord) } ?? ""
     }
 
     @ViewBuilder
