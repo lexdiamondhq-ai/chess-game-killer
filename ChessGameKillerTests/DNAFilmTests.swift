@@ -23,7 +23,7 @@ final class DNAFilmTests: XCTestCase {
         let url = try XCTUnwrap(DNAFilm.url, "dna-film.mp4 is in the app")
         let film = AVURLAsset(url: url)
         let seconds = try await film.load(.duration).seconds
-        XCTAssertEqual(seconds, 31, accuracy: 1, "Six shots and the last one held")
+        XCTAssertEqual(seconds, 30.5, accuracy: 1, "Six shots and the last one held")
         let picture = try await film.loadTracks(withMediaType: .video)
         let sound = try await film.loadTracks(withMediaType: .audio)
         XCTAssertFalse(picture.isEmpty)
