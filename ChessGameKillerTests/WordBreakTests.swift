@@ -88,5 +88,8 @@ final class WordBreakTests: XCTestCase {
         XCTAssertEqual(TrophyHallView.nameLines("Berserker"), ["Berserker"])
         XCTAssertEqual(TrophyHallView.nameLines("Lionheart"), ["Lionheart"])
         XCTAssertEqual(TrophyHallView.nameLines("Ashen King"), ["Ashen", "King"])
+        // Both lines are always taken, so a long word has no line to wrap onto and shrinks.
+        XCTAssertEqual(TrophyHallView.nameText("Berserker"), "Berserker\n\u{00A0}")
+        XCTAssertEqual(TrophyHallView.nameText("Ashen King"), "Ashen\nKing")
     }
 }

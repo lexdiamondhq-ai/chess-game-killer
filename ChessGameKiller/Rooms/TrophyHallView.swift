@@ -138,6 +138,13 @@ struct TrophyHallView: View {
         name.split(separator: " ").map(String.init)
     }
 
+    /// The name as drawn: a word to a line, and a one-word name gets an empty second line
+    /// so it fills both lines and cannot wrap inside the word.
+    static func nameText(_ name: String) -> String {
+        let lines = nameLines(name)
+        return (lines.count == 1 ? lines + ["\u{00A0}"] : lines).joined(separator: "\n")
+    }
+
     /// How wide each name's column is on a phone this wide: the screen less the page's
     /// edges (16 each side), the card's inside (14 each side) and four gaps of 4, in fifths.
     static func nameColumnWidth(screenWidth: CGFloat, rivals: Int = 5) -> CGFloat {
@@ -161,23 +168,16 @@ struct TrophyHallView: View {
             // its own line that shrinks a little rather than spill "Berserke / r" (Alex,
             // 2026-11-29, on a phone with larger text). Every name keeps room for two lines so
             // the coins line up.
-            Text("Ag\nAg")
+            // One Text with a line per word, so its frame is two lines for every name and the
+            // coins line up. With both lines taken, a word too long for its line has nowhere to
+            // wrap, so it shrinks instead.
+            Text(Self.nameText(rival.shortName))
                 .font(Self.nameFont)
-                .hidden()
-                .overlay(alignment: .top) {
-                    VStack(spacing: 0) {
-                        ForEach(Self.nameLines(rival.shortName), id: \.self) { word in
-                            Text(word)
-                                .lineLimit(1)
-                                .minimumScaleFactor(Self.nameShrink)
-                                .allowsTightening(true)
-                        }
-                    }
-                    .font(Self.nameFont)
-                    .foregroundStyle(beaten ? CastleStyle.ink : CastleStyle.ink2)
-                    .frame(maxWidth: .infinity)
-                }
-                .frame(maxWidth: .infinity)
+                .foregroundStyle(beaten ? CastleStyle.ink : CastleStyle.ink2)
+                .multilineTextAlignment(.center)
+                .lineLimit(2, reservesSpace: true)
+                .minimumScaleFactor(Self.nameShrink)
+                .allowsTightening(true)
                 .dynamicTypeSize(...Self.nameLargestType)
         }
         .frame(maxWidth: .infinity, alignment: .top)
