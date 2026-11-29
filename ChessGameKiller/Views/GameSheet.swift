@@ -11,6 +11,11 @@ struct GameSheet<Content: View>: View {
     let isOpen: Bool
     /// The home indicator's height: the glass runs on under it, past the screen's foot.
     let bottomInset: CGFloat
+    /// Set while a finished game's summary is open in the sheet: how much of the open coach's
+    /// height the sheet takes from the screen. What the summary grows past that stands over the
+    /// foot of the board, so the board keeps its size as the prizes arrive. Nil: the sheet
+    /// takes all the room it needs.
+    var reserve: CGFloat? = nil
     /// Opens the coach (or folds it, from a swipe down).
     let setOpen: (Bool) -> Void
     @ViewBuilder let content: () -> Content
@@ -48,6 +53,13 @@ struct GameSheet<Content: View>: View {
         .padding(.bottom, bottomInset > 0 ? 0 : 8)
         .frame(maxWidth: .infinity)
         .background(alignment: .top) { glass }
+        // A touch on the part of the summary that stands over the board stays in the sheet:
+        // the glass lets touches through, and the board is under it there.
+        .background {
+            if reserve != nil { Color.clear.contentShape(Rectangle()) }
+        }
+        // The open coach's room, with the sheet's own edges around it (the 4 and the 8 above).
+        .frame(height: reserve.map { $0 + 4 + (bottomInset > 0 ? 0 : 8) }, alignment: .bottom)
         .offset(y: stretch)
         // Closed, the whole sheet can be pulled up. Open, the coach's buttons and scrolling
         // keep their own gestures, and its handle folds it away.

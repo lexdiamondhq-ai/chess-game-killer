@@ -42,7 +42,8 @@ struct ContentView: View {
     @State private var trainingDoor: TrainDoor?
     @State private var puzzles = PuzzleStore.live()
     @State private var showingPuzzles = false
-    @State private var army = ArmyStore.live()
+    /// The player's army; the tap tests and CI's pictures can bring a new one (`-showcaseArmy fresh`).
+    @State private var army = Showcase.army() ?? ArmyStore.live()
     @State private var showingArmy = false
     @State private var armyNews: ArmyNews?
     /// Black behind a rival's film as it gives way to its game: the film's last frame cuts to
@@ -177,6 +178,11 @@ struct ContentView: View {
     /// How much of the screen the unfolded coach may take, so the board stays usable under it.
     private static let coachShare: CGFloat = 0.45
     private static let resultShare: CGFloat = 0.53
+    /// A finished game's summary may stand this tall when its prizes need the room (the rating,
+    /// a piece's new name, a rival's coin: Alex's pick, 2026-11-28). What it grows past
+    /// `resultShare` stands over the foot of the board, which keeps its size; a summary with
+    /// little to hand over is as tall as it always was. Past this, its rows scroll.
+    private static let prizesShare: CGFloat = 0.72
 
     // The rows grow with the reader's text size, up to a point, and the board makes room.
     @ScaledMetric(relativeTo: .body) private var scaledPlateHeight: CGFloat = 64
@@ -866,10 +872,10 @@ struct ContentView: View {
             // The army's news floats just above the dock, clear of both players' lines.
             .overlay(alignment: .bottom) {
                 if let news = armyNews {
-                    ArmyNewsBanner(news: news, color: match.setup.playerColor, theme: theme) {
+                    ArmyNewsBanner(news: news, color: match.setup.playerColor, theme: theme, open: {
                         armyNews = nil
                         showingArmy = true
-                    }
+                    })
                     .padding(.horizontal, Self.inset)
                     .padding(.bottom, 8)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -895,10 +901,12 @@ struct ContentView: View {
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 // A finished game gives the result a little more room: the board has had its say.
                 let coachHeight = screen.size.height * (match.isOver ? Self.resultShare : Self.coachShare)
+                // Its summary may grow past that, over the board, as far as its prizes need.
+                let summaryHeight: CGFloat? = match.isOver ? screen.size.height * Self.prizesShare : nil
                 if boardSheet {
-                    gameSheet(coachHeight: coachHeight, bottom: screen.safeAreaInsets.bottom)
+                    gameSheet(coachHeight: coachHeight, summaryHeight: summaryHeight, bottom: screen.safeAreaInsets.bottom)
                 } else {
-                    dock(coachHeight: coachHeight)
+                    dock(coachHeight: coachHeight, summaryHeight: summaryHeight)
                         .frame(maxWidth: Self.dockMaxWidth)
                         .padding(.horizontal, Self.inset)
                         .padding(.top, 8)
@@ -1108,9 +1116,9 @@ struct ContentView: View {
 
     /// The dock: the row of controls around the orb on one floating pane of glass. When the orb
     /// unfolds, the same glass grows to hold the coach.
-    private func dock(coachHeight: CGFloat) -> some View {
+    private func dock(coachHeight: CGFloat, summaryHeight: CGFloat?) -> some View {
         let shape = RoundedRectangle(cornerRadius: coachExpanded ? 30 : Self.dockHeight / 2, style: .continuous)
-        return dockRow(coachHeight: coachHeight)
+        return dockRow(coachHeight: coachHeight, summaryHeight: summaryHeight)
             .glassPane(shape)
             .background {
                 if theme.glows {
@@ -1119,22 +1127,36 @@ struct ContentView: View {
                         .blur(radius: 18)
                 }
             }
+            // A touch on the part of an open summary that stands over the board stays in the dock.
+            .background {
+                if summaryReserve(coachHeight, summaryHeight) != nil { Color.clear.contentShape(shape) }
+            }
+            .frame(height: summaryReserve(coachHeight, summaryHeight), alignment: .bottom)
+    }
+
+    /// While a finished game's summary is open: the room it takes from the screen, which is
+    /// what it always took. What it grows past that, as its prizes arrive, stands over the foot
+    /// of the board, so the board keeps its size. Nil the rest of the time: the dock takes the
+    /// room it needs.
+    private func summaryReserve(_ coachHeight: CGFloat, _ summaryHeight: CGFloat?) -> CGFloat? {
+        coachExpanded && summaryHeight != nil ? coachHeight : nil
     }
 
     /// The board style's dock: the home's glass sheet across the foot of the screen, with the
     /// same controls. Pulled up, the coach unfolds into it.
-    private func gameSheet(coachHeight: CGFloat, bottom: CGFloat) -> some View {
-        GameSheet(theme: theme, isOpen: coachExpanded, bottomInset: bottom, setOpen: { opened in
+    private func gameSheet(coachHeight: CGFloat, summaryHeight: CGFloat?, bottom: CGFloat) -> some View {
+        GameSheet(theme: theme, isOpen: coachExpanded, bottomInset: bottom,
+                  reserve: summaryReserve(coachHeight, summaryHeight), setOpen: { opened in
             setCoach(expanded: opened)
         }) {
-            dockRow(coachHeight: coachHeight)
+            dockRow(coachHeight: coachHeight, summaryHeight: summaryHeight)
         }
         .padding(.top, 8)
     }
 
     /// Your line on the left of the orb, three controls on its right. They step aside while the orb is wide.
     /// No glass of its own: it sits on the dock's.
-    private func dockRow(coachHeight: CGFloat) -> some View {
+    private func dockRow(coachHeight: CGFloat, summaryHeight: CGFloat?) -> some View {
         ZStack {
             HStack(spacing: 0) {
                 // Your line ("Your move", captures, clock) in bold green, in place of the card
@@ -1174,7 +1196,9 @@ struct ContentView: View {
             .opacity(coachIsWide ? 0 : 1)
             .scaleEffect(coachIsWide ? 0.92 : 1)
             .allowsHitTesting(!coachIsWide)
-            CoachOrb(match: match, theme: theme, isExpanded: $coachExpanded, expandedMaxHeight: coachHeight,
+            CoachOrb(match: match, theme: theme, isExpanded: $coachExpanded,
+                     expandedMaxHeight: summaryHeight ?? coachHeight,
+                     expandedMinHeight: summaryHeight == nil ? nil : coachHeight,
                      newGame: homeScreenOn ? nil : { showingNewGame = true },
                      home: homeScreenOn ? { goHome() } : nil, showGames: { showingGames = true },
                      talk: { openTalk() }, analyze: {

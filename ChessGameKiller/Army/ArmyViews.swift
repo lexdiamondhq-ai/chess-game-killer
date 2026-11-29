@@ -115,19 +115,32 @@ struct ArmyNewsBanner: View {
     let theme: BoardTheme
     /// Opens the army. Nil: a row to read, as in the end-of-game summary.
     let open: (() -> Void)?
+    /// Asks for a new name, on the summary's row for a piece that has just earned one (Alex's
+    /// pick, 2026-11-28: "you can rename it right there"). Nil: no pencil.
+    var rename: (() -> Void)? = nil
 
     var body: some View {
         if let open {
             Button(action: open) { row(opens: true) }
                 .buttonStyle(.plain)
                 .accessibilityHint("Opens your army")
+        } else if let rename {
+            // The whole row is the button, so the pencil is easy to hit: the card's glass
+            // takes no touch of its own.
+            Button(action: rename) {
+                row(opens: false, renames: true)
+                    .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(news.headline). Rename it")
+            .accessibilityHint("Asks for a new name")
         } else {
             row(opens: false)
                 .accessibilityElement(children: .combine)
         }
     }
 
-    private func row(opens: Bool) -> some View {
+    private func row(opens: Bool, renames: Bool = false) -> some View {
         let piece = Piece(news.slot.kind, color: color, square: .a1)
         // This banner is drawn only on the game screen, which is always dark: the board's colors.
         let tint = news.rank.color(for: piece, theme: theme)
@@ -143,7 +156,7 @@ struct ArmyNewsBanner: View {
                         .font(.app(.subheadline, weight: .semibold))
                         .foregroundStyle(.primary)
                         .multilineTextAlignment(.leading)
-                    if let rule = news.rule {
+                    if let rule = news.rule ?? (renames ? "Keep it, or tap to rename it." : nil) {
                         Text(rule)
                             .font(.app(.caption))
                             .foregroundStyle(.secondary)
@@ -156,6 +169,12 @@ struct ArmyNewsBanner: View {
                     Image(systemName: "chevron.right")
                         .font(.app(.footnote, weight: .bold))
                         .foregroundStyle(.secondary)
+                } else if renames {
+                    // The army page's own pencil.
+                    Image(systemName: "pencil.circle.fill")
+                        .font(.app(.title3))
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
                 }
             }
             .padding(.horizontal, 14)

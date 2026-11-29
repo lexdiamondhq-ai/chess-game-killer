@@ -133,7 +133,9 @@ enum HintsIntroduction {
 ///
 /// Other arguments: `-showcaseLook midnight` (any look's id), `-showcase3D NO`,
 /// `-showcaseRival 1000s` (a crowd), `-showcaseClock 15+10` (or `none`), `-showcaseCoach open`,
-/// `-showcaseHome YES` (the home, with that game under way).
+/// `-showcaseHome YES` (the home, with that game under way), `-showcaseMoves e2e4-e7e5-d1h5`
+/// (the game's moves so far, in place of the usual fourteen), `-showcaseArmy fresh` (an army
+/// that has fought no game, kept in memory).
 /// `-showcaseGames YES`, with or without `-showcase game`, lists a few friend and online games
 /// on the home's Current games.
 /// The look and the 3D switch are saved as settings, so the screen draws exactly as it would for a player.
@@ -163,7 +165,7 @@ struct Showcase {
         setup.timeControl = defaults.string(forKey: "showcaseClock").flatMap(TimeControl.init(rawValue:)) ?? .rapid10
         let match = MatchController(engine: StockfishEngine.shared, sounds: nil)
         match.start(setup)
-        for move in moves {
+        for move in line(defaults) ?? moves {
             _ = match.game.playEngineMove(move)
         }
         return Showcase(match: match, coachOpen: defaults.string(forKey: "showcaseCoach") == "open",

@@ -13,6 +13,8 @@ enum HandTap: Equatable {
     case knock(UIImpactFeedbackGenerator.FeedbackStyle, strength: CGFloat = 1)
     /// The bright rise of a win.
     case success
+    /// The two-beat stumble of bad news.
+    case warning
 
     static let light = HandTap.knock(.light)
     static let medium = HandTap.knock(.medium)
@@ -38,7 +40,7 @@ extension HandTap {
         for tap in taps {
             switch tap {
             case .knock(let style, _): knocker(style).prepare()
-            case .success: herald.prepare()
+            case .success, .warning: herald.prepare()
             }
         }
     }
@@ -49,6 +51,7 @@ extension HandTap {
         switch self {
         case .knock(let style, let strength): Self.knocker(style).impactOccurred(intensity: strength)
         case .success: Self.herald.notificationOccurred(.success)
+        case .warning: Self.herald.notificationOccurred(.warning)
         }
     }
 }

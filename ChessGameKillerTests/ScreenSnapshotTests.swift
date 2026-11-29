@@ -15,7 +15,7 @@ final class ScreenSnapshotTests: XCTestCase {
 
     override func setUp() async throws {
         for key in ["boardTheme", "matchRival", "sculpted3D", "showBestMoves", "showSecondBest", "rivalBanter",
-                    BoardTilt.storageKey] {
+                    "showcaseDNA", "showcaseArmy", BoardTilt.storageKey] {
             saved[key] = defaults.object(forKey: key)
         }
         // The rival's greeting would stand in for its line in every picture.
@@ -178,6 +178,40 @@ final class ScreenSnapshotTests: XCTestCase {
             stalemated.tap(.f7)
         }, settle: 4)
         XCTAssertEqual(stalemated.ending, .drawn)
+    }
+
+    /// The prizes a game ends with, on its summary (Alex's pick, 2026-11-28): the showcase's
+    /// player mates the Cub with the queen. The rating's card, the Piece of the Match, the
+    /// queen's new name with its pencil, and the Cub's coin for the Trophy Hall. Here they are
+    /// all there at once; in the app they arrive one at a time (`PrizesTapTests` waits for each).
+    /// Drawn twice: at the phone's size, where the summary stands over the foot of the board and
+    /// its last rows wait under the fold, and in a taller window that has room for all four.
+    func testThePrizesOfAGame() throws {
+        defaults.set("gilded", forKey: "boardTheme")
+        defaults.set(false, forKey: "matchRival")
+        defaults.set(false, forKey: "sculpted3D")
+        // The showcase's saved games and an army that has fought no game, both kept in memory:
+        // the prizes are the same every time, and the game leaves nothing behind in the host's own.
+        defaults.set("YES", forKey: "showcaseDNA")
+        defaults.set("fresh", forKey: "showcaseArmy")
+        let windows: [(name: String, size: CGSize?)] = [
+            ("ending-screen-prizes", nil),
+            ("ending-screen-prizes-all", CGSize(width: 430, height: 1_150)),
+        ]
+        for window in windows {
+            let match = MatchController(engine: nil, sounds: nil)
+            match.chance = { 0 }
+            match.start(MatchController.Setup(opponent: .computer, playerColor: .white, level: .beginner))
+            // 1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6, and the queen mates on f7.
+            for move in ["e2e4", "e7e5", "d1h5", "b8c6", "f1c4", "g8f6"] {
+                XCTAssertTrue(match.game.playEngineMove(move), "\(move) should be legal")
+            }
+            try snapshot(window.name, match: match, size: window.size, wait: 1.5, then: {
+                match.tap(.h5)
+                match.tap(.f7)
+            }, settle: 4.5)
+            XCTAssertEqual(match.ending, .fallen(loser: .black))
+        }
     }
 
     /// Hints on and the king tapped, on the whole game screen: castling, the best move, in the
