@@ -143,7 +143,7 @@ struct GameSheet<Content: View>: View {
 struct SummaryVeil: View {
     let theme: BoardTheme
     let room: CGFloat
-    /// The pane's top corners.
+    /// The pane's corners.
     let radius: CGFloat
 
     /// How much of the board's light the veil takes.
@@ -152,10 +152,14 @@ struct SummaryVeil: View {
     var body: some View {
         GeometryReader { geo in
             let over: CGFloat = max(0, geo.size.height - room)
-            UnevenRoundedRectangle(topLeadingRadius: radius, topTrailingRadius: radius, style: .continuous)
+            // The pane's own shape, cut off where the summary's own room begins: a veil only as
+            // tall as what it covers would round its corners tighter than the glass and show past them.
+            RoundedRectangle(cornerRadius: radius, style: .continuous)
                 .fill(theme.screenIsDark ? Color.black : Color.white)
                 .opacity(Self.strength)
-                .frame(height: over)
+                .mask(alignment: .top) {
+                    Rectangle().frame(height: over)
+                }
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
