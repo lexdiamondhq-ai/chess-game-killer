@@ -180,9 +180,12 @@ final class CoachReactions: Reacting {
     }
 
     private static func setPreviewAudio(_ on: Bool) {
+        // The app's own music rests under the hello, before the sound goes out loud: on a
+        // silenced phone it would otherwise burst out with the voice. It comes back after.
+        if on { SoundBoss.shared.hello(true) }
         let session = AVAudioSession.sharedInstance()
         try? session.setCategory(previewAudio(on: on), options: [.mixWithOthers])
-        if on { try? session.setActive(true) }
+        if on { try? session.setActive(true) } else { SoundBoss.shared.hello(false) }
     }
 
     func stop() {

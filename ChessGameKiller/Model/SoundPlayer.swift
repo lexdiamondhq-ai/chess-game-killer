@@ -103,9 +103,27 @@ final class SoundPlayer: SoundPlaying {
     /// Longer cues fading out, to be stopped once they are silent.
     private var fading: Set<GameSound> = []
 
+    /// Told when the phone's sound has restarted under the app.
+    private var resetObserver: NSObjectProtocol?
+
     private init() {
         // Ambient: respects the silent switch and mixes with the player's music.
         try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
+        loadPlayers()
+        // Should the phone's sound restart under the app, every player made before it is dead:
+        // they are made again, as the music's are (`HomeMusic.watchTheSound`). Before, the
+        // pieces stayed silent until the app was opened afresh.
+        resetObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.mediaServicesWereResetNotification, object: AVAudioSession.sharedInstance(),
+            queue: .main
+        ) { _ in
+            MainActor.assumeIsolated { SoundPlayer.shared.loadPlayers() }
+        }
+    }
+
+    private func loadPlayers() {
+        players = [:]
+        fading = []
         // A move and a capture play the soft tocks (`takes(of:)`), so their own older takes
         // are never heard: leaving them out spares two dozen players at launch.
         for sound in GameSound.allCases where sound != .move && sound != .capture {
@@ -178,6 +196,8 @@ final class SoundPlayer: SoundPlaying {
         } else {
             player.play()
         }
+        // A rival's theme steps back under a check's two knocks, so they are heard clean.
+        if sound == .check { SoundBoss.shared.stepBack(after: delay) }
     }
 
     func stopAll(fade: TimeInterval) {

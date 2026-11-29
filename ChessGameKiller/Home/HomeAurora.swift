@@ -268,9 +268,9 @@ struct HomeAuroraView: View {
                     .accessibilityIdentifier("homeMusicProbe")
             }
         }
-        .onAppear { music.homeAppeared() }
+        .onAppear { SoundBoss.shared.homeIsUp(true) }
         .onDisappear {
-            music.homeDisappeared()
+            SoundBoss.shared.homeIsUp(false)
             // Back on Home, the board stands one move behind the clock again and plays it.
             boardFrame = nil
         }

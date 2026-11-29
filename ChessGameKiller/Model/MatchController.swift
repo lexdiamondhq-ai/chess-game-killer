@@ -247,6 +247,15 @@ final class MatchController {
         return game.winner
     }
 
+    /// How the fight is going for the rival, the side the person doesn't play, from the pieces
+    /// on the board and the coach's judgment of the position when there is one. Its card, its
+    /// words and its music all follow this one reading, so they always agree.
+    var rivalMood: RivalMood {
+        let rival = setup.playerColor.opposite
+        let chances = evaluation.map { rival == .white ? $0.winningChances : -$0.winningChances }
+        return RivalMood(lead: game.materialLead(for: rival), chances: chances)
+    }
+
     /// How the finished game is shown on its board: whose king goes over, or a draw. Nil while
     /// the game is still going.
     var ending: BoardEnding? {

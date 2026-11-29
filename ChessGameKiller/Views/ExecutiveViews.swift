@@ -29,8 +29,7 @@ struct ExecutivePlate: View {
     /// How the fight is going for the rival: its card and its words follow it (Alex, 2026-11-14).
     private var mood: RivalMood {
         guard speaksInBlood, !match.isOver else { return .even }
-        let chances = match.evaluation.map { color == .white ? $0.winningChances : -$0.winningChances }
-        return RivalMood(lead: match.game.materialLead(for: color), chances: chances)
+        return match.rivalMood
     }
     /// The line under the rival's name (its taunt, remarks and captures) is half again as large
     /// as the rest (Alex, 2026-11-08).

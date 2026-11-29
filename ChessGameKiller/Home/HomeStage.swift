@@ -143,10 +143,10 @@ struct HomeStageView: View {
         .sensoryFeedback(.impact(weight: .light), trigger: fanned) { _, _ in hapticsOn }
         .sensoryFeedback(.impact(weight: .medium), trigger: swooping) { _, now in now && hapticsOn }
         .onAppear {
-            music.homeAppeared()
+            SoundBoss.shared.homeIsUp(true)
             if dive > 0 { settle() }
         }
-        .onDisappear { music.homeDisappeared() }
+        .onDisappear { SoundBoss.shared.homeIsUp(false) }
     }
 
     // MARK: The way to a board

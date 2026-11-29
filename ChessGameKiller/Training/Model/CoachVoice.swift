@@ -103,8 +103,11 @@ final class CoachVoice: NSObject {
     }
 
     /// Sets the audio up for the coach to talk: music and podcasts turn down while it does, and
-    /// the ring switch is respected unless "Speak on silent" is on.
+    /// the ring switch is respected unless "Speak on silent" is on. The app's own music rests
+    /// first, so the coach is heard alone, and so "Speak on silent" never lets the music out
+    /// loud on a silenced phone along with the voice.
     func beginLesson() {
+        SoundBoss.shared.voice(true)
         let session = AVAudioSession.sharedInstance()
         let wanted = Self.lessonAudio(speaksOnSilent: speaksOnSilent)
         do {
@@ -127,16 +130,17 @@ final class CoachVoice: NSObject {
         let session = AVAudioSession.sharedInstance()
         try? session.setActive(false, options: .notifyOthersOnDeactivation)
         try? session.setCategory(.ambient, options: [.mixWithOthers])
+        SoundBoss.shared.voice(false)
         Self.pickUpMusic()
     }
 
     /// Handing the sound back can stop the app's own music (a rival's theme, Home's strings)
-    /// though its screen is still up: a moment later, whichever should be playing starts again.
+    /// though its screen is still up: a moment later, whichever should be playing starts again
+    /// (the sound boss knows which, and waits if the microphone has the sound by then).
     static func pickUpMusic() {
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(300))
-            RivalTheme.shared.pickUp()
-            HomeMusic.shared.pickUp()
+            SoundBoss.shared.pickUp()
         }
     }
 

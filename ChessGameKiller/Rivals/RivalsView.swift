@@ -119,7 +119,8 @@ struct RivalsHall: View {
         .preferredColorScheme(.dark)
         .statusBarHidden(showing != nil || playing != nil)
         .onAppear {
-            HomeMusic.shared.setCovered(true)
+            // The hall has its films' sound: the app's music rests under it.
+            SoundBoss.shared.cover(.hall, true)
             if showing == nil { playFilm(selected) }
         }
         .onDisappear {
@@ -127,7 +128,7 @@ struct RivalsHall: View {
             // again. Without this the move sounds and the bells kept playing aloud on a silenced
             // phone whenever Home music or the rival themes were off (audit, 2026-11-11).
             try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
-            HomeMusic.shared.setCovered(false)
+            SoundBoss.shared.cover(.hall, false)
         }
         .onChange(of: selected) { _, level in
             watched = nil

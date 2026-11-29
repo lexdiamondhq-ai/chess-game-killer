@@ -296,7 +296,6 @@ struct ContentView: View {
             }
             .onChange(of: match.isOver) { _, over in
                 guard over else { return }
-                RivalTheme.shared.stop(fade: 2)
                 recordArmy()
                 recordGame()
                 // A game played to its end makes the day; resigning before a move doesn't.
@@ -316,15 +315,16 @@ struct ContentView: View {
             .environment(\.polishMetal, theme.polishMetal)
     }
 
-    /// A screen is open over Home: training, today's move, puzzles, games, the army, a lesson,
-    /// a session, Leo, Analyze, or a game with a person.
+    /// A screen is open over Home or over the game, and the music rests under it (`SoundBoss`):
+    /// training, today's move, puzzles, games, the army, a lesson, a session, Leo, Analyze, or a
+    /// game with a person.
     private var coversHome: Bool {
         showingTraining || showingDaily || showingPuzzles || showingGames || showingArmy
             || coach.presentedLesson != nil || coach.presentedSession != nil || talk != nil || showingAnalyze
             // The intro film: Home's strings rest under Leo's voice.
             || introAfterWelcome != nil
-            // A game with a friend, a daily game or an online one has no music of its own, and
-            // Home's strings don't play on under it.
+            // A game with a friend, a daily game or an online one has no music of its own:
+            // neither Home's strings nor a rival's theme play on under it.
             || challenges?.isPresenting == true
     }
 
@@ -413,8 +413,9 @@ struct ContentView: View {
             }
             .animation(.easeInOut(duration: 0.35), value: theme.id)
             .onChange(of: coversHome, initial: true) { _, covers in
-                // Home's music rests under any screen opened over it, so Leo is heard alone.
-                HomeMusic.shared.setCovered(covers)
+                // The music rests under any screen opened over it, Home's strings and a rival's
+                // theme alike, so Leo is heard alone.
+                SoundBoss.shared.cover(.screen, covers)
             }
             .sheet(isPresented: $showingNewGame, onDismiss: startIfNeeded) {
                 NewGameSheet(theme: theme, forfeits: forfeits, start: { setup in
@@ -486,13 +487,13 @@ struct ContentView: View {
             // The game under way on the Lock Screen and in the Dynamic Island.
             .modifier(LiveGameFollow(match: match))
             .modifier(KeepsGame(match: match))
+            // A rival's theme plays while his game is on this screen, and follows the fight.
+            .modifier(FollowsTheFight(match: match, atBoard: !showingHome))
             .onChange(of: match.reelLog.count) { _, _ in
                 // The last grades can land just after the game ends.
                 if match.isOver { recordGame() }
             }
             .onChange(of: match.gameNumber) { _, _ in
-                // Every rival game plays its rival's theme, rematches too.
-                RivalTheme.shared.gameStarted(match.setup)
                 coach.gameStarted()
                 announceGrudge()
                 // Nothing on screen carries over from the last game.
@@ -532,11 +533,7 @@ struct ContentView: View {
                 if presenting {
                     closeCovers()
                     showingDaily = false
-                    // A rival's theme belongs to his game: it rests under a game with a person.
-                    RivalTheme.shared.stop(fade: 0.6)
                 } else {
-                    // Back on a rival game still under way: its theme picks up again.
-                    if !showingHome, match.hasStarted, !match.isOver { RivalTheme.shared.resume(match.setup) }
                     if DailyLink.pending {
                         // Today's Move was asked for during a friend game: it opens now that the game has closed.
                         openDaily()
@@ -807,17 +804,12 @@ struct ContentView: View {
         } else {
             showingHome = false
         }
-        // Back to a rival game under way: its theme picks up where going home faded it. Under a
-        // game with a person (the rival game's Lock Screen tile was tapped during one) it waits
-        // until that game closes.
-        if match.hasStarted, !match.isOver, challenges?.isPresenting != true { RivalTheme.shared.resume(match.setup) }
     }
 
     private func goHome() {
         setCoach(expanded: false)
         // A victory theme still playing fades as the game leaves the screen.
         SoundPlayer.shared.stopAll(fade: 0.4)
-        RivalTheme.shared.stop(fade: 0.6)
         homeRises = true
         homeTab = .today
         withAnimation(.easeInOut(duration: 0.35)) {
@@ -1194,7 +1186,6 @@ struct ContentView: View {
                      faceNext: { level in
                          // The victory theme gives way to the next rival's film.
                          SoundPlayer.shared.stopAll(fade: 0.4)
-                         RivalTheme.shared.stop(fade: 0.6)
                          nextRivalFilm = NextRivalFilm(id: level, setup: match.setup)
                      })
                 .padding(.horizontal, coachExpanded ? 0 : 6)
