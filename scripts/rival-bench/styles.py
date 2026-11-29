@@ -85,3 +85,9 @@ style("l4", level="lionheart", weights=LION2, down=25, up=25, edge=0.5,
 # so two softer ones: an even weaker endgame, or his own opening. =====
 style("c5", level="cub", weights=CUB, down=25, up=25, edge=0.5, skill={"opening": 4, "middle": 4, "end": 1})
 style("c6", level="cub", weights=CUB, down=25, up=25, edge=0.5, skill={"opening": 3, "middle": 4, "end": 2})
+
+# Over 2,000 games the Berserker's b5 came out a little soft (0.466), so his endgame closer to his own.
+style("b9", level="berserker", weights=BERSERK, down=25, up=25, leeway={"sacrifice": 60}, edge=0.5,
+      skill={"opening": 12, "middle": 12, "end": 10})
+style("b10", level="berserker", weights=BERSERK, down=25, up=25, leeway={"sacrifice": 60}, edge=0.5,
+      skill={"opening": 12, "middle": 12, "end": 9})

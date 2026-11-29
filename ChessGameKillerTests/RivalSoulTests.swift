@@ -211,7 +211,7 @@ final class RivalSoulTests: XCTestCase {
         let berserker = MatchController.Level.club
         XCTAssertEqual(berserker.search(in: .opening).skill, 12)
         XCTAssertEqual(berserker.search(in: .middle).skill, 12)
-        XCTAssertEqual(berserker.search(in: .end).skill, 8)
+        XCTAssertEqual(berserker.search(in: .end).skill, 9)
         XCTAssertEqual(berserker.search(in: .end).depth, 5)
         // The Lionheart is the other way round: his endgame is his best.
         XCTAssertGreaterThan(MatchController.Level.expert.search(in: .end).skill, MatchController.Level.expert.search(in: .middle).skill)
@@ -229,7 +229,7 @@ final class RivalSoulTests: XCTestCase {
             }
         }
         XCTAssertEqual(berserker.search(at: start).skill, 12)
-        XCTAssertEqual(berserker.search(at: bishopAndKing).skill, 8)
+        XCTAssertEqual(berserker.search(at: bishopAndKing).skill, 9)
     }
 
     func testHisOwnKindOfMoveIsToldInHisWordsAndInPlainOnes() throws {

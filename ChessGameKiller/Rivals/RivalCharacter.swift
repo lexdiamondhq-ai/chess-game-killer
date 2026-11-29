@@ -48,7 +48,7 @@ struct RivalCharacter: Equatable {
                          "Forgets to hide his king"],
                 style: RivalStyle(likes: [.capture: 2.5, .check: 2.5, .queen: 1, .queenEarly: 1.5, .castle: -1],
                                   down: 25, up: 25, edge: 0.5,
-                                  skill: [.opening: 4, .middle: 4, .end: 2]))
+                                  skill: [.opening: 4, .middle: 4, .end: 1]))
         case .casual:
             // Knows the trail, then loses the scent: knights out, king tucked away, no wild
             // pawn charges, and a long endgame is where he goes astray.
@@ -73,7 +73,7 @@ struct RivalCharacter: Equatable {
                 style: RivalStyle(likes: [.check: 3, .storm: 2.5, .sacrifice: 3, .nearKing: 1.5, .approach: 1,
                                           .capture: 1, .retreat: -2, .castle: -0.5],
                                   likesAdvance: 0.3, down: 25, up: 25, leeway: [.sacrifice: 60], edge: 0.5,
-                                  skill: [.opening: 12, .middle: 12, .end: 8]))
+                                  skill: [.opening: 12, .middle: 12, .end: 9]))
         case .expert:
             // Rules by the hammer, and never yields a square: the middle first, his king shut
             // away, no piece given for nothing, and trades that leave him the better endgame.
