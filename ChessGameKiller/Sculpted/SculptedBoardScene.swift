@@ -216,7 +216,7 @@ final class SculptedBoardScene {
     /// has been set up again stays off.
     private var truceTurn = 0
     /// Where the finale's camera leans in, kept through a resize.
-    private var leanPoint: SIMD3<Float>?
+    private(set) var leanPoint: SIMD3<Float>?
     /// When the red under a king in check shows: as the checking piece lands.
     private var checkShowsAt: Date?
     /// When the red under a mated king gives way to the finale's glow.
@@ -994,7 +994,7 @@ final class SculptedBoardScene {
     // MARK: The finale
 
     /// The losing king tips over slowly and stays down, the studio dims, a warm glow
-    /// gathers under the king and the camera leans in.
+    /// gathers under the king and, from the player's chair, the camera leans in.
     private func playFinale(_ finale: SculptedFinale, after delay: Double, animated: Bool) {
         guard let node = nodes[finale.kingID] else { return }
         fallenID = finale.kingID
@@ -1026,8 +1026,11 @@ final class SculptedBoardScene {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
             guard let self, self.fallenID == finale.kingID else { return }
             self.dim(1, duration: reduce ? 0 : 1.0)
-            // A board turning around keeps its walk.
-            if !reduce, self.cameraNode.action(forKey: "orbit") == nil {
+            // A board turning around keeps its walk. Seen from straight above the camera stays
+            // where it is, as over a flat board: a lean from there turned the whole board
+            // around under the player, upside down for a king on the near side (straight down
+            // has no "up" for the camera to keep).
+            if !reduce, !self.framing.lying, self.cameraNode.action(forKey: "orbit") == nil {
                 let point = SculptedCamera.position(of: finale.square)
                 self.leanPoint = point
                 self.leanIn(toward: point)

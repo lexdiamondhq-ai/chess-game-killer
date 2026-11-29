@@ -274,6 +274,8 @@ final class SculptedSnapshotTests: XCTestCase {
     /// A game decided away from the board (a resignation, the clock) ends on the board all the
     /// same: the losing king goes over and the lights drop, tilted and from above, where the
     /// cut-out king turns onto its side. The next game stands it back up in the full studio.
+    /// The camera leans in from the player's chair only: from straight above it stays where it
+    /// is, as over a flat board (a lean from there turned the board upside down).
     func testAKingLaidDownOnEveryBoard() throws {
         for framing in [SculptedCamera.Framing.standing, .seated] {
             let view = framing == .standing ? "tilted" : "above"
@@ -283,11 +285,15 @@ final class SculptedSnapshotTests: XCTestCase {
             var after = before
             after.finale = SculptedFinale(kingID: Square.e1.rawValue, square: .e1)
             scene.apply(after, animated: true)
-            // The king is down, the lights have dropped and the camera has leaned in.
+            // The king is down, the lights have dropped and the tilted camera has leaned in.
             RunLoop.main.run(until: Date().addingTimeInterval(SculptedBoardScene.finaleDelay(afterLanding: 0) + 1.2))
+            if !UIAccessibility.isReduceMotionEnabled {
+                XCTAssertEqual(scene.leanPoint != nil, framing == .standing, "\(view): only the tilted camera leans in")
+            }
             try save(scene.snapshot(), "ending-3d-king-down-\(view)")
             scene.apply(before, animated: true)
             RunLoop.main.run(until: Date().addingTimeInterval(1.2))
+            XCTAssertNil(scene.leanPoint, "\(view): the next game has the camera back")
             try save(scene.snapshot(), "ending-3d-next-game-\(view)")
             window.isHidden = true
         }
