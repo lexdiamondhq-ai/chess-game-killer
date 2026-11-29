@@ -128,24 +128,28 @@ final class MoveFeelTests: XCTestCase {
     // MARK: The taps of each feel
 
     func testEachFeelHasItsTaps() {
-        func feedbacks(_ feel: MoveFeel, heavy: Bool = false) -> [SensoryFeedback] {
-            feel.taps(heavy: heavy).map(\.feedback)
+        func felt(_ feel: MoveFeel, heavy: Bool = false) -> [HandTap] {
+            feel.taps(heavy: heavy).map(\.tap)
         }
-        XCTAssertEqual(feedbacks(.quiet), [.impact(weight: .light)])
-        XCTAssertEqual(feedbacks(.capture), [.impact(weight: .medium)])
-        XCTAssertEqual(feedbacks(.bigCapture), [.impact(weight: .medium)], "flat, a big capture is like any capture")
-        XCTAssertEqual(feedbacks(.bigCapture, heavy: true), [.impact(weight: .heavy)])
-        XCTAssertEqual(feedbacks(.check), [.impact(flexibility: .rigid, intensity: 0.8)])
+        XCTAssertEqual(felt(.quiet), [.light])
+        XCTAssertEqual(felt(.capture), [.medium])
+        XCTAssertEqual(felt(.bigCapture), [.medium], "flat, a big capture is like any capture")
+        XCTAssertEqual(felt(.bigCapture, heavy: true), [.heavy])
+        XCTAssertEqual(felt(.check), [.knock(.rigid, strength: 0.8)])
         // The heaviest tap there is, on every board.
-        XCTAssertEqual(feedbacks(.mate), [.impact(weight: .heavy)])
-        XCTAssertEqual(feedbacks(.mate, heavy: true), [.impact(weight: .heavy)])
+        XCTAssertEqual(felt(.mate), [.heavy])
+        XCTAssertEqual(felt(.mate, heavy: true), [.heavy])
         // King, then rook; soft, then firm.
-        XCTAssertEqual(feedbacks(.castle), [.impact(weight: .light), .impact(weight: .light, intensity: 0.8)])
-        XCTAssertEqual(feedbacks(.promotion), [.impact(flexibility: .soft, intensity: 0.7), .impact(flexibility: .rigid, intensity: 1)])
+        XCTAssertEqual(felt(.castle), [.light, .knock(.light, strength: 0.8)])
+        XCTAssertEqual(felt(.promotion), [.knock(.soft, strength: 0.7), .knock(.rigid)])
         for heavy in [false, true] {
-            XCTAssertEqual(feedbacks(.castle, heavy: heavy), feedbacks(.castle))
-            XCTAssertEqual(feedbacks(.promotion, heavy: heavy), feedbacks(.promotion))
-            XCTAssertNotEqual(feedbacks(.mate, heavy: heavy), feedbacks(.check, heavy: heavy))
+            XCTAssertEqual(felt(.castle, heavy: heavy), felt(.castle))
+            XCTAssertEqual(felt(.promotion, heavy: heavy), felt(.promotion))
+            XCTAssertNotEqual(felt(.mate, heavy: heavy), felt(.check, heavy: heavy))
+            // A quiet move, a capture and a mate are three different taps.
+            XCTAssertNotEqual(felt(.quiet, heavy: heavy), felt(.capture, heavy: heavy))
+            XCTAssertNotEqual(felt(.capture, heavy: heavy), felt(.mate, heavy: heavy))
+            XCTAssertNotEqual(felt(.quiet, heavy: heavy), felt(.mate, heavy: heavy))
         }
 
         // One tap as the piece lands; a big move's second tap follows it.
@@ -194,6 +198,29 @@ final class MoveFeelTests: XCTestCase {
         XCTAssertEqual(MoveFeel.promotion.taps(landing: 0.05, heavy: true, risen: true).map(\.at), [0, MoveFeel.riseGap])
         // Only a promotion rises.
         XCTAssertEqual(MoveFeel.castle.taps(landing: 0.3, heavy: true, risen: true).map(\.at), [0.3, 0.3 + MoveFeel.castleGap])
+    }
+
+    /// The taps are the game's own, played straight to the phone's engine (`HandTap`). The
+    /// three weights are three different taps wherever the game runs: SwiftUI's own are not (on
+    /// iOS 18 its medium and its heavy compare equal to its light), which is why they are not
+    /// used. Playing one where there is no engine, as here, does nothing.
+    func testEveryWeightIsItsOwnTap() {
+        let weights: [HandTap] = [.light, .medium, .heavy]
+        for (index, weight) in weights.enumerated() {
+            for other in weights.dropFirst(index + 1) {
+                XCTAssertNotEqual(weight, other)
+            }
+        }
+        XCTAssertEqual(HandTap.light, .knock(.light, strength: 1))
+        XCTAssertEqual(HandTap.medium, .knock(.medium))
+        XCTAssertEqual(HandTap.heavy, .knock(.heavy))
+        XCTAssertNotEqual(HandTap.knock(.light, strength: 0.8), .light, "a softer knock is another tap")
+        XCTAssertNotEqual(HandTap.knock(.rigid), .knock(.soft))
+        XCTAssertNotEqual(HandTap.success, .heavy)
+
+        let others: [HandTap] = [.knock(.rigid, strength: 0.8), .knock(.soft, strength: 0.7), .success]
+        HandTap.ready(weights + others)
+        for tap in weights + others { tap.play() }
     }
 
     // MARK: In step with the sound

@@ -47,11 +47,13 @@ final class BoardEndingTests: XCTestCase {
         XCTAssertEqual(EndFeel(.drawn, player: .white), .drawn)
         XCTAssertEqual(EndFeel(.drawn, player: .black), .drawn)
 
-        XCTAssertEqual(EndFeel.won.feedback, SensoryFeedback.success)
-        XCTAssertEqual(EndFeel.lost.feedback, SensoryFeedback.impact(weight: .heavy))
-        XCTAssertEqual(EndFeel.drawn.feedback, SensoryFeedback.impact(weight: .medium))
-        XCTAssertNotEqual(EndFeel.lost.feedback, EndFeel.won.feedback)
-        XCTAssertNotEqual(EndFeel.drawn.feedback, EndFeel.lost.feedback)
+        // The bright rise of a win, one low thud for a loss, two even taps for a draw.
+        XCTAssertEqual(EndFeel.won.taps, [.success])
+        XCTAssertEqual(EndFeel.lost.taps, [.heavy])
+        XCTAssertEqual(EndFeel.drawn.taps, [.medium, .medium])
+        XCTAssertNotEqual(EndFeel.lost.taps, EndFeel.won.taps)
+        XCTAssertNotEqual(EndFeel.drawn.taps, EndFeel.lost.taps)
+        XCTAssertNotEqual(EndFeel.drawn.taps, EndFeel.won.taps)
         // A draw's second tap follows closely enough to read as a pair.
         XCTAssertGreaterThan(EndFeel.echoGap, 0.05)
         XCTAssertLessThan(EndFeel.echoGap, 0.3)

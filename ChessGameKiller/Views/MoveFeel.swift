@@ -45,26 +45,26 @@ enum MoveFeel: Equatable {
     func taps(landing: TimeInterval = 0, heavy: Bool, risen: Bool = false) -> [MoveTap] {
         switch self {
         case .quiet:
-            return [MoveTap(at: landing, feedback: .impact(weight: .light))]
+            return [MoveTap(at: landing, tap: .light)]
         case .capture:
-            return [MoveTap(at: landing, feedback: .impact(weight: .medium))]
+            return [MoveTap(at: landing, tap: .medium)]
         case .bigCapture:
-            return [MoveTap(at: landing, feedback: heavy ? .impact(weight: .heavy) : .impact(weight: .medium))]
+            return [MoveTap(at: landing, tap: heavy ? .heavy : .medium)]
         case .check:
-            return [MoveTap(at: landing, feedback: .impact(flexibility: .rigid, intensity: 0.8))]
+            return [MoveTap(at: landing, tap: .knock(.rigid, strength: 0.8))]
         case .mate:
-            return [MoveTap(at: landing, feedback: .impact(weight: .heavy))]
+            return [MoveTap(at: landing, tap: .heavy)]
         case .castle:
             // The king, then the rook a touch softer, as its tock is.
             return [
-                MoveTap(at: landing, feedback: .impact(weight: .light)),
-                MoveTap(at: landing + Self.castleGap, feedback: .impact(weight: .light, intensity: 0.8)),
+                MoveTap(at: landing, tap: .light),
+                MoveTap(at: landing + Self.castleGap, tap: .knock(.light, strength: 0.8)),
             ]
         case .promotion:
             let start = risen ? max(0, landing - Self.riseGap) : landing
             return [
-                MoveTap(at: start, feedback: .impact(flexibility: .soft, intensity: 0.7)),
-                MoveTap(at: start + Self.riseGap, feedback: .impact(flexibility: .rigid, intensity: 1)),
+                MoveTap(at: start, tap: .knock(.soft, strength: 0.7)),
+                MoveTap(at: start + Self.riseGap, tap: .knock(.rigid)),
             ]
         }
     }
@@ -73,7 +73,7 @@ enum MoveFeel: Equatable {
 /// One tap of a move: what is felt, and how long after the move is played.
 struct MoveTap: Equatable {
     let at: TimeInterval
-    let feedback: SensoryFeedback
+    let tap: HandTap
 }
 
 /// Every move on a board, felt in the hand as its piece lands there (`MoveFeel`): the game's
@@ -86,23 +86,12 @@ struct MoveTaps: ViewModifier {
     var landing: (PlayedMove, GameModel) -> TimeInterval = { _, _ in 0 }
 
     @AppStorage("haptics") private var hapticsOn = true
-    /// The tap to feel now. Each is its own, so the same tap twice is felt twice.
-    @State private var pulse: Pulse?
     /// How many moves this board has seen, and the latest of them to be felt.
     @State private var moves = 0
     @State private var latest = 0
 
-    private struct Pulse: Equatable {
-        let number: Int
-        let feedback: SensoryFeedback
-    }
-
     func body(content: Content) -> some View {
         content
-            .sensoryFeedback(trigger: pulse) { _, new in
-                guard hapticsOn, let new else { return nil }
-                return new.feedback
-            }
             .onChange(of: game.moveCount) { _, _ in
                 guard let move = game.lastPlayed else { return }
                 let taps = MoveFeel(of: game).taps(
@@ -110,11 +99,13 @@ struct MoveTaps: ViewModifier {
                 )
                 moves += 1
                 let number = moves
+                guard hapticsOn else { return }
                 // What is due now is felt now, under the finger; the rest as it lands.
                 let due = taps.prefix(while: { $0.at <= 0 })
-                for tap in due { feel(tap.feedback, of: number) }
+                for tap in due { feel(tap.tap, of: number) }
                 let later = taps.dropFirst(due.count)
                 guard !later.isEmpty else { return }
+                HandTap.ready(later.map(\.tap))
                 // Kept to the clock from the moment of the move, like its sound, so two taps
                 // stay in step with two tocks.
                 let clock = ContinuousClock()
@@ -122,16 +113,17 @@ struct MoveTaps: ViewModifier {
                 Task { @MainActor in
                     for tap in later {
                         try? await Task.sleep(until: played.advanced(by: .seconds(tap.at)), tolerance: Duration.milliseconds(4), clock: clock)
-                        feel(tap.feedback, of: number)
+                        feel(tap.tap, of: number)
                     }
                 }
             }
     }
 
-    private func feel(_ feedback: SensoryFeedback, of number: Int) {
+    @MainActor
+    private func feel(_ tap: HandTap, of number: Int) {
         // A later move that has already been felt is the news now: this one stays quiet.
         guard number >= latest else { return }
         latest = number
-        pulse = Pulse(number: (pulse?.number ?? 0) + 1, feedback: feedback)
+        tap.play()
     }
 }

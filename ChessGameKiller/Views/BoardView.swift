@@ -543,11 +543,12 @@ enum EndFeel: Equatable {
         }
     }
 
-    var feedback: SensoryFeedback {
+    /// What is felt, one tap after another, `echoGap` apart.
+    var taps: [HandTap] {
         switch self {
-        case .won: return .success
-        case .lost: return .impact(weight: .heavy)
-        case .drawn: return .impact(weight: .medium)
+        case .won: return [.success]
+        case .lost: return [.heavy]
+        case .drawn: return [.medium, .medium]
         }
     }
 
@@ -562,38 +563,22 @@ private struct EndingFeel: ViewModifier {
     let match: MatchController
 
     @AppStorage("haptics") private var hapticsOn = true
-    /// The feel of the latest ending seen, and how many there have been.
-    @State private var felt: Felt?
-    /// Bumps for a draw's second tap.
-    @State private var echoes = 0
-
-    private struct Felt: Equatable {
-        let count: Int
-        let feel: EndFeel
-    }
 
     func body(content: Content) -> some View {
         content
-            .sensoryFeedback(trigger: felt) { _, new in
-                guard hapticsOn, let new else { return nil }
-                return new.feel.feedback
-            }
-            .sensoryFeedback(trigger: echoes) { _, _ in
-                hapticsOn ? EndFeel.drawn.feedback : nil
-            }
             .onChange(of: match.ending) { _, ending in
-                guard let ending, match.endingIsLive else { return }
-                let feel = EndFeel(ending, player: match.setup.playerColor)
+                guard let ending, match.endingIsLive, hapticsOn else { return }
+                let taps = EndFeel(ending, player: match.setup.playerColor).taps
                 let wait = match.endingDelay
                 let number = match.gameNumber
                 Task { @MainActor in
                     try? await Task.sleep(for: .seconds(wait))
-                    // A new game started in the meantime is not this one.
-                    guard match.gameNumber == number, match.ending == ending else { return }
-                    felt = Felt(count: (felt?.count ?? 0) + 1, feel: feel)
-                    guard feel == .drawn else { return }
-                    try? await Task.sleep(for: .seconds(EndFeel.echoGap))
-                    echoes += 1
+                    for (index, tap) in taps.enumerated() {
+                        if index > 0 { try? await Task.sleep(for: .seconds(EndFeel.echoGap)) }
+                        // A new game started in the meantime is not this one.
+                        guard match.gameNumber == number, match.ending == ending else { return }
+                        tap.play()
+                    }
                 }
             }
     }
