@@ -22,6 +22,10 @@ final class GameVault {
 
     private let fileURL: URL?
 
+    /// Whether the games are saved on this device. Kept in memory only (the tests, CI's
+    /// pictures), they leave nothing behind on it.
+    var isOnDevice: Bool { fileURL != nil }
+
     /// Enough for weeks of play without the file growing without end.
     static let limit = 150
 

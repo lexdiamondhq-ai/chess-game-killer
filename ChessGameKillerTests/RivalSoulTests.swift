@@ -498,6 +498,14 @@ final class RivalSoulTests: XCTestCase {
         RivalMarks.count(win: [.beat, .alone], over: .club, in: third, defaults: defaults)
         XCTAssertEqual(RivalMarks.won(in: third), [])
 
+        // A game that is not saved on the device (the tests, CI's pictures) hands its marks
+        // over all the same, and writes none.
+        let unsaved = emptyDefaults("unsaved")
+        let shown = UUID()
+        RivalMarks.count(win: [.beat, .alone], over: .beginner, in: shown, keep: false, defaults: unsaved)
+        XCTAssertEqual(RivalMarks.won(in: shown), [RivalMarkWon(level: .beginner, mark: .alone, earned: 2)])
+        XCTAssertEqual(RivalMarks.earned(.beginner, defaults: unsaved), [], "nothing was written")
+
         // The marks come after the coin among a game's prizes, each its own.
         let prizes = Prize.all(rating: nil, hero: nil, news: [], coin: RivalCoinWon(level: .club, beaten: 3), marks: rows)
         XCTAssertEqual(prizes.map(\.id), ["coin-2", "mark-2-alone", "mark-2-staked"])

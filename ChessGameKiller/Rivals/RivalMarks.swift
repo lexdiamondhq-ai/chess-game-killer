@@ -107,12 +107,14 @@ extension RivalMarks {
 
     /// Counts a win over `level` in game `game`, once: keeps its marks, and remembers the new
     /// ones for the summary. Call it before the game is saved, while the rivals beaten are
-    /// still the ones beaten before it.
+    /// still the ones beaten before it. `keep` is false for a game that is not saved on the
+    /// device (`GameVault.isOnDevice`: the tests, CI's pictures): its summary still hands the
+    /// marks over, and nothing is written.
     static func count(win marks: Set<RivalMark>, over level: MatchController.Level, in game: UUID,
-                      defaults: UserDefaults = .standard) {
+                      keep: Bool = true, defaults: UserDefaults = .standard) {
         guard newest?.game != game else { return }
         let before = earned(level, defaults: defaults)
-        note(marks, for: level, defaults: defaults)
+        if keep { note(marks, for: level, defaults: defaults) }
         var count = before.union([.beat]).count
         var rows: [RivalMarkWon] = []
         // The first mark is told by his coin when the win is the first (`RivalCoinWon`), so

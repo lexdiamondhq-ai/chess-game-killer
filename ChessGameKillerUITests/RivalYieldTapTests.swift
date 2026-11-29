@@ -34,12 +34,18 @@ final class RivalYieldTapTests: TapTestCase {
 
     /// Opens a game against the Cub after 1. e4 e5, and plays until he asks.
     ///
+    /// The tap tests share one simulator, and a win saved on it is there for every test after
+    /// this one: the Cub stood beaten in the Trophy Hall, and its shelf's test failed. So the
+    /// game comes with the sample player and a new army, both kept in memory (`-showcaseDNA`,
+    /// `-showcaseArmy`): the win that is taken here is never saved.
+    ///
     /// He asks after the second of the person's turns the engine has looked at. The first look
     /// starts as the app opens; when the first move is made before it is done, that look is
     /// dropped, and a second move gives him his second turn. Both knight moves are always
     /// there to play: nothing of his reaches f3 or c3, or gives check, in one move or two.
     private func playUntilHeAsks(file: StaticString = #filePath, line: UInt = #line) {
         launch(["-showcase", "game", "-showcase3D", "NO", "-showcaseRival", "cub", "-showcaseClock", "none",
+                "-showcaseDNA", "YES", "-showcaseArmy", "fresh",
                 "-showcaseMoves", "e2e4-e7e5", "-showcaseYield", "YES"])
         touch("g1,", "The knight on g1", file: file, line: line)
         touch("f3", "The square f3", file: file, line: line)

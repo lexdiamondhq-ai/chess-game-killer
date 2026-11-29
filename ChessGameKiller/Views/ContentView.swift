@@ -1375,7 +1375,7 @@ struct ContentView: View {
               match.winner == match.setup.playerColor else { return }
         let marks = RivalMarks.marks(helped: match.hadHelp, staked: match.setup.stake != nil,
                                      fromTheStart: match.game.ledger != nil)
-        RivalMarks.count(win: marks, over: match.setup.level, in: match.gameID)
+        RivalMarks.count(win: marks, over: match.setup.level, in: match.gameID, keep: vault.isOnDevice)
     }
 
     /// Keeps the game for Rewind. Called again as late grades arrive; the vault updates it in place.
