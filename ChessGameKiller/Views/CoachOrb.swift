@@ -1133,11 +1133,11 @@ private struct CoachPanel: View {
         .frame(maxWidth: .infinity)
     }
 
-    private enum EndLink: Hashable { case rematch, newGame, home, review, highlights }
+    private enum EndLink: Hashable { case rematch, newGame, home, review, highlights, save }
 
     /// The room each side of a link's word. Four links (a win with a next rival to face) sit
     /// closer, so "Review game" isn't cut on the narrower phones; each is still 44 pt tall.
-    private var linkInset: CGFloat { endLinkKinds.count > 3 ? 6 : 12 }
+    private var linkInset: CGFloat { endLinkKinds.count > 4 ? 4 : endLinkKinds.count > 3 ? 6 : 12 }
 
     private var endLinkKinds: [EndLink] {
         var links: [EndLink] = []
@@ -1145,6 +1145,8 @@ private struct CoachPanel: View {
         if newGame != nil { links.append(.newGame) } else if home != nil { links.append(.home) }
         if canReview { links.append(.review) }
         if hasHighlights { links.append(.highlights) }
+        // ☆ Save keeps the game for Analyze › Your games (Alex, 2026-11-29).
+        if vault != nil, match.game.plyCount > 0 { links.append(.save) }
         return links
     }
 
@@ -1168,7 +1170,31 @@ private struct CoachPanel: View {
             }
         case .review: reviewButton
         case .highlights: highlightsButton
+        case .save: saveLink
         }
+    }
+
+    /// ☆ Save, or ★ Saved once tapped: the game stays in Analyze › Your games for good.
+    /// With five links only the star shows, so no word is cut.
+    private var saveLink: some View {
+        let saved = vault?.isStarred(match.gameID) == true
+        return Button {
+            withAnimation(.snappy) { vault?.toggleStar(match.gameID) }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: saved ? "star.fill" : "star")
+                if endLinkKinds.count < 5 { Text(saved ? "Saved" : "Save") }
+            }
+            .foregroundStyle(accent)
+            .padding(.horizontal, linkInset)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .sensoryFeedback(.selection, trigger: saved)
+        .accessibilityLabel(saved ? "Saved for analysis" : "Save for analysis")
+        .accessibilityHint("Keeps this game in Analyze, Your games")
+        .accessibilityIdentifier("saveForAnalysis")
     }
 
     /// A quiet word to tap, a full 44 pt tall.

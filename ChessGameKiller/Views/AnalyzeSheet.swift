@@ -26,6 +26,8 @@ struct AnalyzeSheet: View {
     /// Photo scans run out (3 a week free; Premium only meets a high fair-use guard): then the offer shows.
     @State private var offer: PremiumFeature?
     @Environment(\.dismiss) private var dismiss
+    /// The player's games, for the Your games row. Absent only in pictures that don't need it.
+    @Environment(GameVault.self) private var vault: GameVault?
 
     init(
         theme: BoardTheme,
@@ -134,6 +136,15 @@ struct AnalyzeSheet: View {
                                   detail: "Start from the opening position and change it", theme: theme)
                     }
                     .buttonStyle(.plain)
+                    // Saved games first, then the rest, to step through move by move (Alex, 2026-11-29).
+                    if vault != nil {
+                        Button { session.showGames() } label: {
+                            StartCard(symbol: "star.fill", title: "Your games",
+                                      detail: "Games you saved, then your recent ones", theme: theme)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("analyzeYourGames")
+                    }
                 }
                 .padding(20)
             }
@@ -196,18 +207,35 @@ extension AnalyzeSheet {
                          onLeaveReading: { session.leaveReading() }) { _ in }
         case .editor:
             BoardEditorView(session: session, theme: theme)
-        case .analysis:
-            // A photo's analysis can open the editor to fix a piece; coming back starts it over.
-            AnalysisView(draft: session.analyzed, theme: theme, engine: engine, model: session.analysis,
-                         rival: rival, clock: clock, forfeits: forfeits,
-                         photo: session.photo, photoDoubts: session.photoDoubts,
-                         onEditPieces: { session.editPieces($0) },
-                         onSwitchTurn: { session.switchTurn(of: $0) },
-                         photoButtons: photoButtons) { draft in
-                onPlay(draft)
-                dismiss()
+        case .games:
+            if let vault {
+                AnalyzeGamesList(vault: vault, theme: theme) { game in
+                    session.analyze(game: game)
+                }
             }
-            .id(session.analysisRun)
+        case .analysis:
+            if let game = session.analyzedGame {
+                // A saved game: its moves to step through, from the player's side of the board.
+                AnalysisView(draft: session.analyzed, theme: theme, engine: engine, model: session.analysis,
+                             rival: rival, clock: clock, forfeits: forfeits,
+                             title: "vs \(game.opponentShown)", startFlipped: !game.playerIsWhite) { draft in
+                    onPlay(draft)
+                    dismiss()
+                }
+                .id(session.analysisRun)
+            } else {
+                // A photo's analysis can open the editor to fix a piece; coming back starts it over.
+                AnalysisView(draft: session.analyzed, theme: theme, engine: engine, model: session.analysis,
+                             rival: rival, clock: clock, forfeits: forfeits,
+                             photo: session.photo, photoDoubts: session.photoDoubts,
+                             onEditPieces: { session.editPieces($0) },
+                             onSwitchTurn: { session.switchTurn(of: $0) },
+                             photoButtons: photoButtons) { draft in
+                    onPlay(draft)
+                    dismiss()
+                }
+                .id(session.analysisRun)
+            }
         }
     }
 
@@ -625,6 +653,8 @@ struct AnalysisView: View {
     var onStopReading: (() -> Void)?
     /// Backing out while it's read drops the read, so its analysis can't open later.
     var onLeaveReading: (() -> Void)?
+    /// The page's title: "Analysis", or the saved game's opponent.
+    var title = "Analysis"
     let onPlay: (PositionDraft) -> Void
 
     @State private var model: AnalysisModel
@@ -652,6 +682,7 @@ struct AnalysisView: View {
          onSwitchTurn: ((PositionDraft) -> Void)? = nil,
          photoButtons: AnalysisPhotoButtons? = nil,
          readingPhoto: Bool = false, onStopReading: (() -> Void)? = nil, onLeaveReading: (() -> Void)? = nil,
+         title: String = "Analysis", startFlipped: Bool? = nil,
          onPlay: @escaping (PositionDraft) -> Void) {
         self.theme = theme
         self.rival = rival
@@ -665,17 +696,19 @@ struct AnalysisView: View {
         self.readingPhoto = readingPhoto
         self.onStopReading = onStopReading
         self.onLeaveReading = onLeaveReading
+        self.title = title
         self.onPlay = onPlay
         let sounds: SoundPlaying? = engine == nil ? nil : SoundPlayer.shared
         _model = State(initialValue: model ?? AnalysisModel(draft: draft, engine: engine, sounds: sounds))
-        _flipped = State(initialValue: draft.sideToMove == .black)
+        _flipped = State(initialValue: startFlipped ?? (draft.sideToMove == .black))
     }
 
     /// A board already part way through, for pictures in the tests.
     init(model: AnalysisModel, theme: BoardTheme, photo: UIImage? = nil, photoDoubts: String? = nil,
          onEditPieces: ((PositionDraft) -> Void)? = nil, onSwitchTurn: ((PositionDraft) -> Void)? = nil,
-         onPlay: @escaping (PositionDraft) -> Void = { _ in }) {
+         title: String = "Analysis", onPlay: @escaping (PositionDraft) -> Void = { _ in }) {
         self.theme = theme
+        self.title = title
         self.photo = photo
         self.photoDoubts = photoDoubts
         self.onEditPieces = onEditPieces
@@ -888,7 +921,7 @@ struct AnalysisView: View {
             }
         }
         .modifier(HardBottomEdge())
-        .navigationTitle("Analysis")
+        .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if readingPhoto, let onStopReading {
@@ -1072,6 +1105,19 @@ struct AnalysisView: View {
     @ViewBuilder
     private var madeMoves: some View {
         let made = model.movesMade
+        if model.leavesGameAt != nil {
+            // Off the game's own moves, trying an idea: one tap back to the real game.
+            Button {
+                withAnimation(.snappy) { model.backToGame() }
+            } label: {
+                Label("Back to the game", systemImage: "arrow.uturn.backward")
+                    .font(.app(.subheadline, weight: .semibold))
+                    .foregroundStyle(accent)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Puts the game's own moves back on the board")
+        }
         if made.isEmpty {
             Text(model.ending == nil
                  ? "Tap a piece to move it and see the best answer, or tap Play the line to watch the best moves play out."

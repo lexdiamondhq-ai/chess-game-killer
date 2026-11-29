@@ -21,6 +21,8 @@ final class ScanSession {
         case reading
         case editor
         case analysis
+        /// Your games: the ones saved for analysis, then the rest (Alex, 2026-11-29).
+        case games
     }
 
     var path: [Step] = []
@@ -31,6 +33,8 @@ final class ScanSession {
     private(set) var analysisRun = 0
     /// The analysis board for `analyzed`, kept here so it outlives the sheet.
     private(set) var analysis: AnalysisModel?
+    /// The saved game on the analysis board, when one was opened from Your games.
+    private(set) var analyzedGame: SavedGame?
     private(set) var photo: UIImage?
     private(set) var isReading = false
     /// Shown above the editor: what the reader made of the photo, or why it couldn't.
@@ -70,6 +74,22 @@ final class ScanSession {
         reset()
         draft = .standard
         path = [.editor]
+    }
+
+    /// Your games, to pick one to step through.
+    func showGames() {
+        reset()
+        path = [.games]
+    }
+
+    /// A saved game on the analysis board at its start, its moves ready to step through.
+    func analyze(game: SavedGame) {
+        reset()
+        let start = game.positions.first.flatMap { PositionDraft(fen: $0) } ?? .standard
+        startAnalysis(of: start)
+        analysis?.loadGame(game.uciMoves)
+        analyzedGame = game
+        path = [.games, .analysis]
     }
 
     func analyze(fen: String) {
@@ -149,6 +169,7 @@ final class ScanSession {
     }
 
     private func startAnalysis(of position: PositionDraft) {
+        analyzedGame = nil
         analyzed = position
         analysisRun += 1
         analysis = AnalysisModel(draft: position, engine: engine, sounds: sounds)
@@ -279,6 +300,9 @@ final class AnalysisModel {
     private var analysisTask: Task<Void, Never>?
     private var lineTask: Task<Void, Never>?
     private var nextStepID = 0
+    /// A saved game's own moves, when the board was opened on one: the person can wander off
+    /// them to try an idea and come back (`backToGame`).
+    private(set) var gameSteps: [Step] = []
 
     /// How many moves of the best line "Play the line" plays out.
     static let lineLength = 8
@@ -528,6 +552,41 @@ final class AnalysisModel {
         cursor += 1
         land(on: board.position.fen, uci: uci, move: move)
         return true
+    }
+
+    /// Puts a game's moves on the board, ready to step through from the start. A move that
+    /// can't be played ends the list there.
+    func loadGame(_ moves: [String]) {
+        guard var board = TrainingChess.board(after: [], from: start.fen) else { return }
+        var loaded: [Step] = []
+        for uci in moves {
+            guard let move = TrainingChess.play(uci, on: &board) else { break }
+            loaded.append(Step(uci: uci, san: move.san, fromLine: false, id: loaded.count))
+        }
+        steps = loaded
+        gameSteps = loaded
+        nextStepID = loaded.count
+        cursor = 0
+    }
+
+    var isGame: Bool { !gameSteps.isEmpty }
+
+    /// Where the moves on the board leave the game's own, when they do.
+    var leavesGameAt: Int? {
+        guard isGame else { return nil }
+        for index in steps.indices where index >= gameSteps.count || steps[index].uci != gameSteps[index].uci {
+            return index
+        }
+        // A move made only ever cuts the list and adds to it, so it is never shorter than the game.
+        return nil
+    }
+
+    /// The game's own moves back on the board, at the move where the person left them.
+    func backToGame() {
+        guard let at = leavesGameAt else { return }
+        stopLine()
+        steps = gameSteps
+        go(to: min(at, steps.count))
     }
 
     /// One move back.

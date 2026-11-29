@@ -44,6 +44,9 @@ final class ChallengeCenter {
     /// A finished game the player asked to review from its end card: ContentView opens it in
     /// Rewind once this screen has gone, and sets this back to nil.
     var reviewing: UUID? = nil
+    /// The player's games, so a friend, online or daily game can be saved for analysis from its
+    /// own screen (☆ Save, Alex 2026-11-29). ContentView hands it over; this screen sits outside it.
+    var vault: GameVault?
     @ObservationIgnored private var lastRefresh: Date?
     /// Never asks the server about the listed games: CI's pictures list games the server doesn't have.
     @ObservationIgnored var holdsStill = false
