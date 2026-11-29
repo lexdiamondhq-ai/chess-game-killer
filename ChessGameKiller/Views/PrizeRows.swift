@@ -1,8 +1,8 @@
 import SwiftUI
 
-// Two of the prizes a game ends with, as rows of the end-of-game summary (`Prize`): the rating
-// and a rival's coin. They are drawn like the army's rows beside them (`ArmyNewsBanner`,
-// `PieceOfTheMatchCard`), on the game screen, which is always dark.
+// Three of the prizes a game ends with, as rows of the end-of-game summary (`Prize`): the
+// rating, a rival's coin, and a mark earned against him. They are drawn like the army's rows
+// beside them (`ArmyNewsBanner`, `PieceOfTheMatchCard`), on the game screen, which is always dark.
 
 /// What the game did to the rating: where it stood, where it stands now, and how far it moved.
 /// The new number counts up (or down) from the old one as the row arrives.
@@ -138,6 +138,57 @@ struct CoinPrizeRow: View {
         .trainingCard(theme, tint: tint, cornerRadius: 18)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Trophy Hall. \(headline). \(coin.note)")
+        .onAppear {
+            if reduceMotion || Welcome.isUnderTest {
+                lit = true
+            } else {
+                withAnimation(.easeOut(duration: 0.9).delay(0.25)) { lit = true }
+            }
+        }
+    }
+}
+
+/// One of a rival's three marks, just earned (`RivalMark`): its crown, what was done, and how
+/// many of his three are earned now.
+struct MarkPrizeRow: View {
+    let won: RivalMarkWon
+    let theme: BoardTheme
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The crown has turned to gold.
+    @State private var lit = false
+
+    var body: some View {
+        // The rivals are gold on every board.
+        let tint = won.level.rival.hue
+        HStack(spacing: 12) {
+            Image(systemName: "crown.fill")
+                .font(.app(.subheadline, weight: .bold))
+                .foregroundStyle(lit ? tint : Color.secondary.opacity(0.5))
+                .frame(width: 38, height: 38)
+                .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            VStack(alignment: .leading, spacing: 2) {
+                Text("MARK EARNED")
+                    .font(.app(.caption2, weight: .semibold))
+                    .tracking(1.2)
+                    .foregroundStyle(tint)
+                Text(won.mark.done)
+                    .font(.app(.subheadline, weight: .semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(won.note)
+                    .font(.app(.caption).monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+            Text("New")
+                .font(.app(.footnote, weight: .semibold))
+                .foregroundStyle(tint)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .trainingCard(theme, tint: tint, cornerRadius: 18)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Mark earned. \(won.mark.done). \(won.note)")
         .onAppear {
             if reduceMotion || Welcome.isUnderTest {
                 lit = true

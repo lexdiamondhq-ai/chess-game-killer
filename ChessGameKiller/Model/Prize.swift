@@ -2,13 +2,14 @@ import Foundation
 
 /// One thing a finished game gave the player. The end-of-game summary hands them over one at a
 /// time, in this order (Alex picked "prizes one at a time", 2026-11-28): what the game did to
-/// the rating, the Piece of the Match, what the army earned, and a rival's coin for the Trophy
-/// Hall.
+/// the rating, the Piece of the Match, what the army earned, a rival's coin for the Trophy
+/// Hall, and the marks earned against him (`RivalMark`).
 enum Prize: Equatable, Identifiable {
     case rating(RatingChange)
     case hero(MatchHero)
     case army(ArmyNews)
     case coin(RivalCoinWon)
+    case mark(RivalMarkWon)
 
     /// The same for a prize however its words change: a piece renamed on its row is the same prize.
     var id: String {
@@ -17,6 +18,7 @@ enum Prize: Equatable, Identifiable {
         case .hero(let hero): return "hero-\(hero.slot.rawValue)"
         case .army(let news): return "army-\(news.id)"
         case .coin(let coin): return "coin-\(coin.level.rawValue)"
+        case .mark(let won): return "mark-\(won.level.rawValue)-\(won.mark.rawValue)"
         }
     }
 
@@ -33,7 +35,7 @@ enum Prize: Equatable, Identifiable {
     var feel: Feel {
         switch self {
         case .rating(let change): return change.rose ? .gift : .quiet
-        case .hero, .coin: return .gift
+        case .hero, .coin, .mark: return .gift
         case .army(let news): return news.isBadNews ? .blow : .gift
         }
     }
@@ -42,12 +44,14 @@ enum Prize: Equatable, Identifiable {
     static let newsRows = 2
 
     /// One game's prizes, in the order they are handed over.
-    static func all(rating: RatingChange?, hero: MatchHero?, news: [ArmyNews], coin: RivalCoinWon?) -> [Prize] {
+    static func all(rating: RatingChange?, hero: MatchHero?, news: [ArmyNews], coin: RivalCoinWon?,
+                    marks: [RivalMarkWon] = []) -> [Prize] {
         var prizes: [Prize] = []
         if let rating { prizes.append(.rating(rating)) }
         if let hero { prizes.append(.hero(hero)) }
         for item in news.prefix(newsRows) { prizes.append(.army(item)) }
         if let coin { prizes.append(.coin(coin)) }
+        for mark in marks { prizes.append(.mark(mark)) }
         return prizes
     }
 }

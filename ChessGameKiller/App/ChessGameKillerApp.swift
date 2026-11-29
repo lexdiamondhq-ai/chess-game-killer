@@ -135,7 +135,8 @@ enum HintsIntroduction {
 /// `-showcaseRival 1000s` (a crowd), `-showcaseClock 15+10` (or `none`), `-showcaseCoach open`,
 /// `-showcaseHome YES` (the home, with that game under way), `-showcaseMoves e2e4-e7e5-d1h5`
 /// (the game's moves so far, in place of the usual fourteen), `-showcaseArmy fresh` (an army
-/// that has fought no game, kept in memory).
+/// that has fought no game, kept in memory), `-showcaseYield YES` (the rival asks to give up
+/// after your second turn, whatever the position: the tap tests answer him).
 /// `-showcaseGames YES`, with or without `-showcase game`, lists a few friend and online games
 /// on the home's Current games.
 /// The look and the 3D switch are saved as settings, so the screen draws exactly as it would for a player.
@@ -164,6 +165,10 @@ struct Showcase {
         }
         setup.timeControl = defaults.string(forKey: "showcaseClock").flatMap(TimeControl.init(rawValue:)) ?? .rapid10
         let match = MatchController(engine: StockfishEngine.shared, sounds: nil)
+        if flag("showcaseYield", in: defaults) == true {
+            match.rivalAsksBeforeResigning = true
+            match.hopelessAt = .min
+        }
         match.start(setup)
         for move in line(defaults) ?? moves {
             _ = match.game.playEngineMove(move)

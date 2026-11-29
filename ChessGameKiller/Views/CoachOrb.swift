@@ -198,6 +198,8 @@ private extension MatchController {
 @MainActor
 private struct ResultText {
     let match: MatchController
+    /// The win is the person's first over this rival (his coin is won): the line says so.
+    var firstWin = false
 
     private var rival: String { match.setup.rival.name }
     private var player: Piece.Color { match.setup.playerColor }
@@ -218,6 +220,10 @@ private struct ResultText {
     }
 
     var detail: String {
+        // The first time a rival is beaten is the news, however the game ended.
+        if firstWin, match.setup.opponent == .computer, match.playerWon == true {
+            return "\(rival) \(rival.agreeing("falls", "fall")). Your first win against him."
+        }
         if let outcome = match.outcome {
             switch outcome {
             case .timeout(let loser):
@@ -699,7 +705,7 @@ private struct CoachPanel: View {
     /// The game's end as a scoreboard (Alex's pick A, 2026-11-24): White's side, the score
     /// carved in Cinzel, Black's side, and one quiet line on how it ended.
     private var scoreboard: some View {
-        let result = ResultText(match: match)
+        let result = ResultText(match: match, firstWin: coin != nil)
         return VStack(spacing: 10) {
             HStack(alignment: .center, spacing: 20) {
                 scoreSide(.white)
@@ -810,7 +816,8 @@ private struct CoachPanel: View {
     /// The finished game's prizes, in the order they are handed over (`Prize.all`).
     private var prizes: [Prize] {
         guard match.isOver else { return [] }
-        return Prize.all(rating: rating, hero: hero, news: armyNews, coin: coin)
+        return Prize.all(rating: rating, hero: hero, news: armyNews, coin: coin,
+                         marks: RivalMarks.won(in: match.gameID))
     }
 
     /// Works out what the game did to the rating, and whether it won the rival's coin. Once
@@ -879,6 +886,8 @@ private struct CoachPanel: View {
             ArmyNewsBanner(news: news, color: match.setup.playerColor, theme: theme, open: nil, rename: rename)
         case .coin(let coin):
             CoinPrizeRow(coin: coin, theme: theme)
+        case .mark(let won):
+            MarkPrizeRow(won: won, theme: theme)
         }
     }
 

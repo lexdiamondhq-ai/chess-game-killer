@@ -33,6 +33,12 @@ struct RivalsHall: View {
     @State private var ended: MatchController.Level?
     /// Face was tapped: the hall is fading to black, and the game opens from that black.
     @State private var leaving = false
+    /// The rival whose own page is open over the hall.
+    @State private var pageLevel: MatchController.Level?
+    /// His page's Play was pressed: he is faced once the page has closed.
+    @State private var faceAfterPage: MatchController.Level?
+    /// The saved games, for what a rival remembers.
+    @Environment(GameVault.self) private var vault: GameVault?
 
     private static let gold = Color(hex: 0xE8C27A)
 
@@ -82,7 +88,8 @@ struct RivalsHall: View {
                                             RivalIntros.mark(level)
                                             face(level)
                                         },
-                                        notToday: close)
+                                        notToday: close,
+                                        about: { pageLevel = level })
                         .padding(.horizontal, 24)
                         .opacity(ended == level ? 1 : 0)
                         .offset(y: ended == level ? 0 : 18)
@@ -134,6 +141,24 @@ struct RivalsHall: View {
             watched = nil
             playFilm(level)
         }
+        .sheet(isPresented: Binding(get: { pageLevel != nil }, set: { if !$0 { pageLevel = nil } }),
+               onDismiss: faceIfAsked) {
+            if let level = pageLevel {
+                RivalPage(level: level, games: vault?.games ?? [], ladder: ladder,
+                          play: ladder.isOpen(level) ? {
+                              faceAfterPage = level
+                              pageLevel = nil
+                          } : nil)
+            }
+        }
+    }
+
+    /// His page's Play, once the page has closed: the same as Face under his film.
+    private func faceIfAsked() {
+        guard let level = faceAfterPage else { return }
+        faceAfterPage = nil
+        RivalIntros.mark(level)
+        face(level)
     }
 
     /// Face: the film (and, on the welcome, its sound) fades to black in a third of a second,
@@ -440,6 +465,8 @@ struct RivalFilmEnding: View {
     let open: Bool
     let face: () -> Void
     let notToday: () -> Void
+    /// Opens his own page (`RivalPage`). Nil leaves the door out.
+    var about: (() -> Void)? = nil
 
     private static let gold = Color(hex: 0xE8C27A)
     private static let paleGold = Color(hex: 0xF3DDA8)
@@ -472,14 +499,27 @@ struct RivalFilmEnding: View {
                 .padding(.top, 12)
             capsule
                 .padding(.top, 22)
-            Button(action: notToday) {
-                // The 44 pt is inside the label, so all of it can be tapped, not only the words.
-                Text("Not today")
-                    .frame(minWidth: 88, minHeight: 44)
-                    .contentShape(Rectangle())
+            HStack(spacing: 10) {
+                Button(action: notToday) {
+                    // The 44 pt is inside the label, so all of it can be tapped, not only the words.
+                    Text("Not today")
+                        .frame(minWidth: 88, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .foregroundStyle(.white.opacity(0.42))
+                if let about {
+                    // Two quiet words beside "Not today", so nothing more stands over the film.
+                    Button(action: about) {
+                        Text("How he plays")
+                            .frame(minWidth: 88, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .foregroundStyle(Self.gold.opacity(0.78))
+                    .accessibilityHint("Opens his page: how he plays, what he remembers, and his three marks")
+                    .accessibilityIdentifier("rival-how-he-plays")
+                }
             }
                 .font(.app(size: 15, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.42))
                 .padding(.top, 4)
         }
     }
