@@ -100,6 +100,47 @@ final class AnalyzeSnapshotTests: XCTestCase {
         editor.isHidden = true
     }
 
+    /// Analyze › Your games (Alex, 2026-11-29): the sheet's new row, the list with a saved
+    /// game on top, and a saved game on the analysis board a few moves in.
+    func testYourGamesInAnalyze() async throws {
+        let theme = BoardTheme.named(.gilded)
+        let vault = GameVault()
+        let saved = RewindSample.game(date: .now.addingTimeInterval(-86_400))
+        vault.record(saved)
+        vault.record(RewindSample.game())
+        vault.setStarred(true, saved.id)
+
+        let session = ScanSession(reader: SlowFakeBoardReader(
+            reading: BoardReading(draft: .standard, whiteSide: .bottom, sureOfTurn: true, confidence: .high),
+            delay: .seconds(30)
+        ))
+        let sheet = try show(AnalyzeSheet(theme: theme, currentFEN: nil, engine: nil, session: session,
+                                          rival: "the computer", clock: .unlimited) { _ in }
+            .environment(vault))
+        try save(sheet, "zz-analyze-5-sheet")
+        sheet.isHidden = true
+
+        let list = try show(NavigationStack {
+            AnalyzeGamesList(vault: vault, theme: theme) { _ in }
+        }
+        .background { TrainingBackdrop(theme: theme) }
+        .screenScheme(theme))
+        try save(list, "zz-analyze-6-your-games")
+        list.isHidden = true
+
+        let start = try XCTUnwrap(PositionDraft(fen: saved.positions[0]))
+        let model = AnalysisModel(draft: start, engine: FakeEngine())
+        model.loadGame(saved.uciMoves)
+        for _ in 0..<6 { model.forward() }
+        let board = try show(NavigationStack {
+            AnalysisView(model: model, theme: theme, title: "vs \(saved.opponentShown)")
+        }
+        .background { TrainingBackdrop(theme: theme) }
+        .screenScheme(theme))
+        try save(board, "zz-analyze-7-saved-game")
+        board.isHidden = true
+    }
+
     /// A stand-in for a photo of a board: light and dark squares.
     private static func boardPhoto() -> UIImage {
         let format = UIGraphicsImageRendererFormat()

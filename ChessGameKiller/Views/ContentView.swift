@@ -264,6 +264,7 @@ struct ContentView: View {
                 // So is a finished game against a person, and it counts for the day. Leo grades
                 // the player's side of it quietly afterwards, so Chess DNA reads it too.
                 let grader = gameReader()
+                challenges?.vault = vault
                 challenges?.onGameFinished = { [vault, daily] game in
                     // A game already graded isn't put back as it was before.
                     guard vault.game(game.id)?.graded != true else { return }
@@ -477,6 +478,7 @@ struct ContentView: View {
                 ) { draft in
                     play(from: draft)
                 }
+                .environment(vault)
                 .boardSheetGrabber(boardSheet)
             }
     }
@@ -1105,6 +1107,19 @@ struct ContentView: View {
                         Label("Offer a draw", systemImage: "equal.circle")
                     }
                     .disabled(!match.canOfferDraw)
+                }
+            }
+            // Saves the game for Analyze › Your games, while it is still being played too
+            // (Alex, 2026-11-29). Kept by id, so it is saved once the game is recorded.
+            if match.hasStarted {
+                Section {
+                    let saved = vault.isStarred(match.gameID)
+                    Button {
+                        vault.toggleStar(match.gameID)
+                    } label: {
+                        Label(saved ? "Saved for analysis" : "Save for analysis",
+                              systemImage: saved ? "star.fill" : "star")
+                    }
                 }
             }
             // Flip is in the dock, so it isn't repeated here (Alex, 2026-11-08).

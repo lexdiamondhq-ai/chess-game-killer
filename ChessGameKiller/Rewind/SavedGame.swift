@@ -253,3 +253,17 @@ extension SavedGame {
         )
     }
 }
+
+extension SavedGame {
+    /// The game's moves in engine notation, read from its positions and standard notation.
+    /// A move that can't be read ends the list there.
+    var uciMoves: [String] {
+        var moves: [String] = []
+        for (index, san) in self.moves.enumerated() {
+            guard index < positions.count, let position = Position(fen: positions[index]),
+                  let uci = GameImportBuilder.uci(forSAN: san, on: Board(position: position)) else { break }
+            moves.append(uci)
+        }
+        return moves
+    }
+}
