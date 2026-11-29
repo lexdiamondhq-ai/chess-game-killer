@@ -70,14 +70,6 @@ struct SculptedBoardView: View {
     @Environment(ArmyStore.self) private var army: ArmyStore?
     @AppStorage(Heirloom.settingKey) private var showsHeirloom = true
     @State private var stage = SculptedStage()
-    /// The latest move's feel, set as its piece touches down, so the phone taps then.
-    @State private var touchdown: Touchdown?
-
-    /// A move's feel, felt as its piece touches down.
-    private struct Touchdown: Equatable {
-        let move: Int
-        let feel: MoveFeel
-    }
 
     private var game: GameModel { match.game }
     private var flipped: Bool { match.isBoardFlipped }
@@ -140,22 +132,13 @@ struct SculptedBoardView: View {
         }
         // Flat from above it keeps its one shape; standing it may be taller, and the camera tips higher to fill it.
         .modifier(AspectRange(range: framing == .standing ? SculptedCamera.standingAspects : Float(framing.aspect)...Float(framing.aspect)))
-        // One tap as each move's piece touches down: firmer for a capture, a heavy thud as a
-        // rook or queen falls and the board shakes, a sharp knock for a check against the player.
-        .sensoryFeedback(trigger: touchdown) { _, new in
-            guard hapticsOn, let new else { return nil }
-            return new.feel.feedback(heavy: true)
-        }
+        // Each move in the hand as its piece touches down: firmer for a capture, a heavy thud as
+        // a rook or queen falls and the board shakes, a sharp knock for a check against the
+        // player, and the big moves with a feel of their own (`MoveFeel`).
+        .modifier(MoveTaps(game: game, threeD: true) { move, game in
+            SculptedBoardScene.landingDelay(for: move, in: game)
+        })
         .sensoryFeedback(.selection, trigger: game.selected) { _, new in hapticsOn && new != nil }
-        .onChange(of: game.moveCount) { _, count in
-            guard let played = game.lastPlayed else { return }
-            let feel = MoveFeel(of: game)
-            let delay = SculptedBoardScene.landingDelay(for: played, in: game)
-            Task { @MainActor in
-                try? await Task.sleep(for: .seconds(delay))
-                touchdown = Touchdown(move: count, feel: feel)
-            }
-        }
     }
 
     /// Once the game is decided, on the board, by the clock or by a resignation, in a game with

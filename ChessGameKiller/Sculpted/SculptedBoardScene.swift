@@ -483,9 +483,10 @@ final class SculptedBoardScene {
     }
 
     /// A promoted pawn's new piece starts to rise this long after the player's choice, and
-    /// stands at full height `riseTime` later.
-    private static let riseDelay = 0.14
-    private static let riseTime = 0.15
+    /// stands at full height `riseTime` later: the gap between a promotion's two taps in the
+    /// hand (`MoveFeel.riseGap`).
+    static let riseDelay = 0.14
+    static let riseTime = 0.15
 
     private var nextLooseID = 1_000_000
 

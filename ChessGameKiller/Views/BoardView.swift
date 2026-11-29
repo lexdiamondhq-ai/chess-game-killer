@@ -31,8 +31,6 @@ struct BoardView: View {
     @AppStorage("sculpted3D") private var sculpted3D = true
     @AppStorage(Heirloom.settingKey) private var showsHeirloom = true
     @AppStorage(BoardTheme.coordinatesKey) private var showsCoordinates = true
-    /// Bumps as each move's piece arrives on the flat board, for the haptic.
-    @State private var landed = 0
     /// The ending the flat board shows now: set a beat after the game ends, once the last move
     /// has landed, and nil while a game is going.
     @State private var shownEnding: BoardEnding?
@@ -110,22 +108,9 @@ struct BoardView: View {
             flatBoard(side: min(geo.size.width, geo.size.height))
         }
         .aspectRatio(1, contentMode: .fit)
-        // One tap as each move lands: firmer for a capture, a sharp knock for a check against the player.
-        .sensoryFeedback(trigger: landed) { _, _ in
-            hapticsOn ? MoveFeel(of: game).feedback(heavy: false) : nil
-        }
-        .onChange(of: game.moveCount) { _, count in
-            let wait = game.lastPlayed.map { Self.flatLandingDelay(for: $0, in: game) } ?? 0
-            guard wait > 0 else {
-                landed += 1
-                return
-            }
-            Task { @MainActor in
-                try? await Task.sleep(for: .seconds(wait))
-                // A move made in the meantime brings its own.
-                if game.moveCount == count { landed += 1 }
-            }
-        }
+        // Each move in the hand as its piece lands: firmer for a capture, a sharp knock for a
+        // check against the player, and the big moves with a feel of their own (`MoveFeel`).
+        .modifier(MoveTaps(game: game) { move, game in Self.flatLandingDelay(for: move, in: game) })
         .sensoryFeedback(.selection, trigger: game.selected) { _, new in hapticsOn && new != nil }
         // A board drawn on a game already over shows its ending as it stands; one that sees the
         // game end acts it out.
@@ -542,34 +527,6 @@ struct BoardView: View {
         .frame(width: size * 8, height: size * 8)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
-    }
-}
-
-/// How a move feels in the hand: one tap as it lands, firmer for a capture, a sharp knock
-/// for a check against the player, and on the 3D board a heavy thud as a rook or queen falls.
-enum MoveFeel: Equatable {
-    case quiet, capture, bigCapture, check
-
-    /// The move just played in `game`.
-    init(of game: GameModel) {
-        if game.personInCheck != nil {
-            self = .check
-        } else if game.lastPlayed?.isCapture == true {
-            let taken = game.captureEvents.last?.piece.kind
-            self = taken == .queen || taken == .rook ? .bigCapture : .capture
-        } else {
-            self = .quiet
-        }
-    }
-
-    /// `heavy` on the 3D board, where a big capture shakes the board; flat, it is like any capture.
-    func feedback(heavy: Bool) -> SensoryFeedback {
-        switch self {
-        case .quiet: return .impact(weight: .light)
-        case .capture: return .impact(weight: .medium)
-        case .bigCapture: return heavy ? .impact(weight: .heavy) : .impact(weight: .medium)
-        case .check: return .impact(flexibility: .rigid, intensity: 0.8)
-        }
     }
 }
 

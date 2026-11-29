@@ -44,6 +44,9 @@ struct PlayedMove: Equatable {
     let isCapture: Bool
     let isCastle: Bool
     let givesCheck: Bool
+
+    /// A pawn reached the last rank and became a piece ("e7e8q").
+    var isPromotion: Bool { uci.count == 5 }
 }
 
 /// One game of chess. The rules come from ChessKit; this adds selection,
