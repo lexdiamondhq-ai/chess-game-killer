@@ -556,7 +556,7 @@ final class DrillRunner {
         game.lastPlayed?.uci ?? game.lastMove.map { $0.from.notation + $0.to.notation }
     }
 
-    /// The learner's words went to Leo: from now on a solve counts as one with help.
+    /// Leo checked the learner's words: from now on a solve counts as one with help.
     func talkedItThrough() {
         talkedThrough = true
     }
@@ -731,10 +731,11 @@ final class DrillRunner {
         guard let sounds else { return }
         let landing = landingDelay(move)
         lastLanding = landing
-        if move.isCapture {
-            sounds.play(.capture, after: landing)
-        } else if move.givesCheck {
+        // Check is the bigger news, so it wins over a capture, as it does in a game.
+        if move.givesCheck {
             sounds.play(.check, after: landing)
+        } else if move.isCapture {
+            sounds.play(.capture, after: landing)
         } else if move.isCastle {
             sounds.play(.castle, after: landing)
         } else {

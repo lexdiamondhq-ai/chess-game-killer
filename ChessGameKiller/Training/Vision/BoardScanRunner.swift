@@ -217,10 +217,11 @@ final class BoardScanRunner {
 
     private func play(_ move: String) {
         guard game.playEngineMove(move), let played = game.lastPlayed, let sounds else { return }
-        if played.isCapture {
-            sounds.play(.capture)
-        } else if played.givesCheck {
+        // Check is the bigger news, so it wins over a capture, as it does in a game.
+        if played.givesCheck {
             sounds.play(.check)
+        } else if played.isCapture {
+            sounds.play(.capture)
         } else if played.isCastle {
             sounds.play(.castle)
         } else {

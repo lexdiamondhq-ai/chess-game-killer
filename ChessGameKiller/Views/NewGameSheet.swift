@@ -164,7 +164,7 @@ struct NewGameSheet: View {
                     Button("Resign and play \(draftRival.name.lowercasedFirstWord)", role: .destructive) { play() }
                     Button("Keep playing", role: .cancel) {}
                 } message: {
-                    Text("It counts as a loss for your army.")
+                    Text("It counts as a loss.")
                 }
             }
             .navigationTitle("New game")
@@ -587,10 +587,12 @@ private struct RivalCard: View {
     @ViewBuilder
     private var bottomLine: some View {
         if lockedBy != nil {
+            // Two lines: "Beat the Berserker or reach 2000" is wider than the card's column on
+            // most phones, and one line cut off the rating that opens him.
             Label(lockWords, systemImage: "lock.fill")
                 .font(.app(.caption, weight: .bold))
                 .foregroundStyle(.secondary)
-                .lineLimit(1)
+                .lineLimit(2)
                 .minimumScaleFactor(0.8)
         } else if let holding {
             Label("Holding \(holding)", systemImage: "lock.fill")
@@ -649,7 +651,7 @@ private struct RivalCard: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 2)
                 bottomLine
-                    .frame(height: 18, alignment: .leading)
+                    .frame(height: 32, alignment: .leading)
                     .padding(.top, 4)
             }
             Spacer(minLength: 0)
@@ -753,7 +755,8 @@ private struct HintsRow: View {
                 Text(isOn ? "\(Coach.current.name) shows your best move" : "Off. No hints or picks from \(Coach.current.name).")
                     .font(.app(.callout, weight: .bold))
                     .foregroundStyle(.primary)
-                    .lineLimit(1)
+                    // Two lines: the off line is wider than its room on the narrower phones.
+                    .lineLimit(2)
                     .minimumScaleFactor(0.8)
                     .contentTransition(.opacity)
             }

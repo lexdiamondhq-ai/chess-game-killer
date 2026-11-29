@@ -66,7 +66,11 @@ enum SculptedFlatSet {
         shadow.renderingOrder = 5
 
         let shape = SCNNode(geometry: SCNPlane(width: span, height: span))
-        shape.geometry?.materials = [picture(kind, color: color, look: look)]
+        // Its own copy of the picture's material: a board dims its pieces for a game's ending
+        // (`dim`), and the same pieces on another board must not follow.
+        let material = picture(kind, color: color, look: look)
+        shape.geometry?.materials = [(material.copy() as? SCNMaterial) ?? material]
+        shape.name = shapeName
         shape.eulerAngles.x = -.pi / 2
         shape.position = SCNVector3(0, hover, 0)
         // Over the board's marks, which show through its clear pixels, and under the arrows.
@@ -80,12 +84,22 @@ enum SculptedFlatSet {
         return node
     }
 
-    /// Dims the pictures with the studio for the finale (`SculptedBoardScene.dim`): they light
-    /// themselves, so they follow by hand, about as much as the board does.
-    static func dim(_ dimmed: Bool) {
-        for material in pictures.values {
-            material.multiply.contents = UIColor(white: dimmed ? 0.53 : 1, alpha: 1)
-        }
+    /// The shape's node inside a piece made by `makePiece`.
+    private static let shapeName = "cutout-shape"
+
+    /// Dims one piece's picture with its board's studio for a game's ending
+    /// (`SculptedBoardScene.dim`): the pictures light themselves, so they follow by hand, about
+    /// as much as the board does. `level` runs from 0, as drawn, to 1, the hush around a fallen
+    /// king. Every piece has its own material, so only the board that asks dims its pieces:
+    /// one shared by every board left the next board's pieces dark after a game had ended.
+    static func dim(_ piece: SCNNode, to level: CGFloat) {
+        piece.childNode(withName: shapeName, recursively: false)?.geometry?.firstMaterial?.multiply.contents =
+            UIColor(white: dimmedWhite(level), alpha: 1)
+    }
+
+    /// How bright a picture is drawn at `level`: 1 as drawn, down to about half.
+    static func dimmedWhite(_ level: CGFloat) -> CGFloat {
+        1 - 0.47 * min(max(level, 0), 1)
     }
 
     /// The glow of the fine line round the squares in the flat view. From straight above the line

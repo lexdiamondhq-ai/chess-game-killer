@@ -214,6 +214,49 @@ final class DailyTests: XCTestCase {
         XCTAssertEqual(DailyRules.aliveThrough(kept, calendar: calendar), "2026-10-16", "the day after is covered again")
     }
 
+    /// The session summary's "used its rest day" sentence is about the app-wide streak: true on
+    /// the day a missed yesterday was forgiven, and only then.
+    func testTheRestDaySentenceFollowsTheDailyStreak() {
+        var record = DailyRecord()
+        for offset in 0..<3 {
+            let day = calendar.date(byAdding: .day, value: offset, to: date("2026-10-01"))!
+            record = DailyRules.record(.game, in: record, at: day, calendar: calendar).record
+            XCTAssertFalse(DailyRules.restedYesterday(record, on: day, calendar: calendar), "no day was missed")
+        }
+        // The 4th is missed. On the 5th nothing is forgiven until the day is kept.
+        XCTAssertFalse(DailyRules.restedYesterday(record, on: date("2026-10-05"), calendar: calendar))
+        record = DailyRules.record(.training, in: record, at: date("2026-10-05"), calendar: calendar).record
+        XCTAssertEqual(record.streak.current, 4)
+        XCTAssertTrue(DailyRules.restedYesterday(record, on: date("2026-10-05"), calendar: calendar))
+        // The day after, it is old news.
+        record = DailyRules.record(.game, in: record, at: date("2026-10-06"), calendar: calendar).record
+        XCTAssertFalse(DailyRules.restedYesterday(record, on: date("2026-10-06"), calendar: calendar))
+    }
+
+    /// Today's Move left open overnight is yesterday's by morning: the screen loads the new day's
+    /// (or, solved across midnight, counts it as practice), so today's puzzle is never locked unseen.
+    func testAMoveLeftOpenOvernightIsNoLongerTodays() {
+        XCTAssertTrue(DailyMoveView.isStillToday(date("2026-10-28", hour: 9), now: date("2026-10-28", hour: 23, minute: 59),
+                                                 calendar: calendar))
+        XCTAssertFalse(DailyMoveView.isStillToday(date("2026-10-28", hour: 23, minute: 55),
+                                                  now: date("2026-10-29", hour: 0, minute: 5), calendar: calendar))
+        XCTAssertFalse(DailyMoveView.isStillToday(date("2026-10-28", hour: 20), now: date("2026-10-29", hour: 8),
+                                                  calendar: calendar))
+    }
+
+    /// Learn's Today card calls the streak safe only once the day is really kept: one puzzle is
+    /// training, but it takes three (or a game, Today's Move, a lesson or a session) to keep the day.
+    func testLearnOnlyCallsTheStreakSafeOnceTheDayIsKept() {
+        let store = DailyStore(calendar: calendar)
+        let day = date("2026-10-01")
+        _ = store.record(.ratedPuzzle(solved: true), at: day)
+        XCTAssertFalse(store.isDone(on: day), "one puzzle is not the day")
+        XCTAssertFalse(TodayCard.trainedWords(dayKept: store.isDone(on: day)).contains("safe"))
+        _ = store.record(.game, at: day)
+        XCTAssertTrue(store.isDone(on: day))
+        XCTAssertTrue(TodayCard.trainedWords(dayKept: store.isDone(on: day)).contains("your streak is safe"))
+    }
+
     /// Home's streak line says when the week's rest day is spent, on every home.
     func testHomeSaysWhenTheRestDayIsSpent() {
         var state = HomeDailyState()
@@ -244,6 +287,18 @@ final class DailyTests: XCTestCase {
         XCTAssertEqual(DailyRules.usualHour(record), 20)
         record.hours = [23, 23, 23]
         XCTAssertEqual(DailyRules.usualHour(record), 21, "never later than 9 at night")
+    }
+
+    /// A mark is earned once: after a streak starts over, the 7-day mark a piece already
+    /// carries is not promised again. The next one ahead is the 30-day mark.
+    func testAMarkAlreadyCarriedIsNotPromisedAgain() {
+        var record = DailyRecord()
+        record.streak = Streak(current: 2, best: 9, lastDay: Trainer.dayString(.now))
+        record.marks = [7]
+        let store = DailyStore(state: record)
+        XCTAssertEqual(store.streak, 2)
+        XCTAssertEqual(store.nextMilestone?.days, 30)
+        XCTAssertEqual(store.nextMilestone?.toGo, 28)
     }
 
     func testTheStoreSavesAndMarksAMilestone() throws {

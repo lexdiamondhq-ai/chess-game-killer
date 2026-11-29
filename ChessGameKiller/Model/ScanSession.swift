@@ -603,10 +603,11 @@ final class AnalysisModel {
         lastMove = squares
         if let sounds {
             let landing = Self.landing(of: move, squares: squares, lifted: selected != nil)
-            if TrainingChess.isCapture(move) {
-                sounds.play(.capture, after: landing)
-            } else if TrainingChess.givesCheck(move) {
+            // Check is the bigger news, so it wins over a capture, as it does in a game.
+            if TrainingChess.givesCheck(move) {
                 sounds.play(.check, after: landing)
+            } else if TrainingChess.isCapture(move) {
+                sounds.play(.capture, after: landing)
             } else if case .castle = move.result {
                 sounds.play(.castle, after: landing)
             } else {
@@ -617,12 +618,13 @@ final class AnalysisModel {
     }
 
     /// Seconds until `move`'s piece touches down on Analyze's board: 0 on the flat board.
+    /// Analyze's board is told of no capture (`SculptedPositionBoard.state`), so a capture glides
+    /// like any other move there, and its knock is timed the same way: timed for a game's slowed
+    /// capture, it came after the piece was down.
     private static func landing(of move: Move, squares: (from: Square, to: Square)?, lifted: Bool) -> TimeInterval {
         guard MoveSound.boardIs3D, let squares else { return 0 }
-        var taken: Piece.Kind?
-        if case .capture(let captured) = move.result { taken = captured.kind }
         return SculptedBoardScene.touchdown(from: squares.from, to: squares.to, knight: move.piece.kind == .knight,
-                                            taken: taken, lifted: lifted)
+                                            taken: nil, lifted: lifted)
     }
 
     private func settle(on fen: String) {

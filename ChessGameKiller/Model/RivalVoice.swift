@@ -37,6 +37,9 @@ enum RivalMoment: Equatable {
 struct RivalLine: Equatable, Identifiable {
     let id: Int
     let text: String
+    /// The rival's answer to something the player asked (a draw offer). It shows even with
+    /// Rival banter off: silence would leave the question hanging, with Offer a draw greyed out.
+    var isAnswer = false
 }
 
 /// What each crowd says, as one voice for thousands of players: "we". The 1000s are cheerful

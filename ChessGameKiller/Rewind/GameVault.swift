@@ -7,6 +7,19 @@ import Observation
 final class GameVault {
     private(set) var games: [SavedGame]
 
+    /// What this device remembered just before a game was first saved here as finished: the
+    /// rivals beaten so far and the best rating reached. A win and a rating are remembered the
+    /// moment the game is saved, so that is the one time to ask whether the game is a first.
+    /// Kept in memory, for the end-of-game summary's prizes (`RivalCoinWon`, `RatingChange`).
+    struct Remembered: Equatable {
+        /// The rivals beaten, by name in lowercase (`RivalBoardsEarned`).
+        var beaten: Set<String> = []
+        /// The best Home rating reached (`RivalRatingReached`).
+        var bestRating = 0
+    }
+
+    private(set) var rememberedBefore: [UUID: Remembered] = [:]
+
     private let fileURL: URL?
 
     /// Enough for weeks of play without the file growing without end.
@@ -53,6 +66,12 @@ final class GameVault {
     /// What the player already rewrote is kept.
     func record(_ game: SavedGame) {
         guard !game.moves.isEmpty else { return }
+        if game.result != .unfinished, rememberedBefore[game.id] == nil {
+            // Games kept in memory only (the tests, CI's pictures) remember nothing on the device.
+            rememberedBefore[game.id] = fileURL != nil
+                ? Remembered(beaten: RivalBoardsEarned.names(), bestRating: RivalRatingReached.best())
+                : Remembered()
+        }
         // Beating a rival opens that rival's board for free players.
         if fileURL != nil, game.result == .win { RivalBoardsEarned.note([game]) }
         if let index = games.firstIndex(where: { $0.id == game.id }) {

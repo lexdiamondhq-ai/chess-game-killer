@@ -14,7 +14,11 @@ struct DailyMoveView: View {
     @Environment(PuzzleStore.self) private var puzzles
     @Environment(TrainingStore.self) private var training
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
 
+    /// The day the Move on screen was loaded for. The screen can be left open overnight: by
+    /// morning that Move is yesterday's.
+    @State private var loadedDay = Date.now
     @State private var puzzle: DailyPuzzle?
     @State private var runner: DrillRunner?
     /// This try counts for the day (the first one today). Once played, the Move only shows its answer.
@@ -94,6 +98,10 @@ struct DailyMoveView: View {
         .onChange(of: runner?.outcome) { _, finished in
             guard let finished, outcome == nil else { return }
             finish(finished)
+        }
+        .onChange(of: scenePhase) { _, phase in
+            // Back in the app on a new day with yesterday's Move still up: today's takes its place.
+            if phase == .active, practiceDay == nil, !Self.isStillToday(loadedDay) { open(.now) }
         }
         .onDisappear { runner?.cancel() }
         .sheet(isPresented: $showingCalendar) {
@@ -271,8 +279,15 @@ struct DailyMoveView: View {
 
     // MARK: Playing
 
+    /// Whether the Move loaded on `loaded` is still the day's Move at `now`: no longer, once
+    /// midnight has passed.
+    static func isStillToday(_ loaded: Date, now: Date = .now, calendar: Calendar = .current) -> Bool {
+        calendar.isDate(loaded, inSameDayAs: now)
+    }
+
     private func start() {
         guard runner == nil else { return }
+        loadedDay = practiceDay ?? .now
         guard let today = daily.puzzle(on: practiceDay ?? .now) else { puzzle = nil; return }
         puzzle = today
         counts = practiceDay == nil && !daily.playedTodaysMove
@@ -305,6 +320,13 @@ struct DailyMoveView: View {
     }
 
     private func finish(_ result: Outcome) {
+        // Solved after midnight, with the screen open all along: it was yesterday's Move, so it
+        // is a past Move played for practice. Counted as today's, it locked today's real puzzle
+        // unseen and sent the world yesterday's answer under today's date.
+        if practiceDay == nil, !Self.isStillToday(loadedDay) {
+            practiceDay = loadedDay
+            counts = false
+        }
         withAnimation(.snappy) { outcome = result }
         guard counts, let puzzle else { return }
         let found = result == .firstTry

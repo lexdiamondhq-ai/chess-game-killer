@@ -47,6 +47,9 @@ final class DailyStore {
 
     var restDayUsed: Bool { restDayUsed() }
 
+    /// Today was kept over a missed yesterday: the rest day was spent on it.
+    var restedYesterday: Bool { DailyRules.restedYesterday(state, on: .now, calendar: calendar) }
+
     /// The day's goal is met.
     func isDone(on date: Date = .now) -> Bool { DailyRules.isDone(state, on: date, calendar: calendar) }
 
@@ -86,10 +89,12 @@ final class DailyStore {
         return mark
     }
 
-    /// The next milestone ahead and how many days to it.
+    /// The next milestone ahead and how many days to it. A mark is earned once, for good
+    /// (`DailyRules.record`), so one a piece already carries is not promised a second time
+    /// after a streak has started over.
     var nextMilestone: (days: Int, toGo: Int)? {
         let current = streak
-        guard let next = DailyRules.milestones.first(where: { $0 > current }) else { return nil }
+        guard let next = DailyRules.milestones.first(where: { $0 > current && !state.marks.contains($0) }) else { return nil }
         return (next, next - current)
     }
 

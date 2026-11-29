@@ -93,7 +93,7 @@ struct HomeCurrentGame: Identifiable, Equatable {
         } else {
             parts.append("Friend")
         }
-        parts.append(game.clock?.label ?? "No clock")
+        parts.append(game.clockLabel)
         if game.status == .waiting {
             parts.append("Link sent")
         } else {

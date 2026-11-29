@@ -14,7 +14,6 @@ struct TrainingBoardView: View {
     /// Taps on squares. Nil makes the board look-only.
     var onTap: ((Square) -> Void)?
 
-    @AppStorage("haptics") private var hapticsOn = true
     @AppStorage(BoardTheme.coordinatesKey) private var showsCoordinates = true
     @Environment(\.colorScheme) private var colorScheme
 
@@ -69,10 +68,9 @@ struct TrainingBoardView: View {
             }
         }
         .aspectRatio(1, contentMode: .fit)
-        // One tap per move, as on the game board: firmer for a capture, a sharp knock for a check.
-        .sensoryFeedback(trigger: game.moveCount) { _, _ in
-            hapticsOn ? MoveFeel(of: game).feedback(heavy: false) : nil
-        }
+        // Each move in the hand, as on the game board: firmer for a capture, a sharp knock for a
+        // check, and the big moves with a feel of their own (`MoveFeel`).
+        .modifier(MoveTaps(game: game))
     }
 
     // MARK: Layout

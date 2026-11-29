@@ -11,6 +11,11 @@ struct GameSheet<Content: View>: View {
     let isOpen: Bool
     /// The home indicator's height: the glass runs on under it, past the screen's foot.
     let bottomInset: CGFloat
+    /// Set while a finished game's summary is open in the sheet: how much of the open coach's
+    /// height the sheet takes from the screen. What the summary grows past that stands over the
+    /// foot of the board, so the board keeps its size as the prizes arrive. Nil: the sheet
+    /// takes all the room it needs.
+    var reserve: CGFloat? = nil
     /// Opens the coach (or folds it, from a swipe down).
     let setOpen: (Bool) -> Void
     @ViewBuilder let content: () -> Content
@@ -48,6 +53,19 @@ struct GameSheet<Content: View>: View {
         .padding(.bottom, bottomInset > 0 ? 0 : 8)
         .frame(maxWidth: .infinity)
         .background(alignment: .top) { glass }
+        // Behind the glass, the board under the part of an open summary that stands over it.
+        .background(alignment: .top) {
+            if let reserve {
+                SummaryVeil(room: reserve + 4 + (bottomInset > 0 ? 0 : 8), radius: Self.radius)
+            }
+        }
+        // A touch on the part of the summary that stands over the board stays in the sheet:
+        // the glass lets touches through, and the board is under it there.
+        .background {
+            if reserve != nil { Color.clear.contentShape(Rectangle()) }
+        }
+        // The open coach's room, with the sheet's own edges around it (the 4 and the 8 above).
+        .frame(height: reserve.map { $0 + 4 + (bottomInset > 0 ? 0 : 8) }, alignment: .bottom)
         .offset(y: stretch)
         // Closed, the whole sheet can be pulled up. Open, the coach's buttons and scrolling
         // keep their own gestures, and its handle folds it away.
@@ -115,6 +133,39 @@ struct GameSheet<Content: View>: View {
         guard !isOpen else { return }
         pulls += 1
         setOpen(true)
+    }
+}
+
+/// Dims the board behind the part of a finished game's summary that stands over it, so the
+/// score and the prizes read as well there as they do over the room below. It lies behind the
+/// summary's glass. `room` is the height the summary has to itself at the foot of the screen:
+/// whatever its pane is taller than that is over the board, and only that much is dimmed.
+struct SummaryVeil: View {
+    let room: CGFloat
+    /// The pane's corners.
+    let radius: CGFloat
+
+    /// The game screen's own light or dark, which the glass in front follows too. Not the
+    /// home's Light, Middle or Dark: the game keeps its board's room whatever the home wears.
+    @Environment(\.colorScheme) private var scheme
+
+    /// How much of the board's light the veil takes.
+    static let strength: Double = 0.6
+
+    var body: some View {
+        GeometryReader { geo in
+            let over: CGFloat = max(0, geo.size.height - room)
+            // The pane's own shape, cut off where the summary's own room begins: a veil only as
+            // tall as what it covers would round its corners tighter than the glass and show past them.
+            RoundedRectangle(cornerRadius: radius, style: .continuous)
+                .fill(scheme == .dark ? Color.black : Color.white)
+                .opacity(Self.strength)
+                .mask(alignment: .top) {
+                    Rectangle().frame(height: over)
+                }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 

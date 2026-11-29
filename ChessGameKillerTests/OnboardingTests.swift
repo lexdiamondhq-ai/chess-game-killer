@@ -58,6 +58,38 @@ final class OnboardingTests: XCTestCase {
         XCTAssertEqual(HomeLadder.savedStart(defaults), 1800, "A club player's rating counts from a club player's")
     }
 
+    /// Settings › How it works › Replay the welcome: skipping it, or reading it through without
+    /// touching a picker, changes no setting; a pick changed there is saved, and only that one.
+    func testAReplayedWelcomeKeepsThePlayersSettings() {
+        WelcomeChoice(experience: .club, look: .gilded).apply(defaults)
+        Welcome.markSeen(defaults)
+        // Since the welcome: a board it doesn't offer, another rival up next, hints turned on.
+        defaults.set("classic", forKey: "boardTheme")
+        defaults.set(MatchController.Level.casual.rawValue, forKey: "setup.level")
+        defaults.set(true, forKey: "showBestMoves")
+        XCTAssertFalse(Welcome.isReplay(defaults), "the first run is not a replay")
+
+        Welcome.reset(defaults)
+        XCTAssertTrue(Welcome.shouldShow(defaults))
+        XCTAssertTrue(Welcome.isReplay(defaults))
+        let old = WelcomeChoice.saved(defaults)
+        XCTAssertEqual(old, WelcomeChoice(experience: .club, look: .classic))
+        old.apply(defaults, replaying: old)
+        Welcome.markSeen(defaults)
+        XCTAssertFalse(Welcome.isReplay(defaults))
+        XCTAssertEqual(HomeLadder.savedStart(defaults), 1800, "the rating counts from where it did")
+        XCTAssertEqual(defaults.string(forKey: "boardTheme"), "classic")
+        XCTAssertEqual(defaults.integer(forKey: "setup.level"), MatchController.Level.casual.rawValue)
+        XCTAssertTrue(defaults.bool(forKey: "showBestMoves"))
+
+        var changed = old
+        changed.look = .midnight
+        changed.apply(defaults, replaying: old)
+        XCTAssertEqual(defaults.string(forKey: "boardTheme"), "midnight")
+        XCTAssertEqual(HomeLadder.savedStart(defaults), 1800)
+        XCTAssertEqual(defaults.integer(forKey: "setup.level"), MatchController.Level.casual.rawValue)
+    }
+
     func testEveryLevelLeadsToADifferentRival() {
         let levels = Experience.allCases.map(\.level)
         XCTAssertEqual(Set(levels).count, levels.count)
@@ -108,6 +140,15 @@ final class OnboardingTests: XCTestCase {
     func testTipsAreOneLine() {
         for tip in AppTip.allCases {
             XCTAssertLessThanOrEqual(tip.text.count, 80, "\(tip) is more than a line")
+        }
+    }
+
+    /// The guide names both rivals whose game turns sideways, as the two tips do.
+    func testTheGuideNamesBothRivalsWhoseGameTurnsSideways() throws {
+        let row = try XCTUnwrap(GuideView.gestures.first { $0.symbol == AppTip.kingsHall.symbol })
+        for rival in ["the Cub", "the Ashen King"] {
+            XCTAssertTrue(row.title.contains(rival), row.title)
+            XCTAssertTrue(row.text.contains(rival), row.text)
         }
     }
 

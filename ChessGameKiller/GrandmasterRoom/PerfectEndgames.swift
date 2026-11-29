@@ -13,6 +13,8 @@ struct EndgameView: View {
     @State private var runner: EndgameRunner?
     @State private var offer: PremiumFeature?
     @Environment(\.dismiss) private var dismiss
+    /// The player's XP. Whoever opens this screen hands it over.
+    @Environment(TrainingStore.self) private var training: TrainingStore?
 
     init(study: EndgameStudy, theme: BoardTheme, alone: Bool = false) {
         firstStudy = study
@@ -61,6 +63,13 @@ struct EndgameView: View {
             let made = EndgameRunner.live(study: firstStudy)
             runner = made
             made.start()
+        }
+        .onChange(of: runner?.phase) { _, phase in
+            // A study solved is training like a puzzle or an opening drill: it earns XP and
+            // keeps the day, each time it is solved (Alex, 2026-11-28). The Dungeon's cells are
+            // studies too, so an escape earns the same.
+            guard phase == .won || phase == .held, let runner else { return }
+            training?.recordPractice(xp: EndgameRunner.practiceXP(clean: runner.isClean))
         }
         .onDisappear { runner?.cancel() }
         .premiumOffer($offer)

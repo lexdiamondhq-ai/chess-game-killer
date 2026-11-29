@@ -24,7 +24,7 @@ struct PlateRemark<Status: View>: View {
 
     var body: some View {
         ZStack(alignment: .leading) {
-            if isRival, banterOn, let line = match.rivalLine {
+            if isRival, let line = match.rivalLine, banterOn || line.isAnswer {
                 remark(line.text)
                     .id("rival-\(line.id)")
                     .transition(.opacity.combined(with: .offset(y: 3)))
@@ -47,7 +47,7 @@ struct PlateRemark<Status: View>: View {
         .animation(Motion.change, value: shownVote)
         .onChange(of: match.rivalLine?.id) { _, id in
             // VoiceOver hears each remark once, as it is made.
-            guard isRival, banterOn, id != nil, let line = match.rivalLine else { return }
+            guard isRival, id != nil, let line = match.rivalLine, banterOn || line.isAnswer else { return }
             AccessibilityNotification.Announcement("\(match.setup.rival.name): \(line.text)").post()
         }
     }

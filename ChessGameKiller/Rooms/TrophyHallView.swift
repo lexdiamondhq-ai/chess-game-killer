@@ -194,7 +194,7 @@ struct TrophyHallView: View {
                     .font(.app(.body, weight: .semibold))
                     .foregroundStyle(CastleStyle.ink)
                     .lineLimit(1)
-                Text("\(win.date.formatted(.dateTime.month(.abbreviated).day().year())) · \(win.moves) moves")
+                Text("\(win.date.formatted(.dateTime.month(.abbreviated).day().year())) · \(SavedGame.movesLabel(win.moves))")
                     .font(.app(.caption))
                     .foregroundStyle(CastleStyle.ink2)
             }
@@ -230,7 +230,10 @@ struct TrophyHallView: View {
             RecordTile(symbol: "crown.fill", value: "\(records.wins)", label: records.wins == 1 ? "Win" : "Wins"),
             RecordTile(symbol: "flame.fill", value: "\(records.longestRun)", label: "Wins in a row"),
             RecordTile(symbol: "scope", value: records.bestAccuracy.map { "\($0)%" } ?? "–", label: "Best accuracy"),
-            RecordTile(symbol: "puzzlepiece.fill", value: "\(puzzles?.progress.highestRating ?? 0)", label: "Best puzzle rating"),
+            // Before the first puzzle the rating is only where everyone starts, not a record.
+            RecordTile(symbol: "puzzlepiece.fill",
+                       value: (puzzles?.progress.played ?? 0) == 0 ? "–" : "\(puzzles?.progress.highestRating ?? 0)",
+                       label: "Best puzzle rating"),
             RecordTile(symbol: "flag.checkered", value: "\(endgames.records.count)", label: "Endgames learned"),
             RecordTile(symbol: "lock.open.fill", value: "\(DungeonCells.escapedCount())", label: "Dungeon escapes"),
         ]

@@ -274,6 +274,42 @@ final class MatchControllerTests: XCTestCase {
         XCTAssertEqual(sounds.played.last, .check)
     }
 
+    /// The player's move and the rival's reply are the same recordings, so they are remembered
+    /// as one voice: the reply is never the very knock just heard, and never cuts it short.
+    func testAMoveAndTheRivalsReplyShareOneVoice() {
+        XCTAssertEqual(SoundPlayer.voice(of: .move), .rivalMove)
+        XCTAssertEqual(SoundPlayer.voice(of: .capture), .rivalCapture)
+        for sound in GameSound.allCases where sound != .move && sound != .capture {
+            XCTAssertEqual(SoundPlayer.voice(of: sound), sound)
+        }
+    }
+
+    /// Off the game screen (lessons, rooms, puzzles) a capture that gives check is heard as the
+    /// check, as it is in a game: check is the bigger news.
+    func testACaptureWithCheckSoundsAsCheckOnALessonsBoard() throws {
+        let position = try XCTUnwrap(Position(fen: "4k3/4p3/8/8/8/8/8/4RK2 w - - 0 1"))
+        let game = GameModel(position: position)
+        XCTAssertTrue(game.playEngineMove("e1e7"))
+        XCTAssertTrue(game.lastPlayed?.isCapture == true)
+        XCTAssertTrue(game.lastPlayed?.givesCheck == true)
+        let sounds = SilentSounds()
+        MoveSound.play(in: game, on: sounds)
+        XCTAssertEqual(sounds.played, [.check])
+    }
+
+    /// A rematch puts no piece on the line: every stake is chosen afresh, on the New Game sheet.
+    func testARematchPutsNoPieceOnTheLine() {
+        let match = MatchController(engine: nil, sounds: nil)
+        var setup = MatchController.Setup()
+        setup.stake = .queen
+        match.startTapping(setup)
+        XCTAssertEqual(match.setup.stake, .queen)
+        match.rematch()
+        XCTAssertNil(match.setup.stake)
+        XCTAssertEqual(match.setup.level, setup.level)
+        XCTAssertEqual(match.setup.playerColor, setup.playerColor)
+    }
+
     func testCheckmateIsReviewedAsCheckmate() async {
         let match = MatchController(engine: FakeEngine(), sounds: nil)
         match.startTapping()
@@ -871,6 +907,132 @@ final class MatchControllerTests: XCTestCase {
         XCTAssertTrue(match.game.isCheckmate)
         XCTAssertEqual(sounds.played.suffix(2).map { $0.sound }, [.capture, .victory])
         XCTAssertEqual(sounds.played.last?.delay, 1.9)
+    }
+
+    // MARK: The ending on the board
+
+    /// However a game ends, its board has an ending to act out: the loser's king goes over, or,
+    /// with nobody the winner, it is a draw. A game still going has none.
+    func testEveryEndingHasAKingToFallOrIsADraw() throws {
+        let match = MatchController(engine: nil, sounds: nil)
+        XCTAssertNil(match.ending, "no game, no ending")
+        match.startTapping()
+        tapMove(match, "e2e4")
+        XCTAssertNil(match.ending, "a game still going has none")
+
+        // Mate on the board (fool's mate): White's king.
+        match.startTapping()
+        for move in ["f2f3", "e7e5", "g2g4", "d8h4"] { tapMove(match, move) }
+        XCTAssertEqual(match.ending, .fallen(loser: .white))
+
+        // A resignation: the player's own king.
+        match.start(.init(opponent: .computer, playerColor: .black))
+        match.resign()
+        XCTAssertEqual(match.ending, .fallen(loser: .black))
+
+        // The clock: a loss when the other side could still mate, a draw when it couldn't.
+        match.startTapping(.init(timeControl: .blitz5), from: try XCTUnwrap(Position(fen: "k6r/8/8/8/8/8/8/KQ6 w - - 0 1")))
+        match.flagFell(.white)
+        XCTAssertEqual(match.ending, .fallen(loser: .white))
+        match.startTapping(.init(timeControl: .blitz5), from: try XCTUnwrap(Position(fen: "k7/8/8/8/8/8/8/KQ6 w - - 0 1")))
+        match.flagFell(.white)
+        XCTAssertEqual(match.ending, .drawn)
+
+        // Stalemate on the board: Qa2 leaves Black's king nowhere to go.
+        match.startTapping(from: try XCTUnwrap(Position(fen: "7k/8/6K1/8/8/8/8/Q7 w - - 0 1")))
+        tapMove(match, "a1a2")
+        XCTAssertTrue(match.game.isGameOver)
+        XCTAssertNil(match.winner)
+        XCTAssertEqual(match.ending, .drawn)
+
+        // The next game starts with every king on its feet.
+        match.startTapping()
+        XCTAssertNil(match.ending)
+    }
+
+    /// The end is heard once it has been seen, whatever ended the game: when a king laid down by
+    /// a resignation or the clock has come to rest, a beat after a draw's last move has landed,
+    /// and when a mated king has fallen. The board says how long each takes.
+    func testEveryEndingIsHeardOnceItHasBeenSeen() throws {
+        let sounds = TimedSounds()
+        let match = MatchController(engine: nil, sounds: sounds)
+        match.landingDelay = { _ in 0.5 }
+        match.finaleDelay = { _ in 1.9 }
+        match.restDelay = { decisive in decisive ? 1.4 : 0.3 }
+        XCTAssertEqual(match.endingDelay, 0, "no game, nothing to wait for")
+
+        // A resignation.
+        match.start(.init(opponent: .computer, playerColor: .white))
+        XCTAssertEqual(match.endingDelay, 0, "nor while the game is going")
+        match.resign()
+        XCTAssertEqual(match.endingDelay, 1.4)
+        XCTAssertEqual(sounds.played.last?.sound, .defeat)
+        XCTAssertEqual(sounds.played.last?.delay, 1.4)
+
+        // The clock.
+        match.startTapping(.init(timeControl: .blitz5), from: try XCTUnwrap(Position(fen: "k6r/8/8/8/8/8/8/KQ6 w - - 0 1")))
+        match.flagFell(.black)
+        XCTAssertEqual(sounds.played.last?.sound, .victory)
+        XCTAssertEqual(sounds.played.last?.delay, 1.4)
+
+        // A flag that is only a draw: no king falls, so it is the short wait.
+        match.startTapping(.init(timeControl: .blitz5), from: try XCTUnwrap(Position(fen: "k7/8/8/8/8/8/8/KQ6 w - - 0 1")))
+        match.flagFell(.white)
+        XCTAssertEqual(match.endingDelay, 0.3)
+        XCTAssertEqual(sounds.played.last?.sound, .gameOver)
+        XCTAssertEqual(sounds.played.last?.delay, 0.3)
+
+        // A draw on the board: one beat after its last move has landed.
+        match.startTapping(from: try XCTUnwrap(Position(fen: "7k/8/6K1/8/8/8/8/Q7 w - - 0 1")))
+        tapMove(match, "a1a2")
+        XCTAssertEqual(match.endingDelay, 0.5 + MatchController.drawBeat)
+        XCTAssertEqual(sounds.played.suffix(2).map { $0.sound }, [.move, .gameOver])
+        XCTAssertEqual(sounds.played.last?.delay, 0.5 + MatchController.drawBeat)
+
+        // Mate: once the king has fallen.
+        match.startTapping()
+        for move in ["f2f3", "e7e5", "g2g4", "d8h4"] { tapMove(match, move) }
+        XCTAssertEqual(match.endingDelay, 1.9)
+        XCTAssertEqual(sounds.played.last?.delay, 1.9)
+    }
+
+    /// A game with a person that ends away from the board (they resigned, a clock ran out, a
+    /// draw was agreed) is shown on the board like any other ending, and heard once. One that
+    /// was already over when it was opened is shown, not played again.
+    func testAGameEndedByTheServerIsShownAndHeardOnce() {
+        let sounds = TimedSounds()
+        let match = MatchController(engine: nil, sounds: sounds)
+        match.restDelay = { decisive in decisive ? 1.4 : 0.3 }
+        match.start(.init(opponent: .computer, playerColor: .black))
+        // A far-away game's board is locked once it is over: no side answers a tap any more.
+        match.game.humanColors = []
+        XCTAssertTrue(match.endingIsLive)
+
+        match.endedByServer(.resigned(loser: .white), live: true)
+        XCTAssertTrue(match.isOver)
+        XCTAssertEqual(match.ending, .fallen(loser: .white))
+        XCTAssertEqual(sounds.played.map { $0.sound }, [.victory], "the seat the board was set up for won")
+        XCTAssertEqual(sounds.played.last?.delay, 1.4, "heard when the king is down")
+        // The same news arriving twice is heard once.
+        match.endedByServer(.resigned(loser: .white), live: true)
+        XCTAssertEqual(sounds.played.count, 1)
+
+        // Already over when it was opened.
+        match.start(.init(opponent: .computer, playerColor: .white))
+        XCTAssertTrue(match.endingIsLive, "every new game is live again")
+        match.endedByServer(.agreedDraw, live: false)
+        XCTAssertEqual(match.ending, .drawn)
+        XCTAssertFalse(match.endingIsLive)
+        XCTAssertEqual(sounds.played.count, 1, "nothing is heard for it")
+
+        // The board already says how it ended (a mate): the server adds nothing to it.
+        match.startTapping()
+        for move in ["f2f3", "e7e5", "g2g4", "d8h4"] { tapMove(match, move) }
+        let heard = sounds.played.count
+        match.endedByServer(nil, live: true)
+        XCTAssertNil(match.outcome)
+        XCTAssertEqual(match.ending, .fallen(loser: .white))
+        XCTAssertEqual(sounds.played.count, heard)
     }
 
     func testHintsAreTurnedOffOnceForEveryone() {

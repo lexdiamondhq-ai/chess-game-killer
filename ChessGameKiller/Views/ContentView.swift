@@ -25,6 +25,10 @@ struct ContentView: View {
     @State private var analyzer = ScanSession(reader: CloudBoardReader.live, engine: StockfishEngine.shared,
                                               sounds: SoundPlayer.shared)
     @State private var coachExpanded = false
+    /// Where the moves under the board end and where the dock's row begins, on the screen:
+    /// a summary that has grown up over the moves hides them (`ribbonHidden`).
+    @State private var ribbonFoot: CGFloat = 0
+    @State private var dockTop: CGFloat = .infinity
     @AppStorage("boardTheme") private var themeID: BoardTheme.ID = .gilded
     @AppStorage("showBestMoves") private var showBestMoves = false
     /// Hints switched off in the New Game box: the Hints button stays off the dock too.
@@ -42,7 +46,8 @@ struct ContentView: View {
     @State private var trainingDoor: TrainDoor?
     @State private var puzzles = PuzzleStore.live()
     @State private var showingPuzzles = false
-    @State private var army = ArmyStore.live()
+    /// The player's army; the tap tests and CI's pictures can bring a new one (`-showcaseArmy fresh`).
+    @State private var army = Showcase.army() ?? ArmyStore.live()
     @State private var showingArmy = false
     @State private var armyNews: ArmyNews?
     /// Black behind a rival's film as it gives way to its game: the film's last frame cuts to
@@ -111,7 +116,8 @@ struct ContentView: View {
         _showingHome = State(initialValue: home)
         _homeLit = State(initialValue: home)
         _showingWelcome = State(initialValue: welcome)
-        _showingNewGame = State(initialValue: startsWithNewGame && !home && !welcome)
+        // A game picked up from before the app was closed is on the board: nothing asks for a new one.
+        _showingNewGame = State(initialValue: startsWithNewGame && !home && !welcome && match?.isUnderway != true)
         _coachExpanded = State(initialValue: coachOpen)
     }
 
@@ -137,18 +143,9 @@ struct ContentView: View {
     /// The Ashen King's game, or the Cub's, is on screen with nothing over it: turned sideways,
     /// the phone shows his hall or the forest (`BroadcastView`). Every other screen stays upright.
     private var hallOpen: Bool { BroadcastHall(match.setup.level) != nil && match.hasStarted && !boardCovered }
-    /// Seconds from a game ending until its summary opens: long enough for the losing king to
-    /// fall on the 3D board, and one short beat when nothing on the board is moving (a draw,
-    /// or any ending on a flat board).
-    private var summaryWait: TimeInterval {
-        // Decided off the board: a resignation, the clock, a draw agreed.
-        guard match.outcome == nil, let last = match.game.lastPlayed else {
-            let kingFalls = match.winner != nil && BoardView.playsIn3D(theme, setting: sculpted3D)
-            return kingFalls ? SculptedBoardScene.finaleDelay(afterLanding: 0) + 0.7 : 0.9
-        }
-        if match.game.isCheckmate { return match.finaleDelay(last) + 0.7 }
-        return match.landingDelay(last) + 0.9
-    }
+    /// Seconds from a game ending until its summary opens: once the ending has been seen on
+    /// the board (the losing king is down, a draw's lights have settled), and one beat more.
+    private var summaryWait: TimeInterval { match.endingDelay + 0.7 }
 
     /// Starting a game now would cost the one in progress: the rival it is against, so the
     /// screens that start games can ask first.
@@ -185,6 +182,11 @@ struct ContentView: View {
     /// How much of the screen the unfolded coach may take, so the board stays usable under it.
     private static let coachShare: CGFloat = 0.45
     private static let resultShare: CGFloat = 0.53
+    /// A finished game's summary may stand this tall when its prizes need the room (the rating,
+    /// a piece's new name, a rival's coin: Alex's pick, 2026-11-28). What it grows past
+    /// `resultShare` stands over the foot of the board, which keeps its size; a summary with
+    /// little to hand over is as tall as it always was. Past this, its rows scroll.
+    private static let prizesShare: CGFloat = 0.72
 
     // The rows grow with the reader's text size, up to a point, and the board makes room.
     @ScaledMetric(relativeTo: .body) private var scaledPlateHeight: CGFloat = 64
@@ -248,6 +250,9 @@ struct ContentView: View {
             }
             .onAppear {
                 syncCoachSettings()
+                // A game picked up from before the app was closed waits like any game under a
+                // screen (`MatchController.pickUp`); with its board already in sight, it goes on.
+                if match.isSuspended, !boardHidden { match.resume() }
                 // A game left unfinished when a new one starts is still kept.
                 match.onArchive = { [vault] game in vault.record(game) }
                 // So is a finished game against a person, and it counts for the day. Leo grades
@@ -262,7 +267,8 @@ struct ContentView: View {
                 }
                 hookUpDaily()
                 match.onAbandon = { [army] ledger, setup, assisted in
-                    // Walking away from a game counts as a loss.
+                    // Leaving a game for a new one counts as a loss, like resigning. Stepping away
+                    // and coming back does not (`KeptGames`).
                     army.record(ledger, playerColor: setup.playerColor, won: false,
                                 stakes: GameStakes(level: setup.level, assisted: assisted, staked: setup.stake))
                 }
@@ -300,14 +306,13 @@ struct ContentView: View {
             }
             .onChange(of: match.isOver) { _, over in
                 guard over else { return }
-                RivalTheme.shared.stop(fade: 2)
                 recordArmy()
                 recordGame()
                 // A game played to its end makes the day; resigning before a move doesn't.
                 if match.game.plyCount > 0 { daily.record(.game) }
-                // Let the last move land and the king fall, then open the summary. A game that
-                // ended off the board (a resignation, a draw agreed, a flag) has nothing to
-                // watch, so its summary comes after one short beat.
+                // Let the last move land and the ending play out on the board (the king goes
+                // over for a mate, a resignation or a flag alike; a draw's lights settle),
+                // then open the summary.
                 let number = match.gameNumber
                 let wait = summaryWait
                 Task { @MainActor in
@@ -320,13 +325,17 @@ struct ContentView: View {
             .environment(\.polishMetal, theme.polishMetal)
     }
 
-    /// A screen is open over Home: training, today's move, puzzles, games, the army, a lesson,
-    /// a session, Leo, or Analyze.
+    /// A screen is open over Home or over the game, and the music rests under it (`SoundBoss`):
+    /// training, today's move, puzzles, games, the army, a lesson, a session, Leo, Analyze, or a
+    /// game with a person.
     private var coversHome: Bool {
         showingTraining || showingDaily || showingPuzzles || showingGames || showingArmy
             || coach.presentedLesson != nil || coach.presentedSession != nil || talk != nil || showingAnalyze
             // The intro film: Home's strings rest under Leo's voice.
             || introAfterWelcome != nil
+            // A game with a friend, a daily game or an online one has no music of its own:
+            // neither Home's strings nor a rival's theme play on under it.
+            || challenges?.isPresenting == true
     }
 
     /// The game screen with its sheets and full-screen covers.
@@ -414,8 +423,9 @@ struct ContentView: View {
             }
             .animation(.easeInOut(duration: 0.35), value: theme.id)
             .onChange(of: coversHome, initial: true) { _, covers in
-                // Home's music rests under any screen opened over it, so Leo is heard alone.
-                HomeMusic.shared.setCovered(covers)
+                // The music rests under any screen opened over it, Home's strings and a rival's
+                // theme alike, so Leo is heard alone.
+                SoundBoss.shared.cover(.screen, covers)
             }
             .sheet(isPresented: $showingNewGame, onDismiss: startIfNeeded) {
                 NewGameSheet(theme: theme, forfeits: forfeits, start: { setup in
@@ -486,13 +496,14 @@ struct ContentView: View {
             .onReceive(NotificationCenter.default.publisher(for: LiveGameLink.notification)) { _ in openLiveGame() }
             // The game under way on the Lock Screen and in the Dynamic Island.
             .modifier(LiveGameFollow(match: match))
+            .modifier(KeepsGame(match: match))
+            // A rival's theme plays while his game is on this screen, and follows the fight.
+            .modifier(FollowsTheFight(match: match, atBoard: !showingHome))
             .onChange(of: match.reelLog.count) { _, _ in
                 // The last grades can land just after the game ends.
                 if match.isOver { recordGame() }
             }
             .onChange(of: match.gameNumber) { _, _ in
-                // Every rival game plays its rival's theme, rematches too.
-                RivalTheme.shared.gameStarted(match.setup)
                 coach.gameStarted()
                 announceGrudge()
                 // Nothing on screen carries over from the last game.
@@ -532,11 +543,13 @@ struct ContentView: View {
                 if presenting {
                     closeCovers()
                     showingDaily = false
-                } else if DailyLink.pending {
-                    // Today's Move was asked for during a friend game: it opens now that the game has closed.
-                    openDaily()
-                } else if !match.hasStarted, !showingHome {
-                    showingNewGame = true
+                } else {
+                    if DailyLink.pending {
+                        // Today's Move was asked for during a friend game: it opens now that the game has closed.
+                        openDaily()
+                    } else if !match.hasStarted, !showingHome {
+                        showingNewGame = true
+                    }
                 }
             }
             .onChange(of: match.clock?.running, initial: true) { _, running in
@@ -801,15 +814,12 @@ struct ContentView: View {
         } else {
             showingHome = false
         }
-        // Back to a rival game under way: its theme picks up where going home faded it.
-        if match.hasStarted, !match.isOver { RivalTheme.shared.resume(match.setup) }
     }
 
     private func goHome() {
         setCoach(expanded: false)
         // A victory theme still playing fades as the game leaves the screen.
         SoundPlayer.shared.stopAll(fade: 0.4)
-        RivalTheme.shared.stop(fade: 0.6)
         homeRises = true
         homeTab = .today
         withAnimation(.easeInOut(duration: 0.35)) {
@@ -866,10 +876,10 @@ struct ContentView: View {
             // The army's news floats just above the dock, clear of both players' lines.
             .overlay(alignment: .bottom) {
                 if let news = armyNews {
-                    ArmyNewsBanner(news: news, color: match.setup.playerColor, theme: theme) {
+                    ArmyNewsBanner(news: news, color: match.setup.playerColor, theme: theme, open: {
                         armyNews = nil
                         showingArmy = true
-                    }
+                    })
                     .padding(.horizontal, Self.inset)
                     .padding(.bottom, 8)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -895,10 +905,12 @@ struct ContentView: View {
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 // A finished game gives the result a little more room: the board has had its say.
                 let coachHeight = screen.size.height * (match.isOver ? Self.resultShare : Self.coachShare)
+                // Its summary may grow past that, over the board, as far as its prizes need.
+                let summaryHeight: CGFloat? = match.isOver ? screen.size.height * Self.prizesShare : nil
                 if boardSheet {
-                    gameSheet(coachHeight: coachHeight, bottom: screen.safeAreaInsets.bottom)
+                    gameSheet(coachHeight: coachHeight, summaryHeight: summaryHeight, bottom: screen.safeAreaInsets.bottom)
                 } else {
-                    dock(coachHeight: coachHeight)
+                    dock(coachHeight: coachHeight, summaryHeight: summaryHeight)
                         .frame(maxWidth: Self.dockMaxWidth)
                         .padding(.horizontal, Self.inset)
                         .padding(.top, 8)
@@ -999,6 +1011,22 @@ struct ContentView: View {
                 .glassPane(Capsule())
             BoardViewSwitch(theme: theme)
         }
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { foot in
+            ribbonFoot = foot
+        }
+        .opacity(ribbonHidden ? 0 : 1)
+        .allowsHitTesting(!ribbonHidden)
+        .accessibilityHidden(ribbonHidden)
+        .animation(.easeOut(duration: 0.2), value: ribbonHidden)
+    }
+
+    /// A finished game's summary has grown up over the moves under the board. They step out
+    /// of sight while it has: its top edge would cut through them, and what was left showed
+    /// as a sliver of their glass above it.
+    private var ribbonHidden: Bool {
+        // The summary's glass begins 4 points above the dock's row; 4 more is the least air
+        // between it and the moves.
+        coachExpanded && match.isOver && dockTop < ribbonFoot + 8
     }
 
     /// Width over height of the board in play: 1 for the flat looks, wider for the 3D board.
@@ -1108,9 +1136,9 @@ struct ContentView: View {
 
     /// The dock: the row of controls around the orb on one floating pane of glass. When the orb
     /// unfolds, the same glass grows to hold the coach.
-    private func dock(coachHeight: CGFloat) -> some View {
+    private func dock(coachHeight: CGFloat, summaryHeight: CGFloat?) -> some View {
         let shape = RoundedRectangle(cornerRadius: coachExpanded ? 30 : Self.dockHeight / 2, style: .continuous)
-        return dockRow(coachHeight: coachHeight)
+        return dockRow(coachHeight: coachHeight, summaryHeight: summaryHeight)
             .glassPane(shape)
             .background {
                 if theme.glows {
@@ -1119,23 +1147,48 @@ struct ContentView: View {
                         .blur(radius: 18)
                 }
             }
+            // Behind the glass, the board under the part of an open summary that stands over it.
+            .background(alignment: .top) {
+                if let room = summaryReserve(coachHeight, summaryHeight) {
+                    SummaryVeil(room: room, radius: 30)
+                }
+            }
+            // A touch on the part of an open summary that stands over the board stays in the dock.
+            .background {
+                if summaryReserve(coachHeight, summaryHeight) != nil { Color.clear.contentShape(shape) }
+            }
+            .frame(height: summaryReserve(coachHeight, summaryHeight), alignment: .bottom)
+    }
+
+    /// While a finished game's summary is open: the room it takes from the screen, which is
+    /// what it always took. What it grows past that, as its prizes arrive, stands over the foot
+    /// of the board, so the board keeps its size. Nil the rest of the time: the dock takes the
+    /// room it needs.
+    private func summaryReserve(_ coachHeight: CGFloat, _ summaryHeight: CGFloat?) -> CGFloat? {
+        coachExpanded && summaryHeight != nil ? coachHeight : nil
     }
 
     /// The board style's dock: the home's glass sheet across the foot of the screen, with the
     /// same controls. Pulled up, the coach unfolds into it.
-    private func gameSheet(coachHeight: CGFloat, bottom: CGFloat) -> some View {
-        GameSheet(theme: theme, isOpen: coachExpanded, bottomInset: bottom, setOpen: { opened in
+    private func gameSheet(coachHeight: CGFloat, summaryHeight: CGFloat?, bottom: CGFloat) -> some View {
+        GameSheet(theme: theme, isOpen: coachExpanded, bottomInset: bottom,
+                  reserve: summaryReserve(coachHeight, summaryHeight), setOpen: { opened in
             setCoach(expanded: opened)
         }) {
-            dockRow(coachHeight: coachHeight)
+            dockRow(coachHeight: coachHeight, summaryHeight: summaryHeight)
         }
         .padding(.top, 8)
     }
 
     /// Your line on the left of the orb, three controls on its right. They step aside while the orb is wide.
     /// No glass of its own: it sits on the dock's.
-    private func dockRow(coachHeight: CGFloat) -> some View {
-        ZStack {
+    private func dockRow(coachHeight: CGFloat, summaryHeight: CGFloat?) -> some View {
+        // The closed dock is never shorter than this. An open summary gets no least height: a
+        // frame with only a least height is never taller than it is offered, so a summary that
+        // had grown past the dock's room spilled out of it, top and bottom alike, and left the
+        // glass behind. With none, the row is as tall as the summary, and the glass with it.
+        let least: CGFloat? = summaryReserve(coachHeight, summaryHeight) == nil ? Self.dockHeight : nil
+        return ZStack {
             HStack(spacing: 0) {
                 // Your line ("Your move", captures, clock) in bold green, in place of the card
                 // that sat under the board (Alex, 2026-11-07). Analyze lives in the orb; Train and
@@ -1174,7 +1227,9 @@ struct ContentView: View {
             .opacity(coachIsWide ? 0 : 1)
             .scaleEffect(coachIsWide ? 0.92 : 1)
             .allowsHitTesting(!coachIsWide)
-            CoachOrb(match: match, theme: theme, isExpanded: $coachExpanded, expandedMaxHeight: coachHeight,
+            CoachOrb(match: match, theme: theme, isExpanded: $coachExpanded,
+                     expandedMaxHeight: summaryHeight ?? coachHeight,
+                     expandedMinHeight: summaryHeight == nil ? nil : coachHeight,
                      newGame: homeScreenOn ? nil : { showingNewGame = true },
                      home: homeScreenOn ? { goHome() } : nil, showGames: { showingGames = true },
                      talk: { openTalk() }, analyze: {
@@ -1186,12 +1241,14 @@ struct ContentView: View {
                      faceNext: { level in
                          // The victory theme gives way to the next rival's film.
                          SoundPlayer.shared.stopAll(fade: 0.4)
-                         RivalTheme.shared.stop(fade: 0.6)
                          nextRivalFilm = NextRivalFilm(id: level, setup: match.setup)
                      })
                 .padding(.horizontal, coachExpanded ? 0 : 6)
         }
-        .frame(minHeight: Self.dockHeight)
+        .frame(minHeight: least)
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { top in
+            dockTop = top
+        }
         .animation(.spring(response: 0.45, dampingFraction: 0.85), value: coachIsWide)
     }
 
@@ -1226,6 +1283,9 @@ struct ContentView: View {
     /// Adds a finished game against the computer to the army, and announces
     /// the best thing a piece earned.
     private func recordArmy() {
+        // A game given up before a move was played is no game for the army: no XP, no game
+        // counted, and a piece on the line is not taken (as it doesn't make the day, above).
+        guard match.game.plyCount > 0 else { return }
         guard match.setup.opponent == .computer, let ledger = match.game.ledger else { return }
         let won = match.winner.map { $0 == match.setup.playerColor }
         // The news is kept on the army (`lastNews`), and the end-of-game summary shows it as
@@ -1328,15 +1388,7 @@ struct ContentView: View {
     /// The move's sound and the end of a game are heard when they are seen: on the 3D board
     /// when the piece touches down and when the mated king has settled.
     private func timeSounds(threeD: Bool) {
-        if threeD {
-            let game = match.game
-            match.landingDelay = { move in SculptedBoardScene.landingDelay(for: move, in: game) }
-            match.finaleDelay = { move in SculptedBoardScene.finaleDelay(for: move, in: game) }
-        } else {
-            let game = match.game
-            match.landingDelay = { move in BoardView.flatLandingDelay(for: move, in: game) }
-            match.finaleDelay = { _ in 0.4 }
-        }
+        match.keepTime(threeD: threeD)
     }
 
     /// Closing the sheet without starting still begins a game, with last time's choices.

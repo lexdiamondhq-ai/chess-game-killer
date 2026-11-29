@@ -95,7 +95,8 @@ final class TalkSession: Identifiable {
     /// The verdict whose squares the board shows. Nil shows the move.
     var focus: TalkFocus?
 
-    /// Called each time the player's words go to Leo, so a game under way can count the help.
+    /// Called when Leo's verdicts on the player's words arrive, so a game under way can count the
+    /// help. A talk that gets no answer (no connection, a busy server) isn't counted.
     @ObservationIgnored var onSend: (() -> Void)?
 
     /// How long a send waits for Stockfish's numbers that aren't ready yet before going without them.
@@ -456,7 +457,6 @@ final class TalkSession: Identifiable {
         focus = nil
         level = 0
         phase = .checking
-        onSend?()
         requestTask = Task { [weak self] in
             await self?.run(typed: typed, id: id)
         }
@@ -499,6 +499,9 @@ final class TalkSession: Identifiable {
                 guard isCurrent(id) else { return }
                 switch event {
                 case .checked(let value):
+                    // The verdicts are the help: a talk that fails before they come isn't
+                    // counted for the game.
+                    if check == nil { onSend?() }
                     check = value
                     focus = nil
                 case .answer(let value):

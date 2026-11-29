@@ -90,6 +90,8 @@ struct HomeKnightBranchMenu: View {
         }
         .sensoryFeedback(.impact(weight: .medium), trigger: budded) { (_: Int, _: Int) -> Bool in hapticsOn }
         .accessibilityElement(children: .contain)
+        // VoiceOver stays on the menu's doors while it is open, as on the Rooms and You panels.
+        .accessibilityAddTraits(.isModal)
         .accessibilityAction(.escape, close)
     }
 

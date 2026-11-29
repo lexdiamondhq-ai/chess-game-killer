@@ -5,6 +5,9 @@ import UserNotifications
 struct ChessGameKillerApp: App {
     /// Set only when CI launches the app for screenshots; see `Showcase`.
     private let showcase: Showcase?
+    /// The rival game the player stepped away from, back on its board (`KeptGames`). Nil when
+    /// there was none, which is most launches.
+    private let pickedUp: MatchController?
     /// Keeps the app upright everywhere but the Ashen King's game (see `AppOrientation`).
     @UIApplicationDelegateAdaptor(AppOrientation.self) private var orientation
     /// Challenge a friend: the links, the live games and the screens they open.
@@ -18,7 +21,12 @@ struct ChessGameKillerApp: App {
         SculptedSetting.settle()
         // Every bar's title in the display face, set before any bar is made.
         DesignChrome.dressBars()
-        showcase = Showcase.fromLaunchArguments()
+        let showcase = Showcase.fromLaunchArguments()
+        self.showcase = showcase
+        // Stepping away is not a loss (Alex, 2026-11-28): a game the app was closed on is there
+        // again. The unit tests' host shows no screen, and CI's pictures bring their own game.
+        pickedUp = showcase == nil && !Self.isUnitTestHost
+            ? Showcase.keptGame() ?? KeptGames.shared.matchAtLaunch() : nil
         // A tapped daily reminder opens Today's Move.
         UNUserNotificationCenter.current().delegate = DailyNotificationDelegate.shared
     }
@@ -37,7 +45,7 @@ struct ChessGameKillerApp: App {
                         ContentView(startsWithNewGame: false, startsAtHome: showcase.atHome,
                                     match: showcase.match, coachOpen: showcase.coachOpen)
                     } else {
-                        ContentView()
+                        ContentView(match: pickedUp)
                             // The launch screen's picture stays over the first frame and fades.
                             .modifier(LaunchFade())
                     }
@@ -125,7 +133,9 @@ enum HintsIntroduction {
 ///
 /// Other arguments: `-showcaseLook midnight` (any look's id), `-showcase3D NO`,
 /// `-showcaseRival 1000s` (a crowd), `-showcaseClock 15+10` (or `none`), `-showcaseCoach open`,
-/// `-showcaseHome YES` (the home, with that game under way).
+/// `-showcaseHome YES` (the home, with that game under way), `-showcaseMoves e2e4-e7e5-d1h5`
+/// (the game's moves so far, in place of the usual fourteen), `-showcaseArmy fresh` (an army
+/// that has fought no game, kept in memory).
 /// `-showcaseGames YES`, with or without `-showcase game`, lists a few friend and online games
 /// on the home's Current games.
 /// The look and the 3D switch are saved as settings, so the screen draws exactly as it would for a player.
@@ -155,7 +165,7 @@ struct Showcase {
         setup.timeControl = defaults.string(forKey: "showcaseClock").flatMap(TimeControl.init(rawValue:)) ?? .rapid10
         let match = MatchController(engine: StockfishEngine.shared, sounds: nil)
         match.start(setup)
-        for move in moves {
+        for move in line(defaults) ?? moves {
             _ = match.game.playEngineMove(move)
         }
         return Showcase(match: match, coachOpen: defaults.string(forKey: "showcaseCoach") == "open",
@@ -187,6 +197,24 @@ struct Showcase {
         let center = ChallengeCenter(api: LiveChallengeAPI(), store: ChallengeStore(games: games), sounds: nil)
         center.holdsStill = true
         return center
+    }
+
+    /// A rival game the app was closed on, for the tap tests (`-showcaseKept YES`): five plies in
+    /// against the first rival, the rival to move, put back on the board the way a real one is
+    /// (`MatchController.pickUp`). It is never written to disk (`KeptGames.shared` is off for
+    /// it), so no later launch finds it.
+    @MainActor
+    static func keptGame(_ defaults: UserDefaults = .standard) -> MatchController? {
+        guard flag("showcaseKept", in: defaults) == true else { return nil }
+        let kept = KeptGame(
+            id: UUID(), startedAt: Date.now.addingTimeInterval(-3_600),
+            level: MatchController.Level.beginner.rawValue, playerIsWhite: true,
+            clock: TimeControl.unlimited.rawValue, stake: nil,
+            start: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+            moves: Array(moves.prefix(5)), assisted: false, whiteSeconds: nil, blackSeconds: nil, moments: []
+        )
+        let match = MatchController.live()
+        return match.pickUp(kept) ? match : nil
     }
 
     /// A YES/NO launch argument. Arguments arrive as text, which a Bool setting won't read.

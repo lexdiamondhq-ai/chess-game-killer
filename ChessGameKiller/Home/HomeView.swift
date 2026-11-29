@@ -181,7 +181,7 @@ struct HomeView: View {
     }
 
     private var piecesLine: String {
-        army.gamesPlayed == 0 ? "Every piece remembers its games" : "\(army.gamesPlayed) games together"
+        HomeAuroraArmy.note(army) ?? "Every piece remembers its games"
     }
 
     private var gamesLine: String {
@@ -532,7 +532,10 @@ struct HomeView: View {
     private var veiled: Bool { you != nil || shortcutsOpen }
 
     private func openShortcuts() {
-        TipBook.markSeen(.jewelShortcuts)
+        // On the stage home this opens Rooms, which the knight's note says nothing about: the
+        // note still comes later (and marks itself seen when it shows). On the older homes
+        // the jewel's hold is the very thing the note teaches.
+        if !stageOn { TipBook.markSeen(.jewelShortcuts) }
         jewelTip = false
         withAnimation(reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.4, dampingFraction: 0.8)) {
             shortcutsOpen = true
@@ -794,7 +797,8 @@ extension HomeView {
             if let game = vault.game(id) { actions.openGame(game, ply) }
         }, army: actions.army, armyQuest: { level in playOtherRival(level) }, quickPlay: { primary(upNext) },
            friend: challenges.map { center in { center.compose() } },
-           challengeFriend: { person in challenges?.challenge(person) })
+           challengeFriend: { person in challenges?.challenge(person) },
+           knightMenuOpened: { withAnimation(.easeOut(duration: 0.25)) { jewelTip = false } })
         return HomeAuroraView(tone: tone, info: auroraInfo, actions: auroraActions)
             .task {
                 // Keeps whose move it is in games with people, and how many wait online, up to
@@ -834,6 +838,7 @@ extension HomeView {
                 CastleRoomScreen(room: room, theme: pieceTheme)
                     .environment(vault)
                     .environment(puzzles)
+                    .environment(training)
             }
             .fullScreenCover(item: $hall) { visit in
                 RivalsHall(start: visit.start, intro: visit.intro, begin: { level in

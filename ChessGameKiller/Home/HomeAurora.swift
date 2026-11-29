@@ -48,6 +48,8 @@ struct HomeAuroraActions {
     var friend: (() -> Void)? = nil
     /// Sends this friend a game at once, with the clock and side you used last.
     var challengeFriend: (FriendPerson) -> Void = { _ in }
+    /// The gold knight's menu opened: the note that says to tap the knight has done its work.
+    var knightMenuOpened: () -> Void = {}
 }
 
 /// Aurora's colors, night and day.
@@ -266,9 +268,9 @@ struct HomeAuroraView: View {
                     .accessibilityIdentifier("homeMusicProbe")
             }
         }
-        .onAppear { music.homeAppeared() }
+        .onAppear { SoundBoss.shared.homeIsUp(true) }
         .onDisappear {
-            music.homeDisappeared()
+            SoundBoss.shared.homeIsUp(false)
             // Back on Home, the board stands one move behind the clock again and plays it.
             boardFrame = nil
         }
@@ -764,6 +766,8 @@ struct HomeAuroraView: View {
     private func openKnightMenu() {
         // The vines grow from the full-size knight, so a folded bar opens out first.
         if barFolded > 0 { withAnimation(Self.barSettle) { barFolded = 0 } }
+        // The note above the bar would lie over the Quick play door.
+        actions.knightMenuOpened()
         withAnimation(.easeOut(duration: 0.18)) { knightMenuOpen = true }
     }
 
@@ -796,6 +800,9 @@ struct HomeAuroraView: View {
     private var todayDetail: String {
         if stage.day.played { return "Back tomorrow for the next one" }
         let streak: Int = stage.day.streak
+        // The day is already kept (a game, three puzzles, a lesson): the Move is a bonus now,
+        // not what keeps the streak, as the widget says ("Done for today").
+        if stage.day.doneToday, streak > 0 { return "Your \(streak)-day streak is safe today" }
         // The week's rest day is spent: a miss now ends the streak, so say so where it's kept.
         if stage.day.restDayUsed { return "Rest day used. Keep your \(streak)-day streak" }
         return streak > 0 ? "Keep your \(streak)-day streak" : "One puzzle, the same for everyone"
@@ -938,6 +945,9 @@ struct HomeAuroraNextRival: View {
     let play: () -> Void
     let change: () -> Void
     let meet: () -> Void
+    /// The game against this rival is under way: the pill picks it up, and says so aloud too
+    /// (VoiceOver read "Play" under a pill that said Resume).
+    private var resumes: Bool { card.upNext?.inProgress == true }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
@@ -983,10 +993,10 @@ struct HomeAuroraNextRival: View {
                             .accessibilityLabel("Locked. \(RivalLadder.lockWords(after: lockedBy, beat: lockedBy.name))")
                     } else {
                         Button(action: play) {
-                            pill(card.upNext?.inProgress == true ? "Resume" : "Play", symbol: "play.fill", main: true)
+                            pill(resumes ? "Resume" : "Play", symbol: "play.fill", main: true)
                         }
                             .buttonStyle(HomeStagePress())
-                            .accessibilityLabel("Play \(rival.name)")
+                            .accessibilityLabel(resumes ? "Resume your game against \(rival.name)" : "Play \(rival.name)")
                         Button(action: change) { pill("Options", symbol: "slider.horizontal.3") }
                             .buttonStyle(HomeStagePress())
                             .accessibilityLabel("Change the next game")
@@ -1015,6 +1025,9 @@ struct HomeAuroraNextRival: View {
                 .font(.system(size: 9.5, weight: .bold))
             Text(title)
                 .font(.system(size: 12, weight: .bold))
+                // "Beat Berserker or reach 2000" stays on its one line in the 28 pt capsule.
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
         }
         .foregroundStyle(solid ? Color(hex: 0x2A1E0F) : palette.goldInk)
         .padding(.horizontal, solid ? 13 : 11)
@@ -1027,7 +1040,11 @@ struct HomeAuroraNextRival: View {
             }
         }
         .overlay { if !solid { Capsule().strokeBorder(palette.gold.opacity(0.7), lineWidth: 1) } }
-        .contentShape(Capsule())
+        // 44 pt tall to the touch, the pill itself still 28: the room above and below it counts
+        // as the pill. No wider, since the pills sit 8 pt apart.
+        .padding(.vertical, 8)
+        .contentShape(Rectangle())
+        .padding(.vertical, -8)
     }
 }
 

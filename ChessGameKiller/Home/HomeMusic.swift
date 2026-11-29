@@ -2,12 +2,13 @@ import AVFoundation
 import Observation
 
 /// Soft strings under the stage home (Alex picked "The Long Winter", 2026-11-07). Plays only
-/// while Home shows, fades in and out, loops, and follows the ring switch (it never plays on
-/// silent). The music button on Home turns it off for good, until it's turned back on.
+/// while Home shows with nothing over it, which the sound boss works out (`SoundBoss`); fades
+/// in and out, loops, and follows the ring switch (it never plays on silent). The music button
+/// on Home turns it off for good, until it's turned back on.
 /// Nothing shows until a track is bundled: Sounds/music-home.mp3.
 @MainActor
 @Observable
-final class HomeMusic {
+final class HomeMusic: HomeBed {
     static let shared = HomeMusic()
     static let key = "homeMusic"
     static let track = "music-home"
@@ -17,9 +18,9 @@ final class HomeMusic {
     private(set) var on: Bool
     let available: Bool
     @ObservationIgnored private var player: AVAudioPlayer?
-    @ObservationIgnored private var showing = false
-    /// Another screen covers Home (training, lessons, Leo, puzzles, Analyze): the music rests.
-    @ObservationIgnored private var covered = false
+    /// The sound boss asks for the strings now: Home is up, nothing is over it, and no rival's
+    /// game is in front.
+    @ObservationIgnored private var wanted = false
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
 
     /// For the tap tests only (`-musicProbe YES`): whether the strings are really going, read
@@ -35,23 +36,21 @@ final class HomeMusic {
         if Self.probes { probe() }
     }
 
-    private var playing: Bool { showing && on && !covered }
+    private var playing: Bool { wanted && on }
 
-    func homeAppeared() {
-        showing = true
-        if playing { start() }
-    }
-
-    /// A screen opened over Home, or closed again. Screens where Leo talks are quiet.
-    func setCovered(_ covered: Bool) {
-        guard covered != self.covered else { return }
-        self.covered = covered
+    /// The sound boss says whether the strings play now: Home came up or left, or a screen
+    /// opened over it or closed again. Screens where Leo talks are quiet.
+    func play(_ wanted: Bool) {
+        guard wanted != self.wanted else { return }
+        self.wanted = wanted
         if playing { start() } else { stop() }
     }
 
-    func homeDisappeared() {
-        showing = false
-        stop()
+    /// Not a note more, and no fade: a voice is taking the sound.
+    func hush() {
+        guard let player, player.isPlaying else { return }
+        player.volume = 0
+        player.pause()
     }
 
     /// The sound was handed back after Leo spoke or listened, which can stop the music while

@@ -84,6 +84,10 @@ struct FriendGame: Codable, Identifiable, Equatable, Sendable {
     var isOver: Bool { status == .over }
     var isYourMove: Bool { status == .active && turn == seat }
 
+    /// How the game is timed, for a row about it: "10+0", "2 days a move" or "No clock". A daily
+    /// game has no chess clock, but it is not a game with no clock.
+    var clockLabel: String { days.map(DailyDays.phrase) ?? clock?.label ?? "No clock" }
+
     /// "vs Sam", or "Open challenge" while nobody has joined.
     var title: String {
         if let opponentName { return "vs \(opponentName)" }

@@ -16,7 +16,7 @@ struct AnalyzeHelpScroll: View {
 
     static let entries: [Entry] = [
         Entry(question: "Analyze a position",
-              answer: "Tap the knight on Home, then take a photo of a real board, choose a screenshot, or set up a board by hand. Stockfish 17 finds the best moves right on your phone."),
+              answer: "Tap Analyze on Home, then take a photo of a real board, choose a screenshot, or set up a board by hand. Stockfish 17 finds the best moves right on your phone."),
         Entry(question: "Analyzing from a photo",
               answer: "Shoot the board from above, with all 64 squares in the picture and good light. Screenshots from other chess apps work too.\n\nReading takes a few seconds. Tap **Stop** to set the pieces up yourself instead. Your photo sits at the top of the analysis, so you can compare it with the board."),
         Entry(question: "A piece is wrong or missing",

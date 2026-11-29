@@ -366,7 +366,9 @@ struct SessionSummary: View {
                 if let line = store.library?.course.lines.sessionDone.randomElement() {
                     HStack(alignment: .top, spacing: 12) {
                         CoachAvatar(theme: theme, size: 40)
-                        Text(runner.reward.usedRestDay
+                        // The streak on this page is the app-wide daily one, so its rest day is
+                        // the one spoken of (the old training streak has gaps of its own).
+                        Text((daily?.restedYesterday ?? runner.reward.usedRestDay)
                              ? "Your streak used its rest day, so it's still alive. \(line)"
                              : line)
                             .font(.app(.body, weight: .medium))

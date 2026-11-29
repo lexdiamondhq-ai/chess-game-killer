@@ -17,7 +17,7 @@ struct ChallengeGameView: View {
     @AppStorage("haptics") private var hapticsOn = true
     @State private var confirming: Confirmation?
     @State private var copied = false
-    /// The React row is open over the dock.
+    /// The chat is open over the dock (it took the React row's place, 2026-11-27).
     @State private var chatting = false
     /// "Try again" on a game that would not open is fetching it now.
     @State private var retrying = false
@@ -785,7 +785,8 @@ struct ChallengeGameView: View {
             Button("Resign", role: .destructive) { Task { await game.resign() } }
             Button("Keep playing", role: .cancel) {}
         case .abort:
-            Button("Abort", role: .destructive) { Task { await game.abort() } }
+            // The dock and the question call it "End" in an online game with no clock.
+            Button(game.endsAnyTime ? "End game" : "Abort", role: .destructive) { Task { await game.abort() } }
             Button("Keep playing", role: .cancel) {}
         case .leave:
             Button("Leave", role: .destructive) { center.dismiss() }

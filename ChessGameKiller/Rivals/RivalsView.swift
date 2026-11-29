@@ -119,7 +119,8 @@ struct RivalsHall: View {
         .preferredColorScheme(.dark)
         .statusBarHidden(showing != nil || playing != nil)
         .onAppear {
-            HomeMusic.shared.setCovered(true)
+            // The hall has its films' sound: the app's music rests under it.
+            SoundBoss.shared.cover(.hall, true)
             if showing == nil { playFilm(selected) }
         }
         .onDisappear {
@@ -127,7 +128,7 @@ struct RivalsHall: View {
             // again. Without this the move sounds and the bells kept playing aloud on a silenced
             // phone whenever Home music or the rival themes were off (audit, 2026-11-11).
             try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
-            HomeMusic.shared.setCovered(false)
+            SoundBoss.shared.cover(.hall, false)
         }
         .onChange(of: selected) { _, level in
             watched = nil
@@ -471,10 +472,14 @@ struct RivalFilmEnding: View {
                 .padding(.top, 12)
             capsule
                 .padding(.top, 22)
-            Button("Not today", action: notToday)
+            Button(action: notToday) {
+                // The 44 pt is inside the label, so all of it can be tapped, not only the words.
+                Text("Not today")
+                    .frame(minWidth: 88, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
                 .font(.app(size: 15, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.42))
-                .frame(minHeight: 44)
                 .padding(.top, 4)
         }
     }
@@ -599,6 +604,10 @@ struct RivalHallFilm<Ending: View>: View {
             .receive(on: DispatchQueue.main)) { note in
             if let item = note.object as? AVPlayerItem, item === player?.currentItem, !ended { done() }
         }
+        // Leaving the app pauses a film; coming back picks it up where it stopped.
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            if !ended { player?.play() }
+        }
     }
 
     private func play() async {
@@ -691,6 +700,11 @@ struct RivalWelcome: View {
             await play()
         }
         .onDisappear { player?.pause() }
+        // Leaving the app pauses a film; coming back picks it up where it stopped (it plays on
+        // under the name and Face, so there is no moment it should stay still).
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            player?.play()
+        }
     }
 
     /// The same words as the hall's film ending (Alex, 2026-11-11: "I like this style better"):
