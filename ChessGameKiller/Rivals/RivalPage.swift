@@ -135,11 +135,15 @@ struct RivalPage: View {
                                         @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {
+                // The name is said whole: it takes the room it needs first, and the rule beside it
+                // takes what is left. Shared out evenly, a long name was cut short with dots.
                 Text(name.uppercased())
                     .font(.carved(12))
                     .tracking(1.6)
                     .foregroundStyle(Self.gold)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                    .layoutPriority(1)
                     .accessibilityAddTraits(.isHeader)
                 Rectangle()
                     .fill(LinearGradient(colors: [Self.gold.opacity(0.5), Self.gold.opacity(0)],
@@ -152,6 +156,7 @@ struct RivalPage: View {
                         .font(.app(.caption, weight: .medium).monospacedDigit())
                         .foregroundStyle(.white.opacity(0.55))
                         .lineLimit(1)
+                        .fixedSize()
                 }
             }
             content()
