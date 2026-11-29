@@ -124,6 +124,26 @@ struct TrophyHallView: View {
     /// One size for every rival's coin on the shelf.
     static let coinSize: CGFloat = 50
 
+    /// The names under the coins: one word to a line, each kept whole.
+    static let nameFont = Font.app(nameStyle, weight: nameWeight)
+    static let nameStyle = Font.TextStyle.caption2
+    static let nameWeight = Font.Weight.semibold
+    /// How far a long word may shrink to stay whole on its line.
+    static let nameShrink: CGFloat = 0.6
+    /// The biggest reading size the names follow; past it they stay this size.
+    static let nameLargestType = DynamicTypeSize.xxxLarge
+
+    /// A name's lines under its coin: one word each.
+    static func nameLines(_ name: String) -> [String] {
+        name.split(separator: " ").map(String.init)
+    }
+
+    /// How wide each name's column is on a phone this wide: the screen less the page's
+    /// edges (16 each side), the card's inside (14 each side) and four gaps of 4, in fifths.
+    static func nameColumnWidth(screenWidth: CGFloat, rivals: Int = 5) -> CGFloat {
+        (screenWidth - 16 * 2 - 14 * 2 - 4 * CGFloat(rivals - 1)) / CGFloat(rivals)
+    }
+
     private func trophy(_ rival: Rival, beaten: Bool) -> some View {
         VStack(spacing: 6) {
             RivalCoin(rival: rival, size: Self.coinSize)
@@ -137,14 +157,28 @@ struct TrophyHallView: View {
                             .shadow(color: CastleStyle.gold.opacity(0.6), radius: 6)
                     }
                 }
-            // One type size for every name: a long name wraps onto a second line (Ashen / King)
-            // instead of shrinking, and every name keeps room for two lines so the coins line up.
-            Text(rival.shortName)
-                .font(.app(.caption2, weight: .semibold))
-                .foregroundStyle(beaten ? CastleStyle.ink : CastleStyle.ink2)
-                .multilineTextAlignment(.center)
-                .lineLimit(2, reservesSpace: true)
-                .allowsTightening(true)
+            // A name breaks only between words (Ashen / King), never inside one: each word is
+            // its own line that shrinks a little rather than spill "Berserke / r" (Alex,
+            // 2026-11-29, on a phone with larger text). Every name keeps room for two lines so
+            // the coins line up.
+            Text("Ag\nAg")
+                .font(Self.nameFont)
+                .hidden()
+                .overlay(alignment: .top) {
+                    VStack(spacing: 0) {
+                        ForEach(Self.nameLines(rival.shortName), id: \.self) { word in
+                            Text(word)
+                                .lineLimit(1)
+                                .minimumScaleFactor(Self.nameShrink)
+                                .allowsTightening(true)
+                        }
+                    }
+                    .font(Self.nameFont)
+                    .foregroundStyle(beaten ? CastleStyle.ink : CastleStyle.ink2)
+                    .frame(maxWidth: .infinity)
+                }
+                .frame(maxWidth: .infinity)
+                .dynamicTypeSize(...Self.nameLargestType)
         }
         .frame(maxWidth: .infinity, alignment: .top)
         .accessibilityElement(children: .combine)
