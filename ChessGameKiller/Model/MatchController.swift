@@ -90,9 +90,8 @@ final class MatchController {
         /// Who sits across the board.
         var rival: Rival { level.rival }
 
-        /// How the computer searches: the crowd's settings.
-        var engineSkill: Int { level.skill }
-        var engineDepth: Int? { level.depth }
+        /// The most time the rival's search takes. Its skill and depth are his level's too,
+        /// as his style changes them (`Level.search(at:)`).
         var engineThinkTimeMs: Int { level.thinkTimeMs }
     }
 
@@ -209,6 +208,34 @@ final class MatchController {
     private var nextLineID = 0
     /// The ply of the rival's last remark, so it doesn't talk over every move.
     private var lastLinePly = -10
+    /// One of the rival's own kind of moves, just played ("His way · He throws his pawns at
+    /// your king"), while it is the person's turn to answer it. Nil the rest of the time.
+    private(set) var rivalWay: RivalWay?
+    /// The ply of the last such move pointed out, so they stay worth pointing out.
+    private var lastWayPly = -100
+    /// Plies between two of them: five of his moves.
+    static let pliesBetweenWays = 10
+    /// The name the player's piece that started the game on a square has earned (the army's),
+    /// so a rival that takes it can say so. Nil in tests and previews: no piece has a name.
+    @ObservationIgnored var pieceName: (@MainActor (Square) -> String?)?
+    /// What the rival remembers of the last game against him, for his first line. Nil in
+    /// tests and previews, and it answers nil when they have never played.
+    @ObservationIgnored var lastMeeting: (@MainActor (Level) -> RivalMemory?)?
+    /// A hopelessly lost rival asks to give up, and the person chooses: take the win, or play
+    /// on and give mate themselves (Alex's pick B, 2026-11-28). Off, he resigns on his own, as
+    /// he did before; the app turns it on (`live`).
+    @ObservationIgnored var rivalAsksBeforeResigning = false
+    /// The rival has asked to give up and waits for the answer.
+    private(set) var rivalAsksToYield = false
+    /// The person said play on: he doesn't ask twice in one game.
+    @ObservationIgnored private var yieldRefused = false
+    /// Hints were on the board at some point this game. Like Undo, that is help, though the
+    /// army doesn't count it (`wasAssisted`): the "no help" mark does (`hadHelp`).
+    private(set) var sawHints = false
+
+    /// The game had help of any kind: a move taken back, a move from the coach, the engine's
+    /// lines looked at, or hints on the board.
+    var hadHelp: Bool { wasAssisted || sawHints }
 
     /// What this game is worth to the army.
     var armyStakes: GameStakes {
@@ -336,6 +363,7 @@ final class MatchController {
             return MatchController.naturalPause(firstReply: first, timed: match?.clock != nil, roll: Double.random(in: 0..<1))
         }
         match.crowdBook = LichessCrowdBook.shared
+        match.rivalAsksBeforeResigning = true
         return match
     }
 
@@ -381,6 +409,9 @@ final class MatchController {
         outcome = nil
         endingIsLive = true
         hopelessTurns = 0
+        rivalAsksToYield = false
+        yieldRefused = false
+        sawHints = false
         drawDeclinedAtPly = nil
         gradeLog = [:]
         reelLog = [:]
@@ -392,8 +423,20 @@ final class MatchController {
         crowdVote = nil
         bookOver = false
         lastLinePly = -10
-        rivalSays(.greeting)
+        lastWayPly = -100
+        greet()
         restartWork()
+    }
+
+    /// The rival's first line: about the last game against him when there was one (he
+    /// remembers), his plain greeting otherwise.
+    private func greet() {
+        if setup.opponent == .computer, let memory = lastMeeting?(setup.level),
+           let text = RivalVoice.greeting(for: setup.level, after: memory, pick: chance()) {
+            say(text)
+        } else {
+            rivalSays(.greeting)
+        }
     }
 
     // MARK: The rival's voice
@@ -430,8 +473,9 @@ final class MatchController {
         rivalLine = nil
     }
 
-    /// What the move just played means to the rival.
-    private func rivalReacts(to played: PlayedMove) {
+    /// What the move just played means to the rival. `way` is set when it is one of his own
+    /// kind of moves, and `fallen` when it took a piece of the person's that has earned a name.
+    private func rivalReacts(to played: PlayedMove, way: RivalWay? = nil, fallen: String? = nil) {
         let byRival = !game.humanColors.contains(played.color)
         if game.isGameOver {
             if let winner = game.winner {
@@ -441,11 +485,39 @@ final class MatchController {
             }
             return
         }
+        // One of his own kind of moves: it is pointed out while the person answers it, and he
+        // says so himself. Now and then only, so it stays worth pointing out.
+        var spoke = false
+        if byRival, let way, way.always || game.plyCount - lastWayPly >= Self.pliesBetweenWays {
+            lastWayPly = game.plyCount
+            rivalWay = way
+            // A named piece falling is the bigger news: that is what he talks about. And his
+            // first move never talks over his greeting, which may be about the last game.
+            if fallen == nil, game.plyCount > 2 {
+                say(way.line)
+                spoke = true
+            }
+        }
+        guard !spoke else { return }
         if played.isCapture, let taken = game.captureEvents.last?.piece.kind {
-            rivalSays(byRival ? .tookPiece(taken) : .lostPiece(taken))
+            if byRival, let fallen {
+                rivalSays(.tookNamed(fallen, taken))
+            } else {
+                rivalSays(byRival ? .tookPiece(taken) : .lostPiece(taken))
+            }
         } else if played.givesCheck {
             rivalSays(byRival ? .givesCheck : .inCheck)
         }
+    }
+
+    /// The name earned by the person's piece that `uci` would take, read before the move is
+    /// played (afterwards the square is the capturer's). Nil when it takes nothing, or a piece
+    /// with no name yet.
+    private func namedVictim(of uci: String) -> String? {
+        guard let pieceName, let ledger = game.ledger, let squares = Notation.squares(of: uci),
+              let victim = game.piece(at: squares.to), game.humanColors.contains(victim.color),
+              let start = ledger.origin(of: squares.to) else { return nil }
+        return pieceName(start)
     }
 
     /// The same game again: same rival, same side, same clock, from the same position. No piece
@@ -538,6 +610,7 @@ final class MatchController {
         gradeLog = gradeLog.filter { $0.key <= game.plyCount }
         reelLog = reelLog.filter { $0.key <= game.plyCount }
         hopelessTurns = 0
+        rivalAsksToYield = false
         evaluation = evaluations[game.fen]
         clearRivalLine()
         if clockRuns { clock?.start(game.sideToMove) }
@@ -652,6 +725,8 @@ final class MatchController {
         if game.pendingPromotion != nil { game.undo() }
         game.clearSelection()
         outcome = result
+        rivalAsksToYield = false
+        rivalWay = nil
         clock?.pause()
         // Heard once it is seen: when the king laid down has come to rest.
         playEndSound(winner: result.winner, after: endingDelay)
@@ -702,20 +777,50 @@ final class MatchController {
 
     /// How far ahead the person must be (in centipawns) for the rival to resign.
     static let resignThreshold = 1500
+    /// The same for this match. The tap tests lower it (`-showcaseYield YES`), so he asks
+    /// without a lost game having to be staged.
+    @ObservationIgnored var hopelessAt = MatchController.resignThreshold
     /// The person's turns in a row the rival has been that far behind.
     @ObservationIgnored private var hopelessTurns = 0
 
-    /// A rival resigns when it is hopelessly lost two turns running, like a real
-    /// player would. A forced mate is left on the board for the person to finish.
+    /// A rival gives up when it is hopelessly lost two turns running, like a real player
+    /// would: he asks, and the person chooses (`rivalAsksBeforeResigning`), or he resigns on
+    /// his own. A forced mate is left on the board for the person to finish.
     private func rivalConsidersResigning(_ evaluation: Evaluation) {
         guard !isOver, game.isHumanTurn else { return }
-        if case .centipawns(let cp) = evaluation, cp >= Self.resignThreshold {
+        if case .centipawns(let cp) = evaluation, cp >= hopelessAt {
             hopelessTurns += 1
         } else {
             hopelessTurns = 0
         }
-        if hopelessTurns >= 2 {
+        guard hopelessTurns >= 2 else { return }
+        guard rivalAsksBeforeResigning else {
             end(.resigned(loser: setup.playerColor.opposite))
+            return
+        }
+        guard !yieldRefused, !rivalAsksToYield else { return }
+        rivalAsksToYield = true
+        // His question is heard whatever the Rival banter switch says: the answer is wanted.
+        if let text = RivalVoice.line(for: .asksToYield, level: setup.level, pick: chance()) {
+            say(text, answer: true)
+        }
+    }
+
+    /// The person takes the win the rival offered.
+    func acceptYield() {
+        guard rivalAsksToYield, !isOver else { return }
+        rivalAsksToYield = false
+        end(.resigned(loser: setup.playerColor.opposite))
+    }
+
+    /// The person plays on, to give mate themselves. He doesn't ask again this game.
+    func refuseYield() {
+        guard rivalAsksToYield else { return }
+        rivalAsksToYield = false
+        yieldRefused = true
+        guard !isOver else { return }
+        if let text = RivalVoice.line(for: .yieldRefused, level: setup.level, pick: chance()) {
+            say(text, answer: true)
         }
     }
 
@@ -772,7 +877,7 @@ final class MatchController {
             start: startPosition.fen, moves: game.playedUCIs, assisted: wasAssisted,
             whiteSeconds: clock.map { Self.seconds($0.remaining(for: .white)) },
             blackSeconds: clock.map { Self.seconds($0.remaining(for: .black)) },
-            moments: savedMoments
+            moments: savedMoments, hinted: sawHints
         )
     }
 
@@ -818,6 +923,7 @@ final class MatchController {
         gameID = kept.id
         startedAt = kept.startedAt
         wasAssisted = kept.assisted
+        sawHints = kept.hinted ?? false
         if let white = kept.whiteSeconds, let black = kept.blackSeconds {
             clock?.restore(white: .seconds(white), black: .seconds(black))
         }
@@ -929,6 +1035,7 @@ final class MatchController {
         review = nil
         gradeIsPending = false
         rivalLandsAt = nil
+        rivalWay = nil
         clearVerdictLine()
         hints = []
         cachedHints = []
@@ -938,6 +1045,10 @@ final class MatchController {
     private func didPlayMove(byPerson: Bool, byCoach: Bool = false) {
         guard let played = game.lastPlayed else { return }
         if byPerson {
+            // The move he was known by has been answered, and a move is an answer to his
+            // question too: play on.
+            rivalWay = nil
+            if rivalAsksToYield { refuseYield() }
             clearVerdictLine()
             if !byCoach {
                 pendingReviews.append(PersonMove(
@@ -957,10 +1068,10 @@ final class MatchController {
 
     /// What every move brings, the person's or the computer's: its sound, the rival's
     /// reaction, and the clock.
-    private func moveLanded(_ played: PlayedMove) {
+    private func moveLanded(_ played: PlayedMove, way: RivalWay? = nil, fallen: String? = nil) {
         playSound(for: played)
         // What the rival says about a move is said once the move is seen: when its piece is down.
-        onceLanded(played) { [weak self] in self?.rivalReacts(to: played) }
+        onceLanded(played) { [weak self] in self?.rivalReacts(to: played, way: way, fallen: fallen) }
         if game.isGameOver {
             clock?.pause()
             game.clearSelection()
@@ -1008,6 +1119,7 @@ final class MatchController {
 
     private func refreshHints() {
         hints = showBestMoves ? Array(cachedHints.prefix(showSecondBest ? 2 : 1)) : []
+        if !hints.isEmpty, hasStarted, !isOver { sawHints = true }
     }
 
     /// Starts the work owed for the position on the board, or leaves it owed while the board is out of sight.
@@ -1214,11 +1326,30 @@ final class MatchController {
         }
         // The engine can miss an answer (a search it was still finishing, a stop it
         // never acknowledged). Ask again before giving up, with a little more time.
+        // One of his own kind of moves, when the search's move turns out to be one.
+        var way: RivalWay?
         if chosen == nil {
+            // His strength is in the search, and may change with the stage of the game.
+            let search = current.level.search(at: fen)
             for attempt in 0..<Self.engineAttempts {
-                chosen = await engine.chooseMove(fen: fen, skill: current.engineSkill, depth: current.engineDepth,
-                                                 thinkTimeMs: current.engineThinkTimeMs * (attempt + 1))
-                guard gen == generation, !Task.isCancelled else { return }
+                let time = current.engineThinkTimeMs * (attempt + 1)
+                if let style = current.level.style {
+                    // The search settles on a move; of the moves it weighed that score close
+                    // to it, he plays the one he likes best (`RivalStyle`).
+                    let choice = await engine.chooseMove(fen: fen, skill: search.skill, depth: search.depth,
+                                                         thinkTimeMs: time, lines: RivalStyle.lines)
+                    guard gen == generation, !Task.isCancelled else { return }
+                    if let choice {
+                        let move = style.choose(pick: choice.move, lines: choice.lines, fen: fen)
+                        let reply = choice.lines.first { $0.firstMove == move }?.moves.dropFirst().first
+                        way = MoveTraits.of(move: move, reply: reply, fen: fen).flatMap { current.level.way(of: $0) }
+                        chosen = move
+                    }
+                } else {
+                    chosen = await engine.chooseMove(fen: fen, skill: search.skill, depth: search.depth,
+                                                     thinkTimeMs: time)
+                    guard gen == generation, !Task.isCancelled else { return }
+                }
                 if chosen != nil { break }
                 NSLog("Computer move: engine gave no move (attempt %d)", attempt + 1)
             }
@@ -1249,8 +1380,12 @@ final class MatchController {
 
         // The rival plays what its search found: its level is in the search itself (see
         // `Level.skill` and `Level.depth`), never in a random move laid over it.
+        // The name of the person's piece it takes, read while that piece still stands.
+        let fallen = chosen.flatMap { namedVictim(of: $0) }
         var moved = false
         if let chosen { moved = game.playEngineMove(chosen) }
+        // A move of the rival's own choosing: a fallback's is no part of how he plays.
+        let ownMove = moved
         crowdVote = moved && vote?.uci == chosen ? vote : nil
         // The game must never freeze on the computer's turn: with no answer from the
         // engine at all, the rival still plays a sensible move of its own.
@@ -1261,7 +1396,7 @@ final class MatchController {
         }
         engineFailed = !engineAnswered
         rivalLandsAt = ContinuousClock().now + .seconds(landingDelay(played) + Self.settleSeconds)
-        moveLanded(played)
+        moveLanded(played, way: ownMove ? way : nil, fallen: ownMove ? fallen : nil)
     }
 
     /// The least time the rival takes over a reply.

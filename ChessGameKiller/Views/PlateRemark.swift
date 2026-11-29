@@ -33,6 +33,10 @@ struct PlateRemark<Status: View>: View {
                 CrowdVoteLine(vote: vote, crowd: "players rated \(match.setup.rival.spokenElo)", theme: theme, scale: scale)
                     .id("vote-\(match.game.plyCount)")
                     .transition(.opacity.combined(with: .offset(y: 3)))
+            } else if isRival, let way = shownWay {
+                RivalWayLine(note: way.note, theme: theme, scale: scale)
+                    .id("way-\(match.game.plyCount)")
+                    .transition(.opacity.combined(with: .offset(y: 3)))
             } else if !isRival, let verdict = match.verdictLine {
                 VerdictLine(review: verdict, theme: theme, stacked: stacked,
                             showMissed: MissedMove.exists(for: verdict) ? { match.showMissedMove(verdict) } : nil)
@@ -45,6 +49,7 @@ struct PlateRemark<Status: View>: View {
         }
         .animation(Motion.change, value: isRival ? match.rivalLine?.id : match.verdictLine?.id)
         .animation(Motion.change, value: shownVote)
+        .animation(Motion.change, value: shownWay)
         .onChange(of: match.rivalLine?.id) { _, id in
             // VoiceOver hears each remark once, as it is made.
             guard isRival, id != nil, let line = match.rivalLine, banterOn || line.isAnswer else { return }
@@ -72,6 +77,42 @@ extension PlateRemark {
     private var shownVote: CrowdVote? {
         guard !match.isOver, !match.isComputerThinking, match.game.isHumanTurn else { return nil }
         return match.crowdVote
+    }
+
+    /// What the rival's last move was, when it is one of his own kind ("His way"), while it is
+    /// your turn to answer it. It is about the move, not a remark of his, so the Rival banter
+    /// switch leaves it be, as it does the crowd's vote.
+    private var shownWay: RivalWay? {
+        guard !match.isOver, !match.isComputerThinking, match.game.isHumanTurn else { return nil }
+        return match.rivalWay
+    }
+}
+
+/// One of a rival's own kind of moves, pointed out in his line: "HIS WAY" in gold over what
+/// he just did, in plain words ("He gives up a bishop to break in.").
+struct RivalWayLine: View {
+    let note: String
+    let theme: BoardTheme
+    var scale: CGFloat = 1
+
+    private var gold: Color { theme.accent ?? Color(hex: 0xD6B26A) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text("HIS WAY")
+                .font(.app(.caption2, weight: .bold))
+                .tracking(1.4)
+                .foregroundStyle(gold)
+            Text(note)
+                // A little under the taunt's size, so the two lines keep to the room it has.
+                .font(.app(.footnote, weight: .medium, scale: min(scale, 1.2)))
+                .foregroundStyle(Color.primary.opacity(0.8))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("His way. \(note)")
+        .accessibilityIdentifier("rival-way")
     }
 }
 

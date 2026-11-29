@@ -255,6 +255,12 @@ struct ContentView: View {
                 if match.isSuspended, !boardHidden { match.resume() }
                 // A game left unfinished when a new one starts is still kept.
                 match.onArchive = { [vault] game in vault.record(game) }
+                // A rival remembers the last game against him, and names a piece of yours he takes.
+                match.lastMeeting = { [vault] level in RivalMemory.of(level, in: vault.games) }
+                match.pieceName = { [army, weak match] start in
+                    guard let match else { return nil }
+                    return army.name(ofPieceFrom: start, color: match.setup.playerColor)
+                }
                 // So is a finished game against a person, and it counts for the day. Leo grades
                 // the player's side of it quietly afterwards, so Chess DNA reads it too.
                 let grader = gameReader()
@@ -304,9 +310,13 @@ struct ContentView: View {
             .onChange(of: showingPuzzles) { _, showing in
                 if showing { setCoach(expanded: false) }
             }
+            // A beaten rival asks to give up, and the person chooses.
+            .modifier(RivalYieldQuestion(match: match))
             .onChange(of: match.isOver) { _, over in
                 guard over else { return }
                 recordArmy()
+                // Before the game is saved: the marks are counted against what was earned before it.
+                recordMarks()
                 recordGame()
                 // A game played to its end makes the day; resigning before a move doesn't.
                 if match.game.plyCount > 0 { daily.record(.game) }
@@ -391,6 +401,8 @@ struct ContentView: View {
                     welcomeFilm = nil
                     lookAround()
                 })
+                // For what a rival remembers, on his own page.
+                .environment(vault)
             }
             // "Face the Hunter" on a won game's end panel: that rival's film, then the game,
             // on the side and clock of the game just played (Alex, 2026-11-11, audit pick R2).
@@ -402,6 +414,7 @@ struct ContentView: View {
                     UserDefaults.standard.set(level.rawValue, forKey: "setup.level")
                     startGame(setup, underFilm: { nextRivalFilm = nil })
                 }, close: { nextRivalFilm = nil })
+                .environment(vault)
             }
             .fullScreenCover(item: $coach.presentedLesson) { lesson in
                 LessonScreen(lesson: lesson, theme: chosenTheme).environment(training).environment(daily)
@@ -441,6 +454,7 @@ struct ContentView: View {
                 }, onlineWaiting: challenges?.onlineWaiting)
                 .task { await challenges?.refreshOnlineCount() }
                 .environment(army)
+                .environment(vault)
                 .boardSheetGrabber(boardSheet)
             }
             .sheet(isPresented: $showingSettings, onDismiss: refreshDaily) {
@@ -1354,6 +1368,16 @@ struct ContentView: View {
         return made
     }
 
+    /// Counts a win over a rival toward his three marks (`RivalMarks`): beaten, beaten with no
+    /// help, beaten with a piece on the line. The new ones are rows of the summary.
+    private func recordMarks() {
+        guard match.setup.opponent == .computer, match.game.plyCount > 0,
+              match.winner == match.setup.playerColor else { return }
+        let marks = RivalMarks.marks(helped: match.hadHelp, staked: match.setup.stake != nil,
+                                     fromTheStart: match.game.ledger != nil)
+        RivalMarks.count(win: marks, over: match.setup.level, in: match.gameID)
+    }
+
     /// Keeps the game for Rewind. Called again as late grades arrive; the vault updates it in place.
     private func recordGame() {
         guard let game = match.savedGame() else { return }
@@ -1432,4 +1456,36 @@ private struct WelcomeFilm: Identifiable {
     let choice: WelcomeChoice
     /// The rival whose film plays, and the hall's start.
     var id: MatchController.Level { choice.experience.level }
+}
+
+/// A beaten rival's question (`MatchController.rivalAsksToYield`): take the win now, or play on
+/// and give mate yourself. It is an alert, so both answers show on every iOS (a confirmation
+/// dialog drops its second button where it opens as a popover), and it never hangs on a button
+/// that the screen may have put away. It opens with his question and closes with the game.
+@MainActor
+private struct RivalYieldQuestion: ViewModifier {
+    let match: MatchController
+    @State private var asked = false
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: match.rivalAsksToYield, initial: true) { _, asking in
+                asked = asking
+            }
+            .alert(title, isPresented: $asked) {
+                Button("Accept the win") {
+                    withAnimation(.snappy) { match.acceptYield() }
+                }
+                Button("Play on", role: .cancel) {
+                    match.refuseYield()
+                }
+            } message: {
+                Text("Take the win now, or play on and checkmate him yourself.")
+            }
+    }
+
+    private var title: String {
+        let rival = match.opponentName
+        return "\(rival) \(rival.agreeing("asks", "ask")) to give up"
+    }
 }

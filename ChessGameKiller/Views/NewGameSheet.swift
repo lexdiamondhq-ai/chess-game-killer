@@ -61,6 +61,12 @@ struct NewGameSheet: View {
     @State private var scrolledLevel: MatchController.Level?
     @State private var openRow: MatchRow?
     @State private var confirmingForfeit = false
+    /// The chosen rival's own page is open over the sheet.
+    @State private var showingRivalPage = false
+    /// His page's Play was pressed: the game starts once the page has closed.
+    @State private var playAfterPage = false
+    /// The saved games, for what the rival remembers. Absent in tests that draw the sheet alone.
+    @Environment(GameVault.self) private var vault: GameVault?
     @Environment(\.dismiss) private var dismiss
     /// Which rivals are open: each waits until the one before it is beaten (Alex, 2026-11-08).
     private let ladder: RivalLadder
@@ -133,6 +139,7 @@ struct NewGameSheet: View {
                     section("Rivals") {
                         rivalCarousel
                         dots
+                        rivalPageRow
                     }
 
                     section("The match") {
@@ -182,6 +189,60 @@ struct NewGameSheet: View {
         }
         .tint(accent)
         .screenScheme(theme)
+        .sheet(isPresented: $showingRivalPage, onDismiss: playIfAsked) {
+            RivalPage(level: draftLevel, games: vault?.games ?? [], ladder: ladder,
+                      play: lockedBy != nil ? nil : {
+                          playAfterPage = true
+                          showingRivalPage = false
+                      })
+        }
+    }
+
+    /// His page's Play is this sheet's own: the same choices, and the same question first when
+    /// a game in progress would be lost. It waits for the page to close, so nothing opens or
+    /// closes over a page that is still on its way out.
+    private func playIfAsked() {
+        guard playAfterPage else { return }
+        playAfterPage = false
+        if forfeits == nil { play() } else { confirmingForfeit = true }
+    }
+
+    /// The door to the chosen rival's own page: how he plays, what he remembers, and the
+    /// three marks to earn against him, shown here as crowns.
+    private var rivalPageRow: some View {
+        Button {
+            showingRivalPage = true
+        } label: {
+            HStack(spacing: 10) {
+                Text("How \(draftRival.name.lowercasedFirstWord) plays")
+                    .font(.app(.subheadline, weight: .semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .contentTransition(.opacity)
+                Spacer(minLength: 8)
+                RivalMarkCrowns(earned: RivalMarks.earned(draftLevel, ladder: ladder), size: 13,
+                                gold: draftRival.ink(on: theme))
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(Color.secondary.opacity(0.7))
+            }
+            .padding(.horizontal, 16)
+            .frame(minHeight: 50)
+            .background {
+                let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+                shape
+                    .fill(theme.screenIsDark ? AnyShapeStyle(.ultraThinMaterial) : AnyShapeStyle(Color(.secondarySystemGroupedBackground)))
+                    .overlay { PolishedEdge(shape: shape, edge: .card, dark: theme.screenIsDark) }
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .padding(.top, 2)
+        .animation(.snappy, value: draftLevel)
+        .accessibilityIdentifier("rival-page-row")
+        .accessibilityLabel("How \(draftRival.name.lowercasedFirstWord) plays")
+        .accessibilityHint("Opens his page: how he plays, what he remembers, and his three marks")
     }
 
     private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {

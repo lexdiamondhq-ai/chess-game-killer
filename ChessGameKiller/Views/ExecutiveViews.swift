@@ -36,6 +36,9 @@ struct ExecutivePlate: View {
     private var lineScale: CGFloat { isComputer && !inDock ? 1.5 : 1 }
     /// The player's army, so a selected named piece shows its name here.
     @Environment(ArmyStore.self) private var army: ArmyStore?
+    /// Settings › Rival banter. Off, the rival keeps his taunts to himself too, not only his
+    /// remarks: his line shows who he is, plainly.
+    @AppStorage("rivalBanter") private var banterOn = true
 
     /// The move count whose check has touched down (see `checkShows`).
     @State private var checkLandedAfter: Int?
@@ -402,7 +405,7 @@ struct ExecutivePlate: View {
     }
 
     /// The status is the rival's taunt, waiting for your move.
-    private var isTaunt: Bool { speaksInBlood && !match.isOver && !isActive }
+    private var isTaunt: Bool { speaksInBlood && banterOn && !match.isOver && !isActive }
 
     /// The rival's taunt while it waits (`RivalTaunt`), "Thinking…"
     /// on its turn; "Your move" on yours, and nothing while you wait (your captures say enough).
@@ -415,6 +418,8 @@ struct ExecutivePlate: View {
         if isComputer {
             // Engine trouble is the coach's news (its panel says so), never the rival's own line.
             if isActive { return "Thinking…" }
+            // With Rival banter off he says nothing at all: his level and rating stand there instead.
+            guard banterOn else { return "\(match.setup.level.name) · Elo \(match.setup.rival.elo)" }
             return RivalTaunt.line(for: match.setup.level, game: match.gameID, ply: match.game.plyCount, mood: mood)
         }
         return isActive ? "Your move" : ""

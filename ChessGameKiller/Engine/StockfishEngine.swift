@@ -15,13 +15,30 @@ protocol ChessEngine: AnyObject, Sendable {
     /// 20 = full strength), how deep to look (nil: as deep as the time allows) and the most
     /// time to take.
     func chooseMove(fen: String, skill: Int, depth: Int?, thinkTimeMs: Int) async -> String?
+    /// The same move, with what the search weighed on its way to it: up to `lines` of its lines,
+    /// best first. With its skill under 20 Stockfish weighs four moves anyway, so asking to see
+    /// them changes nothing about the move it settles on (a rival's style chooses among them,
+    /// see `RivalStyle`).
+    func chooseMove(fen: String, skill: Int, depth: Int?, thinkTimeMs: Int, lines: Int) async -> EngineChoice?
     /// An analysis nobody is waiting on, like grading a finished game behind the scenes. It
     /// never stops another search or stands in its way: it waits until the engine is free, and
     /// answers nil if it had to give way to someone who asked for the engine while it ran.
     func analyzeQuietly(fen: String, depth: Int, lines: Int, maxTimeMs: Int) async -> [EngineLine]?
 }
 
+/// The move a search settled on, and the lines it weighed, best first.
+struct EngineChoice: Equatable, Sendable {
+    let move: String
+    var lines: [EngineLine] = []
+}
+
 extension ChessEngine {
+    /// Engines that keep their lines to themselves just name the move.
+    func chooseMove(fen: String, skill: Int, depth: Int?, thinkTimeMs: Int, lines: Int) async -> EngineChoice? {
+        guard let move = await chooseMove(fen: fen, skill: skill, depth: depth, thinkTimeMs: thinkTimeMs) else { return nil }
+        return EngineChoice(move: move)
+    }
+
     /// Engines with nobody else to give way to just answer.
     func analyzeQuietly(fen: String, depth: Int, lines: Int, maxTimeMs: Int) async -> [EngineLine]? {
         await analyze(fen: fen, depth: depth, lines: lines, maxTimeMs: maxTimeMs)
@@ -205,6 +222,19 @@ actor StockfishEngine: ChessEngine {
             timeout: .milliseconds(thinkTimeMs + 1500)
         )
         return result.bestMove
+    }
+
+    func chooseMove(fen: String, skill: Int, depth: Int?, thinkTimeMs: Int, lines: Int) async -> EngineChoice? {
+        let go: EngineCommand = depth.map { .go(depth: $0, movetime: thinkTimeMs) } ?? .go(movetime: thinkTimeMs)
+        let result = await search(
+            fen: fen,
+            options: [("Skill Level", "\(max(0, min(20, skill)))"), ("MultiPV", "\(max(1, lines))")],
+            go: go,
+            timeout: .milliseconds(thinkTimeMs + 1500),
+            wanted: max(1, lines)
+        )
+        guard let move = result.bestMove else { return nil }
+        return EngineChoice(move: move, lines: result.lines)
     }
 
     // MARK: Searching

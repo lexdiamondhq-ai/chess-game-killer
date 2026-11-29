@@ -62,6 +62,13 @@ actor FakeEngine: ChessEngine {
         return Self.legalMoves(fen: fen).first
     }
 
+    /// The same move, with the scripted lines for the position as what the search weighed: the
+    /// first is its own choice, and a rival's style may play one of the others.
+    func chooseMove(fen: String, skill: Int, depth: Int?, thinkTimeMs: Int, lines: Int) async -> EngineChoice? {
+        guard let move = await chooseMove(fen: fen, skill: skill, depth: depth, thinkTimeMs: thinkTimeMs) else { return nil }
+        return EngineChoice(move: move, lines: Array((scripted[fen] ?? []).prefix(lines)))
+    }
+
     static func legalMoves(fen: String) -> [String] {
         guard let position = Position(fen: fen) else { return [] }
         let board = Board(position: position)
@@ -566,7 +573,10 @@ final class MatchControllerTests: XCTestCase {
             XCTAssertEqual(match.game.moves, ["e4"], "\(level)")
             XCTAssertFalse(match.engineFailed, "\(level)")
             let searches = await engine.moveSearches
-            XCTAssertEqual(searches, [FakeEngine.MoveSearch(skill: level.skill, depth: level.depth, thinkTimeMs: level.thinkTimeMs)],
+            // His own strength for this stage of the game: a rival's style may make him sharper
+            // in one stage and softer in another (`RivalCharacter`).
+            let search = level.search(in: .opening)
+            XCTAssertEqual(searches, [FakeEngine.MoveSearch(skill: search.skill, depth: search.depth, thinkTimeMs: level.thinkTimeMs)],
                            "\(level) asks for its own strength")
         }
     }
@@ -742,9 +752,11 @@ final class MatchControllerTests: XCTestCase {
     }
 
     func testEveryRivalHasSomethingToSay() {
+        // A piece's name is 20 letters at most (`ArmyStore`).
         let moments: [RivalMoment] = [
-            .greeting, .tookPiece(.knight), .lostPiece(.queen), .givesCheck, .playerBlunder,
-            .playerGreatMove, .rivalResigns, .playerResigned, .rivalWins, .playerWins, .draw, .drawDeclined,
+            .greeting, .tookPiece(.knight), .tookNamed("Bartholomew the Bold", .bishop), .lostPiece(.queen),
+            .givesCheck, .inCheck, .playerBlunder, .playerGreatMove, .rivalResigns, .asksToYield, .yieldRefused,
+            .playerResigned, .rivalWins, .playerWins, .draw, .drawDeclined,
         ]
         for level in MatchController.Level.allCases {
             for moment in moments {
@@ -755,7 +767,8 @@ final class MatchControllerTests: XCTestCase {
                 }
             }
         }
-        XCTAssertEqual(RivalVoice.line(for: .tookPiece(.rook), level: .beginner, pick: 0), "Oh! We took your rook.")
+        // One rival, one voice: "I", never the old crowds' "we".
+        XCTAssertEqual(RivalVoice.line(for: .tookPiece(.rook), level: .beginner, pick: 0), "I got your rook! I got it!")
     }
 
     func testTheRivalGreetsAndReactsToACapture() async {

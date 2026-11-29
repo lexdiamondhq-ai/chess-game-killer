@@ -856,6 +856,8 @@ extension HomeView {
                         hall = nil
                     }
                 }, close: { hall = nil })
+                // For what a rival remembers, on his own page.
+                .environment(vault)
             }
     }
 

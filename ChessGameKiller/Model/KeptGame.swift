@@ -29,6 +29,9 @@ struct KeptGame: Codable, Equatable {
     var blackSeconds: Double?
     /// The coach's grades of the player's moves so far.
     var moments: [SavedMoment]
+    /// Hints were on the board at some point (`MatchController.sawHints`). Nil in games kept
+    /// before it was written down.
+    var hinted: Bool? = nil
 }
 
 extension SavedMoment {
