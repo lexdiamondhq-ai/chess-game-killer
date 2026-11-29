@@ -18,6 +18,8 @@ struct RivalPage: View {
     private static let gold = Color(hex: 0xE8C27A)
     private static let paleGold = Color(hex: 0xF3DDA8)
     private static let ink = Color(hex: 0x0B0A09)
+    /// How far above the button the page fades away.
+    private static let fade: CGFloat = 18
 
     private var rival: Rival { level.rival }
     private var film: RivalFilm { RivalFilm.of(level) }
@@ -56,11 +58,13 @@ struct RivalPage: View {
                         remembers
                     }
                     section("Three marks to earn", note: "\(marks.count) of \(RivalMark.allCases.count)") {
+                        // The three stand as tall as the one with the most words.
                         HStack(alignment: .top, spacing: 10) {
                             ForEach(RivalMark.allCases) { mark in
                                 RivalMarkTile(mark: mark, earned: marks.contains(mark))
                             }
                         }
+                        .fixedSize(horizontal: false, vertical: true)
                         // What the two harder marks ask for, said once and plainly.
                         Text("No help means hints off, no move taken back and none from the coach. A piece goes on the line on New Game.")
                             .font(.app(.caption))
@@ -69,7 +73,7 @@ struct RivalPage: View {
                     }
                 }
                 .padding(.horizontal, 22)
-                .padding(.bottom, 28)
+                .padding(.bottom, 20)
             }
         }
         .scrollIndicators(.hidden)
@@ -273,13 +277,19 @@ struct RivalPage: View {
             }
         }
         .padding(.horizontal, 22)
-        .padding(.top, 10)
+        .padding(.top, Self.fade)
         .padding(.bottom, 8)
         .background {
-            // The page fades out under the button, so words never run into it.
-            LinearGradient(colors: [Self.ink.opacity(0), Self.ink.opacity(0.94), Self.ink],
-                           startPoint: .top, endPoint: .bottom)
-                .ignoresSafeArea(edges: .bottom)
+            // The page fades out just above the button and is gone behind it, so its words
+            // never show through the button or under it. A drag that starts here still
+            // scrolls the page.
+            VStack(spacing: 0) {
+                LinearGradient(colors: [Self.ink.opacity(0), Self.ink], startPoint: .top, endPoint: .bottom)
+                    .frame(height: Self.fade)
+                Self.ink
+            }
+            .ignoresSafeArea(edges: .bottom)
+            .allowsHitTesting(false)
         }
     }
 }
@@ -351,7 +361,7 @@ struct RivalMarkTile: View {
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 12)
-        .frame(maxWidth: .infinity, minHeight: 104, alignment: .top)
+        .frame(maxWidth: .infinity, minHeight: 104, maxHeight: .infinity, alignment: .top)
         .background(shape.fill(.white.opacity(earned ? 0.07 : 0.04)))
         .overlay(shape.strokeBorder(Self.gold.opacity(earned ? 0.5 : 0.14), lineWidth: 1))
         .accessibilityElement(children: .ignore)

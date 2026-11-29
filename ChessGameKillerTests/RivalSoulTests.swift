@@ -539,6 +539,12 @@ final class RivalSoulTests: XCTestCase {
         try snapshot("souls-page-king-locked",
                      view: RivalPage(level: .grandmaster, games: [], ladder: RivalLadder(beatenNames: []), play: nil), wait: 2)
         try snapshot("souls-page-lionheart", view: RivalPage(level: .expert, games: [], ladder: beaten, play: {}), wait: 2)
+        // The foot of the page: what he remembers and his three marks, above the pinned button.
+        try snapshot("souls-page-berserker-end", view: RivalPage(level: .club, games: games, ladder: beaten, play: {}),
+                     wait: 2, atItsEnd: true)
+        try snapshot("souls-page-king-locked-end",
+                     view: RivalPage(level: .grandmaster, games: [], ladder: RivalLadder(beatenNames: []), play: nil),
+                     wait: 2, atItsEnd: true)
 
         // A new mark as a row of the summary.
         let theme = BoardTheme.named(.gilded)
@@ -582,13 +588,20 @@ final class RivalSoulTests: XCTestCase {
         .environment(\.colorScheme, .dark), wait: 1)
     }
 
-    private func snapshot(_ name: String, view: some View, wait: TimeInterval) throws {
+    /// Pictures `view` on a screen of its own, scrolled to its end first when `atItsEnd`.
+    private func snapshot(_ name: String, view: some View, wait: TimeInterval, atItsEnd: Bool = false) throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let window = UIWindow(windowScene: scene)
         window.frame = scene.coordinateSpace.bounds
         window.rootViewController = UIHostingController(rootView: view)
         window.makeKeyAndVisible()
         RunLoop.main.run(until: Date().addingTimeInterval(wait))
+        if atItsEnd, let scroll = Self.scrollViews(in: window).max(by: { $0.contentSize.height < $1.contentSize.height }) {
+            let top = -scroll.adjustedContentInset.top
+            let end = max(top, scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.bottom)
+            scroll.setContentOffset(CGPoint(x: 0, y: end), animated: false)
+            RunLoop.main.run(until: Date().addingTimeInterval(1))
+        }
         window.layoutIfNeeded()
         let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
             window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
@@ -599,5 +612,9 @@ final class RivalSoulTests: XCTestCase {
         }
         window.rootViewController?.presentedViewController?.dismiss(animated: false)
         window.isHidden = true
+    }
+
+    private static func scrollViews(in view: UIView) -> [UIScrollView] {
+        ((view as? UIScrollView).map { [$0] } ?? []) + view.subviews.flatMap { scrollViews(in: $0) }
     }
 }

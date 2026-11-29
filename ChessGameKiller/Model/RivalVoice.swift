@@ -148,7 +148,7 @@ enum RivalVoice {
         // MARK: Losing a piece
         case (.lostPiece(let kind), .beginner): return ["Hey! That was my \(kind.word)!", "My \(kind.word)... Mother will be mad."]
         case (.lostPiece(let kind), .casual): return ["Take the \(kind.word). It was bait.", "A \(kind.word) for your trust. Fair."]
-        case (.lostPiece(let kind), .club): return ["I do not need that \(kind.word).", "Keep the \(kind.word). I want your king."]
+        case (.lostPiece(let kind), .club): return ["A \(kind.word) down. I fight better bleeding.", "Keep the \(kind.word). I want your king."]
         case (.lostPiece(let kind), .expert): return ["My \(kind.word)? You will pay in kind.", "A \(kind.word) falls. The throne stands."]
         case (.lostPiece(let kind), .grandmaster): return ["A \(kind.word). I have burned more.", "Take it. It changes nothing."]
 
