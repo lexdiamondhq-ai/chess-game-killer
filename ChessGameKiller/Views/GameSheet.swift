@@ -56,7 +56,7 @@ struct GameSheet<Content: View>: View {
         // Behind the glass, the board under the part of an open summary that stands over it.
         .background(alignment: .top) {
             if let reserve {
-                SummaryVeil(theme: theme, room: reserve + 4 + (bottomInset > 0 ? 0 : 8), radius: Self.radius)
+                SummaryVeil(room: reserve + 4 + (bottomInset > 0 ? 0 : 8), radius: Self.radius)
             }
         }
         // A touch on the part of the summary that stands over the board stays in the sheet:
@@ -141,10 +141,13 @@ struct GameSheet<Content: View>: View {
 /// summary's glass. `room` is the height the summary has to itself at the foot of the screen:
 /// whatever its pane is taller than that is over the board, and only that much is dimmed.
 struct SummaryVeil: View {
-    let theme: BoardTheme
     let room: CGFloat
     /// The pane's corners.
     let radius: CGFloat
+
+    /// The game screen's own light or dark, which the glass in front follows too. Not the
+    /// home's Light, Middle or Dark: the game keeps its board's room whatever the home wears.
+    @Environment(\.colorScheme) private var scheme
 
     /// How much of the board's light the veil takes.
     static let strength: Double = 0.6
@@ -155,7 +158,7 @@ struct SummaryVeil: View {
             // The pane's own shape, cut off where the summary's own room begins: a veil only as
             // tall as what it covers would round its corners tighter than the glass and show past them.
             RoundedRectangle(cornerRadius: radius, style: .continuous)
-                .fill(theme.screenIsDark ? Color.black : Color.white)
+                .fill(scheme == .dark ? Color.black : Color.white)
                 .opacity(Self.strength)
                 .mask(alignment: .top) {
                     Rectangle().frame(height: over)

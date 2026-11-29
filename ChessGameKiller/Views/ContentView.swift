@@ -25,6 +25,10 @@ struct ContentView: View {
     @State private var analyzer = ScanSession(reader: CloudBoardReader.live, engine: StockfishEngine.shared,
                                               sounds: SoundPlayer.shared)
     @State private var coachExpanded = false
+    /// Where the moves under the board end and where the dock's row begins, on the screen:
+    /// a summary that has grown up over the moves hides them (`ribbonHidden`).
+    @State private var ribbonFoot: CGFloat = 0
+    @State private var dockTop: CGFloat = .infinity
     @AppStorage("boardTheme") private var themeID: BoardTheme.ID = .gilded
     @AppStorage("showBestMoves") private var showBestMoves = false
     /// Hints switched off in the New Game box: the Hints button stays off the dock too.
@@ -1007,6 +1011,22 @@ struct ContentView: View {
                 .glassPane(Capsule())
             BoardViewSwitch(theme: theme)
         }
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { foot in
+            ribbonFoot = foot
+        }
+        .opacity(ribbonHidden ? 0 : 1)
+        .allowsHitTesting(!ribbonHidden)
+        .accessibilityHidden(ribbonHidden)
+        .animation(.easeOut(duration: 0.2), value: ribbonHidden)
+    }
+
+    /// A finished game's summary has grown up over the moves under the board. They step out
+    /// of sight while it has: its top edge would cut through them, and what was left showed
+    /// as a sliver of their glass above it.
+    private var ribbonHidden: Bool {
+        // The summary's glass begins 4 points above the dock's row; 4 more is the least air
+        // between it and the moves.
+        coachExpanded && match.isOver && dockTop < ribbonFoot + 8
     }
 
     /// Width over height of the board in play: 1 for the flat looks, wider for the 3D board.
@@ -1130,7 +1150,7 @@ struct ContentView: View {
             // Behind the glass, the board under the part of an open summary that stands over it.
             .background(alignment: .top) {
                 if let room = summaryReserve(coachHeight, summaryHeight) {
-                    SummaryVeil(theme: theme, room: room, radius: 30)
+                    SummaryVeil(room: room, radius: 30)
                 }
             }
             // A touch on the part of an open summary that stands over the board stays in the dock.
@@ -1226,6 +1246,9 @@ struct ContentView: View {
                 .padding(.horizontal, coachExpanded ? 0 : 6)
         }
         .frame(minHeight: least)
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { top in
+            dockTop = top
+        }
         .animation(.spring(response: 0.45, dampingFraction: 0.85), value: coachIsWide)
     }
 
