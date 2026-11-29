@@ -53,6 +53,12 @@ struct GameSheet<Content: View>: View {
         .padding(.bottom, bottomInset > 0 ? 0 : 8)
         .frame(maxWidth: .infinity)
         .background(alignment: .top) { glass }
+        // Behind the glass, the board under the part of an open summary that stands over it.
+        .background(alignment: .top) {
+            if let reserve {
+                SummaryVeil(theme: theme, room: reserve + 4 + (bottomInset > 0 ? 0 : 8), radius: Self.radius)
+            }
+        }
         // A touch on the part of the summary that stands over the board stays in the sheet:
         // the glass lets touches through, and the board is under it there.
         .background {
@@ -127,6 +133,32 @@ struct GameSheet<Content: View>: View {
         guard !isOpen else { return }
         pulls += 1
         setOpen(true)
+    }
+}
+
+/// Dims the board behind the part of a finished game's summary that stands over it, so the
+/// score and the prizes read as well there as they do over the room below. It lies behind the
+/// summary's glass. `room` is the height the summary has to itself at the foot of the screen:
+/// whatever its pane is taller than that is over the board, and only that much is dimmed.
+struct SummaryVeil: View {
+    let theme: BoardTheme
+    let room: CGFloat
+    /// The pane's top corners.
+    let radius: CGFloat
+
+    /// How much of the board's light the veil takes.
+    static let strength: Double = 0.6
+
+    var body: some View {
+        GeometryReader { geo in
+            let over: CGFloat = max(0, geo.size.height - room)
+            UnevenRoundedRectangle(topLeadingRadius: radius, topTrailingRadius: radius, style: .continuous)
+                .fill(theme.screenIsDark ? Color.black : Color.white)
+                .opacity(Self.strength)
+                .frame(height: over)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 

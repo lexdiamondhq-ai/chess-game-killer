@@ -1127,6 +1127,12 @@ struct ContentView: View {
                         .blur(radius: 18)
                 }
             }
+            // Behind the glass, the board under the part of an open summary that stands over it.
+            .background(alignment: .top) {
+                if let room = summaryReserve(coachHeight, summaryHeight) {
+                    SummaryVeil(theme: theme, room: room, radius: 30)
+                }
+            }
             // A touch on the part of an open summary that stands over the board stays in the dock.
             .background {
                 if summaryReserve(coachHeight, summaryHeight) != nil { Color.clear.contentShape(shape) }
@@ -1157,7 +1163,12 @@ struct ContentView: View {
     /// Your line on the left of the orb, three controls on its right. They step aside while the orb is wide.
     /// No glass of its own: it sits on the dock's.
     private func dockRow(coachHeight: CGFloat, summaryHeight: CGFloat?) -> some View {
-        ZStack {
+        // The closed dock is never shorter than this. An open summary gets no least height: a
+        // frame with only a least height is never taller than it is offered, so a summary that
+        // had grown past the dock's room spilled out of it, top and bottom alike, and left the
+        // glass behind. With none, the row is as tall as the summary, and the glass with it.
+        let least: CGFloat? = summaryReserve(coachHeight, summaryHeight) == nil ? Self.dockHeight : nil
+        return ZStack {
             HStack(spacing: 0) {
                 // Your line ("Your move", captures, clock) in bold green, in place of the card
                 // that sat under the board (Alex, 2026-11-07). Analyze lives in the orb; Train and
@@ -1214,7 +1225,7 @@ struct ContentView: View {
                      })
                 .padding(.horizontal, coachExpanded ? 0 : 6)
         }
-        .frame(minHeight: Self.dockHeight)
+        .frame(minHeight: least)
         .animation(.spring(response: 0.45, dampingFraction: 0.85), value: coachIsWide)
     }
 
