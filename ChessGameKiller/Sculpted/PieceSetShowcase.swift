@@ -4,12 +4,12 @@ import SwiftUI
 import UIKit
 import ChessKit
 
-/// One piece set on show in Settings > Pieces: a single king of the set, standing on a small round
+/// One piece set on show in Settings > Pieces: a single knight of the set, standing on a small round
 /// of the board's stone, slowly turning (Alex, 2026-11-30: "it shouldn't be all of the pieces. It
 /// should just be like one major piece", in a tile the size of the App icon ones).
 final class PieceSetShowcaseScene {
     /// The piece each tile shows.
-    static let piece: Piece.Kind = .king
+    static let piece: Piece.Kind = .knight
     /// One full turn, in seconds: slow enough to read as a display, not a spin.
     static let turnTime: TimeInterval = 20
 
@@ -98,7 +98,7 @@ final class PieceSetShowcaseScene {
 
     private static let radius: Float = 0.62
 
-    /// The king, light side, turned so its cross faces the camera to start. Returns its height.
+    /// The knight, light side, turned to show its head side-on to start. Returns its height.
     private func buildPiece(_ assets: SculptedAssets) -> Float {
         let piece = assets.makePiece(Self.piece, color: .white, look: look)
         turntable.addChildNode(piece)
@@ -124,7 +124,7 @@ final class PieceSetShowcaseScene {
         turntable.addChildNode(node)
     }
 
-    /// Framed so the king fills the tile from a little above, the round under it.
+    /// Framed so the knight fills the tile from a little above, the round under it.
     private func buildCamera(height: Float) {
         let lens = SCNCamera()
         lens.fieldOfView = 30
@@ -135,7 +135,7 @@ final class PieceSetShowcaseScene {
         eye.camera = lens
         let elevation: Float = 16 * .pi / 180
         let target = SIMD3<Float>(0, height * 0.46, 0)
-        // Far enough that the king and the round fit the frame's height with a little air.
+        // Far enough that the knight and the round fit the frame's height with a little air.
         let span = height * 1.3
         let distance = span / 2 / tan(15 * .pi / 180)
         eye.simdPosition = target + distance * SIMD3(0, sin(elevation), cos(elevation))

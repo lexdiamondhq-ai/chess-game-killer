@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Settings > Pieces: one small tile, the size of the App icon ones, showing one king of the set
+/// Settings > Pieces: one small tile, the size of the App icon ones, showing one knight of the set
 /// the board wears, slowly turning. The other sets fan out behind it like a hand of cards; swipe
 /// the tile left or right and the hand turns to the next one, which the board then wears
 /// (Alex, 2026-11-30: "only one icon ... you can see the additional icons by swiping left or
@@ -20,12 +20,12 @@ struct PieceSetPicker: View {
 
     /// The front tile's side: a little larger than an App icon tile (66), as the one thing shown.
     private static let side: CGFloat = 76
-    /// How far apart two neighbors stand in the fan.
-    private static let step: Angle = .degrees(13)
-    /// The point the cards turn about, far below the tile, as a hand of cards does.
-    private static let pivot = UnitPoint(x: 0.5, y: 2.6)
-    /// How far a finger travels to turn the hand by one tile.
-    private static let travel: CGFloat = 70
+    /// How far apart two neighbors stand: the cards lie flat in one straight row, side to side,
+    /// each tucked a little under the one nearer the front (Alex: left to right, not curved).
+    private static let gap: CGFloat = 50
+    /// How far a finger travels to move the row by one tile: the same as the gap, so the cards
+    /// stay under the finger.
+    private static let travel: CGFloat = gap
 
     private var sets: [PieceSet] { PieceSet.allCases }
     private var index: Int { sets.firstIndex(of: selection) ?? 0 }
@@ -113,8 +113,8 @@ struct PieceSetPicker: View {
             }
     }
 
-    /// One card of the hand: in front it is the set's king, turning; behind, a still of it, smaller
-    /// and dimmer the further round it sits.
+    /// One card of the row: in front it is the set's knight, turning; to each side, a still of it,
+    /// smaller and dimmer the further out it sits.
     private func tile(_ set: PieceSet, offset: CGFloat) -> some View {
         let isFront = set == selection
         let distance = min(abs(offset), 2)
@@ -137,7 +137,8 @@ struct PieceSetPicker: View {
         .shadow(color: Polish.cast(dark: scheme == .dark, strength: 1.75), radius: 6, y: 3)
         .scaleEffect(1 - 0.09 * distance)
         .brightness(-0.12 * distance)
-        .rotationEffect(.degrees(Self.step.degrees * Double(offset)), anchor: Self.pivot)
+        .opacity(abs(offset) > 2 ? Double(max(0, 2.6 - abs(offset)) / 0.6) : 1)
+        .offset(x: Self.gap * offset)
         .zIndex(10 - Double(abs(offset)))
         .onTapGesture {
             guard !isFront else { return }

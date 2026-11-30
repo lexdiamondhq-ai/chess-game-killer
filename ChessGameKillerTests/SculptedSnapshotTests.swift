@@ -76,7 +76,7 @@ final class SculptedSnapshotTests: XCTestCase {
         }
     }
 
-    /// Settings > Pieces' tile for every set: one king on a round of the gilded stone, as the live
+    /// Settings > Pieces' tile for every set: one knight on a round of the gilded stone, as the live
     /// tile shows it before it starts turning, and as the still drawn off screen for the fan.
     func testPieceSetShowcase() throws {
         let windowScene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
