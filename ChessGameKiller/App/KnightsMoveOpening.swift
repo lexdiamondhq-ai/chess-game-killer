@@ -79,7 +79,13 @@ struct KnightsMoveOpening: View {
                     .scaleEffect(0.6 + 1.6 * ring)
                     .opacity(ring > 0 ? 0.6 * (1 - ring) : 0)
                     .position(x: center.x + Self.leap.width, y: center.y + Self.leap.height)
+                // The line knight is open inside, so a cream body behind it keeps the trail
+                // from showing through it.
                 Image("launch-knight")
+                    .background {
+                        KnightBody()
+                            .fill(Color("LaunchBackground"))
+                    }
                     .modifier(KnightHop(progress: hop, leap: Self.leap))
                     .position(center)
             }
@@ -168,6 +174,13 @@ struct KnightTrail: Shape {
         path.addLine(to: CGPoint(x: start.x, y: start.y + leap.height))
         path.addLine(to: CGPoint(x: start.x + leap.width, y: start.y + leap.height))
         return path
+    }
+}
+
+/// The knight's outline filled, the same size and place as its lines in launch-knight.png.
+private struct KnightBody: Shape {
+    func path(in rect: CGRect) -> Path {
+        BoardKnightLines.rimPath.applying(BoardKnightLines.transform(into: rect))
     }
 }
 
