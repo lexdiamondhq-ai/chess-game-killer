@@ -72,6 +72,10 @@ struct HomeView: View {
     @State private var famous: ClassicGame?
     /// The position "Explore in Analyze" carries out of that player.
     @State private var famousExplore: String?
+    /// The road to the throne, open from the Rating.
+    @State private var roadOpen = false
+    /// The rival the road's gold button faced: his film plays once the road has gone.
+    @State private var roadFaced: MatchController.Level?
     @AppStorage("setup.clock") private var timeControl: TimeControl = .unlimited
     @AppStorage("haptics") private var hapticsOn = true
     /// The name friends see, from the last challenge: the home says hello with it.
@@ -798,7 +802,8 @@ extension HomeView {
         }, army: actions.army, armyQuest: { level in playOtherRival(level) }, quickPlay: { primary(upNext) },
            friend: challenges.map { center in { center.compose() } },
            challengeFriend: { person in challenges?.challenge(person) },
-           knightMenuOpened: { withAnimation(.easeOut(duration: 0.25)) { jewelTip = false } })
+           knightMenuOpened: { withAnimation(.easeOut(duration: 0.25)) { jewelTip = false } },
+           road: { roadOpen = true })
         return HomeAuroraView(tone: tone, info: auroraInfo, actions: auroraActions)
             .task {
                 // Keeps whose move it is in games with people, and how many wait online, up to
@@ -815,6 +820,7 @@ extension HomeView {
             // forward: the hall steps aside for it.
             .onReceive(NotificationCenter.default.publisher(for: ScreenCovers.closeAll)) { _ in
                 hall = nil
+                roadOpen = false
                 castleRoom = nil
                 famous = nil
             }
@@ -833,6 +839,16 @@ extension HomeView {
                     famousExplore = fen
                     famous = nil
                 })
+            }
+            .fullScreenCover(isPresented: $roadOpen, onDismiss: {
+                // The rival's film comes up once the road has gone, so the two screens don't collide.
+                if let level = roadFaced { roadFaced = nil; playOtherRival(level) }
+            }) {
+                ThroneRoadView(road: ThroneRoad(ladder: RivalLadder()), rating: info.rating,
+                               face: { level in
+                                   roadFaced = level
+                                   roadOpen = false
+                               }, close: { roadOpen = false })
             }
             .fullScreenCover(item: $castleRoom) { room in
                 CastleRoomScreen(room: room, theme: pieceTheme)

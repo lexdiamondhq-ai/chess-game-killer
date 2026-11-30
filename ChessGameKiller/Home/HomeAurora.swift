@@ -50,6 +50,8 @@ struct HomeAuroraActions {
     var challengeFriend: (FriendPerson) -> Void = { _ in }
     /// The gold knight's menu opened: the note that says to tap the knight has done its work.
     var knightMenuOpened: () -> Void = {}
+    /// Opens the road to the throne, from the Rating (Alex picked it, 2026-11-29).
+    var road: (() -> Void)? = nil
 }
 
 /// Aurora's colors, night and day.
@@ -588,10 +590,11 @@ struct HomeAuroraView: View {
     }
 
     /// Rating, rank and streak, small in the header: serif figures over fine caps, parted by
-    /// gold hairlines. Each opens what it counts.
+    /// gold hairlines. Each opens what it counts: the Rating opens the road to the throne, where
+    /// that rating stands among the five rivals.
     private var numbers: some View {
         HStack(spacing: 0) {
-            number(stage.rating.map { $0.formatted(.number) } ?? "New", label: "Rating", thumps: true, action: actions.stage.you)
+            number(stage.rating.map { $0.formatted(.number) } ?? "New", label: "Rating", thumps: true, action: actions.road ?? actions.stage.you)
             hairline
             // Your training rank, Pawn to King. "Level" beside Rating read as the rival's level.
             number("\(stage.rankNumber)", label: "Rank", action: actions.stage.learn)
@@ -1824,19 +1827,33 @@ struct HomeAuroraTile<Content: View>: View {
     }
 }
 
-/// The room: deep ink (ivory by day) with a soft violet, rose and gold glow at the top and fine
-/// gold rings engraved around where the board sits, like a watch dial.
+/// The room: deep ink (ivory by day) with a soft glow at the top and fine gold rings engraved
+/// around where the board sits, like a watch dial. The glow keeps time (Alex picked it,
+/// 2026-11-29): warm peach at dawn, gold at noon, the violet and rose it always wore at dusk,
+/// and deep blue with a few still stars at night. Settings > Appearance > Sky keeps time off
+/// holds the evening light all day, as Home looked before.
 struct HomeAuroraBackdrop: View {
     let palette: HomeAuroraPalette
 
+    @AppStorage(HomeSky.key) private var keepsTime = true
+
     var body: some View {
-        GeometryReader { geo in
-            let w: CGFloat = geo.size.width
-            ZStack(alignment: .top) {
-                LinearGradient(colors: [palette.bg, palette.bgLow], startPoint: .top, endPoint: .bottom)
-                glow(Color(hex: 0x8B6CFF), opacity: 0.42, at: CGPoint(x: w * 0.12, y: 40), size: w * 1.0)
-                glow(Color(hex: 0xF0708A), opacity: 0.34, at: CGPoint(x: w * 0.92, y: 20), size: w * 0.9)
-                glow(Color(hex: 0xE8C27A), opacity: 0.12, at: CGPoint(x: w * 0.5, y: 420), size: w * 1.2)
+        // Once a minute is plenty: the light moves over hours, and the change is never seen happen.
+        TimelineView(.periodic(from: .now, by: 60)) { context in
+            let sky = keepsTime ? HomeSky.at(HomeSky.hour(of: context.date)) : HomeSky.evening
+            GeometryReader { geo in
+                let w: CGFloat = geo.size.width
+                ZStack(alignment: .top) {
+                    LinearGradient(colors: [palette.bg, palette.bgLow], startPoint: .top, endPoint: .bottom)
+                    glow(sky.left, opacity: 0.42, at: CGPoint(x: w * 0.12, y: 40), size: w * 1.0)
+                    glow(sky.right, opacity: 0.34, at: CGPoint(x: w * 0.92, y: 20), size: w * 0.9)
+                    glow(Color(hex: 0xE8C27A), opacity: 0.12, at: CGPoint(x: w * 0.5, y: 420), size: w * 1.2)
+                    if palette.dark && sky.stars > 0 {
+                        HomeSkyStars(width: w)
+                            .opacity(sky.stars)
+                    }
+                }
+                .animation(.easeInOut(duration: 2), value: sky)
             }
         }
         .ignoresSafeArea()
@@ -1849,6 +1866,80 @@ struct HomeAuroraBackdrop: View {
                                  center: .center, startRadius: 0, endRadius: size / 2))
             .frame(width: size, height: size * 0.8)
             .position(point)
+    }
+}
+
+/// Home's light at one time of day: the two glows at the top and how many stars show.
+struct HomeSky: Equatable {
+    /// Settings > Appearance > Sky keeps time.
+    static let key = "home.skyKeepsTime"
+
+    let leftHex: UInt32
+    let rightHex: UInt32
+    /// 0 by day, 1 deep in the night.
+    let stars: Double
+
+    var left: Color { Color(hex: leftHex) }
+    var right: Color { Color(hex: rightHex) }
+
+    /// The light Home always wore, amethyst from the left and rose from the right: now the dusk.
+    static let evening = HomeSky(leftHex: 0x8B6CFF, rightHex: 0xF0708A, stars: 0)
+    static let night = HomeSky(leftHex: 0x3A4FB4, rightHex: 0x5B47B0, stars: 1)
+    static let dawn = HomeSky(leftHex: 0xFFA46E, rightHex: 0xF0708A, stars: 0)
+    static let noon = HomeSky(leftHex: 0xF2C25E, rightHex: 0xE89A52, stars: 0)
+
+    /// The sky's set points through the day, by the hour: it rests at each and slides between.
+    static let marks: [(hour: Double, sky: HomeSky)] = [
+        (0, night), (5, night), (7, dawn), (10.5, noon), (14.5, noon), (18, evening), (20, evening), (22, night), (24, night)
+    ]
+
+    /// The hour now on the phone's clock, 0 up to 24. A test or a picture can set it with `-skyHour 23`.
+    static func hour(of date: Date, calendar: Calendar = .current, defaults: UserDefaults = .standard) -> Double {
+        if defaults.object(forKey: "skyHour") != nil { return min(max(defaults.double(forKey: "skyHour"), 0), 24) }
+        let parts = calendar.dateComponents([.hour, .minute], from: date)
+        return Double(parts.hour ?? 0) + Double(parts.minute ?? 0) / 60
+    }
+
+    /// The sky at this hour, blended between the two marks around it.
+    static func at(_ hour: Double) -> HomeSky {
+        let hour = min(max(hour, 0), 24)
+        guard let upper = marks.firstIndex(where: { $0.hour >= hour }), upper > 0 else { return marks[0].sky }
+        let (h0, a) = marks[upper - 1]
+        let (h1, b) = marks[upper]
+        let t = h1 > h0 ? (hour - h0) / (h1 - h0) : 0
+        // Eased, so each change settles softly into the next rest.
+        let eased = t * t * (3 - 2 * t)
+        return HomeSky(leftHex: mix(a.leftHex, b.leftHex, eased), rightHex: mix(a.rightHex, b.rightHex, eased),
+                       stars: a.stars + (b.stars - a.stars) * eased)
+    }
+
+    private static func mix(_ a: UInt32, _ b: UInt32, _ t: Double) -> UInt32 {
+        func channel(_ shift: UInt32) -> UInt32 {
+            let x = Double((a >> shift) & 0xFF), y = Double((b >> shift) & 0xFF)
+            return UInt32((x + (y - x) * t).rounded()) << shift
+        }
+        return channel(16) | channel(8) | channel(0)
+    }
+}
+
+/// A few still stars high in the night glow, scattered the same way every time, never twinkling.
+struct HomeSkyStars: View {
+    let width: CGFloat
+
+    var body: some View {
+        Canvas { context, size in
+            var seed: UInt64 = 0x5EED_57A2
+            for _ in 0..<16 {
+                let x = CrowdRing.next(&seed) * size.width
+                let y = 14 + pow(CrowdRing.next(&seed), 1.3) * 150
+                let r = 0.6 + CrowdRing.next(&seed) * 0.9
+                let glow = 0.35 + CrowdRing.next(&seed) * 0.5
+                context.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)),
+                             with: .color(.white.opacity(glow)))
+            }
+        }
+        .frame(width: width, height: 180)
+        .allowsHitTesting(false)
     }
 }
 
@@ -1916,8 +2007,8 @@ struct HomeAuroraRings: View {
 }
 
 /// A glass tab bar (Today, Learn, Rooms, You) with the gold knight as its own round button.
-/// You came back beside Rooms (Alex, 2026-11-09) so Settings is one tap from the bar; the Rating
-/// at the top still opens it too.
+/// You came back beside Rooms (Alex, 2026-11-09) so Settings is one tap from the bar. The Rating
+/// at the top opened it too until it became the door to the road to the throne (2026-11-29).
 struct HomeAuroraTabBar: View {
     let palette: HomeAuroraPalette
     /// The glass Analyze button with the scan mark (Alex picked C, 2026-11-24).

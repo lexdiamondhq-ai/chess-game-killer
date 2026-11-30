@@ -22,6 +22,7 @@ struct SettingsSheet: View {
     /// Online, friend and daily games: a move waits for its ✓ on the gold Play bar. Read by OnlineGame.
     @AppStorage(OnlineGame.confirmMovesKey) private var confirmMovesOn = true
     @AppStorage(HomeToneMode.key) private var homeTone = HomeToneMode.defaultMode
+    @AppStorage(HomeSky.key) private var livingSky = true
     /// Shared with the lessons' speaker button and the highlight reel.
     @AppStorage("coachVoiceMuted") private var voiceMuted = false
     /// Out loud with the ring switch on silent. Read by CoachVoice when a lesson, reel or Leo's reply starts.
@@ -58,6 +59,10 @@ struct SettingsSheet: View {
                                     }
                                 }
                             }
+                            rule
+                            // Home's light follows the day (Alex picked it, 2026-11-29).
+                            ToggleRow(title: "Sky keeps time", subtitle: "Home's soft light follows your day: warm at dawn, gold at noon, rose at dusk, deep blue with a few stars at night. Off keeps the evening light.",
+                                      symbol: "sun.horizon", isOn: $livingSky, theme: theme)
                         }
                     }
 
