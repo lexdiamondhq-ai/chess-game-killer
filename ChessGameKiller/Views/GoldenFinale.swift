@@ -71,7 +71,7 @@ struct GoldenFinale: Equatable {
     }
 
     static func cracks(from origin: BoardPoint, seed: UInt64, count: Int = 11) -> [Crack] {
-        var random = SeededRandom(seed: seed)
+        var random = CrackRandom(seed: seed)
         var cracks: [Crack] = []
         for index in 0..<count {
             // Spread evenly around the square, each turned a little.
@@ -112,8 +112,8 @@ struct GoldenFinale: Equatable {
     }
 }
 
-/// A small steady random source, so a mate's cracks are the same every time it is drawn.
-struct SeededRandom {
+/// A small steady random source (its own, beside the army's `SeededRandom`), so a mate's cracks are the same every time it is drawn.
+private struct CrackRandom {
     private var state: UInt64
 
     init(seed: UInt64) { state = seed &+ 0x9E37_79B9_7F4A_7C15 }
