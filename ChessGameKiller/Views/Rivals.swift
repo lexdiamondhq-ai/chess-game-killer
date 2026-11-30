@@ -59,6 +59,10 @@ struct Rival: Identifiable {
     /// The rival's coin with no backdrop (Assets.xcassets/Rivals).
     var coinName: String { "rival-" + slug + "-coin" }
 
+    /// The rival carved as a stone bust, with no backdrop, for the Trophy Hall (Alex's pick B1,
+    /// 2026-11-30; made from the coin with nano-banana-pro on fal).
+    var bustName: String { "rival-" + slug + "-bust" }
+
     /// The portrait as light with no backdrop (scripts/make_rival_glows.py), to lay over the board.
     var glowName: String { portraitName + "-glow" }
 

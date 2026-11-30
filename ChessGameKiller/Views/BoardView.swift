@@ -194,6 +194,7 @@ struct BoardView: View {
             checkCallout(size: sq)
                 // The fallen king says it all, as on the 3D board: no "Checkmate" over it.
                 .opacity(match.ending == nil ? 1 : 0)
+            goldenFinale(size: sq)
             // A flag that falls mid-promotion puts the pawn back; this just makes sure
             // the picker never outlives the game.
             if let promotion = game.pendingPromotion, !match.isOver {
@@ -211,6 +212,19 @@ struct BoardView: View {
         // Each game starts with a fresh layer: the move count runs on across games.
         .id(match.gameNumber)
         .frame(width: sq * 8, height: sq * 8)
+    }
+
+    /// A checkmate given to a rival: gold light and cracks over the flat board (`GoldenFinale`).
+    @ViewBuilder private func goldenFinale(size sq: CGFloat) -> some View {
+        if let finale = match.goldenFinale {
+            let flipped = flipped
+            GoldenFinaleLayer(finale: finale, delay: match.endingDelay, unit: sq, project: { point in
+                CGPoint(x: (flipped ? 8 - point.x : point.x) * sq, y: (flipped ? point.y : 8 - point.y) * sq)
+            }, skip: { [match] in match.skipFinale() })
+            .id(match.gameNumber)
+            .frame(width: sq * 8, height: sq * 8)
+            .transition(.opacity)
+        }
     }
 
     private func promotionPicker(color: Piece.Color, size sq: CGFloat) -> some View {

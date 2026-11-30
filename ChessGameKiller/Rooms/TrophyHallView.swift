@@ -14,6 +14,9 @@ struct TrophyHallRecords: Equatable {
     struct RivalTrophy: Equatable, Identifiable {
         let level: MatchController.Level
         let beaten: Bool
+        /// The first win over this rival kept in Your games, carved under its bust.
+        var firstWin: Date? = nil
+        var firstWinMoves: Int? = nil
         var id: Int { level.rawValue }
     }
 
@@ -27,10 +30,14 @@ struct TrophyHallRecords: Equatable {
     var longestRun: Int
 
     init(games: [SavedGame], ladder: RivalLadder) {
-        rivals = MatchController.Level.allCases.map { RivalTrophy(level: $0, beaten: ladder.beaten($0.rival)) }
         // Only games played in the app against a rival: not friends' games, not imported ones.
         let own = games.filter { $0.level != nil && !$0.isImported }.sorted { $0.date < $1.date }
         let won = own.filter { $0.result == .win }
+        rivals = MatchController.Level.allCases.map { level in
+            let first = won.first { $0.level == level.rawValue }
+            return RivalTrophy(level: level, beaten: ladder.beaten(level.rival),
+                               firstWin: first?.date, firstWinMoves: first?.moveCount)
+        }
         wins = won.count
         bestAccuracy = won.compactMap(\.accuracy).max()
         var run = 0
@@ -51,8 +58,8 @@ struct TrophyHallRecords: Equatable {
     }
 }
 
-/// The Trophy Hall (Alex's pick, 2026-11-14): a shelf with every rival, lit gold once beaten,
-/// the best wins, and the records.
+/// The Trophy Hall (Alex's pick, 2026-11-14): every rival as a stone bust in a hall you swipe
+/// through (Alex's pick B1, 2026-11-30), the best wins, and the records.
 struct TrophyHallView: View {
     let theme: BoardTheme
     @Environment(GameVault.self) private var vault: GameVault?
@@ -68,7 +75,7 @@ struct TrophyHallView: View {
         let records = records
         ScrollView {
             VStack(spacing: 14) {
-                Text("Every rival you beat stands here in gold.")
+                Text("Every rival you beat is carved in stone here.")
                     .font(.app(.subheadline, weight: .medium))
                     .foregroundStyle(CastleStyle.ink2)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -98,93 +105,15 @@ struct TrophyHallView: View {
 
     private func shelf(_ records: TrophyHallRecords) -> some View {
         let beaten = records.rivals.filter { $0.beaten }.count
-        return CastleCard(padding: 14) {
-            VStack(spacing: 12) {
-                // Every coin the same size on one line, each in an equal fifth of the shelf
-                // (Alex, 2026-11-27: the coins grew rival by rival and the names ran together).
-                HStack(alignment: .top, spacing: 4) {
-                    ForEach(records.rivals) { entry in
-                        trophy(entry.level.rival, beaten: entry.beaten)
-                    }
-                }
-                // The shelf itself.
-                Capsule()
-                    .fill(LinearGradient(colors: [CastleStyle.gold.opacity(0.7), CastleStyle.gold.opacity(0.15)],
-                                         startPoint: .leading, endPoint: .trailing))
-                    .frame(height: 2)
-                Text(beaten == 0 ? "Beat the Cub to place your first trophy."
-                     : beaten == records.rivals.count ? "All five rivals beaten. The hall is full."
-                     : "\(beaten) of \(records.rivals.count) rivals beaten")
-                    .font(.app(.footnote, weight: .semibold))
-                    .foregroundStyle(beaten == 0 ? CastleStyle.ink2 : CastleStyle.gold)
-            }
-        }
-    }
-
-    /// One size for every rival's coin on the shelf.
-    static let coinSize: CGFloat = 50
-
-    /// The names under the coins: one word to a line, each kept whole.
-    static let nameFont = Font.app(nameStyle, weight: nameWeight)
-    static let nameStyle = Font.TextStyle.caption2
-    static let nameWeight = Font.Weight.semibold
-    /// How far a long word may shrink to stay whole on its line.
-    static let nameShrink: CGFloat = 0.6
-    /// The biggest reading size the names follow; past it they stay this size.
-    static let nameLargestType = DynamicTypeSize.xxxLarge
-
-    /// A name's lines under its coin: one word each.
-    static func nameLines(_ name: String) -> [String] {
-        name.split(separator: " ").map(String.init)
-    }
-
-    /// The name as drawn: a word to a line, and a one-word name gets an empty second line
-    /// so it fills both lines and cannot wrap inside the word.
-    static func nameText(_ name: String) -> String {
-        let lines = nameLines(name)
-        return (lines.count == 1 ? lines + ["\u{00A0}"] : lines).joined(separator: "\n")
-    }
-
-    /// How wide each name's column is on a phone this wide: the screen less the page's
-    /// edges (16 each side), the card's inside (14 each side) and four gaps of 4, in fifths.
-    static func nameColumnWidth(screenWidth: CGFloat, rivals: Int = 5) -> CGFloat {
-        (screenWidth - 16 * 2 - 14 * 2 - 4 * CGFloat(rivals - 1)) / CGFloat(rivals)
-    }
-
-    private func trophy(_ rival: Rival, beaten: Bool) -> some View {
-        VStack(spacing: 6) {
-            RivalCoin(rival: rival, size: Self.coinSize)
-                .saturation(beaten ? 1 : 0)
-                .brightness(beaten ? 0 : -0.35)
-                .padding(3)
-                .overlay {
-                    if beaten {
-                        Circle()
-                            .strokeBorder(CastleStyle.gold, lineWidth: 1.5)
-                            .shadow(color: CastleStyle.gold.opacity(0.6), radius: 6)
-                    }
-                }
-            // A name breaks only between words (Ashen / King), never inside one: each word is
-            // its own line that shrinks a little rather than spill "Berserke / r" (Alex,
-            // 2026-11-29, on a phone with larger text). Every name keeps room for two lines so
-            // the coins line up.
-            // One Text with a line per word, so its frame is two lines for every name and the
-            // coins line up. With both lines taken, a word too long for its line has nowhere to
-            // wrap, so it shrinks instead.
-            Text(Self.nameText(rival.shortName))
-                .font(Self.nameFont)
-                .foregroundStyle(beaten ? CastleStyle.ink : CastleStyle.ink2)
+        return VStack(spacing: 10) {
+            BustHall(rivals: records.rivals)
+            Text(beaten == 0 ? "Beat the Cub to carve your first bust."
+                 : beaten == records.rivals.count ? "All five rivals beaten. The hall is full."
+                 : "\(beaten) of \(records.rivals.count) rivals beaten · swipe to walk the hall")
+                .font(.app(.footnote, weight: .semibold))
+                .foregroundStyle(beaten == 0 ? CastleStyle.ink2 : CastleStyle.gold)
                 .multilineTextAlignment(.center)
-                .lineLimit(2, reservesSpace: true)
-                .minimumScaleFactor(Self.nameShrink)
-                .allowsTightening(true)
-                .dynamicTypeSize(...Self.nameLargestType)
         }
-        .frame(maxWidth: .infinity, alignment: .top)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("trophy-hall.rival")
-        .accessibilityLabel(rival.name)
-        .accessibilityValue(beaten ? "Beaten" : "Not beaten yet")
     }
 
     // MARK: Best wins
@@ -300,5 +229,156 @@ struct TrophyHallView: View {
                 .accessibilityIdentifier("trophy-hall.record")
             }
         }
+    }
+}
+
+/// The rivals as carved stone busts, one at a time in a lit archway, with their names cut into
+/// the stand and the day they were first beaten (Alex's pick B1, 2026-11-30). Swipe left or
+/// right to walk the hall; the next rival's bust peeks in at each side. A rival not yet beaten
+/// is a dark shape waiting in its arch.
+struct BustHall: View {
+    let rivals: [TrophyHallRecords.RivalTrophy]
+
+    /// The rival in front: the strongest one beaten, or the Cub before any.
+    @State private var focus: Int?
+
+    /// How tall the whole hall stands, arch and stone.
+    static let height: CGFloat = 372
+    /// How much of the next arch shows at each side.
+    static let peek: CGFloat = 46
+    /// The stone stand under each bust, and the most its carved name may take.
+    static let standWidth: CGFloat = 214
+    static let nameSize: CGFloat = 19
+
+    private var front: Int {
+        rivals.last { $0.beaten }?.id ?? rivals.first?.id ?? 0
+    }
+
+    var body: some View {
+        VStack(spacing: 12) {
+            ScrollView(.horizontal) {
+                HStack(spacing: 10) {
+                    ForEach(rivals) { entry in
+                        arch(entry)
+                            .containerRelativeFrame(.horizontal) { width, _ in width - Self.peek * 2 - 20 }
+                            .id(entry.id)
+                    }
+                }
+                .scrollTargetLayout()
+            }
+            .scrollTargetBehavior(.viewAligned)
+            .scrollPosition(id: $focus)
+            .safeAreaPadding(.horizontal, Self.peek + 10)
+            .scrollIndicators(.hidden)
+            .frame(height: Self.height)
+            .onAppear { if focus == nil { focus = front } }
+            dots
+        }
+    }
+
+    private var dots: some View {
+        HStack(spacing: 7) {
+            ForEach(rivals) { entry in
+                Capsule()
+                    .fill((focus ?? front) == entry.id ? CastleStyle.gold : Color.white.opacity(0.28))
+                    .frame(width: (focus ?? front) == entry.id ? 20 : 7, height: 7)
+            }
+        }
+        .animation(.snappy(duration: 0.25), value: focus)
+        .accessibilityHidden(true)
+    }
+
+    private func arch(_ entry: TrophyHallRecords.RivalTrophy) -> some View {
+        let rival = entry.level.rival
+        return GeometryReader { geo in
+            let width = geo.size.width
+            ZStack(alignment: .bottom) {
+                // The archway: dark stone, warm light falling from above, a thin gold edge.
+                UnevenRoundedRectangle(topLeadingRadius: width / 2, bottomLeadingRadius: 6,
+                                       bottomTrailingRadius: 6, topTrailingRadius: width / 2, style: .continuous)
+                    .fill(LinearGradient(colors: [Color(red: 0.14, green: 0.10, blue: 0.07), Color(red: 0.06, green: 0.045, blue: 0.035)],
+                                         startPoint: .top, endPoint: .bottom))
+                    .overlay {
+                        UnevenRoundedRectangle(topLeadingRadius: width / 2, bottomLeadingRadius: 6,
+                                               bottomTrailingRadius: 6, topTrailingRadius: width / 2, style: .continuous)
+                            .fill(RadialGradient(colors: [Color(red: 1, green: 0.76, blue: 0.43).opacity(entry.beaten ? 0.32 : 0.07), .clear],
+                                                 center: UnitPoint(x: 0.5, y: 0.22), startRadius: 0, endRadius: width * 0.75))
+                    }
+                    .overlay {
+                        UnevenRoundedRectangle(topLeadingRadius: width / 2, bottomLeadingRadius: 6,
+                                               bottomTrailingRadius: 6, topTrailingRadius: width / 2, style: .continuous)
+                            .strokeBorder(CastleStyle.gold.opacity(0.22), lineWidth: 1)
+                    }
+                VStack(spacing: 0) {
+                    Image(rival.bustName)
+                        .resizable()
+                        .interpolation(.high)
+                        .scaledToFit()
+                        .frame(height: geo.size.height * 0.62, alignment: .bottom)
+                        // Not beaten yet: a dark shape waiting in the arch.
+                        .saturation(entry.beaten ? 1 : 0)
+                        .brightness(entry.beaten ? 0 : -0.72)
+                        .shadow(color: .black.opacity(0.6), radius: 12, y: 10)
+                    stand(entry, rival: rival)
+                }
+                .padding(.bottom, 14)
+            }
+            .scrollTransition(.interactive, axis: .horizontal) { content, phase in
+                content
+                    .scaleEffect(phase.isIdentity ? 1 : 0.88)
+                    .opacity(phase.isIdentity ? 1 : 0.55)
+            }
+        }
+        // VoiceOver and the layout test read a still frame laid over the arch, so the scroll's
+        // shrinking of the side arches never makes them look smaller (it did: 348 against 372).
+        .accessibilityHidden(true)
+        .overlay {
+            Rectangle()
+                .fill(.clear)
+                .allowsHitTesting(false)
+                .accessibilityElement()
+                .accessibilityIdentifier("trophy-hall.rival")
+                .accessibilityLabel(rival.name)
+                .accessibilityValue(Self.carving(entry))
+        }
+    }
+
+    /// What is cut into the stand under the name.
+    static func carving(_ entry: TrophyHallRecords.RivalTrophy) -> String {
+        guard entry.beaten else { return "Not beaten yet" }
+        guard let date = entry.firstWin else { return "Beaten" }
+        let day = date.formatted(.dateTime.month(.abbreviated).day())
+        guard let moves = entry.firstWinMoves, moves > 0 else { return "Beaten \(day)" }
+        return "Beaten \(day) · \(SavedGame.movesLabel(moves))"
+    }
+
+    private func stand(_ entry: TrophyHallRecords.RivalTrophy, rival: Rival) -> some View {
+        VStack(spacing: 4) {
+            Text(rival.shortName)
+                .textCase(.uppercase)
+                .font(.custom(CastleStyle.titleFont, fixedSize: Self.nameSize))
+                .tracking(2.2)
+                .foregroundStyle(Color(red: 0.16, green: 0.14, blue: 0.11))
+                .shadow(color: .white.opacity(0.35), radius: 0, y: 1)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            Text(Self.carving(entry))
+                .font(.app(.caption2, weight: .semibold))
+                .foregroundStyle(Color(red: 0.15, green: 0.13, blue: 0.10))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .dynamicTypeSize(...DynamicTypeSize.xLarge)
+        }
+        .padding(.horizontal, 12)
+        .frame(width: Self.standWidth, height: 70)
+        .background {
+            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                .fill(LinearGradient(colors: [Color(red: 0.56, green: 0.53, blue: 0.48), Color(red: 0.43, green: 0.40, blue: 0.36),
+                                              Color(red: 0.30, green: 0.28, blue: 0.25)],
+                                     startPoint: .top, endPoint: .bottom))
+                .overlay(alignment: .top) { Rectangle().fill(.white.opacity(0.25)).frame(height: 1.5) }
+                .shadow(color: .black.opacity(0.6), radius: 14, y: 12)
+        }
+        .brightness(entry.beaten ? 0 : -0.3)
     }
 }
