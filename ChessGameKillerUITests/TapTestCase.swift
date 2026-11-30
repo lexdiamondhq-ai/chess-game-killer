@@ -22,12 +22,12 @@ class TapTestCase: XCTestCase {
         continueAfterFailure = false
     }
 
-    /// Starts the app as a returning player: no welcome, no intro film, no tips, and Learn's and
+    /// Starts the app as a returning player: no welcome, no intro film, no opening animation, no tips, and Learn's and
     /// Chess DNA's films already seen (a test that wants one passes `-learnFilmSeen NO` or
     /// `-dnaFilmSeen NO`).
     func launch(_ arguments: [String] = []) {
         let fresh = XCUIApplication()
-        var returning = ["-welcomeSeen", "YES", "-introFilmSeen", "YES", "-tipsOff", "YES"]
+        var returning = ["-welcomeSeen", "YES", "-introFilmSeen", "YES", "-tipsOff", "YES", "-openingOff", "YES"]
         if !arguments.contains("-learnFilmSeen") { returning += ["-learnFilmSeen", "YES"] }
         if !arguments.contains("-dnaFilmSeen") { returning += ["-dnaFilmSeen", "YES"] }
         fresh.launchArguments = returning + arguments
