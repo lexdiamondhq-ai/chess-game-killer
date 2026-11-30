@@ -95,6 +95,16 @@ final class OnlineGame {
         UserDefaults.standard.object(forKey: confirmMovesKey) as? Bool ?? true
     }
 
+    /// Blitz and Bullet games play each move the moment it is tapped, even with Confirm moves on
+    /// (Alex, 2026-11-28): with so little time, a second tap costs too much.
+    var isQuickGame: Bool {
+        guard days == nil, let kind = clock?.kind else { return false }
+        return kind == "Blitz" || kind == "Bullet"
+    }
+
+    /// This game asks for a ✓ before a move is sent: the Settings switch is on and it is not a quick game.
+    var confirmsMoves: Bool { Self.confirmsMoves && !isQuickGame }
+
     /// The record changed: a new state, or a rematch with its own code.
     @ObservationIgnored var onChange: (@MainActor (FriendGame) -> Void)?
     /// The game is over (also when a finished game is opened).
@@ -756,7 +766,7 @@ final class OnlineGame {
         let move = PendingMove(uci: played.uci, san: played.san, ply: boardMoves.count, at: serverNow())
         boardMoves.append(played.uci)
         // A move that ends the game on the board (mate, stalemate) goes at once: nothing to weigh.
-        if Self.confirmsMoves, !game.isGameOver {
+        if confirmsMoves, !game.isGameOver {
             hold(move, on: Square(String(played.uci.dropFirst(2).prefix(2))))
         } else {
             dispatch(move)

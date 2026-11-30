@@ -633,6 +633,34 @@ final class ChallengeTests: XCTestCase {
         XCTAssertEqual(game.boardMoves, ["e2e4", "e7e5", "g1f3"])
     }
 
+    func testABlitzOrBulletMoveGoesAtOnceEvenWithConfirmMovesOn() async {
+        UserDefaults.standard.set(true, forKey: OnlineGame.confirmMovesKey)
+        for clock in [FriendClock(initial: 180, increment: 2), FriendClock(initial: 60, increment: 0)] {
+            let api = FakeChallengeAPI()
+            let start = FriendGameState.sample(moves: ["e2e4", "e7e5"], clock: clock)
+            api.games[start.code] = start
+            let game = OnlineGame(record: .sample(start, seat: .white), api: api, sounds: nil, initial: start)
+            XCTAssertTrue(game.isQuickGame, clock.label)
+            XCTAssertFalse(game.confirmsMoves, clock.label)
+
+            game.match.tap(.g1)
+            game.match.tap(.f3)
+            await waitUntil("the move is sent at once") { api.moves.count == 1 }
+            XCTAssertNil(game.held, "no Play bar in \(clock.kind)")
+            XCTAssertEqual(api.moves.first?.uci, "g1f3")
+        }
+    }
+
+    func testRapidAndNoClockGamesStillConfirm() {
+        UserDefaults.standard.set(true, forKey: OnlineGame.confirmMovesKey)
+        for clock in [FriendClock(initial: 600, increment: 0), nil] {
+            let start = FriendGameState.sample(clock: clock)
+            let game = OnlineGame(record: .sample(start, seat: .white), api: FakeChallengeAPI(), sounds: nil, initial: start)
+            XCTAssertFalse(game.isQuickGame)
+            XCTAssertTrue(game.confirmsMoves)
+        }
+    }
+
     func testATapOnTheBoardTakesTheWaitingMoveBackAndPicksUpThePiece() async {
         UserDefaults.standard.set(true, forKey: OnlineGame.confirmMovesKey)
         let api = FakeChallengeAPI()
