@@ -294,6 +294,30 @@ final class MatchController {
     /// A draw reached on the board is seen one short beat after its last move has landed.
     static let drawBeat: TimeInterval = 0.35
 
+    /// The living board (Alex's pick A1, 2026-11-30): the person has just checkmated a rival,
+    /// so the board holds still for a gold finale before the summary (`GoldenFinale`). Nil for
+    /// any other ending, a game both seats tap out, or a game that was already over when opened.
+    var goldenFinale: GoldenFinale? {
+        guard endingIsLive, outcome == nil, setup.opponent == .computer, game.isCheckmate,
+              let winner = game.winner, isPlayers(winner), !game.humanColors.contains(winner.opposite),
+              let last = game.lastPlayed else { return nil }
+        return GoldenFinale(move: last, game: game)
+    }
+
+    /// Seconds the finale holds the board after the ending has been seen: 0 without one, or
+    /// once the person has tapped past it.
+    var finaleLength: TimeInterval {
+        goldenFinale == nil || finaleSkipped ? 0 : GoldenFinale.length
+    }
+
+    /// The person tapped past the finale: the summary opens now.
+    private(set) var finaleSkipped = false
+
+    func skipFinale() {
+        guard goldenFinale != nil else { return }
+        finaleSkipped = true
+    }
+
     /// Seconds from the game ending until its ending has been seen in full: the mated king has
     /// fallen, a king laid down by a resignation or the clock is at rest, a draw's lights have
     /// settled. The end's sound and its tap in the hand wait this long, the summary a little
@@ -408,6 +432,7 @@ final class MatchController {
         firstPersonPly = game.sideToMove == setup.playerColor ? 0 : 1
         outcome = nil
         endingIsLive = true
+        finaleSkipped = false
         hopelessTurns = 0
         rivalAsksToYield = false
         yieldRefused = false
@@ -745,6 +770,13 @@ final class MatchController {
 
     /// The victory theme when a person wins, a dark toll when they lose, a quiet chime for a draw.
     private func playEndSound(winner: Piece.Color?, after delay: TimeInterval = 0) {
+        // A mate given to a rival: a deep bell as the board cracks, and the victory theme as
+        // the summary opens (Alex, 2026-11-30: "deep bell sound yes").
+        if goldenFinale != nil {
+            sounds?.play(.goldenBell, after: delay + GoldenFinale.bellAt)
+            sounds?.play(.victory, after: delay + GoldenFinale.length)
+            return
+        }
         let sound: GameSound
         if let winner {
             sound = isPlayers(winner) ? .victory : .defeat

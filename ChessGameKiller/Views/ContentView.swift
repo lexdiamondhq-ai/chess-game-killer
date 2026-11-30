@@ -145,7 +145,8 @@ struct ContentView: View {
     private var hallOpen: Bool { BroadcastHall(match.setup.level) != nil && match.hasStarted && !boardCovered }
     /// Seconds from a game ending until its summary opens: once the ending has been seen on
     /// the board (the losing king is down, a draw's lights have settled), and one beat more.
-    private var summaryWait: TimeInterval { match.endingDelay + 0.7 }
+    /// A checkmate given to a rival holds the board a little longer for its gold finale.
+    private var summaryWait: TimeInterval { match.endingDelay + match.finaleLength + 0.7 }
 
     /// Starting a game now would cost the one in progress: the rival it is against, so the
     /// screens that start games can ask first.
@@ -331,6 +332,11 @@ struct ContentView: View {
                     guard match.isOver, match.gameNumber == number, !showingNewGame else { return }
                     setCoach(expanded: true)
                 }
+            }
+            // Tapping past the gold finale opens the summary at once.
+            .onChange(of: match.finaleSkipped) { _, skipped in
+                guard skipped, match.isOver, !showingNewGame else { return }
+                setCoach(expanded: true)
             }
             // Every pane's gilded edge is cut from this look's metal (see Polish).
             .environment(\.polishMetal, theme.polishMetal)

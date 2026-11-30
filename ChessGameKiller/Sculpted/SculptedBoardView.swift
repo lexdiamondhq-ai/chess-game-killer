@@ -109,6 +109,18 @@ struct SculptedBoardView: View {
                     .frame(width: size.width, height: size.height)
                     // The fallen king says it all: no "Checkmate" over it.
                     .opacity(match.ending == nil ? 1 : 0)
+                    // A checkmate given to a rival: gold light and cracks on the board's own
+                    // surface, seen through the camera (`GoldenFinale`).
+                    if let finale = match.goldenFinale {
+                        GoldenFinaleLayer(finale: finale, delay: match.endingDelay,
+                                          unit: camera.frame(of: finale.to, in: size).width,
+                                          project: { point in
+                                              camera.screenPoint(SIMD3(Float(point.x) - 4, 0, 4 - Float(point.y)), in: size)
+                                          }, skip: { [match] in match.skipFinale() })
+                        .id(match.gameNumber)
+                        .frame(width: size.width, height: size.height)
+                        .transition(.opacity)
+                    }
                 } else {
                     Color.clear
                         .allowsHitTesting(false)

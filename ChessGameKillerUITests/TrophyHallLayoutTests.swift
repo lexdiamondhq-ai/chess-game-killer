@@ -5,13 +5,15 @@ import XCTest
 /// Alex, 2026-11-27: the five rival coins grew bigger rival by rival, two names ran together
 /// ("BerserkerLionheart"), and the six record cards were uneven heights in crooked rows.
 /// These tests fail unless every coin is the same size on one line and every card is the same size.
+/// Since 2026-11-30 the coins are stone busts, one arch each in a row you swipe along (Alex's
+/// pick B1): the arches must still be one size, on one line, evenly spaced and never overlapping.
 final class TrophyHallLayoutTests: TapTestCase {
     /// Home, Rooms, Trophy Hall, with the room's film already seen.
     private func openTrophyHall() {
         launch(["-rooms.filmsSeen", "(trophies)"])
         tap(buttons("Rooms"), "The Rooms tab on Home", scrolls: false)
         tap(buttons("Trophy Hall"), "Trophy Hall in Rooms")
-        expect(anything(labeled: "Every rival you beat stands here in gold."),
+        expect(anything(labeled: "Every rival you beat is carved in stone here."),
                "Tapping Trophy Hall did not open the hall")
     }
 

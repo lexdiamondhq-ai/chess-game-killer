@@ -73,23 +73,11 @@ final class WordBreakTests: XCTestCase {
         }
     }
 
-    /// The Trophy Hall's rival names under the coins.
-    func testTrophyHallNamesNeverBreakInsideAWord() throws {
-        let names = MatchController.Level.allCases.map(\.rival.shortName)
-        XCTAssertEqual(names.count, 5)
-        try assertEveryWordFits(names, style: TrophyHallView.nameStyle, weight: TrophyHallView.nameWeight,
-                                upTo: TrophyHallView.nameLargestType, shrink: TrophyHallView.nameShrink,
-                                width: TrophyHallView.nameColumnWidth(screenWidth: narrowestPhone),
-                                where: "Trophy Hall")
-    }
-
-    /// Each word of a name gets a line of its own, so a name can only break between words.
-    func testTrophyHallSplitsNamesOnlyBetweenWords() {
-        XCTAssertEqual(TrophyHallView.nameLines("Berserker"), ["Berserker"])
-        XCTAssertEqual(TrophyHallView.nameLines("Lionheart"), ["Lionheart"])
-        XCTAssertEqual(TrophyHallView.nameLines("Ashen King"), ["Ashen", "King"])
-        // Both lines are always taken, so a long word has no line to wrap onto and shrinks.
-        XCTAssertEqual(TrophyHallView.nameText("Berserker"), "Berserker\n\u{00A0}")
-        XCTAssertEqual(TrophyHallView.nameText("Ashen King"), "Ashen\nKing")
+    /// The rivals' names in Settings-sized text are checked where they wrap; the Trophy Hall's
+    /// names are now carved one line each on the busts' stands (GoldenFinaleTests).
+    func testTheCheckStillMeasuresWords() throws {
+        try assertEveryWordFits(["Berserker", "Lionheart"], style: .caption2, weight: .semibold,
+                                upTo: .xxxLarge, shrink: 0.6, width: (narrowestPhone - 32 - 28 - 16) / 5,
+                                where: "a fifth of a phone")
     }
 }
