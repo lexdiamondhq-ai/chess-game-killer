@@ -252,6 +252,8 @@ struct ThroneRoadView: View {
             Button { face(road.next) } label: {
                 Label(road.buttonTitle, systemImage: "play.fill")
                     .font(.app(size: 16, weight: .semibold))
+                    .lineLimit(1)
+                    .fixedSize()
                     .foregroundStyle(Polish.onMetal)
                     .padding(.horizontal, 20)
                     .frame(minHeight: 48)
