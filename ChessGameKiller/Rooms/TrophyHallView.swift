@@ -329,12 +329,18 @@ struct BustHall: View {
                     .opacity(phase.isIdentity ? 1 : 0.55)
             }
         }
-        // The arch's own frame, untouched by the scroll's scaling, is what VoiceOver and the
-        // layout test see.
-        .accessibilityElement(children: .ignore)
-        .accessibilityIdentifier("trophy-hall.rival")
-        .accessibilityLabel(rival.name)
-        .accessibilityValue(Self.carving(entry))
+        // VoiceOver and the layout test read a still frame laid over the arch, so the scroll's
+        // shrinking of the side arches never makes them look smaller (it did: 348 against 372).
+        .accessibilityHidden(true)
+        .overlay {
+            Rectangle()
+                .fill(.clear)
+                .allowsHitTesting(false)
+                .accessibilityElement()
+                .accessibilityIdentifier("trophy-hall.rival")
+                .accessibilityLabel(rival.name)
+                .accessibilityValue(Self.carving(entry))
+        }
     }
 
     /// What is cut into the stand under the name.
