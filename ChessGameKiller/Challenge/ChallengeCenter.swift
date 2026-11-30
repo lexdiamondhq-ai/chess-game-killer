@@ -173,7 +173,8 @@ final class ChallengeCenter {
 
     /// A game wired to the list: every change is saved, and a finished game is kept with the player's games.
     func makeGame(_ record: FriendGame, initial: FriendGameState? = nil) -> OnlineGame {
-        let game = OnlineGame(record: record, api: api, sounds: sounds)
+        // With sounds on, a friend's move made while the player was away plays out when the game opens.
+        let game = OnlineGame(record: record, api: api, sounds: sounds, seen: sounds == nil ? nil : defaults)
         game.onChange = { [weak self, weak game] record in
             guard let self else { return }
             self.store.add(record)

@@ -102,6 +102,7 @@ final class OnlineGame {
 
     @ObservationIgnored private let api: ChallengeAPI
     @ObservationIgnored private let sounds: SoundPlaying?
+    @ObservationIgnored private let seen: UserDefaults?
     /// The moves the board shows, in engine notation: the server's, then the player's pending one.
     @ObservationIgnored private(set) var boardMoves: [String] = []
     /// How many of `boardMoves` the board started from, when it was set up from a position.
@@ -123,6 +124,14 @@ final class OnlineGame {
     /// The start of the player's own absence already answered with `back`, so it is said once.
     @ObservationIgnored private var reclaimedAway: Double?
     @ObservationIgnored private var nextToastID = 0
+    /// The friend's move the player hasn't seen yet, waiting to be played out once the game is on
+    /// screen: the board opened one move back, and these are the moves it will catch up to.
+    @ObservationIgnored private var replayMoves: [String]? = nil
+    @ObservationIgnored private var replayTask: Task<Void, Never>?
+    /// A game that ended with that move: it is told once the move has been seen.
+    @ObservationIgnored private var finishAfterReplay: FriendGameState? = nil
+    /// How long the board rests before the friend's move plays out, so the eye is on it first.
+    static let replayPause: Duration = .milliseconds(700)
 
     /// A bubble over a player's line for a few seconds: a new chat message, or a quick reaction
     /// from a friend on an older version of the app.
@@ -156,10 +165,14 @@ final class OnlineGame {
     /// Back from the background after this long (seconds), the live connection is opened afresh.
     static let staleAfterBackground: TimeInterval = 10
 
-    init(record: FriendGame, api: ChallengeAPI, sounds: SoundPlaying?, initial: FriendGameState? = nil) {
+    /// `seen` keeps which moves the player has seen, so a friend's move made while they were away
+    /// plays out when the game opens. Without it the board just opens where the game stands.
+    init(record: FriendGame, api: ChallengeAPI, sounds: SoundPlaying?, seen: UserDefaults? = nil,
+         initial: FriendGameState? = nil) {
         self.record = record
         self.api = api
         self.sounds = sounds
+        self.seen = seen
         match = MatchController(engine: nil, sounds: sounds)
         startBoard()
         watchBoard()
@@ -334,6 +347,7 @@ final class OnlineGame {
         }
         scheduleDeadline()
         refreshIdleTimer()
+        if replayMoves != nil { startReplay() } else { markSeen() }
     }
 
     /// Off screen: closing a game under way counts as leaving it.
@@ -351,6 +365,9 @@ final class OnlineGame {
         claimTask = nil
         cameBackTask?.cancel()
         cameBack = false
+        // Closed before the friend's move played out: it plays the next time the game opens.
+        replayTask?.cancel()
+        replayTask = nil
         UIApplication.shared.isIdleTimerDisabled = false
     }
 
@@ -648,7 +665,12 @@ final class OnlineGame {
             report(.recording)
         }
         if next == .over {
-            finish(new, seenLive: old == .playing)
+            // The friend's last move plays out first: the ending is told once it has been seen.
+            if replayMoves != nil {
+                finishAfterReplay = new
+            } else {
+                finish(new, seenLive: old == .playing)
+            }
         }
     }
 
@@ -866,7 +888,24 @@ final class OnlineGame {
                 moveTask = nil
             }
         }
+        if let replayMoves {
+            // Still waiting for its moment, and nothing new since: the board stays one move back.
+            if target == replayMoves {
+                startReplay()
+                return
+            }
+            replayTask?.cancel()
+            replayTask = nil
+            self.replayMoves = nil
+        } else if quietly, holdBack(target) {
+            return
+        }
         reconcile(to: target, quietly: quietly)
+        markSeen()
+        if let over = finishAfterReplay {
+            finishAfterReplay = nil
+            finish(over, seenLive: false)
+        }
         // ChessKit can call a draw (a repetition, say) the server doesn't. The server decides: play on.
         if self.pending == nil, held == nil, state.status == .active, match.game.isGameOver {
             rebuild(to: target, quietly: true)
@@ -874,6 +913,79 @@ final class OnlineGame {
         // However the board was brought up to date, a waiting move no longer on it goes too.
         if let held, !(boardMoves.count == held.ply + 1 && boardMoves.last == held.uci) {
             releaseHeld()
+        }
+    }
+
+    // MARK: The friend's move, seen
+
+    /// The moves seen on the board, by game code, so a move is played out to the player only once.
+    static let seenMovesKey = "online.seenMoves"
+
+    private func seenMoves() -> Int? {
+        (seen?.dictionary(forKey: Self.seenMovesKey) as? [String: Int])?[record.code]
+    }
+
+    /// The board on screen shows the server's moves: the player has seen them.
+    private func markSeen() {
+        guard isActive, replayMoves == nil, let seen, let state else { return }
+        let count = state.moves.count
+        guard seenMoves() != count else { return }
+        var all = seen.dictionary(forKey: Self.seenMovesKey) as? [String: Int] ?? [:]
+        all[record.code] = count
+        seen.set(all, forKey: Self.seenMovesKey)
+    }
+
+    /// Opening a game the friend has moved in since the player last looked: the board is set one
+    /// move back, and their move plays out with its sound a moment after the game is on screen
+    /// (a take with the capture sound, a check with the check sound, a mate with the ending).
+    /// False when there is nothing new to show: the board is set up as usual.
+    private func holdBack(_ target: [String]) -> Bool {
+        guard seen != nil, let last = target.last, target.count > (seenMoves() ?? 0) else { return false }
+        let scratch = GameModel()
+        guard target.dropLast().allSatisfy({ scratch.playEngineMove($0) }),
+              let before = Position(fen: scratch.fen),
+              scratch.playEngineMove(last), scratch.lastPlayed?.color == opponentSeat.color else { return false }
+        let game = match.game
+        if game.pendingPromotion != nil { game.undo() }
+        game.newGame(from: before)
+        boardMoves = Array(target.dropLast())
+        boardBase = boardMoves.count
+        replayMoves = target
+        startReplay()
+        return true
+    }
+
+    /// Plays the friend's move out once the game is on screen and the board has had a moment.
+    private func startReplay() {
+        guard isActive, replayTask == nil, replayMoves != nil else { return }
+        replayTask = Task { [weak self] in
+            try? await Task.sleep(for: Self.replayPause)
+            guard !Task.isCancelled else { return }
+            self?.playReplay()
+        }
+    }
+
+    private func playReplay() {
+        replayTask = nil
+        guard isActive, let target = replayMoves else { return }
+        replayMoves = nil
+        reconcile(to: target, quietly: false)
+        markSeen()
+        if let over = finishAfterReplay {
+            finishAfterReplay = nil
+            finish(over, seenLive: false)
+        }
+    }
+
+    /// The game is swapped for its rematch before the move played out: no replay, and the old
+    /// game's ending is still told.
+    private func dropReplay() {
+        replayTask?.cancel()
+        replayTask = nil
+        replayMoves = nil
+        if let over = finishAfterReplay {
+            finishAfterReplay = nil
+            finish(over, seenLive: false)
         }
     }
 
@@ -1009,6 +1121,7 @@ final class OnlineGame {
         pending = nil
         releaseHeld()
         deadlineTask?.cancel()
+        dropReplay()
         var fresh = FriendGame(code: next, token: token, seat: newSeat, state: game)
         if fresh.opponentName == nil { fresh.opponentName = record.opponentName }
         record = fresh
