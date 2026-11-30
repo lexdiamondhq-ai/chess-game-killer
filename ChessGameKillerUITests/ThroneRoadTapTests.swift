@@ -25,12 +25,17 @@ final class ThroneRoadTapTests: TapTestCase {
         // Close gives Home back.
         close(buttons("throne-road-close"), backTo: rating, "the road to the throne")
 
-        // Open again, and face the next rival: his film comes up.
+        // Open again, and face the next rival: his hall opens on him, his film first, as Play on
+        // Home does. The road named him ("The Cub waits."), and the hall offers to face him.
         tap(rating, "The Rating, again", scrolls: false)
         expect(road, "The Rating did not open the road a second time")
+        let waits = app.staticTexts.matching(NSPredicate(format: "label ENDSWITH %@", " waits.")).firstMatch
+        expect(waits, "The road does not say who waits")
+        let name = String(waits.label.dropLast(" waits.".count))
         tap(buttons("throne-road-face"), "Face him on the road", scrolls: false)
-        let film = app.descendants(matching: .any).matching(NSPredicate(format: "label ENDSWITH %@", "'s film")).firstMatch
-        expect(film, "Face him on the road did not play the next rival's film")
+        let film = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label == %@ OR label ==[c] %@", "\(name)'s film", "Face \(name)")).firstMatch
+        expect(film, "Face him on the road did not bring up \(name)'s film or hall")
         if road.exists { fail("The road is still up over the rival's film") }
     }
 }
