@@ -1,153 +1,159 @@
 import SwiftUI
 
-/// Settings > Pieces: one big card at a time, swiped through, and the set in the middle is the
-/// one the board wears (Alex, 2026-11-27, pick A: "Swiping should change, slowly turning, show
-/// the whole family"). The card in the middle is the real 3D set, slowly turning on a round of
-/// the board's stone; the cards either side peek in, still. It took over from a 3x2 grid of small
-/// tiles; those pictures stay as the card when the 3D pieces can't load.
+/// Settings > Pieces: one small tile, the size of the App icon ones, showing one king of the set
+/// the board wears, slowly turning. The other sets fan out behind it like a hand of cards; swipe
+/// the tile left or right and the hand turns to the next one, which the board then wears
+/// (Alex, 2026-11-30: "only one icon ... you can see the additional icons by swiping left or
+/// right, there's like a fan motion"). It took over from one big card with all twelve pieces.
 struct PieceSetPicker: View {
     @Binding var selection: PieceSet
     /// The board the sets are shown on: the one picked under Board.
     let board: SculptedLook
     let accent: Color
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.displayScale) private var displayScale
 
-    /// The card in the middle, as the swipe settles.
-    @State private var centered: PieceSet?
-    @State private var width: CGFloat = 340
-    /// A set picked elsewhere that the carousel is scrolling to: the cards it passes on the way
-    /// are not picks.
-    @State private var scrollingTo: PieceSet?
+    /// How far the hand has been dragged, in tiles (positive: toward the earlier sets).
+    @State private var drag: CGFloat = 0
+    /// Whether the finger on the hand is going sideways (a swipe) or up and down (a scroll of Settings).
+    @State private var sideways: Bool?
 
-    /// How much of the width the middle card takes; the rest is its neighbors peeking in.
-    private static let share: CGFloat = 0.74
-    private static let spacing: CGFloat = 12
+    /// The front tile's side: a little larger than an App icon tile (66), as the one thing shown.
+    private static let side: CGFloat = 76
+    /// How far apart two neighbors stand in the fan.
+    private static let step: Angle = .degrees(13)
+    /// The point the cards turn about, far below the tile, as a hand of cards does.
+    private static let pivot = UnitPoint(x: 0.5, y: 2.6)
+    /// How far a finger travels to turn the hand by one tile.
+    private static let travel: CGFloat = 70
 
-    private var cardSide: CGFloat { (width * Self.share).rounded() }
+    private var sets: [PieceSet] { PieceSet.allCases }
+    private var index: Int { sets.firstIndex(of: selection) ?? 0 }
+    /// Where the hand stands now, in tiles: the selection, less the drag.
+    private var position: CGFloat { CGFloat(index) - drag }
 
     var body: some View {
         VStack(spacing: 0) {
-            ScrollView(.horizontal) {
-                LazyHStack(spacing: Self.spacing) {
-                    ForEach(PieceSet.allCases) { set in
-                        card(set)
-                            .id(set)
-                            .onTapGesture {
-                                withAnimation(.snappy(duration: 0.4)) { centered = set }
-                            }
-                            .scrollTransition(.interactive, axis: .horizontal) { content, phase in
-                                content
-                                    .scaleEffect(phase.isIdentity ? 1 : 0.9)
-                                    .opacity(phase.isIdentity ? 1 : 0.55)
-                            }
+            ZStack {
+                ForEach(sets) { set in
+                    let offset = CGFloat(sets.firstIndex(of: set) ?? 0) - position
+                    if abs(offset) < 2.6 {
+                        tile(set, offset: offset)
                     }
                 }
-                .scrollTargetLayout()
             }
-            .scrollIndicators(.hidden)
-            .scrollTargetBehavior(.viewAligned)
-            .scrollPosition(id: $centered)
-            .safeAreaPadding(.horizontal, (width - cardSide) / 2)
-            .frame(height: cardSide + 8)
+            .frame(height: Self.side + 30)
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+            .simultaneousGesture(swipe)
 
-            let shown = centered ?? selection
-            VStack(spacing: 4) {
-                Text(shown.title)
+            VStack(spacing: 3) {
+                Text(selection.title)
                     .font(.display(.title3, weight: .semibold))
                     .foregroundStyle(.primary)
-                Text(shown.blurb)
+                Text(selection.blurb)
                     .font(.app(.footnote))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
             .padding(.horizontal, 16)
-            .padding(.top, 10)
+            .padding(.top, 8)
             .contentTransition(.opacity)
-            .animation(.easeOut(duration: 0.2), value: shown)
+            .animation(.easeOut(duration: 0.2), value: selection)
             .accessibilityHidden(true)
-
-            dots(shown)
-                .padding(.top, 10)
         }
         .padding(.vertical, 14)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width.rounded() } action: { new in
-            // Only a real change of width moves the cards, so a layout pass can't feed itself.
-            if abs(new - width) >= 1 { width = new }
-        }
-        .onAppear { centered = selection }
-        // Swiping picks: the set that settles in the middle is the one the board wears.
-        .onChange(of: centered) { _, set in
-            guard let set else { return }
-            guard scrollingTo == nil else { return }
-            guard set != selection else { return }
-            withAnimation(.easeInOut(duration: 0.35)) { selection = set }
-        }
-        // A pick made anywhere else brings its card round.
-        .onChange(of: selection) { _, set in
-            guard centered != set else { return }
-            scrollingTo = set
-            withAnimation(.snappy(duration: 0.4)) { centered = set }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
-                if scrollingTo == set { scrollingTo = nil }
-            }
-        }
         .sensoryFeedback(.selection, trigger: selection)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Pieces")
         .accessibilityValue("\(selection.title). \(selection.blurb)")
         .accessibilityAdjustableAction { direction in
-            let all = PieceSet.allCases
-            guard let index = all.firstIndex(of: selection) else { return }
             switch direction {
-            case .increment where index + 1 < all.count: selection = all[index + 1]
-            case .decrement where index > 0: selection = all[index - 1]
+            case .increment where index + 1 < sets.count: selection = sets[index + 1]
+            case .decrement where index > 0: selection = sets[index - 1]
             default: break
             }
         }
     }
 
-    private func card(_ set: PieceSet) -> some View {
-        let isOn = set == (centered ?? selection)
-        let shape = RoundedRectangle(cornerRadius: 26, style: .continuous)
-        return ZStack {
-            // The dark of the tiles' studio, warming toward the stone.
-            LinearGradient(colors: [Color(white: 0.04), Color(red: 0.16, green: 0.12, blue: 0.09)],
-                           startPoint: .top, endPoint: .bottom)
-            // Under tests the card shows the set's picture: a live 3D view inside the swiping row
-            // kept the Settings snapshot tests from ever finishing.
-            if SculptedAssets.shared.isLoaded && PieceSetShowcaseScene.mayTurn {
-                PieceSetShowcaseView(look: set.dress(board), turning: isOn)
-            } else {
-                set.preview
-                    .resizable()
-                    .scaledToFill()
+    /// Drag the hand: it follows the finger, then settles on the nearest tile (a quick flick goes
+    /// one further), and that set is picked.
+    private var swipe: some Gesture {
+        DragGesture(minimumDistance: 6)
+            .onChanged { value in
+                // The page scrolls under a finger going up or down; only a sideways one turns the hand.
+                if sideways == nil {
+                    sideways = abs(value.translation.width) > abs(value.translation.height)
+                }
+                guard sideways == true else { return }
+                var moved = value.translation.width / Self.travel
+                // Past either end it gives a little and no more.
+                let low = CGFloat(index) - CGFloat(sets.count - 1)
+                let high = CGFloat(index)
+                if moved > high { moved = high + (moved - high) * 0.25 }
+                if moved < low { moved = low + (moved - low) * 0.25 }
+                drag = moved
             }
-        }
-        .frame(width: cardSide, height: cardSide)
-        .clipShape(shape)
-        .overlay { shape.strokeBorder(.white.opacity(0.08), lineWidth: 0.5) }
-        .padding(3)
-        .overlay {
-            // On a light card the gap inside the ring reads as a second line: the ring sits on the picture there.
-            RoundedRectangle(cornerRadius: 29, style: .continuous)
-                .inset(by: scheme == .dark ? 0 : 1)
-                .strokeBorder(accent, lineWidth: set == selection ? 2 : 0)
-        }
-        .shadow(color: Polish.cast(dark: scheme == .dark, strength: 1.75), radius: 10, y: 6)
-        .animation(.easeOut(duration: 0.2), value: set == selection)
+            .onEnded { value in
+                defer { sideways = nil }
+                guard sideways == true else { return }
+                let flung = value.predictedEndTranslation.width / Self.travel
+                let target = Int((CGFloat(index) - flung).rounded())
+                let landing = min(max(target, 0), sets.count - 1)
+                // The hand turns from where the finger left it to the new tile in one movement.
+                let from = CGFloat(index) - drag
+                var quiet = Transaction()
+                quiet.disablesAnimations = true
+                withTransaction(quiet) {
+                    selection = sets[landing]
+                    drag = CGFloat(landing) - from
+                }
+                withAnimation(.spring(response: 0.42, dampingFraction: 0.82)) { drag = 0 }
+            }
     }
 
-    /// Where the card in the middle sits among the six: a gold bar for it, dots for the rest.
-    private func dots(_ shown: PieceSet) -> some View {
-        HStack(spacing: 7) {
-            ForEach(PieceSet.allCases) { set in
-                Capsule()
-                    .fill(set == shown ? accent : Color.secondary.opacity(0.3))
-                    .frame(width: set == shown ? 18 : 7, height: 7)
-            }
+    /// One card of the hand: in front it is the set's king, turning; behind, a still of it, smaller
+    /// and dimmer the further round it sits.
+    private func tile(_ set: PieceSet, offset: CGFloat) -> some View {
+        let isFront = set == selection
+        let distance = min(abs(offset), 2)
+        let shape = RoundedRectangle(cornerRadius: 17, style: .continuous)
+        return ZStack {
+            LinearGradient(colors: [Color(white: 0.05), Color(red: 0.17, green: 0.13, blue: 0.1)],
+                           startPoint: .top, endPoint: .bottom)
+            face(set, isFront: isFront)
         }
-        .animation(.snappy(duration: 0.25), value: shown)
-        .accessibilityHidden(true)
+        .frame(width: Self.side, height: Self.side)
+        .clipShape(shape)
+        .overlay { shape.strokeBorder(.white.opacity(0.1), lineWidth: 0.5) }
+        .padding(3)
+        .overlay {
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .inset(by: scheme == .dark ? 0 : 1)
+                .strokeBorder(accent, lineWidth: 2)
+                .opacity(isFront && drag == 0 ? 1 : 0)
+        }
+        .shadow(color: Polish.cast(dark: scheme == .dark, strength: 1.75), radius: 6, y: 3)
+        .scaleEffect(1 - 0.09 * distance)
+        .brightness(-0.12 * distance)
+        .rotationEffect(.degrees(Self.step.degrees * Double(offset)), anchor: Self.pivot)
+        .zIndex(10 - Double(abs(offset)))
+        .onTapGesture {
+            guard !isFront else { return }
+            withAnimation(.spring(response: 0.42, dampingFraction: 0.82)) { selection = set }
+        }
+    }
+
+    @ViewBuilder
+    private func face(_ set: PieceSet, isFront: Bool) -> some View {
+        let look = set.dress(board)
+        if isFront, PieceSetShowcaseScene.mayTurn, SculptedAssets.shared.isLoaded {
+            PieceSetShowcaseView(look: look, turning: drag == 0)
+        } else if let still = PieceSetShowcaseScene.still(of: look, side: Self.side, scale: displayScale) {
+            Image(uiImage: still).resizable().scaledToFit()
+        } else {
+            set.preview.resizable().scaledToFill()
+        }
     }
 }

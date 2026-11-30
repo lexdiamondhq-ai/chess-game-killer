@@ -76,14 +76,14 @@ final class SculptedSnapshotTests: XCTestCase {
         }
     }
 
-    /// Settings > Pieces' big card for every set: the whole family of each side back to back on a
-    /// round of the gilded stone, as the card in the middle shows it before it starts turning.
+    /// Settings > Pieces' tile for every set: one king on a round of the gilded stone, as the live
+    /// tile shows it before it starts turning, and as the still drawn off screen for the fan.
     func testPieceSetShowcase() throws {
         let windowScene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         for set in PieceSet.allCases {
             let showcase = PieceSetShowcaseScene(look: set.dress(.gilded), assets: SculptedAssets())
             let window = UIWindow(windowScene: windowScene)
-            window.frame = CGRect(x: 0, y: 0, width: 300, height: 300)
+            window.frame = CGRect(x: 0, y: 0, width: 228, height: 228)
             let host = UIViewController()
             host.view.backgroundColor = UIColor(red: 0.11, green: 0.115, blue: 0.125, alpha: 1)
             showcase.view.frame = host.view.bounds
@@ -94,6 +94,7 @@ final class SculptedSnapshotTests: XCTestCase {
             window.layoutIfNeeded()
             RunLoop.main.run(until: Date().addingTimeInterval(0.6))
             try save(showcase.snapshot(), "showcase-\(set.rawValue)")
+            try save(XCTUnwrap(showcase.still(side: 76, scale: 3)), "showcase-still-\(set.rawValue)")
             window.isHidden = true
         }
     }
