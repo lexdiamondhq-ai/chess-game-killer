@@ -67,29 +67,22 @@ struct ChessGameKillerApp: App {
 }
 
 /// The launch screen's own picture (Home's cream, the gold knight in the middle), kept over the
-/// app's first frame and faded away, so the app arrives out of its launch screen instead of
-/// cutting from it (Alex's pick, 2026-11-26).
+/// app's first frame, so the app arrives out of its launch screen instead of cutting from it
+/// (Alex's pick, 2026-11-26). Since 2026-11-30 the knight comes alive there first: The Knight's
+/// Move (`KnightsMoveOpening`), on every open.
 struct LaunchFade: ViewModifier {
-    /// Tests and screenshots start on the app itself.
-    @State private var covered = !Welcome.isUnderTest
+    /// Tests and screenshots start on the app itself. The tap tests pass `-openingOff YES`, so
+    /// their first tap reaches Home instead of skipping the opening.
+    @State private var covered = !Welcome.isUnderTest && !UserDefaults.standard.bool(forKey: "openingOff")
 
     func body(content: Content) -> some View {
         content
             .overlay {
+                // The Knight's Move (`KnightsMoveOpening`) starts on the launch picture, plays,
+                // and fades into Home on every open.
                 if covered {
-                    ZStack {
-                        Color("LaunchBackground")
-                        Image("launch-knight")
-                    }
-                    .ignoresSafeArea()
-                    .transition(.opacity)
-                    .accessibilityHidden(true)
+                    KnightsMoveOpening(finished: { covered = false })
                 }
-            }
-            .task {
-                // A beat for the first frame behind it to be drawn, then the dissolve.
-                try? await Task.sleep(for: .milliseconds(150))
-                withAnimation(.easeOut(duration: 0.45)) { covered = false }
             }
     }
 }
