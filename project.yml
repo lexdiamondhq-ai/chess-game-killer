@@ -50,13 +50,10 @@ targets:
         NSSupportsLiveActivities: true
         # Lets the app animate at 120 frames a second on ProMotion iPhones (iOS caps it at 60 without).
         CADisableMinimumFrameDurationOnPhone: true
-        # The launch screen is Home's own cream with the gold knight in the middle, so launch and
-        # Home are one picture (Alex's pick, 2026-11-26). The app keeps the same picture over its
-        # first frame and fades it away (LaunchFade). Both are in Assets.xcassets/Home; the knight
-        # is drawn by scripts/make_launch_knight.py.
+        # The launch screen is plain black: the opening film (GildedKnightOpening, Alex's pick
+        # 2026-11-30) fades up out of it and dissolves into Home, so the hand-off is seamless.
         UILaunchScreen:
-          UIColorName: LaunchBackground
-          UIImageName: launch-knight
+          UIColorName: LaunchDark
     dependencies:
       - package: ChessKit
       - package: ChessKitEngine
