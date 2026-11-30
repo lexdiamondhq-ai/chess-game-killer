@@ -19,7 +19,7 @@ struct GamesDoorView: View {
 
     var body: some View {
         TrainScreen(theme: theme, title: "Chess DNA",
-                    intro: "\(Coach.current.title) reads every move of your recent games and finds where the points go.") {
+                    intro: "How you really play, read from every move of your recent games.") {
             // The full Chess DNA is Premium's; the top weakness below stays free. So does the
             // card itself, the one Home shows every player: Home's card opens this page, and a
             // free player used to find their style gone here (inspection, 2026-11-14).
@@ -107,7 +107,7 @@ struct GamesDoorView: View {
         DNAListTitle(text: "You are good at", note: Self.basis(dna.report),
                      tint: TrainingColor.green.color(on: theme))
         if dna.strengths.isEmpty {
-            Text("Nothing stands out yet. A few more games and \(Coach.current.name) will have proof.")
+            Text("Nothing stands out yet. A few more games will show it.")
                 .font(.app(.subheadline))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -292,7 +292,7 @@ struct RecentGameRow: View {
     }
 
     private var detail: String {
-        var parts = ["\(game.moveCount) moves", game.date.formatted(.relative(presentation: .named))]
+        var parts = [game.movesLabel, game.date.formatted(.relative(presentation: .named))]
         if let accuracy = game.accuracy { parts.insert("\(accuracy)% accuracy", at: 0) }
         return parts.joined(separator: " · ")
     }

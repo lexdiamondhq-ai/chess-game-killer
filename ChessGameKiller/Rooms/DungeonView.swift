@@ -84,6 +84,8 @@ struct DungeonView: View {
     /// Counts the escapes seen, for the buzz and the lock's bounce.
     @State private var escapes = 0
     @AppStorage("haptics") private var hapticsOn = true
+    /// The player's XP, handed on to the cell: an escape is training.
+    @Environment(TrainingStore.self) private var training: TrainingStore?
 
     var body: some View {
         let cells = DungeonCells.all()
@@ -113,6 +115,7 @@ struct DungeonView: View {
             EndgameView(study: study, theme: theme, alone: true)
                 .screenScheme(theme)
                 .environment(EndgameProgress.shared)
+                .environment(training)
         }
     }
 

@@ -150,6 +150,13 @@ final class ChessClock {
         stop(at: now)
     }
 
+    /// Puts back the time each side had left, for a game picked up after the app was closed.
+    /// Only on a clock that isn't running.
+    func restore(white: Duration, black: Duration) {
+        guard running == nil, flagged == nil else { return }
+        stored = [.white: max(white, .zero), .black: max(black, .zero)]
+    }
+
     /// Freezes both clocks until `release(_:)`; `start` is ignored in between.
     func hold(at now: ContinuousClock.Instant = .now) {
         stop(at: now)

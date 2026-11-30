@@ -662,11 +662,23 @@ final class OnlineGame {
     private func finish(_ state: FriendGameState, seenLive: Bool) {
         deadlineTask?.cancel()
         deadlineTask = nil
-        // A game decided on the board already had its sound; one decided off it gets it now.
-        if seenLive, let result = state.result, result.reason.wasPlayed, !match.game.isGameOver {
-            sounds?.play(result.winner == nil ? .gameOver : result.winner == seat ? .victory : .defeat)
-        }
+        // The board shows how the game ended, whatever ended it. One decided on the board already
+        // had its sound; one decided away from it (a resignation, a clock, a draw agreed) is handed
+        // to the match, which lays the king down and plays the ending's sound once it is seen.
+        // A game opened after it was over is only shown.
+        match.endedByServer(Self.outcome(of: state.result, on: match.game), live: seenLive)
         onFinish?(record, state)
+    }
+
+    /// How a finished game ended, for its board, when the position can't say so itself: the
+    /// loser resigned, left or ran out of time, or the two agreed a draw. Nil when the board
+    /// already says the same (a mate, a stalemate), and for a game that never really happened.
+    static func outcome(of result: FriendGameState.Result?, on game: GameModel) -> MatchController.Outcome? {
+        guard let result, result.reason.wasPlayed else { return nil }
+        let winner = result.winner?.color
+        if game.isGameOver, game.winner == winner { return nil }
+        guard let winner else { return .agreedDraw }
+        return result.reason == .timeout ? .timeout(loser: winner.opposite) : .resigned(loser: winner.opposite)
     }
 
     /// Toasts for what changed on the friend's side. Every one of them is in the state, so they work
@@ -936,8 +948,9 @@ final class OnlineGame {
         let game = match.game
         let landing = match.landingDelay(played)
         if game.isGameOver {
+            // Heard once it is seen, by the match's one clock for endings.
             sounds.play(game.winner == nil ? .gameOver : game.winner == seat.color ? .victory : .defeat,
-                        after: game.isCheckmate ? match.finaleDelay(played) : landing + 0.35)
+                        after: match.endingDelay)
         } else if played.givesCheck {
             sounds.play(.check, after: landing)
         } else if played.isCapture {
@@ -952,15 +965,7 @@ final class OnlineGame {
     /// Tells the game which board it is drawn on, so its sounds land with its pieces: the 3D
     /// board's pieces take a moment to touch down, the flat board's slide is short.
     func timeSounds(threeD: Bool) {
-        if threeD {
-            let game = match.game
-            match.landingDelay = { move in SculptedBoardScene.landingDelay(for: move, in: game) }
-            match.finaleDelay = { move in SculptedBoardScene.finaleDelay(for: move, in: game) }
-        } else {
-            let game = match.game
-            match.landingDelay = { move in BoardView.flatLandingDelay(for: move, in: game) }
-            match.finaleDelay = { _ in 0.4 }
-        }
+        match.keepTime(threeD: threeD)
     }
 
     // MARK: Rematch

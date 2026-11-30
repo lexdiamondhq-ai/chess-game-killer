@@ -3,7 +3,7 @@ import SwiftUI
 
 // Talk it through during a game: a row in the open coach, and a hold on the closed orb. The game
 // waits under it like under any screen over the board (the clock holds, the rival's engine work
-// stops and picks up after), a send counts as help like Undo, Leo never names the best move, and
+// stops and picks up after), an answer counts as help like Undo, Leo never names the best move, and
 // Play makes the checked move as the player's own, graded like one made on the board.
 
 extension MatchController {

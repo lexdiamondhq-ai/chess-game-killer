@@ -192,6 +192,34 @@ final class SculptedBoardTests: XCTestCase {
         }
     }
 
+    /// Every cut-out has a material of its own. A board dims its pieces for a game's ending, and
+    /// the same piece on any other board stays as bright as it was drawn: one material shared by
+    /// every board left the next board's pieces dark after a game had ended.
+    func testDimmingOneCutOutLeavesItsTwinBright() throws {
+        func material(of piece: SCNNode) -> SCNMaterial? { piece.childNodes[1].geometry?.firstMaterial }
+        func white(of piece: SCNNode) throws -> CGFloat {
+            let color = try XCTUnwrap(material(of: piece)?.multiply.contents as? UIColor)
+            var white: CGFloat = 0
+            XCTAssertTrue(color.getWhite(&white, alpha: nil))
+            return white
+        }
+        let one = SculptedFlatSet.makePiece(.king, color: .white, look: .gilded)
+        let twin = SculptedFlatSet.makePiece(.king, color: .white, look: .gilded)
+        XCTAssertNotNil(material(of: one))
+        XCTAssertFalse(material(of: one) === material(of: twin), "two boards' kings share a material")
+
+        // A fallen king's hush on one board, the full studio on the other.
+        SculptedFlatSet.dim(one, to: 1)
+        SculptedFlatSet.dim(twin, to: 0)
+        XCTAssertEqual(try white(of: one), 0.53, accuracy: 0.001)
+        XCTAssertEqual(try white(of: twin), 1, accuracy: 0.001)
+        // Halfway for a draw, and back up for the next game.
+        SculptedFlatSet.dim(one, to: 0.5)
+        XCTAssertEqual(try white(of: one), 0.765, accuracy: 0.001)
+        SculptedFlatSet.dim(one, to: 0)
+        XCTAssertEqual(try white(of: one), 1, accuracy: 0.001)
+    }
+
     /// Every cut-out has its picture and its shadow, and the shape in the picture reaches no
     /// further from the middle than its stated reach, which keeps it inside its own square.
     func testEveryCutOutHasItsPictureAndShadow() throws {

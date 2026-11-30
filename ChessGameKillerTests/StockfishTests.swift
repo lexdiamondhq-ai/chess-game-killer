@@ -65,6 +65,45 @@ final class StockfishTests: XCTestCase {
         }
     }
 
+    /// A rival's style chooses among the moves his search weighed (`RivalStyle`), so the real
+    /// engine has to show them: its four lines, the move it settled on among them, and the reply
+    /// each expects. Without them a style would quietly never play a move of its own.
+    @MainActor
+    func testARivalsSearchShowsTheLinesItWeighed() async throws {
+        try XCTSkipUnless(StockfishEngine.hasNetworks)
+        await StockfishEngine.shared.warmUp()
+        // After 1. e4 e5 2. Nf3 Nc6 3. Bc4: plenty of moves about as good as one another.
+        let fen = "r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3"
+        // The Berserker's own search. At his skill and depth Stockfish settles on its move at
+        // the end of the search, among the four it weighed.
+        let berserker = MatchController.Level.club
+        let search = berserker.search(at: fen)
+        let style = try XCTUnwrap(berserker.style)
+        // One search can lose a line on a busy runner. A style that never gets them loses them
+        // every time.
+        var last = "no search answered"
+        for _ in 0..<3 {
+            guard let choice = await StockfishEngine.shared.chooseMove(fen: fen, skill: search.skill, depth: search.depth,
+                                                                       thinkTimeMs: 3000, lines: RivalStyle.lines)
+            else { continue }
+            let moves = choice.lines.compactMap(\.firstMove)
+            last = "\(choice.move) among \(moves)"
+            XCTAssertNotNil(Notation.san(of: choice.move, fen: fen), "\(choice.move) should be legal")
+            guard moves.count == RivalStyle.lines, Set(moves).count == moves.count, moves.contains(choice.move) else { continue }
+            // His style can read every one of them, with the reply the search expects.
+            for line in choice.lines {
+                let move = try XCTUnwrap(line.firstMove)
+                XCTAssertNotNil(MoveTraits.of(move: move, reply: line.moves.dropFirst().first, fen: fen), "\(move)")
+            }
+            XCTAssertTrue(choice.lines.contains { $0.moves.count > 1 }, "no line came with the reply it expects")
+            // And the move he plays is one of them.
+            let played = style.choose(pick: choice.move, lines: choice.lines, fen: fen)
+            XCTAssertTrue(moves.contains(played), "\(played) is not one of \(moves)")
+            return
+        }
+        XCTFail("the search never showed its four lines with its move among them: \(last)")
+    }
+
     /// Every stop gets its "bestmove", even while the main thread is too busy to look. The
     /// replies were read on the main thread in chunks, and a chunk that ended partway through
     /// the "bestmove" lost it: the search then waited out its grace and the next one the

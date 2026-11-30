@@ -73,10 +73,6 @@ struct RivalFilm {
     static let all: [RivalFilm] = MatchController.Level.allCases.map(of)
 }
 
-/// Who you may face. The Cub, the Hunter and the Berserker are always open; the Lionheart
-/// opens once you beat the Berserker, and the Ashen King once you beat the Lionheart (Alex,
-/// 2026-11-07). A win is read from the rivals you have beaten (`RivalBoardsEarned`), which keeps
-/// wins saved under a rival's former name ("The 1600s").
 /// The rivals whose welcome film you've seen. Home's Play shows the film every time now
 /// (Alex, 2026-11-09); this only keeps the record.
 enum RivalIntros {
@@ -94,6 +90,30 @@ enum RivalIntros {
     }
 }
 
+/// The best Home rating (`HomeLadder.yourRating`) the player has ever reached, kept so a rival
+/// it opened stays open when the rating later dips.
+enum RivalRatingReached {
+    static let key = "rivals.bestRating"
+
+    static func best(_ defaults: UserDefaults = .standard) -> Int {
+        defaults.integer(forKey: key)
+    }
+
+    /// Raises the saved best to the rating these games give, if it is higher.
+    static func note(_ games: [SavedGame], defaults: UserDefaults = .standard) {
+        let start = HomeLadder.savedStart(defaults)
+        guard let rating = HomeLadder(games: games, start: start).yourRating,
+              rating > best(defaults) else { return }
+        defaults.set(rating, forKey: key)
+    }
+}
+
+/// Who you may face. Only the Cub is always open. Every other rival opens once you beat the one
+/// before it (Alex, 2026-11-08), or once your best Home rating reaches its own (Alex, 2026-11-28);
+/// a rating never opens the Ashen King, who still waits for a win over the Lionheart. The
+/// welcome's pick opens every rival up to it, and Premium opens them all. A win is read from the
+/// rivals you have beaten (`RivalBoardsEarned`), which keeps wins saved under a rival's former
+/// name ("The 1600s").
 struct RivalLadder {
     /// Lowercased names of every opponent beaten.
     let beatenNames: Set<String>
@@ -106,16 +126,45 @@ struct RivalLadder {
     /// Every rival open, no climb: Premium players, and the app's own test builds (Alex,
     /// 2026-11-08: "should we open it all to premium users?").
     var allOpen = false
+    /// The best Home rating the player has reached. A rival opens once it reaches that rival's
+    /// rating, even if the one before was never beaten, so a player who got better needn't climb
+    /// through every weaker rival (Alex, 2026-11-28: "Your rating opens rivals"). The Ashen King
+    /// is never opened this way: he still waits for a win over the Lionheart.
+    var bestRating: Int = 0
 
-    init(beatenNames: Set<String>, start: MatchController.Level = RivalLadder.gate, allOpen: Bool = false) {
+    init(beatenNames: Set<String>, start: MatchController.Level = RivalLadder.gate, allOpen: Bool = false,
+         bestRating: Int = 0) {
         self.beatenNames = beatenNames
         self.start = start
         self.allOpen = allOpen
+        self.bestRating = bestRating
     }
 
     init(defaults: UserDefaults = .standard) {
         self.init(beatenNames: RivalBoardsEarned.names(defaults), start: Self.savedStart(defaults),
-                  allOpen: Self.opensEverything(defaults))
+                  allOpen: Self.opensEverything(defaults), bestRating: RivalRatingReached.best(defaults))
+    }
+
+    /// The rating that opens this rival without beating the one before: its own rating. Nil for
+    /// the Cub (always open) and the Ashen King (only a win over the Lionheart opens him).
+    static func ratingThatOpens(_ level: MatchController.Level) -> Int? {
+        switch level {
+        case .beginner, .grandmaster: return nil
+        default: return level.rating
+        }
+    }
+
+    /// What opens a locked rival, for its lock: "Beat the hunter or reach 1600", or just
+    /// "Beat the lionheart" for the Ashen King. `name` is how the rival before is written there.
+    static func lockWords(_ level: MatchController.Level, beat name: String) -> String {
+        guard let rating = ratingThatOpens(level) else { return "Beat \(name)" }
+        return "Beat \(name) or reach \(rating)"
+    }
+
+    /// The same, for the rival after `previous`.
+    static func lockWords(after previous: Rival, beat name: String) -> String {
+        let next = MatchController.Level(rawValue: previous.level.rawValue + 1) ?? .grandmaster
+        return lockWords(next, beat: name)
     }
 
     /// Where the welcome's pick is kept.
@@ -154,6 +203,7 @@ struct RivalLadder {
     }
 
     func isOpen(_ level: MatchController.Level) -> Bool {
+        if let rating = Self.ratingThatOpens(level), bestRating >= rating { return true }
         guard !allOpen, level.rawValue > max(Self.gate.rawValue, start.rawValue),
               let previous = MatchController.Level(rawValue: level.rawValue - 1) else { return true }
         return beaten(previous.rival)
@@ -169,32 +219,96 @@ struct RivalLadder {
     }
 }
 
-/// The rival's theme under the game: it starts whenever a game against a rival begins (its
-/// film first or not, a rematch too) and when you come back to one under way, loops quietly,
-/// and fades when the game ends or you go home (Alex, 2026-11-08: the music must play when you
-/// return to the rivals). Ambient, so it mixes with other audio and
-/// stays quiet on silent. Settings > Sound & feel turns it off.
+/// The rival's theme under the game. The sound boss says when (`SoundBoss`): while a game
+/// against a rival is on the game screen and being played, with nothing over it, its film first
+/// or not, a rematch too, and when you come back to one under way (Alex, 2026-11-08: the music
+/// must play when you return to the rivals). It loops quietly, follows the fight (`FightHeat`),
+/// steps back under a check's two knocks, and falls silent as the game ends or leaves the
+/// screen. Ambient, so it mixes with other audio and stays quiet on silent.
+/// Settings > Sound & feel turns it off.
 @MainActor
 @Observable
-final class RivalTheme {
+final class RivalTheme: RivalBed {
     static let shared = RivalTheme()
     static let key = "rivalThemes"
+    /// The theme at its fullest, as loud as it has always played. The fight only turns it down.
     static let volume: Float = 0.26
+
+    /// How loud the theme plays at each heat of the fight. Nothing is louder than `volume`.
+    static func loudness(at heat: FightHeat) -> Float {
+        switch heat {
+        case .full: return volume
+        case .calm: return 0.17
+        case .breath: return 0.1
+        }
+    }
+
+    /// The theme comes in over this long as a game begins or comes back to the screen.
+    static let entrance: TimeInterval = 3
+    /// As the fight turns, the theme moves to its new level slowly, so the turn is felt rather
+    /// than heard: quicker up than down.
+    static let rise: TimeInterval = 2
+    static let fall: TimeInterval = 4
+    /// Under a check's two knocks the theme steps back to this much of its level: down in a
+    /// blink, held while the knocks sound (half a second in all), then back.
+    static let stepBackTo: Float = 0.45
+    static let stepDown: TimeInterval = 0.05
+    static let stepHold: TimeInterval = 0.45
+    static let stepUp: TimeInterval = 0.5
 
     private(set) var on: Bool
     @ObservationIgnored private var player: AVAudioPlayer?
     /// The rival whose theme the player holds.
     @ObservationIgnored private var loaded: MatchController.Level?
-    @ObservationIgnored private var playing: MatchController.Level?
+    /// The fight whose theme the boss asks for now, whether or not themes are switched on.
+    @ObservationIgnored private var wanted: SoundFight?
+    /// The game the theme last played under: a new game hears it from the top.
+    @ObservationIgnored private var heard: Int?
+    /// The level the theme was last sent to, to tell a rise from a fall.
+    @ObservationIgnored private var aimed: Float = 0
+    /// Stepped back under a check.
+    @ObservationIgnored private var steppedBack = false
+    /// Counts step backs and fades, so an older one never finishes a newer one's work.
+    @ObservationIgnored private var steps = 0
+    @ObservationIgnored private var fades = 0
+    @ObservationIgnored private var observers: [NSObjectProtocol] = []
 
     private init() {
         on = UserDefaults.standard.object(forKey: Self.key) as? Bool ?? true
+        watchTheSound()
     }
 
+    /// The theme should be sounding now: it is asked for, and themes are on.
+    private var sounding: Bool { on && wanted != nil }
+
+    /// Switched in Settings: off fades the theme out, on brings a theme that is asked for
+    /// straight in (it used to wait for the next game).
     func toggle() {
         on.toggle()
         UserDefaults.standard.set(on, forKey: Self.key)
-        if !on { stop() }
+        if on { sound() } else { fadeOut(1.2) }
+    }
+
+    /// A call, Siri or an alarm stops the theme without a word: it comes back when they end,
+    /// as Home's strings do (`HomeMusic.watchTheSound`). Should the phone's sound restart under
+    /// the app, the player is made again. With no theme asked for, `pickUp` does nothing.
+    private func watchTheSound() {
+        let center = NotificationCenter.default
+        let session = AVAudioSession.sharedInstance()
+        observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: session,
+                                            queue: .main) { note in
+            let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+            guard raw == AVAudioSession.InterruptionType.ended.rawValue else { return }
+            MainActor.assumeIsolated { RivalTheme.shared.pickUp() }
+        })
+        observers.append(center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: session,
+                                            queue: .main) { _ in
+            MainActor.assumeIsolated {
+                RivalTheme.shared.player = nil
+                RivalTheme.shared.loaded = nil
+                RivalTheme.shared.pickUp()
+            }
+        })
     }
 
     /// Whether a game has a rival's theme: every game against the computer.
@@ -202,36 +316,27 @@ final class RivalTheme {
         setup.opponent == .computer
     }
 
-    /// A new game started: a rival game plays its rival's theme, any other game is quiet.
-    func gameStarted(_ setup: MatchController.Setup) {
-        if Self.hasTheme(setup) { play(setup.level) } else { stop() }
+    /// The boss asks for this fight's theme: it comes in, or carries on at the fight's new heat.
+    func play(_ fight: SoundFight) {
+        // The same game carrying on: only the heat of its fight has changed.
+        let carriesOn = wanted?.game == fight.game && wanted?.level == fight.level && player?.isPlaying == true
+        wanted = fight
+        if carriesOn { settle() } else { sound() }
     }
 
-    /// The game screen came back over a game under way (from Home): its theme picks up again.
-    func resume(_ setup: MatchController.Setup) {
-        guard Self.hasTheme(setup) else { return }
-        play(setup.level)
+    /// Fades the theme out, as the game ends or leaves the screen. It keeps its place, so the
+    /// same game picks it up where it rested.
+    func rest(fade: TimeInterval) {
+        wanted = nil
+        fadeOut(fade)
     }
 
-    private func play(_ level: MatchController.Level) {
-        guard on, !Welcome.isUnderTest, let url = RivalFilm.of(level).themeURL else { return }
-        if loaded != level || player == nil {
-            player?.stop()
-            player = try? AVAudioPlayer(contentsOf: url)
-            player?.numberOfLoops = -1
-            player?.prepareToPlay()
-            loaded = level
-        }
-        guard let player else { return }
-        playing = level
-        try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
-        try? AVAudioSession.sharedInstance().setActive(true)
-        // Already playing (or fading out): it only rises again, with no restart.
-        if !player.isPlaying {
-            player.volume = 0
-            player.play()
-        }
-        player.setVolume(Self.volume, fadeDuration: 3)
+    /// Not a note more, and no fade: a voice is taking the sound.
+    func hush() {
+        guard let player, player.isPlaying else { return }
+        player.volume = 0
+        aimed = 0
+        player.pause()
     }
 
     /// The sound was handed back after Leo spoke or listened, which can stop a theme in the
@@ -239,22 +344,79 @@ final class RivalTheme {
     /// Handing the sound back silences it, though the player can go on saying it plays, so it
     /// is started again rather than asked (as Home's strings were, 2026-11-28).
     func pickUp() {
-        guard let level = playing else { return }
+        guard sounding else { return }
         player?.pause()
-        play(level)
+        sound()
     }
 
-    /// Fades the theme out, as the game ends or leaves the screen.
-    func stop(fade: TimeInterval = 1.2) {
-        playing = nil
+    /// A check's two knocks land `delay` seconds from now: the theme steps back under them for
+    /// half a second, then comes back to where the fight has it.
+    func stepBack(after delay: TimeInterval) {
+        guard sounding, player?.isPlaying == true else { return }
+        steps += 1
+        let mine = steps
+        Task { @MainActor [weak self] in
+            // Down just before the first knock, so it lands in the dip.
+            let wait = delay - RivalTheme.stepDown
+            if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+            guard let self, self.steps == mine else { return }
+            self.steppedBack = true
+            self.settle(over: RivalTheme.stepDown)
+            try? await Task.sleep(for: .seconds(RivalTheme.stepDown + RivalTheme.stepHold))
+            // A newer check has taken over: it brings the theme back when its own knocks are done.
+            guard self.steps == mine else { return }
+            self.steppedBack = false
+            self.settle(over: RivalTheme.stepUp)
+        }
+    }
+
+    /// Starts the asked-for theme, or brings one that is fading out back up.
+    private func sound() {
+        guard on, !Welcome.isUnderTest, let fight = wanted, let url = RivalFilm.of(fight.level).themeURL else { return }
+        if loaded != fight.level || player == nil {
+            player?.stop()
+            player = try? AVAudioPlayer(contentsOf: url)
+            player?.numberOfLoops = -1
+            player?.prepareToPlay()
+            loaded = fight.level
+            heard = nil
+        }
+        guard let player else { return }
+        try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
+        try? AVAudioSession.sharedInstance().setActive(true)
+        // Already playing (or fading out): it only rises again, with no restart.
+        let starts = !player.isPlaying
+        if starts {
+            // A new game hears it from the top; the same game picks it up where it rested.
+            if heard != fight.game { player.currentTime = 0 }
+            player.volume = 0
+            aimed = 0
+            player.play()
+        }
+        heard = fight.game
+        settle(over: starts ? Self.entrance : nil)
+    }
+
+    /// Sends the playing theme to the level its fight asks for, over `fade` seconds (left out:
+    /// the slow turn of a fight, quicker up than down).
+    private func settle(over fade: TimeInterval? = nil) {
+        guard on, let fight = wanted, let player, player.isPlaying else { return }
+        let loudness = Self.loudness(at: fight.heat) * (steppedBack ? Self.stepBackTo : 1)
+        player.setVolume(loudness, fadeDuration: fade ?? (loudness > aimed ? Self.rise : Self.fall))
+        aimed = loudness
+    }
+
+    /// Fades the theme to silence and pauses it there, unless it is asked for again meanwhile.
+    private func fadeOut(_ fade: TimeInterval) {
         guard let player, player.isPlaying else { return }
         player.setVolume(0, fadeDuration: fade)
+        aimed = 0
+        fades += 1
+        let mine = fades
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(fade + 0.05))
-            guard let self, self.playing == nil else { return }
-            self.player?.stop()
-            // The next game hears it from the top.
-            self.player?.currentTime = 0
+            guard let self, self.fades == mine, !self.sounding else { return }
+            self.player?.pause()
         }
     }
 }

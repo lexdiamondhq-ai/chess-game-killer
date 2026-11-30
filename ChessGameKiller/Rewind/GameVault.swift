@@ -7,14 +7,37 @@ import Observation
 final class GameVault {
     private(set) var games: [SavedGame]
 
+    /// What this device remembered just before a game was first saved here as finished: the
+    /// rivals beaten so far and the best rating reached. A win and a rating are remembered the
+    /// moment the game is saved, so that is the one time to ask whether the game is a first.
+    /// Kept in memory, for the end-of-game summary's prizes (`RivalCoinWon`, `RatingChange`).
+    struct Remembered: Equatable {
+        /// The rivals beaten, by name in lowercase (`RivalBoardsEarned`).
+        var beaten: Set<String> = []
+        /// The best Home rating reached (`RivalRatingReached`).
+        var bestRating = 0
+    }
+
+    private(set) var rememberedBefore: [UUID: Remembered] = [:]
+
+    /// Games the player saved for analysis (☆ Save, Alex 2026-11-29). Kept by id, so a game can
+    /// be saved while it is still being played, before it is in `games`. A saved game is never
+    /// pushed out by `limit`.
+    private(set) var starred: Set<UUID>
+
     private let fileURL: URL?
+
+    /// Whether the games are saved on this device. Kept in memory only (the tests, CI's
+    /// pictures), they leave nothing behind on it.
+    var isOnDevice: Bool { fileURL != nil }
 
     /// Enough for weeks of play without the file growing without end.
     static let limit = 150
 
-    init(games: [SavedGame] = [], fileURL: URL? = nil) {
+    init(games: [SavedGame] = [], fileURL: URL? = nil, starred: Set<UUID>? = nil) {
         self.games = games
         self.fileURL = fileURL
+        self.starred = starred ?? fileURL.map { Self.loadStarred(from: Self.starredURL(beside: $0)) } ?? []
     }
 
     static func live() -> GameVault {
@@ -23,6 +46,7 @@ final class GameVault {
             .appendingPathComponent("games.json")
         let games = url.map { Self.load(from: $0) } ?? []
         RivalBoardsEarned.note(games)
+        RivalRatingReached.note(games)
         return GameVault(games: games, fileURL: url)
     }
 
@@ -52,6 +76,12 @@ final class GameVault {
     /// What the player already rewrote is kept.
     func record(_ game: SavedGame) {
         guard !game.moves.isEmpty else { return }
+        if game.result != .unfinished, rememberedBefore[game.id] == nil {
+            // Games kept in memory only (the tests, CI's pictures) remember nothing on the device.
+            rememberedBefore[game.id] = fileURL != nil
+                ? Remembered(beaten: RivalBoardsEarned.names(), bestRating: RivalRatingReached.best())
+                : Remembered()
+        }
         // Beating a rival opens that rival's board for free players.
         if fileURL != nil, game.result == .win { RivalBoardsEarned.note([game]) }
         if let index = games.firstIndex(where: { $0.id == game.id }) {
@@ -65,8 +95,10 @@ final class GameVault {
             // chess site slots in by when it was played.
             let index = game.isImported ? (games.firstIndex { $0.date <= game.date } ?? games.count) : 0
             games.insert(game, at: index)
-            if games.count > Self.limit { games.removeLast(games.count - Self.limit) }
+            trim()
         }
+        // A better rating can open a rival for free players without beating the one before.
+        if fileURL != nil, game.result != .unfinished { RivalRatingReached.note(games) }
         save()
     }
 
@@ -79,7 +111,65 @@ final class GameVault {
 
     func delete(_ id: UUID) {
         games.removeAll { $0.id == id }
+        if starred.remove(id) != nil { saveStarred() }
         save()
+    }
+
+    // MARK: Saved for analysis
+
+    /// Past the limit the oldest games go, but never one saved for analysis.
+    private func trim() {
+        var over = games.count - Self.limit
+        guard over > 0 else { return }
+        for index in games.indices.reversed() where over > 0 && !starred.contains(games[index].id) {
+            games.remove(at: index)
+            over -= 1
+        }
+    }
+
+    func isStarred(_ id: UUID) -> Bool { starred.contains(id) }
+
+    /// The games saved for analysis, newest first.
+    var starredGames: [SavedGame] { games.filter { starred.contains($0.id) } }
+
+    /// Every other game, newest first.
+    var unstarredGames: [SavedGame] { games.filter { !starred.contains($0.id) } }
+
+    /// Saves a game for analysis, or takes it off the list.
+    func setStarred(_ on: Bool, _ id: UUID) {
+        guard on != starred.contains(id) else { return }
+        if on { starred.insert(id) } else { starred.remove(id) }
+        saveStarred()
+        if !on, games.count > Self.limit {
+            trim()
+            save()
+        }
+    }
+
+    func toggleStar(_ id: UUID) { setStarred(!isStarred(id), id) }
+
+    private static func starredURL(beside url: URL) -> URL {
+        // "games.saved.json" beside "games.json".
+        url.deletingPathExtension().appendingPathExtension("saved").appendingPathExtension("json")
+    }
+
+    private static func loadStarred(from url: URL) -> Set<UUID> {
+        guard let data = try? Data(contentsOf: url),
+              let ids = try? JSONDecoder().decode([UUID].self, from: data) else { return [] }
+        return Set(ids)
+    }
+
+    private func saveStarred() {
+        guard let fileURL else { return }
+        let url = Self.starredURL(beside: fileURL)
+        let snapshot = starred.map(\.uuidString).sorted().compactMap(UUID.init(uuidString:))
+        writer.async {
+            do {
+                try JSONEncoder().encode(snapshot).write(to: url, options: .atomic)
+            } catch {
+                NSLog("Couldn't save the games saved for analysis: %@", "\(error)")
+            }
+        }
     }
 
     // MARK: This week

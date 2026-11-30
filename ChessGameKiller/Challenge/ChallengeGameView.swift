@@ -17,7 +17,7 @@ struct ChallengeGameView: View {
     @AppStorage("haptics") private var hapticsOn = true
     @State private var confirming: Confirmation?
     @State private var copied = false
-    /// The React row is open over the dock.
+    /// The chat is open over the dock (it took the React row's place, 2026-11-27).
     @State private var chatting = false
     /// "Try again" on a game that would not open is fetching it now.
     @State private var retrying = false
@@ -216,8 +216,18 @@ struct ChallengeGameView: View {
         ChallengeTopBar(title: game.title, detail: connectionDetail, theme: theme, close: close) {
             // The invite links only while the friend hasn't come, and no Flip: it is in the dock,
             // as in a rival game (Alex's pick 11A, screen review 2026-11-19).
-            if game.phase == .waiting || game.canReport {
+            if game.phase == .waiting || game.canReport || canSave {
                 Menu {
+                    // Saves the game for Analyze › Your games, during it or after (Alex, 2026-11-29).
+                    if canSave, let vault = center.vault {
+                        let saved = vault.isStarred(game.record.id)
+                        Button {
+                            vault.toggleStar(game.record.id)
+                        } label: {
+                            Label(saved ? "Saved for analysis" : "Save for analysis",
+                                  systemImage: saved ? "star.fill" : "star")
+                        }
+                    }
                     if game.phase == .waiting {
                         Button {
                             UIPasteboard.general.string = ChallengeLink.inviteURL(for: game.code).absoluteString
@@ -367,7 +377,7 @@ struct ChallengeGameView: View {
             .opacity(game.phase == .playing ? 1 : 0)
             .allowsHitTesting(game.phase == .playing)
             // Room for the end card's second row, so it never stands over the moves or your plate.
-            .padding(.top, canReview ? Self.reviewRow : 0)
+            .padding(.top, canReview || (game.phase == .over && canSave) ? Self.reviewRow : 0)
             .overlay(alignment: .top) {
                 if game.phase == .playing, game.offersClaim {
                     claimBanner
@@ -598,13 +608,18 @@ struct ChallengeGameView: View {
             .padding(.leading, 12)
             // A game that was really played can be looked back on, as a rival game can (Alex,
             // 2026-11-11, audit pick O1).
-            if canReview {
-                Button {
-                    center.review(game)
-                } label: {
-                    Label("Review game", systemImage: "backward.circle")
+            if canReview || canSave {
+                HStack(spacing: 8) {
+                    if canReview {
+                        Button {
+                            center.review(game)
+                        } label: {
+                            Label("Review game", systemImage: "backward.circle")
+                        }
+                        .buttonStyle(ChallengeButtonStyle(kind: .glass, theme: theme, height: Self.reviewHeight))
+                    }
+                    if canSave { saveButton }
                 }
-                .buttonStyle(ChallengeButtonStyle(kind: .glass, theme: theme, height: Self.reviewHeight))
             }
         }
         .padding(.horizontal, 8)
@@ -620,6 +635,26 @@ struct ChallengeGameView: View {
     private var canReview: Bool {
         guard game.phase == .over, let state = game.state, let result = state.result else { return false }
         return result.reason.wasPlayed && !state.moves.isEmpty
+    }
+
+    /// The game has moves, so it can be saved for Analyze › Your games.
+    private var canSave: Bool {
+        center.vault != nil && !(game.state?.moves.isEmpty ?? true)
+    }
+
+    /// ☆ Save beside Review game: keeps the game in Analyze › Your games for good.
+    private var saveButton: some View {
+        let saved = center.vault?.isStarred(game.record.id) == true
+        return Button {
+            withAnimation(.snappy) { center.vault?.toggleStar(game.record.id) }
+        } label: {
+            Label(saved ? "Saved" : "Save", systemImage: saved ? "star.fill" : "star")
+        }
+        .buttonStyle(ChallengeButtonStyle(kind: .glass, theme: theme, height: Self.reviewHeight))
+        .frame(maxWidth: canReview ? 132 : .infinity)
+        .sensoryFeedback(.selection, trigger: saved)
+        .accessibilityLabel(saved ? "Saved for analysis" : "Save for analysis")
+        .accessibilityIdentifier("saveForAnalysis")
     }
 
     private static let reviewHeight: CGFloat = 40
@@ -785,7 +820,8 @@ struct ChallengeGameView: View {
             Button("Resign", role: .destructive) { Task { await game.resign() } }
             Button("Keep playing", role: .cancel) {}
         case .abort:
-            Button("Abort", role: .destructive) { Task { await game.abort() } }
+            // The dock and the question call it "End" in an online game with no clock.
+            Button(game.endsAnyTime ? "End game" : "Abort", role: .destructive) { Task { await game.abort() } }
             Button("Keep playing", role: .cancel) {}
         case .leave:
             Button("Leave", role: .destructive) { center.dismiss() }

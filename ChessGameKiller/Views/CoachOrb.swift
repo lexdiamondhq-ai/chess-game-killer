@@ -12,6 +12,9 @@ struct CoachOrb: View {
     @Binding var isExpanded: Bool
     /// How tall the unfolded panel may get before its contents scroll, so the board keeps its room.
     var expandedMaxHeight: CGFloat? = nil
+    /// Set for a finished game's summary: unfolded, the panel is this tall at least, and grows
+    /// with what it holds as far as `expandedMaxHeight`. Nil: it takes all of `expandedMaxHeight`.
+    var expandedMinHeight: CGFloat? = nil
     /// Opens the New Game sheet. Nil when Home is on: new games start only from Home
     /// (Alex, 2026-11-07), and the finished game offers Home instead.
     let newGame: (() -> Void)?
@@ -60,7 +63,9 @@ struct CoachOrb: View {
             }
         }
         .frame(maxWidth: isExpanded ? .infinity : Self.orbSize)
-        .frame(minHeight: isExpanded ? nil : Self.orbSize, maxHeight: isExpanded ? expandedMaxHeight : Self.orbSize)
+        .frame(minHeight: isExpanded ? expandedMinHeight : Self.orbSize, maxHeight: isExpanded ? expandedMaxHeight : Self.orbSize)
+        // A finished game's summary is as tall as what it holds, between the two.
+        .fixedSize(horizontal: false, vertical: isExpanded && expandedMinHeight != nil)
         .background { orbBackground }
         .overlay(alignment: .topTrailing) {
             ZStack {
@@ -193,6 +198,8 @@ private extension MatchController {
 @MainActor
 private struct ResultText {
     let match: MatchController
+    /// The win is the person's first over this rival (his coin is won): the line says so.
+    var firstWin = false
 
     private var rival: String { match.setup.rival.name }
     private var player: Piece.Color { match.setup.playerColor }
@@ -213,6 +220,10 @@ private struct ResultText {
     }
 
     var detail: String {
+        // The first time a rival is beaten is the news, however the game ended.
+        if firstWin, match.setup.opponent == .computer, match.playerWon == true {
+            return "\(rival) \(rival.agreeing("falls", "fall")). Your first win against him."
+        }
         if let outcome = match.outcome {
             switch outcome {
             case .timeout(let loser):
@@ -395,6 +406,22 @@ struct EvalChip: View {
     }
 }
 
+/// Lays a scroll view out no taller than what it holds: as tall as its content while that fits
+/// what it is offered, and as tall as it is offered once it doesn't, which is when it scrolls.
+private struct HugsContent: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let scroll = subviews.first else { return .zero }
+        // Asked for no height in particular, a scroll view answers with its content's.
+        let ideal = scroll.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+        let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? ideal.width
+        return CGSize(width: width, height: min(ideal.height, proposal.height ?? ideal.height))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+    }
+}
+
 // MARK: - The unfolded coach
 
 /// Everything the coach knows, in the unfolded orb. The handle and the latest word sit at
@@ -427,13 +454,23 @@ private struct CoachPanel: View {
     @Environment(GameVault.self) private var vault: GameVault?
     @State private var reel: GameReel?
     @State private var rewind: SavedGame?
-    /// What the finished game did to the rating; worked out once, as the summary appears.
-    @State private var ratingLine: String?
+    /// What the finished game did to the rating, and the rival's coin when it was the first win
+    /// over him: worked out once the game is saved (`weighPrizes`).
+    @State private var rating: RatingChange?
+    @State private var coin: RivalCoinWon?
     @AppStorage("haptics") private var hapticsOn = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// The army's news rows are in: they arrive a beat after the numbers, with a buzz.
-    @State private var newsShown = false
-    @State private var newsBuzz = 0
+    /// The prizes handed over so far, by id: they arrive one at a time, a beat apart (`givePrizes`).
+    @State private var given: Set<String> = []
+    /// The prize handed over last while this panel was open: a summary that scrolls brings it into sight.
+    @State private var newest: String?
+    /// How tall the summary is, and how much of it the panel has room to show (`summaryScrolls`).
+    @State private var summaryHeight: CGFloat = 0
+    @State private var summaryWindow: CGFloat = 0
+    /// The piece being renamed, on the row that says it earned its name.
+    @State private var renaming: ArmySlot?
+    @State private var showsRename = false
+    @State private var draftName = ""
     @State private var confirmingResign = false
 
     /// This game's Piece of the Match, once the game is over and counted.
@@ -460,21 +497,18 @@ private struct CoachPanel: View {
                         if value.translation.height > 40 { close() }
                     }
             )
-            // Where it all fits the panel is its natural height; on a short screen
-            // the details scroll instead of squeezing the board.
-            ViewThatFits(in: .vertical) {
-                details
-                ScrollView {
-                    details.padding(.bottom, 14)
-                }
-                .scrollBounceBehavior(.basedOnSize)
-                // What runs past the bottom fades out, so it reads as more to scroll, not cut off.
-                .mask {
-                    VStack(spacing: 0) {
-                        Color.black
-                        LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
-                            .frame(height: 22)
+            if match.isOver {
+                summaryScroll
+            } else {
+                // Where it all fits the panel is its natural height; on a short screen
+                // the details scroll instead of squeezing the board.
+                ViewThatFits(in: .vertical) {
+                    details
+                    ScrollView {
+                        details.padding(.bottom, 14)
                     }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .mask { bottomFade(true) }
                 }
             }
             // The score stays in sight under the scrolling details, never behind the buttons.
@@ -488,6 +522,64 @@ private struct CoachPanel: View {
         .padding(.bottom, 12)
         .animation(.snappy(duration: 0.3), value: match.hints)
         .animation(.snappy(duration: 0.3), value: match.isComputerThinking)
+        .onChange(of: memory, initial: true) { _, _ in weighPrizes() }
+        .task(id: prizes.map(\.id)) { await givePrizes() }
+        .alert("Rename", isPresented: $showsRename) {
+            TextField("Name", text: $draftName)
+            Button("Save") {
+                if let renaming { army?.rename(renaming, to: draftName) }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Up to 20 characters.")
+        }
+        .onChange(of: draftName) { _, name in
+            // The army keeps 20 characters, so the typing stops there, as on the army's own page.
+            if name.count > 20 { draftName = String(name.prefix(20)) }
+        }
+    }
+
+    /// The finished game's summary. One scrolling view from the start, as tall as what it holds
+    /// until that is more than the panel may take, and scrolling from there: the prizes arrive
+    /// in it one at a time, and a summary swapped for a scrolling one as it filled up would
+    /// count its numbers a second time.
+    private var summaryScroll: some View {
+        HugsContent() {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    details
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                            summaryHeight = height
+                        }
+                        .padding(.bottom, summaryScrolls ? 14 : 0)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                    summaryWindow = height
+                }
+                // A prize that arrives under the fold is brought into sight.
+                .onChange(of: newest) { _, newest in
+                    guard let newest else { return }
+                    Task { @MainActor in
+                        withAnimation(Motion.panel) { proxy.scrollTo(newest, anchor: .bottom) }
+                    }
+                }
+                .mask { bottomFade(summaryScrolls) }
+            }
+        }
+    }
+
+    /// The summary holds more than the panel has room for, so it scrolls.
+    private var summaryScrolls: Bool { summaryHeight > summaryWindow + 0.5 }
+
+    /// What runs past the bottom of a scrolling panel fades out, so it reads as more to scroll,
+    /// not cut off. Nothing fades while it all fits.
+    private func bottomFade(_ fades: Bool) -> some View {
+        VStack(spacing: 0) {
+            Color.black
+            LinearGradient(colors: [.black, fades ? .clear : .black], startPoint: .top, endPoint: .bottom)
+                .frame(height: 22)
+        }
     }
 
     /// The grabber. A tap on it closes the panel, and so does a swipe down.
@@ -613,7 +705,7 @@ private struct CoachPanel: View {
     /// The game's end as a scoreboard (Alex's pick A, 2026-11-24): White's side, the score
     /// carved in Cinzel, Black's side, and one quiet line on how it ended.
     private var scoreboard: some View {
-        let result = ResultText(match: match)
+        let result = ResultText(match: match, firstWin: coin != nil)
         return VStack(spacing: 10) {
             HStack(alignment: .center, spacing: 20) {
                 scoreSide(.white)
@@ -674,25 +766,22 @@ private struct CoachPanel: View {
 
     private var details: some View {
         VStack(spacing: 0) {
-            // Once the game is over the numbers come first, under the score, and the
-            // practice pill after them.
-            if match.isOver { summary.padding(.top, 14) }
+            // Once the game is over the numbers come first, under the score, then the game's
+            // prizes, each in as it is handed over (`givePrizes`), and the practice pill after them.
+            if match.isOver {
+                summary.padding(.top, 14)
+                ForEach(prizes.filter { given.contains($0.id) }) { prize in
+                    prizeRow(prize)
+                        .id(prize.id)
+                        .padding(.top, 10)
+                        .transition(.scale(scale: 0.94, anchor: .top).combined(with: .opacity))
+                }
+            }
             if let gameCoach, let training, GameCoachRow.hasContent(coach: gameCoach, match: match) {
                 GameCoachRow(coach: gameCoach, store: training, match: match, theme: theme)
                     .padding(.top, match.isOver ? 14 : 10)
             }
             if match.isOver {
-                if let hero {
-                    PieceOfTheMatchCard(hero: hero, color: match.setup.playerColor, theme: theme)
-                        .padding(.top, 10)
-                }
-                if newsShown {
-                    ForEach(armyNews) { news in
-                        ArmyNewsBanner(news: news, color: match.setup.playerColor, theme: theme, open: nil)
-                            .padding(.top, 10)
-                            .transition(.scale(scale: 0.94, anchor: .top).combined(with: .opacity))
-                    }
-                }
                 LearnedAboutYouRow(gameID: match.gameID, theme: theme)
             } else {
                 if let talk, match.canTalkItThrough {
@@ -707,35 +796,110 @@ private struct CoachPanel: View {
                 }
             }
         }
-        .task(id: armyNews.map(\.id)) { await showArmyNews() }
-        .sensoryFeedback(trigger: newsBuzz) { _, _ in
-            guard hapticsOn else { return nil }
-            return armyNews.contains(where: \.isBadNews) ? .warning : .success
-        }
     }
+
+    // MARK: Prizes
 
     /// What the finished game earned the army (a piece named, rescued, taken prisoner),
-    /// biggest news first. Two rows at most, so the summary stays a summary.
+    /// biggest news first.
     private var armyNews: [ArmyNews] {
         guard match.isOver, let last = army?.lastNews, last.gameID == match.game.ledger?.gameID else { return [] }
-        return Array(last.items.prefix(2))
+        return last.items
     }
 
-    /// Brings the army's rows in a beat after the numbers, once: opened again, they are there.
-    private func showArmyNews() async {
-        guard !armyNews.isEmpty else {
-            newsShown = false
+    /// What this device remembered before the finished game was saved: the rivals beaten and
+    /// the best rating (`GameVault.rememberedBefore`). Nil until the game is over and saved.
+    private var memory: GameVault.Remembered? {
+        match.isOver ? vault?.rememberedBefore[match.gameID] : nil
+    }
+
+    /// The finished game's prizes, in the order they are handed over (`Prize.all`).
+    private var prizes: [Prize] {
+        guard match.isOver else { return [] }
+        return Prize.all(rating: rating, hero: hero, news: armyNews, coin: coin,
+                         marks: RivalMarks.won(in: match.gameID))
+    }
+
+    /// Works out what the game did to the rating, and whether it won the rival's coin. Once
+    /// the game is saved: only then is it known what was remembered before it.
+    private func weighPrizes() {
+        guard let vault, let memory, let game = match.savedGame() else {
+            rating = nil
+            coin = nil
             return
         }
-        if army?.lastNews?.seen == true || reduceMotion || Welcome.isUnderTest {
-            newsShown = true
-            return
+        rating = RatingChange(after: game, among: vault.games, start: HomeLadder.savedStart(),
+                              bestBefore: memory.bestRating)
+        coin = RivalCoinWon(by: game, among: vault.games, remembered: memory.beaten)
+    }
+
+    /// Hands the game's prizes over one at a time, a beat apart, after the summary's numbers
+    /// have counted up (Alex's pick, 2026-11-28). The ones handed over before the summary was
+    /// closed and opened again are simply there, and so is every one at once when motion is
+    /// reduced.
+    private func givePrizes() async {
+        guard match.isOver else { return }
+        let game = match.gameID
+        var given = PrizeGiving.given(in: game)
+        if reduceMotion || Welcome.isUnderTest { given.formUnion(prizes.map(\.id)) }
+        self.given = given
+        PrizeGiving.give(given, in: game)
+        while let next = prizes.first(where: { !given.contains($0.id) }) {
+            try? await Task.sleep(for: .seconds(given.isEmpty ? PrizeGiving.first : PrizeGiving.gap))
+            guard !Task.isCancelled, match.isOver, match.gameID == game else { return }
+            given.insert(next.id)
+            let shown = given
+            withAnimation(Motion.panel) {
+                self.given = shown
+                newest = next.id
+            }
+            PrizeGiving.give(shown, in: game)
+            land(next)
         }
-        try? await Task.sleep(for: .seconds(0.9))
-        guard !Task.isCancelled else { return }
-        withAnimation(Motion.panel) { newsShown = true }
-        newsBuzz += 1
-        army?.newsWasSeen()
+    }
+
+    /// A prize lands: good news with the app's soft click and a light tap, a piece taken
+    /// prisoner with a warning in the hand and no sound, anything else in silence.
+    private func land(_ prize: Prize) {
+        switch prize.feel {
+        case .gift:
+            SoundPlayer.shared.play(.select)
+            if hapticsOn { HandTap.light.play() }
+        case .blow:
+            if hapticsOn { HandTap.warning.play() }
+        case .quiet:
+            break
+        }
+    }
+
+    /// One prize as its row. The army's news keeps its own rows, with a way to rename a piece
+    /// on the one that says it has just earned its name.
+    @ViewBuilder
+    private func prizeRow(_ prize: Prize) -> some View {
+        switch prize {
+        case .rating(let change):
+            RatingPrizeRow(change: change, theme: theme, accent: accent)
+        case .hero(let hero):
+            PieceOfTheMatchCard(hero: hero, color: match.setup.playerColor, theme: theme)
+        case .army(let news):
+            let rename: (() -> Void)? = canRename(news) ? { startRenaming(news) } : nil
+            ArmyNewsBanner(news: news, color: match.setup.playerColor, theme: theme, open: nil, rename: rename)
+        case .coin(let coin):
+            CoinPrizeRow(coin: coin, theme: theme)
+        case .mark(let won):
+            MarkPrizeRow(won: won, theme: theme)
+        }
+    }
+
+    /// A piece that has just earned its name can be given another, right there.
+    private func canRename(_ news: ArmyNews) -> Bool {
+        army != nil && news.kind == .promoted && news.rank == .veteran
+    }
+
+    private func startRenaming(_ news: ArmyNews) {
+        renaming = news.slot
+        draftName = army?.record(for: news.slot).name ?? news.name
+        showsRename = true
     }
 
     /// The score from the player's side, plus being good for them. Nil until the engine has answered.
@@ -762,25 +926,7 @@ private struct CoachPanel: View {
             }
             .padding(.vertical, 12)
             GoldRule(accent: accent)
-            if let ratingLine {
-                Text(ratingLine)
-                    .font(.app(.caption, weight: .medium).monospacedDigit())
-                    .foregroundStyle(.secondary)
-                    .padding(.top, 8)
-                    .transition(.opacity)
-            }
         }
-        .onAppear { ratingLine = ratingAfterThisGame() }
-    }
-
-    /// "Rating 1240 (+12)": what this game did to the number on Home. Nil until there is a
-    /// rating to show (three finished games), and for a game that was left unfinished.
-    private func ratingAfterThisGame() -> String? {
-        guard let vault, let game = match.savedGame(), game.result != .unfinished else { return nil }
-        let earlier = vault.games.filter { $0.id != game.id }
-        guard let now = HomeLadder(games: earlier + [game]).yourRating else { return nil }
-        guard let before = HomeLadder(games: earlier).yourRating, before != now else { return "Rating \(now)" }
-        return "Rating \(now) (\(now > before ? "+" : "−")\(abs(now - before)))"
     }
 
     // MARK: Leo's picks
@@ -982,10 +1128,16 @@ private struct CoachPanel: View {
         .font(.app(.subheadline, weight: .semibold))
         .lineLimit(1)
         .minimumScaleFactor(0.8)
+        // Larger Text can't cut a word here either, as in the dock.
+        .dynamicTypeSize(...DynamicTypeSize.large)
         .frame(maxWidth: .infinity)
     }
 
-    private enum EndLink: Hashable { case rematch, newGame, home, review, highlights }
+    private enum EndLink: Hashable { case rematch, newGame, home, review, highlights, save }
+
+    /// The room each side of a link's word. Four links (a win with a next rival to face) sit
+    /// closer, so "Review game" isn't cut on the narrower phones; each is still 44 pt tall.
+    private var linkInset: CGFloat { endLinkKinds.count > 4 ? 4 : endLinkKinds.count > 3 ? 6 : 12 }
 
     private var endLinkKinds: [EndLink] {
         var links: [EndLink] = []
@@ -993,6 +1145,8 @@ private struct CoachPanel: View {
         if newGame != nil { links.append(.newGame) } else if home != nil { links.append(.home) }
         if canReview { links.append(.review) }
         if hasHighlights { links.append(.highlights) }
+        // ☆ Save keeps the game for Analyze › Your games (Alex, 2026-11-29).
+        if vault != nil, match.game.plyCount > 0 { links.append(.save) }
         return links
     }
 
@@ -1016,7 +1170,31 @@ private struct CoachPanel: View {
             }
         case .review: reviewButton
         case .highlights: highlightsButton
+        case .save: saveLink
         }
+    }
+
+    /// ☆ Save, or ★ Saved once tapped: the game stays in Analyze › Your games for good.
+    /// With five links only the star shows, so no word is cut.
+    private var saveLink: some View {
+        let saved = vault?.isStarred(match.gameID) == true
+        return Button {
+            withAnimation(.snappy) { vault?.toggleStar(match.gameID) }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: saved ? "star.fill" : "star")
+                if endLinkKinds.count < 5 { Text(saved ? "Saved" : "Save") }
+            }
+            .foregroundStyle(accent)
+            .padding(.horizontal, linkInset)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .sensoryFeedback(.selection, trigger: saved)
+        .accessibilityLabel(saved ? "Saved for analysis" : "Save for analysis")
+        .accessibilityHint("Keeps this game in Analyze, Your games")
+        .accessibilityIdentifier("saveForAnalysis")
     }
 
     /// A quiet word to tap, a full 44 pt tall.
@@ -1024,7 +1202,7 @@ private struct CoachPanel: View {
         Button(action: action) {
             Text(title)
                 .foregroundStyle(Color.primary.opacity(0.82))
-                .padding(.horizontal, 12)
+                .padding(.horizontal, linkInset)
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
         }
@@ -1075,7 +1253,7 @@ private struct CoachPanel: View {
         } label: {
             Text("Review game")
                 .foregroundStyle(Color.primary.opacity(0.82))
-                .padding(.horizontal, 12)
+                .padding(.horizontal, linkInset)
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
         }
@@ -1103,7 +1281,7 @@ private struct CoachPanel: View {
         } label: {
             Text("Highlights")
                 .foregroundStyle(Color.primary.opacity(0.82))
-                .padding(.horizontal, 12)
+                .padding(.horizontal, linkInset)
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
         }

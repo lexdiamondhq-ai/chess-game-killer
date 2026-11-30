@@ -185,7 +185,7 @@ private struct GameCard: View {
                                 .overlay { Capsule().strokeBorder(resultColor.opacity(0.35), lineWidth: 0.75) }
                                 .fixedSize()
                         }
-                        Text("\(game.moveCount) moves · \(game.date.formatted(.relative(presentation: .named)))")
+                        Text("\(game.movesLabel) · \(game.date.formatted(.relative(presentation: .named)))")
                             .font(.app(.caption))
                             .foregroundStyle(.secondary)
                             .lineLimit(1)

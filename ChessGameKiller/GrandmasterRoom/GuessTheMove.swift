@@ -204,7 +204,7 @@ struct GuessTheMoveView: View {
                         Spacer()
                         Text(runner.guesses == 0 ? "—" : "\(runner.percent)%")
                         Spacer()
-                        Text("\(runner.movesLeft) moves left")
+                        Text(runner.movesLeft == 1 ? "1 move left" : "\(runner.movesLeft) moves left")
                             .foregroundStyle(.secondary)
                     }
                     .font(.app(.subheadline, weight: .semibold).monospacedDigit())

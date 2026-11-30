@@ -152,6 +152,14 @@ enum DailyRules {
         return since < 7
     }
 
+    /// The day's goal was met on `date` over a missed yesterday: the week's rest day was spent on
+    /// it just now, which is news worth one sentence that day.
+    static func restedYesterday(_ record: DailyRecord, on date: Date, calendar: Calendar = .current) -> Bool {
+        guard isDone(record, on: date, calendar: calendar),
+              let yesterday = calendar.date(byAdding: .day, value: -1, to: date) else { return false }
+        return record.streak.restDay == Trainer.dayString(yesterday, calendar: calendar)
+    }
+
     /// The last day the streak still stands if nothing more is done: tomorrow, or the day after
     /// when the week's rest day is still free. Nil with no streak.
     static func aliveThrough(_ record: DailyRecord, calendar: Calendar = .current) -> String? {

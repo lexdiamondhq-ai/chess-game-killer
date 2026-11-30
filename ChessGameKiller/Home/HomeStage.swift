@@ -44,6 +44,8 @@ struct HomeStageActions {
     var analyzePosition: (String) -> Void
     var you: () -> Void
     var rooms: () -> Void
+    /// The game of the day, told as a story: the Famous Games player (Alex, 2026-11-28).
+    var famousGame: (ClassicGame) -> Void = { _ in }
 }
 
 /// One card in the deck.
@@ -141,10 +143,10 @@ struct HomeStageView: View {
         .sensoryFeedback(.impact(weight: .light), trigger: fanned) { _, _ in hapticsOn }
         .sensoryFeedback(.impact(weight: .medium), trigger: swooping) { _, now in now && hapticsOn }
         .onAppear {
-            music.homeAppeared()
+            SoundBoss.shared.homeIsUp(true)
             if dive > 0 { settle() }
         }
-        .onDisappear { music.homeDisappeared() }
+        .onDisappear { SoundBoss.shared.homeIsUp(false) }
     }
 
     // MARK: The way to a board

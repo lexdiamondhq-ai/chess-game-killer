@@ -221,6 +221,22 @@ final class LineExplorerTests: XCTestCase {
         XCTAssertEqual(line.steps.count, 1)
     }
 
+    /// A pawn the player makes a knight is called a knight, not a queen.
+    func testLeoNamesThePieceAPawnBecomes() {
+        let line = LineExplorer(root: "7k/P7/8/8/8/8/8/K7 w - - 0 1", line: [], player: .white, level: .club, engine: nil)
+        line.tap(Square("a7"))
+        line.tap(Square("a8"))
+        XCTAssertEqual(line.promoting?.to, Square("a8"), "the pawn waits for its piece")
+        line.promote(to: .knight)
+        XCTAssertEqual(line.steps.map(\.uci), ["a7a8n"])
+        XCTAssertTrue(line.sentence.contains("becomes a knight"), line.sentence)
+        XCTAssertFalse(line.sentence.contains("queen"), line.sentence)
+        // A queen is still called a queen.
+        line.go(to: 0)
+        line.play("a7a8q")
+        XCTAssertTrue(line.sentence.contains("becomes a queen"), line.sentence)
+    }
+
     func testTheEngineRunsTheLineOnAndOffersBranches() async throws {
         let line = explorer(level: .club, engine: FakeEngine())
         line.go(to: 1)

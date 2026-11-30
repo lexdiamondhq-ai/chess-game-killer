@@ -5,6 +5,7 @@ import SwiftUI
 struct EndgamesDoorView: View {
     let theme: BoardTheme
     @Environment(EndgameProgress.self) private var progress
+    @Environment(TrainingStore.self) private var training: TrainingStore?
     @State private var study: EndgameStudy?
     @State private var offer: PremiumFeature?
 
@@ -37,7 +38,7 @@ struct EndgamesDoorView: View {
                 .padding(.top, 6)
         }
         .fullScreenCover(item: $study) { study in
-            EndgameView(study: study, theme: theme)
+            EndgameView(study: study, theme: theme).environment(training)
         }
         .premiumOffer($offer)
     }

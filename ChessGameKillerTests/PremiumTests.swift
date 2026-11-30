@@ -169,6 +169,21 @@ final class PremiumTests: XCTestCase {
         }
     }
 
+    /// At Premium's daily cap the line is about the coach the player picked: Vera's players
+    /// read about Vera, and she is "she". The pick is put back afterwards.
+    func testThePremiumTalkCapNamesThePickedCoach() {
+        let choice = CoachChoice.shared
+        let before = choice.coach
+        defer { choice.coach = before }
+
+        choice.coach = .leo
+        XCTAssertEqual(PremiumFeature.talk.premiumLimitLine,
+                       "That's a lot of talking for one day: Leo needs a rest. He's back tomorrow.")
+        choice.coach = .vera
+        XCTAssertEqual(PremiumFeature.talk.premiumLimitLine,
+                       "That's a lot of talking for one day: Vera needs a rest. She's back tomorrow.")
+    }
+
     func testLockedFeaturesStayShutForFreePlayers() {
         let premium = Premium(defaults: defaults, isPremium: false)
         XCTAssertFalse(premium.opens(.lessons))
@@ -266,6 +281,16 @@ final class PremiumTests: XCTestCase {
         // Since the rivals have faces, a win is saved under the new name and opens the same board.
         RivalBoardsEarned.note([Self.game(against: "The Hunter", result: .win)], defaults: defaults)
         XCTAssertTrue(RivalBoardsEarned.opens(.drift, premium: premium, defaults: defaults))
+    }
+
+    /// A friend (or a player on a chess site) can carry a rival's name: beating them beats no rival.
+    func testBeatingAPersonNamedLikeARivalBeatsNoRival() {
+        let premium = Premium(defaults: defaults, isPremium: false)
+        let person = SavedGame(id: UUID(), date: .now, opponent: "The 1000s", level: nil, playerIsWhite: true,
+                               result: .win, accuracy: nil, positions: [], moves: [], moments: [])
+        RivalBoardsEarned.note([person], defaults: defaults)
+        XCTAssertTrue(RivalBoardsEarned.names(defaults).isEmpty)
+        XCTAssertFalse(RivalBoardsEarned.opens(.spark, premium: premium, defaults: defaults))
     }
 
     private static func game(against rival: String, result: SavedGame.Result) -> SavedGame {

@@ -140,7 +140,7 @@ struct FriendGameRow: View {
                         .minimumScaleFactor(0.85)
                 }
                 Spacer(minLength: 8)
-                Text(game.clock?.label ?? "No clock")
+                Text(game.clockLabel)
                     .font(.app(size: 13, weight: .medium).monospacedDigit())
                     .foregroundStyle(Color.faintInk)
                     .lineLimit(1)
@@ -154,7 +154,7 @@ struct FriendGameRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(FriendRowPressStyle())
-        .accessibilityLabel("\(game.title), \(game.statusLine), \(game.clock?.label ?? "No clock")")
+        .accessibilityLabel("\(game.title), \(game.statusLine), \(game.clockLabel)")
     }
 
     /// The friend's initial; a paper plane while the link is out.

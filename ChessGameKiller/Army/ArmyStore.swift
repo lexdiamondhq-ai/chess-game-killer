@@ -368,18 +368,12 @@ final class ArmyStore {
     /// The Piece of the Match of the last game recorded.
     private(set) var lastHero: MatchHero?
     /// What the last game recorded earned the army, biggest news first. The end-of-game
-    /// summary shows it as rows of its own, where it used to slide in over the summary.
+    /// summary hands it over as rows of its own, among the game's other prizes (`Prize`).
     private(set) var lastNews: GameNews?
 
     struct GameNews: Equatable {
         let gameID: UUID
         let items: [ArmyNews]
-        /// The summary has shown it once, with its moment: opened again, it is simply there.
-        var seen = false
-    }
-
-    func newsWasSeen() {
-        if lastNews?.seen == false { lastNews?.seen = true }
     }
 
     /// A rival has a grudge with a piece once it has taken it this many times.
@@ -611,6 +605,13 @@ final class ArmyStore {
             lastHero = MatchHero(gameID: hero.gameID, slot: slot, name: record.name ?? hero.name,
                                  line: hero.line.replacingOccurrences(of: hero.name, with: record.name ?? hero.name),
                                  xp: hero.xp)
+        }
+        // The last game's news says the new name too: the piece can be renamed right on the
+        // row that says it earned one (Alex's pick, 2026-11-28).
+        if let news = lastNews, let name = record.name, news.items.contains(where: { $0.slot == slot }) {
+            lastNews = GameNews(gameID: news.gameID, items: news.items.map { item in
+                item.slot == slot ? ArmyNews(slot: item.slot, rank: item.rank, name: name, kind: item.kind) : item
+            })
         }
         save()
     }

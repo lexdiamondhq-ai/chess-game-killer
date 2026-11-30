@@ -358,7 +358,9 @@ enum LineNarrator {
             parts.append("goes to \(move.to.notation)")
         }
         if step.uci.count == 5 {
-            parts.append("and becomes a queen")
+            // Not always a queen (the player may pick a knight): name the piece now on the square.
+            let made = after.piece(at: move.to)?.kind ?? .queen
+            parts.append("and becomes a \(BoardGeometry.name(made))")
         }
         let targets = after.forkTargets(from: move.to)
             .compactMap { after.piece(at: $0) }

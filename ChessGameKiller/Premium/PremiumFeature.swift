@@ -129,7 +129,7 @@ extension PremiumFeature {
     /// Never an offer: they've already bought it.
     var premiumLimitLine: String? {
         switch self {
-        case .talk: return "That's a lot of talking for one day: Leo needs a rest. He's back tomorrow."
+        case .talk: return "That's a lot of talking for one day: \(Coach.current.name) needs a rest. \(Coach.current.subjectCapitalized)'s back tomorrow."
         case .scan: return "That's a lot of scans for one day. More tomorrow, and setting up by hand is always free."
         case .deepReview: return "That's a lot of reviews for one day: your coach needs a rest. More tomorrow, and the ones you've heard are yours to hear again."
         default: return nil

@@ -103,9 +103,27 @@ final class SoundPlayer: SoundPlaying {
     /// Longer cues fading out, to be stopped once they are silent.
     private var fading: Set<GameSound> = []
 
+    /// Told when the phone's sound has restarted under the app.
+    private var resetObserver: NSObjectProtocol?
+
     private init() {
         // Ambient: respects the silent switch and mixes with the player's music.
         try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
+        loadPlayers()
+        // Should the phone's sound restart under the app, every player made before it is dead:
+        // they are made again, as the music's are (`HomeMusic.watchTheSound`). Before, the
+        // pieces stayed silent until the app was opened afresh.
+        resetObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.mediaServicesWereResetNotification, object: AVAudioSession.sharedInstance(),
+            queue: .main
+        ) { _ in
+            MainActor.assumeIsolated { SoundPlayer.shared.loadPlayers() }
+        }
+    }
+
+    private func loadPlayers() {
+        players = [:]
+        fading = []
         // A move and a capture play the soft tocks (`takes(of:)`), so their own older takes
         // are never heard: leaving them out spares two dozen players at launch.
         for sound in GameSound.allCases where sound != .move && sound != .capture {
@@ -129,13 +147,13 @@ final class SoundPlayer: SoundPlaying {
         return takes.isEmpty ? nil : takes
     }
 
-    /// The takes to play for `sound`. A move and a capture share the rival's soft tocks, so
+    /// The sound whose takes `sound` plays. A move and a capture share the rival's soft tocks, so
     /// every piece set sounds the same, quiet way (the per-set takes squeaked and rang).
-    private func takes(of sound: GameSound) -> [[AVAudioPlayer]]? {
+    static func voice(of sound: GameSound) -> GameSound {
         switch sound {
-        case .move: return players[.rivalMove]
-        case .capture: return players[.rivalCapture]
-        default: return players[sound]
+        case .move: return .rivalMove
+        case .capture: return .rivalCapture
+        default: return sound
         }
     }
 
@@ -157,13 +175,16 @@ final class SoundPlayer: SoundPlaying {
         if sound == .victory, players[.victory] == nil {
             return play(.win, after: delay)
         }
-        guard isEnabled, let takes = takes(of: sound), !takes.isEmpty else { return }
+        // The player's move and the rival's reply are the same takes, so they are remembered
+        // together: the reply is never the very knock just heard, and never cuts it short.
+        let voice = Self.voice(of: sound)
+        guard isEnabled, let takes = players[voice], !takes.isEmpty else { return }
         var take = Int.random(in: 0..<takes.count)
-        if takes.count > 1, take == lastTake[sound] { take = (take + 1) % takes.count }
-        lastTake[sound] = take
+        if takes.count > 1, take == lastTake[voice] { take = (take + 1) % takes.count }
+        lastTake[voice] = take
         let pool = takes[take]
-        let index = (nextPlayer[sound] ?? 0) % pool.count
-        nextPlayer[sound] = index + 1
+        let index = (nextPlayer[voice] ?? 0) % pool.count
+        nextPlayer[voice] = index + 1
         let player = pool[index]
         fading.remove(sound)
         if player.isPlaying { player.stop() }
@@ -175,6 +196,8 @@ final class SoundPlayer: SoundPlaying {
         } else {
             player.play()
         }
+        // A rival's theme steps back under a check's two knocks, so they are heard clean.
+        if sound == .check { SoundBoss.shared.stepBack(after: delay) }
     }
 
     func stopAll(fade: TimeInterval) {

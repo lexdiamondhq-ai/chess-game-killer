@@ -311,6 +311,44 @@ final class EndgameTests: XCTestCase {
         XCTAssertEqual(studies.first { $0.id == "kbn-k" }?.levelName, "Hard")
     }
 
+    // MARK: XP
+
+    /// A study solved on its screen is training: it earns XP and keeps the day, each time it is
+    /// solved (Alex, 2026-11-28). Before, the endgames and the Dungeon's cells earned nothing.
+    func testSolvingAStudyEarnsXPAndKeepsTheDay() async throws {
+        XCTAssertEqual(EndgameRunner.practiceXP(clean: true), 8)
+        XCTAssertEqual(EndgameRunner.practiceXP(clean: false), 4)
+
+        let study = Self.study("mate", fen: Self.mateInOne, goal: .win)
+        let tablebase = FakeTablebase(answers: [Self.mateInOne: .scripted("win", best: "a1a8", dtm: 1)])
+        let runner = EndgameRunner(study: study, judge: EndgameJudge(tablebase: tablebase, engine: nil), playsSounds: false)
+        let store = TrainingStore(library: TrainingLibrary.shared)
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(
+            rootView: EndgameView(runner: runner, theme: .named(.gilded)).environment(store))
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+
+        runner.start()
+        await waitUntil("the study starts") { runner.phase == .playing }
+        XCTAssertEqual(store.progress.xp, 0)
+        play(runner, "a1a8")
+        XCTAssertEqual(runner.phase, .won)
+        await waitUntil("the mate earns its XP") { store.progress.xp > 0 }
+        XCTAssertEqual(store.progress.xp, 8, "Flawless: what a clean opening drill earns")
+        XCTAssertEqual(store.progress.streak.current, 1, "The day counts as trained")
+
+        // Solved again, with a slip on the way: it earns again, and less.
+        runner.restart()
+        await waitUntil("the study starts again") { runner.phase == .playing }
+        play(runner, "a1a2")
+        await waitUntil("the stalemate is taken back") { runner.slips == 1 && runner.phase == .playing }
+        play(runner, "a1a8")
+        await waitUntil("the second mate earns its XP") { store.progress.xp > 8 }
+        XCTAssertEqual(store.progress.xp, 12)
+    }
+
     // MARK: Helpers
 
     private var bundledStudies: [EndgameStudy] { GrandmasterContent.shared.endgames }

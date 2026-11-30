@@ -48,6 +48,8 @@ struct HomeAuroraActions {
     var friend: (() -> Void)? = nil
     /// Sends this friend a game at once, with the clock and side you used last.
     var challengeFriend: (FriendPerson) -> Void = { _ in }
+    /// The gold knight's menu opened: the note that says to tap the knight has done its work.
+    var knightMenuOpened: () -> Void = {}
 }
 
 /// Aurora's colors, night and day.
@@ -71,6 +73,15 @@ struct HomeAuroraPalette {
     /// The metal and the three jewels, run rich: a warm, full gold, a red ruby, a deep amethyst
     /// and a green jade.
     var gold: Color { dark ? Color(hex: 0xF0C76E) : Color(hex: 0xAE761C) }
+    /// The gold Home's words are written in. On the light page it is the deeper gold every
+    /// other page writes in (`Polish.goldInk`), so a small label reads (5.6 to 1 on a white
+    /// card, where Home's own gold gave 3.9) and Home's words match Learn's. Lines, dots and
+    /// rims keep `gold`: the deep ink goes olive in a small solid shape. Dark is unchanged.
+    var goldInk: Color { dark ? gold : Polish.goldInk(dark: false) }
+    /// The Chess DNA card's two chips, in the stones Learn's own chips wear: emerald for the
+    /// weapon and carnelian for the leak (they were teal and rose here, green and orange there).
+    var weapon: Color { StoneInk.emerald.color(dark: dark) }
+    var leak: Color { StoneInk.carnelian.color(dark: dark) }
     var rose: Color { dark ? Color(hex: 0xFF6688) : Color(hex: 0xD9335E) }
     var violet: Color { dark ? Color(hex: 0x9B7CFF) : Color(hex: 0x603CEA) }
     var teal: Color { dark ? Color(hex: 0x2FE2C2) : Color(hex: 0x089F84) }
@@ -257,9 +268,9 @@ struct HomeAuroraView: View {
                     .accessibilityIdentifier("homeMusicProbe")
             }
         }
-        .onAppear { music.homeAppeared() }
+        .onAppear { SoundBoss.shared.homeIsUp(true) }
         .onDisappear {
-            music.homeDisappeared()
+            SoundBoss.shared.homeIsUp(false)
             // Back on Home, the board stands one move behind the clock again and plays it.
             boardFrame = nil
         }
@@ -361,7 +372,7 @@ struct HomeAuroraView: View {
 
     private var header: some View {
         HStack(spacing: 8) {
-            (Text("Beauty ") + Text("of").italic().foregroundColor(palette.gold) + Text(" Chess"))
+            (Text("Beauty ") + Text("of").italic().foregroundColor(palette.goldInk) + Text(" Chess"))
                 .font(.system(size: 22, weight: .medium, design: .serif))
                 .foregroundStyle(palette.ink)
                 .lineLimit(1)
@@ -607,7 +618,7 @@ struct HomeAuroraView: View {
                 Text(label.uppercased())
                     .font(.system(size: 7.5, weight: .bold))
                     .tracking(1.2)
-                    .foregroundStyle(palette.gold)
+                    .foregroundStyle(palette.goldInk)
             }
             .frame(minWidth: 40)
             .padding(.horizontal, 7)
@@ -691,7 +702,7 @@ struct HomeAuroraView: View {
             // card here. The game of the day, which the board up top plays, opens from its own.
             if let masterpiece = stage.masterpiece {
                 HomeAuroraRow(eyebrow: "Game of the day", title: masterpiece.title, detail: masterpiece.players,
-                              accent: palette.gold, palette: palette, tile: tile, action: openMasterpiece) {
+                              accent: palette.gold, eyebrowInk: palette.goldInk, palette: palette, tile: tile, action: openMasterpiece) {
                     HomeAuroraBoard(fen: masterpiece.frames.first, flipped: masterpiece.flipped, lit: false)
                 }
             }
@@ -752,10 +763,11 @@ struct HomeAuroraView: View {
         }
     }
 
-    /// The game of the day, in Analyze from its first position, ready to play through.
     private func openKnightMenu() {
         // The vines grow from the full-size knight, so a folded bar opens out first.
         if barFolded > 0 { withAnimation(Self.barSettle) { barFolded = 0 } }
+        // The note above the bar would lie over the Quick play door.
+        actions.knightMenuOpened()
         withAnimation(.easeOut(duration: 0.18)) { knightMenuOpen = true }
     }
 
@@ -774,8 +786,10 @@ struct HomeAuroraView: View {
         }
     }
 
+    /// The game of the day, played from move 1 while Leo tells its story (Alex, 2026-11-28: the
+    /// bare Analyze board it used to open didn't say what was going on).
     private func openMasterpiece() {
-        if let fen = stage.masterpiece?.frames.first { actions.stage.analyzePosition(fen) }
+        if let game = stage.masterpiece?.game { actions.stage.famousGame(game) }
     }
 
     private var todayTitle: String {
@@ -786,6 +800,9 @@ struct HomeAuroraView: View {
     private var todayDetail: String {
         if stage.day.played { return "Back tomorrow for the next one" }
         let streak: Int = stage.day.streak
+        // The day is already kept (a game, three puzzles, a lesson): the Move is a bonus now,
+        // not what keeps the streak, as the widget says ("Done for today").
+        if stage.day.doneToday, streak > 0 { return "Your \(streak)-day streak is safe today" }
         // The week's rest day is spent: a miss now ends the streak, so say so where it's kept.
         if stage.day.restDayUsed { return "Rest day used. Keep your \(streak)-day streak" }
         return streak > 0 ? "Keep your \(streak)-day streak" : "One puzzle, the same for everyone"
@@ -879,7 +896,7 @@ struct HomeAuroraGameTile: View {
                 Button(action: change) {
                     Text("Change")
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(palette.gold)
+                        .foregroundStyle(palette.goldInk)
                         .padding(.horizontal, 12)
                         .frame(height: 30)
                         .background(Capsule().strokeBorder(palette.gold.opacity(0.45), lineWidth: 1))
@@ -928,6 +945,9 @@ struct HomeAuroraNextRival: View {
     let play: () -> Void
     let change: () -> Void
     let meet: () -> Void
+    /// The game against this rival is under way: the pill picks it up, and says so aloud too
+    /// (VoiceOver read "Play" under a pill that said Resume).
+    private var resumes: Bool { card.upNext?.inProgress == true }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
@@ -952,7 +972,7 @@ struct HomeAuroraNextRival: View {
                 Text((status ?? card.status).uppercased())
                     .font(.system(size: 10, weight: .bold))
                     .tracking(1.2)
-                    .foregroundStyle(palette.gold)
+                    .foregroundStyle(palette.goldInk)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
                 Text(rival.name)
@@ -968,15 +988,15 @@ struct HomeAuroraNextRival: View {
                 HStack(spacing: 8) {
                     if let lockedBy {
                         // Who opens it, in place of Play; the picture still opens the hall.
-                        pill("Beat \(lockedBy.shortName)", symbol: "lock.fill")
+                        pill(RivalLadder.lockWords(after: lockedBy, beat: lockedBy.shortName), symbol: "lock.fill")
                             .opacity(0.7)
-                            .accessibilityLabel("Locked. Beat \(lockedBy.name) first")
+                            .accessibilityLabel("Locked. \(RivalLadder.lockWords(after: lockedBy, beat: lockedBy.name))")
                     } else {
                         Button(action: play) {
-                            pill(card.upNext?.inProgress == true ? "Resume" : "Play", symbol: "play.fill", main: true)
+                            pill(resumes ? "Resume" : "Play", symbol: "play.fill", main: true)
                         }
                             .buttonStyle(HomeStagePress())
-                            .accessibilityLabel("Play \(rival.name)")
+                            .accessibilityLabel(resumes ? "Resume your game against \(rival.name)" : "Play \(rival.name)")
                         Button(action: change) { pill("Options", symbol: "slider.horizontal.3") }
                             .buttonStyle(HomeStagePress())
                             .accessibilityLabel("Change the next game")
@@ -1005,8 +1025,11 @@ struct HomeAuroraNextRival: View {
                 .font(.system(size: 9.5, weight: .bold))
             Text(title)
                 .font(.system(size: 12, weight: .bold))
+                // "Beat Berserker or reach 2000" stays on its one line in the 28 pt capsule.
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
         }
-        .foregroundStyle(solid ? Color(hex: 0x2A1E0F) : palette.gold)
+        .foregroundStyle(solid ? Color(hex: 0x2A1E0F) : palette.goldInk)
         .padding(.horizontal, solid ? 13 : 11)
         .frame(height: 28)
         .background {
@@ -1017,7 +1040,11 @@ struct HomeAuroraNextRival: View {
             }
         }
         .overlay { if !solid { Capsule().strokeBorder(palette.gold.opacity(0.7), lineWidth: 1) } }
-        .contentShape(Capsule())
+        // 44 pt tall to the touch, the pill itself still 28: the room above and below it counts
+        // as the pill. No wider, since the pills sit 8 pt apart.
+        .padding(.vertical, 8)
+        .contentShape(Rectangle())
+        .padding(.vertical, -8)
     }
 }
 
@@ -1093,6 +1120,9 @@ struct HomeAuroraRow<Picture: View>: View {
     let title: String
     let detail: String
     let accent: Color
+    /// The eyebrow's own ink, where it differs from the accent that tints the card's glow and
+    /// edge: a gold row writes in `goldInk`, which is deeper than its gold on the light page.
+    var eyebrowInk: Color? = nil
     let palette: HomeAuroraPalette
     var tile: Bool = false
     let action: () -> Void
@@ -1126,7 +1156,7 @@ struct HomeAuroraRow<Picture: View>: View {
                 Text(eyebrow.uppercased())
                     .font(.system(size: 10.5, weight: .bold))
                     .tracking(1.3)
-                    .foregroundStyle(accent)
+                    .foregroundStyle(eyebrowInk ?? accent)
                 Text(title)
                     .font(.system(size: 19, weight: .regular, design: .serif))
                     .foregroundStyle(palette.ink)
@@ -1156,7 +1186,7 @@ struct HomeAuroraRow<Picture: View>: View {
             Text(eyebrow.uppercased())
                 .font(.system(size: 9.5, weight: .bold))
                 .tracking(1.2)
-                .foregroundStyle(accent)
+                .foregroundStyle(eyebrowInk ?? accent)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
             Text(title)
@@ -1198,10 +1228,10 @@ struct HomeAuroraDNA: View {
                 if dna.weapon != nil || dna.leak != nil {
                     DNAChipPair {
                         if let weapon = dna.weapon {
-                            chip("Weapon", weapon.title, symbol: weapon.symbol, tint: palette.teal)
+                            chip("Weapon", weapon.title, symbol: weapon.symbol, tint: palette.weapon)
                         }
                         if let leak = dna.leak {
-                            chip("Leak", leak.headline, symbol: leak.area.symbol, tint: palette.rose)
+                            chip("Leak", leak.headline, symbol: leak.area.symbol, tint: palette.leak)
                         }
                     }
                 }
@@ -1228,7 +1258,7 @@ struct HomeAuroraDNA: View {
                 Text(dna.hasStyle ? "YOUR STYLE" : "STILL READING YOU")
                     .font(.system(size: 10.5, weight: .bold))
                     .tracking(1.3)
-                    .foregroundStyle(palette.gold)
+                    .foregroundStyle(palette.goldInk)
                 Text(dna.style?.title ?? "Your style, named")
                     .font(.system(size: 19, weight: .regular, design: .serif))
                     .foregroundStyle(palette.ink)
@@ -1265,7 +1295,7 @@ struct HomeAuroraDNA: View {
                         Spacer(minLength: 4)
                         Text(trait.word)
                             .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(trait.value == nil ? palette.ink3 : palette.gold)
+                            .foregroundStyle(trait.value == nil ? palette.ink3 : palette.goldInk)
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
                     }
@@ -1732,7 +1762,7 @@ struct HomeAuroraSection: View {
                             .font(.system(size: 11, weight: .bold))
                     }
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(palette.gold)
+                    .foregroundStyle(palette.goldInk)
                     // A bigger target than it looks, without making the heading taller.
                     .contentShape(Rectangle().inset(by: -12))
                 }

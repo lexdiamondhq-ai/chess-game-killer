@@ -49,7 +49,8 @@ struct SculptedSceneView: UIViewRepresentable {
 
 /// The game board in real 3D: tap a piece to lift it and see its moves, tap a dot to play.
 /// The same jobs as the flat `BoardView`: the coach's hints, check, promotion, the army's
-/// glows, haptics and a VoiceOver square for every square.
+/// glows, haptics, a VoiceOver square for every square, and the game's ending acted out
+/// (`BoardEnding`). The ending's tap in the hand comes from `BoardView`, for both boards.
 struct SculptedBoardView: View {
     let match: MatchController
     let theme: BoardTheme
@@ -69,16 +70,6 @@ struct SculptedBoardView: View {
     @Environment(ArmyStore.self) private var army: ArmyStore?
     @AppStorage(Heirloom.settingKey) private var showsHeirloom = true
     @State private var stage = SculptedStage()
-    /// The latest move's feel, set as its piece touches down, so the phone taps then.
-    @State private var touchdown: Touchdown?
-    /// Bumps once the king has fallen in each game the player wins, for the haptic.
-    @State private var wins = 0
-
-    /// A move's feel, felt as its piece touches down.
-    private struct Touchdown: Equatable {
-        let move: Int
-        let feel: MoveFeel
-    }
 
     private var game: GameModel { match.game }
     private var flipped: Bool { match.isBoardFlipped }
@@ -117,7 +108,7 @@ struct SculptedBoardView: View {
                     .id(match.gameNumber)
                     .frame(width: size.width, height: size.height)
                     // The fallen king says it all: no "Checkmate" over it.
-                    .opacity(finale == nil ? 1 : 0)
+                    .opacity(match.ending == nil ? 1 : 0)
                 } else {
                     Color.clear
                         .allowsHitTesting(false)
@@ -141,43 +132,30 @@ struct SculptedBoardView: View {
         }
         // Flat from above it keeps its one shape; standing it may be taller, and the camera tips higher to fill it.
         .modifier(AspectRange(range: framing == .standing ? SculptedCamera.standingAspects : Float(framing.aspect)...Float(framing.aspect)))
-        // One tap as each move's piece touches down: firmer for a capture, a heavy thud as a
-        // rook or queen falls and the board shakes, a sharp knock for a check against the player.
-        .sensoryFeedback(trigger: touchdown) { _, new in
-            guard hapticsOn, let new else { return nil }
-            return new.feel.feedback(heavy: true)
-        }
+        // Each move in the hand as its piece touches down: firmer for a capture, a heavy thud as
+        // a rook or queen falls and the board shakes, a sharp knock for a check against the
+        // player, and the big moves with a feel of their own (`MoveFeel`).
+        .modifier(MoveTaps(game: game, threeD: true) { move, game in
+            SculptedBoardScene.landingDelay(for: move, in: game)
+        })
         .sensoryFeedback(.selection, trigger: game.selected) { _, new in hapticsOn && new != nil }
-        .sensoryFeedback(.success, trigger: wins) { _, _ in hapticsOn }
-        .onChange(of: game.moveCount) { _, count in
-            guard let played = game.lastPlayed else { return }
-            let feel = MoveFeel(of: game)
-            let delay = SculptedBoardScene.landingDelay(for: played, in: game)
-            Task { @MainActor in
-                try? await Task.sleep(for: .seconds(delay))
-                touchdown = Touchdown(move: count, feel: feel)
-            }
-        }
-        .onChange(of: match.winner) { _, winner in
-            guard let winner, game.humanColors.contains(winner) else { return }
-            // Once the losing king has fallen and settled.
-            var delay = SculptedBoardScene.finaleDelay(afterLanding: 0)
-            if game.isCheckmate, let played = game.lastPlayed {
-                delay = SculptedBoardScene.finaleDelay(for: played, in: game)
-            }
-            Task { @MainActor in
-                try? await Task.sleep(for: .seconds(delay))
-                wins += 1
-            }
-        }
     }
 
-    /// Once the game is decided on the board, the clock or by resignation: the losing king.
+    /// Once the game is decided, on the board, by the clock or by a resignation, in a game with
+    /// a rival or with a person: the losing king. A game that was over before it was opened
+    /// shows it already down.
     private var finale: SculptedFinale? {
-        guard browsing == nil, match.isOver, let winner = match.winner,
-              let king = game.pieces.first(where: { $0.piece.kind == .king && $0.piece.color == winner.opposite })
+        guard browsing == nil, let ending = match.ending, ending.loser != nil,
+              let king = ending.kings(among: game.pieces).first
         else { return nil }
-        return SculptedFinale(kingID: king.id, square: king.square)
+        return SculptedFinale(kingID: king.id, square: king.square, settled: !match.endingIsLive)
+    }
+
+    /// Once the game is drawn: both kings, which keep their feet in a soft light.
+    private var truce: SculptedTruce? {
+        guard browsing == nil, match.ending == .drawn else { return nil }
+        let kings = BoardEnding.drawn.kings(among: game.pieces).map(\.square).sorted { $0.rawValue < $1.rawValue }
+        return SculptedTruce(squares: kings, settled: !match.endingIsLive)
     }
 
     /// The game, copied for the scene.
@@ -201,7 +179,8 @@ struct SculptedBoardView: View {
             flipped: flipped,
             lastCapture: game.captureEvents.last,
             heirlooms: heirlooms,
-            finale: finale
+            finale: finale,
+            truce: truce
         )
         state.framing = framing
         state.floating = floating
@@ -238,11 +217,13 @@ struct SculptedBoardView: View {
             let frame = camera.frame(of: square, in: size)
             Color.clear
                 .frame(width: frame.width, height: frame.height)
-                .position(x: frame.midX, y: frame.midY)
+                // The element is made on the square's own frame, before `.position` (which takes the
+                // whole board's room): VoiceOver's focus box and touch then sit on the square.
                 .accessibilityElement()
                 .accessibilityLabel(accessibilityLabel(square))
                 .accessibilityAddTraits(.isButton)
                 .accessibilityAction { match.tap(square) }
+                .position(x: frame.midX, y: frame.midY)
         }
         .allowsHitTesting(false)
     }

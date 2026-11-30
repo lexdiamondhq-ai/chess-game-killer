@@ -44,6 +44,9 @@ struct PlayedMove: Equatable {
     let isCapture: Bool
     let isCastle: Bool
     let givesCheck: Bool
+
+    /// A pawn reached the last rank and became a piece ("e7e8q").
+    var isPromotion: Bool { uci.count == 5 }
 }
 
 /// One game of chess. The rules come from ChessKit; this adds selection,
@@ -64,6 +67,9 @@ final class GameModel {
     private(set) var captureEvents: [CaptureEvent] = []
     /// Every move played so far in standard notation, like ["e4", "e5", "Nf3"].
     private(set) var moves: [String] = []
+    /// The same moves in engine notation, like ["e2e4", "e7e5", "g1f3"]: enough to play the
+    /// game again from its start (`MatchController.pickUp`).
+    @ObservationIgnored private(set) var playedUCIs: [String] = []
     /// Where each piece started and what it did this game, for the player's army.
     /// Nil when the game began from a set-up position.
     private(set) var ledger: PieceLedger?
@@ -285,7 +291,10 @@ final class GameModel {
         ledger = snapshot.ledger
         lostCastling = snapshot.lostCastling
         lastPlayed = nil
-        if pendingPromotion == nil { _ = moves.popLast() }
+        if pendingPromotion == nil {
+            _ = moves.popLast()
+            _ = playedUCIs.popLast()
+        }
         pendingPromotion = nil
         clearSelection()
         syncPieces()
@@ -305,6 +314,7 @@ final class GameModel {
         pendingPromotion = nil
         captureEvents = []
         moves = []
+        playedUCIs = []
         // A mate's callout stays up for good; it mustn't carry over to a game that starts in check.
         checkCallout = nil
         promotedInPlace = false
@@ -389,9 +399,24 @@ final class GameModel {
             ledger?.record(from: before, to: board.position, endedInMate: mate)
         }
         moves.append(move.san)
+        playedUCIs.append(move.lan)
         moveCount += 1
         noteLostCastling()
         syncPieces()
+    }
+
+    /// Plays a whole game's moves again, in engine notation, as when a game is put back on the
+    /// board after the app was closed. `each` hears of every move once it is on the board.
+    /// Nothing falls for captures made long ago. False, with the board left wherever the moves
+    /// stopped, when one of them can't be played.
+    @discardableResult
+    func replay(_ ucis: [String], each: ((String) -> Void)? = nil) -> Bool {
+        for uci in ucis {
+            guard playEngineMove(uci) else { return false }
+            each?(uci)
+        }
+        captureEvents = []
+        return true
     }
 
     /// Lets go of the selected piece, so no piece is lifted and no move is marked.

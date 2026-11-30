@@ -55,6 +55,22 @@ extension Showcase {
         return TrainingStore(library: TrainingLibrary.shared, progress: progress)
     }
 
+    /// An army that has fought no game, kept in memory and never saved (`-showcaseArmy fresh`).
+    /// What a game earns it is then the same every time: for the tap test and CI's picture of
+    /// the prizes a game ends with, where a queen that mates earns her name.
+    @MainActor
+    static func army(_ defaults: UserDefaults = .standard) -> ArmyStore? {
+        defaults.string(forKey: "showcaseArmy")?.lowercased() == "fresh" ? ArmyStore() : nil
+    }
+
+    /// The moves the showcase game opens on, when `-showcaseMoves` names its own: engine
+    /// notation with a dash, a comma or a space between moves ("e2e4-e7e5-d1h5").
+    static func line(_ defaults: UserDefaults = .standard) -> [String]? {
+        guard let text = defaults.string(forKey: "showcaseMoves") else { return nil }
+        let line = text.split(whereSeparator: { "-, ".contains($0) }).map(String.init)
+        return line.isEmpty ? nil : line
+    }
+
     /// A YES launch argument. Arguments arrive as text, which a Bool setting won't read.
     private static func asked(_ key: String, _ defaults: UserDefaults) -> Bool {
         guard let text = defaults.string(forKey: key)?.lowercased() else { return false }

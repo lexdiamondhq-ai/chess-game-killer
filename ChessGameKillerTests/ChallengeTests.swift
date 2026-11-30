@@ -243,6 +243,17 @@ final class ChallengeTests: XCTestCase {
         XCTAssertEqual(FriendResultWords.detail(FriendGameState.sample(clock: nil)), "No clock")
     }
 
+    /// A daily game has no chess clock, but its rows say its days, not "No clock".
+    func testADailyGameIsNotCalledNoClock() {
+        var game = FriendGame(code: "ABCDEF", token: "token", seat: .white, isCreator: true)
+        XCTAssertEqual(game.clockLabel, "No clock")
+        game.days = 2
+        XCTAssertEqual(game.clockLabel, "2 days a move")
+        game.days = nil
+        game.clock = FriendClock(initial: 600, increment: 0)
+        XCTAssertEqual(game.clockLabel, "10+0")
+    }
+
     func testTheInviteSaysWhoWhatClockAndWhichSide() throws {
         let url = try XCTUnwrap(URL(string: "https://play.chess-game-killer.workers.dev/c/7KQ2XM"))
         let tenMinutes = FriendClock(initial: 600, increment: 0)
@@ -756,6 +767,84 @@ final class ChallengeTests: XCTestCase {
         XCTAssertEqual(sounds.played.last, .victory, "a game won off the board still sounds")
         XCTAssertFalse(game.isClockRunning(for: .white))
         XCTAssertFalse(game.isClockRunning(for: .black))
+    }
+
+    // MARK: The ending on the board
+
+    /// How a finished game is shown on its board when the position can't say so itself: the
+    /// loser's king goes over for a resignation, a player who left or a clock, and a draw
+    /// agreed is a draw. A mate or a stalemate the board already shows, and a game that never
+    /// really happened has no ending.
+    func testTheServersResultBecomesTheBoardsEnding() throws {
+        func result(_ winner: FriendSeat?, _ reason: FriendGameState.Reason) -> FriendGameState.Result {
+            FriendGameState.Result(winner: winner, reason: reason)
+        }
+        let going = GameModel()
+        XCTAssertTrue(going.playEngineMove("e2e4"))
+        XCTAssertNil(OnlineGame.outcome(of: nil, on: going))
+        XCTAssertEqual(OnlineGame.outcome(of: result(.white, .resign), on: going), .resigned(loser: .black))
+        XCTAssertEqual(OnlineGame.outcome(of: result(.black, .left), on: going), .resigned(loser: .white))
+        XCTAssertEqual(OnlineGame.outcome(of: result(.black, .timeout), on: going), .timeout(loser: .white))
+        XCTAssertEqual(OnlineGame.outcome(of: result(nil, .agreement), on: going), .agreedDraw)
+        XCTAssertEqual(OnlineGame.outcome(of: result(nil, .timeoutInsufficient), on: going), .agreedDraw)
+        for reason in [FriendGameState.Reason.aborted, .cancelled, .expired] {
+            XCTAssertNil(OnlineGame.outcome(of: result(nil, reason), on: going), "\(reason.rawValue) was never a game")
+        }
+
+        let mated = GameModel()
+        for move in ["f2f3", "e7e5", "g2g4", "d8h4"] { XCTAssertTrue(mated.playEngineMove(move)) }
+        XCTAssertNil(OnlineGame.outcome(of: result(.black, .checkmate), on: mated), "the board shows the mate")
+        let stale = GameModel(position: try XCTUnwrap(Position(fen: "7k/8/6K1/8/8/8/8/Q7 w - - 0 1")))
+        XCTAssertTrue(stale.playEngineMove("a1a2"))
+        XCTAssertNil(OnlineGame.outcome(of: result(nil, .stalemate), on: stale), "the board shows the stalemate")
+    }
+
+    /// A game with a friend that ends away from the board (here a clock) lays the loser's king
+    /// down, and is heard when that has been seen. Opened again later it is shown as it ended,
+    /// and nothing is heard.
+    func testAGameEndedAwayFromTheBoardShowsItsEnding() {
+        let sounds = TimedSounds()
+        let state = FriendGameState.sample(moves: ["e2e4", "e7e5"])
+        let game = OnlineGame(record: .sample(state, seat: .white), api: FakeChallengeAPI(), sounds: sounds, initial: state)
+        game.match.restDelay = { decisive in decisive ? 1.4 : 0.3 }
+        XCTAssertNil(game.match.ending)
+
+        var over = state
+        over.status = .over
+        over.result = FriendGameState.Result(winner: .black, reason: .timeout)
+        over.now += 4_000
+        over.setMoves(over.moves)
+        game.apply(over)
+        XCTAssertEqual(game.match.outcome, .timeout(loser: .white))
+        XCTAssertEqual(game.match.ending, .fallen(loser: .white))
+        XCTAssertTrue(game.match.endingIsLive)
+        XCTAssertEqual(sounds.played.last?.sound, .defeat)
+        XCTAssertEqual(sounds.played.last?.delay, 1.4, "heard when the king is down")
+
+        let quiet = TimedSounds()
+        let again = OnlineGame(record: .sample(over, seat: .white), api: FakeChallengeAPI(), sounds: quiet, initial: over)
+        XCTAssertEqual(again.phase, .over)
+        XCTAssertEqual(again.match.ending, .fallen(loser: .white), "the king is down")
+        XCTAssertFalse(again.match.endingIsLive, "shown, not acted out again")
+        XCTAssertFalse(quiet.played.contains { [.victory, .defeat, .gameOver].contains($0.sound) })
+    }
+
+    /// A draw agreed with a friend: nobody's king falls, and the quiet chime comes after the
+    /// short wait.
+    func testADrawAgreedWithAFriendIsADrawOnTheBoard() {
+        let sounds = TimedSounds()
+        let state = FriendGameState.sample(moves: ["e2e4", "e7e5"])
+        let game = OnlineGame(record: .sample(state, seat: .black), api: FakeChallengeAPI(), sounds: sounds, initial: state)
+        game.match.restDelay = { decisive in decisive ? 1.4 : 0.3 }
+        var over = state
+        over.status = .over
+        over.result = FriendGameState.Result(winner: nil, reason: .agreement)
+        over.now += 4_000
+        over.setMoves(over.moves)
+        game.apply(over)
+        XCTAssertEqual(game.match.ending, .drawn)
+        XCTAssertEqual(sounds.played.last?.sound, .gameOver)
+        XCTAssertEqual(sounds.played.last?.delay, 0.3)
     }
 
     func testTheFriendsScreenshotsAbsencesAndAnswersAreToasted() {

@@ -18,16 +18,7 @@ struct SculptedTrainingBoard: View {
     /// Seen from the player's chair, or from above with the flat pieces.
     var framing: SculptedCamera.Framing = .standing
 
-    @AppStorage("haptics") private var hapticsOn = true
     @State private var stage = SculptedStage()
-    /// The latest move's feel, set as its piece touches down, so the phone taps then.
-    @State private var touchdown: Touchdown?
-    @State private var landings = 0
-
-    private struct Touchdown: Equatable {
-        let landing: Int
-        let feel: MoveFeel
-    }
 
     /// The pieces chosen in Settings; a change there brings the board back in them.
     @AppStorage(PieceSet.storageKey) private var pieceSet = PieceSet.stone
@@ -52,22 +43,10 @@ struct SculptedTrainingBoard: View {
         }
         // Flat from above it keeps its one shape; standing it may be taller, and the camera tips higher to fill it.
         .modifier(AspectRange(range: framing == .standing ? SculptedCamera.standingAspects : Float(framing.aspect)...Float(framing.aspect)))
-        // One tap as each move's piece touches down, as on the game's 3D board.
-        .sensoryFeedback(trigger: touchdown) { _, new in
-            guard hapticsOn, let new else { return nil }
-            return new.feel.feedback(heavy: true)
-        }
-        .onChange(of: game.moveCount) { _, _ in
-            guard let played = game.lastPlayed else { return }
-            let feel = MoveFeel(of: game)
-            let delay = SculptedBoardScene.landingDelay(for: played, in: game)
-            landings += 1
-            let landing = landings
-            Task { @MainActor in
-                try? await Task.sleep(for: .seconds(delay))
-                touchdown = Touchdown(landing: landing, feel: feel)
-            }
-        }
+        // Each move in the hand as its piece touches down, as on the game's 3D board.
+        .modifier(MoveTaps(game: game, threeD: true) { move, game in
+            SculptedBoardScene.landingDelay(for: move, in: game)
+        })
     }
 
     /// The puzzle, copied for the scene.
@@ -161,7 +140,8 @@ struct SculptedTrainingBoard: View {
             let frame = camera.frame(of: square, in: size)
             Color.clear
                 .frame(width: frame.width, height: frame.height)
-                .position(x: frame.midX, y: frame.midY)
+                // The element is made on the square's own frame, before `.position` (which takes the
+                // whole board's room): VoiceOver's focus box and touch then sit on the square.
                 .accessibilityElement()
                 .accessibilityLabel(accessibilityLabel(square))
                 .accessibilityAddTraits(onTap == nil ? [] : .isButton)
@@ -169,6 +149,7 @@ struct SculptedTrainingBoard: View {
                     guard let onTap else { return }
                     withAnimation(.snappy(duration: 0.22)) { onTap(square) }
                 }
+                .position(x: frame.midX, y: frame.midY)
         }
         .allowsHitTesting(false)
     }

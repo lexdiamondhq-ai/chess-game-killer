@@ -240,7 +240,7 @@ struct RewindView: View {
                         Button("Resign and play \(game.opponentShown)", role: .destructive) { onPlayAgain(game) }
                         Button("Keep playing", role: .cancel) {}
                     } message: {
-                        Text("It counts as a loss for your army.")
+                        Text("It counts as a loss.")
                     }
                 }
             }

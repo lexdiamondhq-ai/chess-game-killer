@@ -39,8 +39,10 @@ private struct CoachCard: View {
 
     private var accent: Color { theme.trainingAccent }
 
+    /// How each voice sounds. Vera's is Karina, a smooth British narrator, since 2026-11-28
+    /// (scripts/training/make_narration.py): change these words when a voice changes.
     private var voiceNote: String {
-        coach == .leo ? "Warm, British" : "Bright, American"
+        coach == .leo ? "Warm, British" : "Smooth, British"
     }
 
     var body: some View {

@@ -4,10 +4,11 @@ import UIKit
 /// Who the person plays against the computer: a rival at one rating.
 ///
 /// The five rivals climb from the Cub to the Ashen King, each a warrior wearing the beast it
-/// hunted, struck on a coin that darkens from bronze to onyx and gold (Alex, 2026-11-07). Behind
-/// each one is a crowd of real people: its moves come from games real players at that rating
-/// played in the same position (Lichess's database, see `CrowdBook`), and Stockfish takes over at the
-/// same strength once the position is one nobody has reached.
+/// hunted, struck on a coin that darkens from bronze to onyx and gold (Alex, 2026-11-07). Each
+/// fights his own way (`RivalCharacter`; Alex picked "Rivals with souls", 2026-11-28). His
+/// opening moves come from games real players at his rating played in the same position
+/// (Lichess's database, see `CrowdBook`), and Stockfish takes over at the same strength, in his
+/// style, once the position is one nobody has reached.
 struct Rival: Identifiable {
     let level: MatchController.Level
     /// "The Berserker", "The Ashen King".
@@ -106,29 +107,29 @@ extension MatchController.Level {
         case .beginner:
             return Rival(level: self, name: "The Cub", shortName: "Cub",
                          formerName: "The 1000s", slug: "1000s", elo: "~1000",
-                         blurb: "Real players finding their feet. They leave pieces hanging, like people do.",
+                         blurb: "Still learning the hunt. He grabs what he can reach, and forgets his own king.",
                          hue: Color(hex: 0xEBD3A0), hue2: Color(hex: 0xC9A35E), lightHex: 0xF0C987)
         case .casual:
             return Rival(level: self, name: "The Hunter", shortName: "Hunter",
                          formerName: "The 1200s", slug: "1200s", elo: "~1200",
-                         blurb: "Weekend players. They know an opening or two, then wander.",
+                         blurb: "Stalks with his knights and hides his king early. He loses the trail in a long game.",
                          hue: Color(hex: 0xE6C483), hue2: Color(hex: 0xBF9448), lightHex: 0xF2C27A)
         case .club:
             return Rival(level: self, name: "The Berserker", shortName: "Berserker",
                          formerName: "The 1600s", slug: "1600s", elo: "~1600",
-                         blurb: "Club players. Solid openings, then the slips real people make.",
+                         blurb: "All attack. He throws pawns and pieces at your king, and falls apart in the endgame.",
                          hue: Color(hex: 0xDDB46A), hue2: Color(hex: 0xB0823A), lightHex: 0xF0B862)
         case .expert:
             return Rival(level: self, name: "The Lionheart", shortName: "Lionheart",
                          formerName: "The 2000s", slug: "2000s", elo: "~2000",
-                         blurb: "Strong players. Sharp, patient, and they rarely hand you a piece.",
+                         blurb: "Takes the middle and gives nothing away. He trades down, then squeezes.",
                          hue: Color(hex: 0xD6A24A), hue2: Color(hex: 0xA6722C), lightHex: 0xEDA94E)
         case .grandmaster:
             // Renamed from the Dragonlord, his dragon-skull helm gone for a crown of bone grown
             // from his own skull (Alex, 2026-11-08).
             return Rival(level: self, name: "The Ashen King", shortName: "Ashen King",
                          formerName: "The Masters", laterFormerNames: ["The Dragonlord"], slug: "masters", elo: "2500+",
-                         blurb: "Grandmasters' games, then full Stockfish when the book runs out.",
+                         blurb: "The masters' openings, then the machine's moves. He has no weakness to learn.",
                          hue: Color(hex: 0xF2DCA8), hue2: Color(hex: 0xD6B26A), lightHex: 0xF6DDA6)
         }
     }

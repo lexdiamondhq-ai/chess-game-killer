@@ -108,6 +108,9 @@ struct SavedGame: Codable, Equatable, Identifiable {
     var playerColor: Piece.Color { playerIsWhite ? .white : .black }
     var finalFEN: String { positions.last ?? "" }
     var moveCount: Int { (moves.count + 1) / 2 }
+    /// "1 move" or "24 moves", for a row about this game.
+    var movesLabel: String { Self.movesLabel(moveCount) }
+    static func movesLabel(_ count: Int) -> String { count == 1 ? "1 move" : "\(count) moves" }
 
     /// The coach's review of one of this game's moves, with the position before the
     /// opponent's last move, so a recapture isn't praised as a free piece.
@@ -248,5 +251,19 @@ extension SavedGame {
             result: result, accuracy: accuracy, positions: positions, moves: moves, moments: moments,
             clock: clock?.rawValue
         )
+    }
+}
+
+extension SavedGame {
+    /// The game's moves in engine notation, read from its positions and standard notation.
+    /// A move that can't be read ends the list there.
+    var uciMoves: [String] {
+        var moves: [String] = []
+        for (index, san) in self.moves.enumerated() {
+            guard index < positions.count, let position = Position(fen: positions[index]),
+                  let uci = GameImportBuilder.uci(forSAN: san, on: Board(position: position)) else { break }
+            moves.append(uci)
+        }
+        return moves
     }
 }

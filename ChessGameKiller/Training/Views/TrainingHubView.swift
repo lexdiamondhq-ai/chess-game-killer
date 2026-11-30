@@ -29,6 +29,8 @@ struct TrainingHubView: View {
     @State private var showingLevelCheck = false
     /// Learn's film over the page: once, the first time Learn opens, and again from the menu.
     @State private var filmPlaying: Bool
+    /// Chess DNA's film over the page: once, the first time Chess DNA opens, and again from its page.
+    @State private var dnaFilmPlaying = false
 
     /// Opens straight on one door, Learn behind it (Home's Chess DNA card opens on Chess DNA).
     init(theme: BoardTheme, door: TrainDoor? = nil) {
@@ -82,12 +84,18 @@ struct TrainingHubView: View {
         .tint(theme.trainingAccent)
         .screenScheme(theme)
         // Under the film, Learn is out of VoiceOver's way.
-        .accessibilityHidden(filmPlaying)
+        .accessibilityHidden(filmPlaying || dnaFilmPlaying)
         .overlay {
             if filmPlaying {
                 LearnFilmView {
                     LearnFilm.markSeen()
                     withAnimation(.easeOut(duration: 0.5)) { filmPlaying = false }
+                }
+                .transition(.opacity)
+            } else if dnaFilmPlaying {
+                LearnFilmView(url: DNAFilm.url) {
+                    DNAFilm.markSeen()
+                    withAnimation(.easeOut(duration: 0.5)) { dnaFilmPlaying = false }
                 }
                 .transition(.opacity)
             }
@@ -111,7 +119,7 @@ struct TrainingHubView: View {
                 Task { await planToday() }
             }
         } message: {
-            Text("Your XP, rank, streak and saved mistakes will be erased. Games and puzzles aren't affected.")
+            Text("Your XP, rank, lessons watched and saved mistakes will be erased. Your streak, games and puzzles aren't affected.")
         }
         .fullScreenCover(item: $session, onDismiss: { Task { await planToday() } }) { plan in
             SessionView(plan: plan, theme: theme, startsAtOnce: true)
@@ -213,7 +221,8 @@ struct TrainingHubView: View {
             return "\(store.lessonsDoneCount) of \(total) watched"
         case .openings:
             if !repertoire.due.isEmpty { return "\(repertoire.due.count) to review" }
-            return repertoire.entries.isEmpty ? "Build your repertoire" : "\(repertoire.entries.count) lines learned"
+            if repertoire.entries.isEmpty { return "Build your repertoire" }
+            return repertoire.entries.count == 1 ? "1 line learned" : "\(repertoire.entries.count) lines learned"
         case .endgames:
             if endgames.allDone { return "All \(endgames.total) learned" }
             return endgames.doneCount == 0 ? "\(endgames.total) must-know endings" : "\(endgames.doneCount) of \(endgames.total) learned"
@@ -249,7 +258,25 @@ struct TrainingHubView: View {
         case .openings: OpeningsView(theme: theme)
         case .endgames: EndgamesDoorView(theme: theme)
         case .calculation: CalculationDoorView(theme: theme)
-        case .games: GamesDoorView(theme: theme)
+        case .games:
+            GamesDoorView(theme: theme)
+                // The first time Chess DNA opens, from Learn's door or Home's card, its film fades in.
+                .onAppear {
+                    if !dnaFilmPlaying, DNAFilm.shouldShow() {
+                        withAnimation(.easeIn(duration: 0.6)) { dnaFilmPlaying = true }
+                    }
+                }
+                .toolbar {
+                    if DNAFilm.url != nil {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button {
+                                withAnimation(.easeIn(duration: 0.3)) { dnaFilmPlaying = true }
+                            } label: {
+                                Label("Watch the film", systemImage: "play.circle")
+                            }
+                        }
+                    }
+                }
         }
     }
 
@@ -316,6 +343,8 @@ struct TodayCard: View {
     let start: () -> Void
     var levelCheck: () -> Void = {}
     @Environment(TrainingStore.self) private var store
+    /// The app-wide daily streak, when the app provides it.
+    @Environment(DailyStore.self) private var daily: DailyStore?
 
     var body: some View {
         let done = store.trainedToday
@@ -363,6 +392,14 @@ struct TodayCard: View {
         .trainingCard(theme, tint: theme.trainingAccent)
     }
 
+    /// The card's words once some training is done today. The streak is only called safe when
+    /// the day is really kept: one puzzle or one drill is training, but it takes a finished
+    /// game, Today's Move, three solved puzzles or a finished lesson or session to keep the day.
+    static func trainedWords(dayKept: Bool) -> String {
+        dayKept ? "You've trained today and your streak is safe. Another round is always welcome."
+                : "You've trained today. Another round is always welcome."
+    }
+
     private func eyebrow(done: Bool) -> String {
         if done { return "TODAY · DONE" }
         return "TODAY · \(plan?.minutes ?? store.todaysMinutes) MIN"
@@ -375,9 +412,7 @@ struct TodayCard: View {
     }
 
     private var reason: String {
-        if store.trainedToday {
-            return "You've trained today and your streak is safe. Another round is always welcome."
-        }
+        if store.trainedToday { return Self.trainedWords(dayKept: daily?.doneToday ?? true) }
         if let reason = plan?.reason { return reason }
         switch store.todaysFocusReason {
         case .firstDay?:

@@ -61,6 +61,12 @@ struct NewGameSheet: View {
     @State private var scrolledLevel: MatchController.Level?
     @State private var openRow: MatchRow?
     @State private var confirmingForfeit = false
+    /// The chosen rival's own page is open over the sheet.
+    @State private var showingRivalPage = false
+    /// His page's Play was pressed: the game starts once the page has closed.
+    @State private var playAfterPage = false
+    /// The saved games, for what the rival remembers. Absent in tests that draw the sheet alone.
+    @Environment(GameVault.self) private var vault: GameVault?
     @Environment(\.dismiss) private var dismiss
     /// Which rivals are open: each waits until the one before it is beaten (Alex, 2026-11-08).
     private let ladder: RivalLadder
@@ -133,6 +139,7 @@ struct NewGameSheet: View {
                     section("Rivals") {
                         rivalCarousel
                         dots
+                        rivalPageRow
                     }
 
                     section("The match") {
@@ -164,7 +171,7 @@ struct NewGameSheet: View {
                     Button("Resign and play \(draftRival.name.lowercasedFirstWord)", role: .destructive) { play() }
                     Button("Keep playing", role: .cancel) {}
                 } message: {
-                    Text("It counts as a loss for your army.")
+                    Text("It counts as a loss.")
                 }
             }
             .navigationTitle("New game")
@@ -182,6 +189,60 @@ struct NewGameSheet: View {
         }
         .tint(accent)
         .screenScheme(theme)
+        .sheet(isPresented: $showingRivalPage, onDismiss: playIfAsked) {
+            RivalPage(level: draftLevel, games: vault?.games ?? [], ladder: ladder,
+                      play: lockedBy != nil ? nil : {
+                          playAfterPage = true
+                          showingRivalPage = false
+                      })
+        }
+    }
+
+    /// His page's Play is this sheet's own: the same choices, and the same question first when
+    /// a game in progress would be lost. It waits for the page to close, so nothing opens or
+    /// closes over a page that is still on its way out.
+    private func playIfAsked() {
+        guard playAfterPage else { return }
+        playAfterPage = false
+        if forfeits == nil { play() } else { confirmingForfeit = true }
+    }
+
+    /// The door to the chosen rival's own page: how he plays, what he remembers, and the
+    /// three marks to earn against him, shown here as crowns.
+    private var rivalPageRow: some View {
+        Button {
+            showingRivalPage = true
+        } label: {
+            HStack(spacing: 10) {
+                Text("How \(draftRival.name.lowercasedFirstWord) plays")
+                    .font(.app(.subheadline, weight: .semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .contentTransition(.opacity)
+                Spacer(minLength: 8)
+                RivalMarkCrowns(earned: RivalMarks.earned(draftLevel, ladder: ladder), size: 13,
+                                gold: draftRival.ink(on: theme))
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(Color.secondary.opacity(0.7))
+            }
+            .padding(.horizontal, 16)
+            .frame(minHeight: 50)
+            .background {
+                let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+                shape
+                    .fill(theme.screenIsDark ? AnyShapeStyle(.ultraThinMaterial) : AnyShapeStyle(Color(.secondarySystemGroupedBackground)))
+                    .overlay { PolishedEdge(shape: shape, edge: .card, dark: theme.screenIsDark) }
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .padding(.top, 2)
+        .animation(.snappy, value: draftLevel)
+        .accessibilityIdentifier("rival-page-row")
+        .accessibilityLabel("How \(draftRival.name.lowercasedFirstWord) plays")
+        .accessibilityHint("Opens his page: how he plays, what he remembers, and his three marks")
     }
 
     private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
@@ -326,7 +387,7 @@ struct NewGameSheet: View {
     }
 
     private var playTitle: String {
-        if let lockedBy { return "Beat \(lockedBy.name.lowercasedFirstWord) first" }
+        if let lockedBy { return RivalLadder.lockWords(draftLevel, beat: lockedBy.name.lowercasedFirstWord) }
         if let army, let stake { return "Play for \(army.displayName(of: stake))" }
         if let army, let prisoner { return "Rescue \(army.displayName(of: prisoner))" }
         return "Play \(draftRival.name.lowercasedFirstWord)"
@@ -576,16 +637,23 @@ private struct RivalCard: View {
     }
 
     private var lockNote: String {
-        lockedBy.map { " Locked. Beat \($0.name.lowercasedFirstWord) first." } ?? ""
+        lockedBy == nil ? "" : " Locked. \(lockWords)."
+    }
+
+    /// "Beat the hunter or reach 1600": what opens the rival in front.
+    private var lockWords: String {
+        lockedBy.map { RivalLadder.lockWords(after: $0, beat: $0.name.lowercasedFirstWord) } ?? ""
     }
 
     @ViewBuilder
     private var bottomLine: some View {
-        if let lockedBy {
-            Label("Beat \(lockedBy.name.lowercasedFirstWord) first", systemImage: "lock.fill")
+        if lockedBy != nil {
+            // Two lines: "Beat the Berserker or reach 2000" is wider than the card's column on
+            // most phones, and one line cut off the rating that opens him.
+            Label(lockWords, systemImage: "lock.fill")
                 .font(.app(.caption, weight: .bold))
                 .foregroundStyle(.secondary)
-                .lineLimit(1)
+                .lineLimit(2)
                 .minimumScaleFactor(0.8)
         } else if let holding {
             Label("Holding \(holding)", systemImage: "lock.fill")
@@ -644,7 +712,7 @@ private struct RivalCard: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 2)
                 bottomLine
-                    .frame(height: 18, alignment: .leading)
+                    .frame(height: 32, alignment: .leading)
                     .padding(.top, 4)
             }
             Spacer(minLength: 0)
@@ -748,7 +816,8 @@ private struct HintsRow: View {
                 Text(isOn ? "\(Coach.current.name) shows your best move" : "Off. No hints or picks from \(Coach.current.name).")
                     .font(.app(.callout, weight: .bold))
                     .foregroundStyle(.primary)
-                    .lineLimit(1)
+                    // Two lines: the off line is wider than its room on the narrower phones.
+                    .lineLimit(2)
                     .minimumScaleFactor(0.8)
                     .contentTransition(.opacity)
             }

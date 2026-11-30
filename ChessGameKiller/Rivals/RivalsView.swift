@@ -33,6 +33,12 @@ struct RivalsHall: View {
     @State private var ended: MatchController.Level?
     /// Face was tapped: the hall is fading to black, and the game opens from that black.
     @State private var leaving = false
+    /// The rival whose own page is open over the hall.
+    @State private var pageLevel: MatchController.Level?
+    /// His page's Play was pressed: he is faced once the page has closed.
+    @State private var faceAfterPage: MatchController.Level?
+    /// The saved games, for what a rival remembers.
+    @Environment(GameVault.self) private var vault: GameVault?
 
     private static let gold = Color(hex: 0xE8C27A)
 
@@ -82,7 +88,8 @@ struct RivalsHall: View {
                                             RivalIntros.mark(level)
                                             face(level)
                                         },
-                                        notToday: close)
+                                        notToday: close,
+                                        about: { pageLevel = level })
                         .padding(.horizontal, 24)
                         .opacity(ended == level ? 1 : 0)
                         .offset(y: ended == level ? 0 : 18)
@@ -119,7 +126,8 @@ struct RivalsHall: View {
         .preferredColorScheme(.dark)
         .statusBarHidden(showing != nil || playing != nil)
         .onAppear {
-            HomeMusic.shared.setCovered(true)
+            // The hall has its films' sound: the app's music rests under it.
+            SoundBoss.shared.cover(.hall, true)
             if showing == nil { playFilm(selected) }
         }
         .onDisappear {
@@ -127,12 +135,30 @@ struct RivalsHall: View {
             // again. Without this the move sounds and the bells kept playing aloud on a silenced
             // phone whenever Home music or the rival themes were off (audit, 2026-11-11).
             try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
-            HomeMusic.shared.setCovered(false)
+            SoundBoss.shared.cover(.hall, false)
         }
         .onChange(of: selected) { _, level in
             watched = nil
             playFilm(level)
         }
+        .sheet(isPresented: Binding(get: { pageLevel != nil }, set: { if !$0 { pageLevel = nil } }),
+               onDismiss: faceIfAsked) {
+            if let level = pageLevel {
+                RivalPage(level: level, games: vault?.games ?? [], ladder: ladder,
+                          play: ladder.isOpen(level) ? {
+                              faceAfterPage = level
+                              pageLevel = nil
+                          } : nil)
+            }
+        }
+    }
+
+    /// His page's Play, once the page has closed: the same as Face under his film.
+    private func faceIfAsked() {
+        guard let level = faceAfterPage else { return }
+        faceAfterPage = nil
+        RivalIntros.mark(level)
+        face(level)
     }
 
     /// Face: the film (and, on the welcome, its sound) fades to black in a third of a second,
@@ -416,7 +442,7 @@ struct RivalHallWords: View {
             HStack(spacing: 8) {
                 Image(systemName: "lock.fill")
                     .font(.system(size: 13, weight: .semibold))
-                Text("Beat \((film.previous?.name ?? "").lowercasedFirstWord) to face \(film.rival.name.lowercasedFirstWord)")
+                Text(RivalLadder.lockWords(film.level, beat: (film.previous?.name ?? "").lowercasedFirstWord))
                     .font(.app(size: 14, weight: .semibold))
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
@@ -425,7 +451,7 @@ struct RivalHallWords: View {
             .frame(maxWidth: .infinity, minHeight: 50)
             .background(Capsule().fill(.white.opacity(0.06)))
             .overlay(Capsule().strokeBorder(.white.opacity(0.14), lineWidth: 1))
-            .accessibilityLabel("Locked. Beat \(film.previous?.name ?? "the rival before") first.")
+            .accessibilityLabel("Locked. \(RivalLadder.lockWords(film.level, beat: film.previous?.name ?? "the rival before")).")
         }
     }
 }
@@ -439,6 +465,8 @@ struct RivalFilmEnding: View {
     let open: Bool
     let face: () -> Void
     let notToday: () -> Void
+    /// Opens his own page (`RivalPage`). Nil leaves the door out.
+    var about: (() -> Void)? = nil
 
     private static let gold = Color(hex: 0xE8C27A)
     private static let paleGold = Color(hex: 0xF3DDA8)
@@ -471,10 +499,27 @@ struct RivalFilmEnding: View {
                 .padding(.top, 12)
             capsule
                 .padding(.top, 22)
-            Button("Not today", action: notToday)
-                .font(.app(size: 15, weight: .semibold))
+            HStack(spacing: 10) {
+                Button(action: notToday) {
+                    // The 44 pt is inside the label, so all of it can be tapped, not only the words.
+                    Text("Not today")
+                        .frame(minWidth: 88, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
                 .foregroundStyle(.white.opacity(0.42))
-                .frame(minHeight: 44)
+                if let about {
+                    // Two quiet words beside "Not today", so nothing more stands over the film.
+                    Button(action: about) {
+                        Text("How he plays")
+                            .frame(minWidth: 88, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .foregroundStyle(Self.gold.opacity(0.78))
+                    .accessibilityHint("Opens his page: how he plays, what he remembers, and his three marks")
+                    .accessibilityIdentifier("rival-how-he-plays")
+                }
+            }
+                .font(.app(size: 15, weight: .semibold))
                 .padding(.top, 4)
         }
     }
@@ -499,7 +544,7 @@ struct RivalFilmEnding: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
                 } else {
-                    Text("Beat \((film.previous?.name ?? "").lowercasedFirstWord) first")
+                    Text(RivalLadder.lockWords(film.level, beat: (film.previous?.name ?? "").lowercasedFirstWord))
                         .font(.app(size: 15, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.6))
                         .lineLimit(1)
@@ -518,7 +563,7 @@ struct RivalFilmEnding: View {
         .buttonStyle(HomeStagePress())
         .disabled(!open)
         .accessibilityLabel(open ? "Face \(film.rival.name)"
-                                 : "Locked. Beat \(film.previous?.name ?? "the rival before") first.")
+                                 : "Locked. \(RivalLadder.lockWords(film.level, beat: film.previous?.name ?? "the rival before")).")
         .accessibilityHint(open ? "Starts the game" : "")
     }
 }
@@ -598,6 +643,10 @@ struct RivalHallFilm<Ending: View>: View {
         .onReceive(NotificationCenter.default.publisher(for: AVPlayerItem.didPlayToEndTimeNotification)
             .receive(on: DispatchQueue.main)) { note in
             if let item = note.object as? AVPlayerItem, item === player?.currentItem, !ended { done() }
+        }
+        // Leaving the app pauses a film; coming back picks it up where it stopped.
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            if !ended { player?.play() }
         }
     }
 
@@ -691,6 +740,11 @@ struct RivalWelcome: View {
             await play()
         }
         .onDisappear { player?.pause() }
+        // Leaving the app pauses a film; coming back picks it up where it stopped (it plays on
+        // under the name and Face, so there is no moment it should stay still).
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            player?.play()
+        }
     }
 
     /// The same words as the hall's film ending (Alex, 2026-11-11: "I like this style better"):

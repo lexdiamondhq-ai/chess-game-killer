@@ -68,6 +68,10 @@ struct HomeView: View {
     @State private var hall: HallVisit?
     /// The castle room open from Rooms: Trophy Hall, Famous Games or the Dungeon.
     @State private var castleRoom: CastleRoom?
+    /// The game of the day, playing in the Famous Games player with Leo's story.
+    @State private var famous: ClassicGame?
+    /// The position "Explore in Analyze" carries out of that player.
+    @State private var famousExplore: String?
     @AppStorage("setup.clock") private var timeControl: TimeControl = .unlimited
     @AppStorage("haptics") private var hapticsOn = true
     /// The name friends see, from the last challenge: the home says hello with it.
@@ -177,7 +181,7 @@ struct HomeView: View {
     }
 
     private var piecesLine: String {
-        army.gamesPlayed == 0 ? "Every piece remembers its games" : "\(army.gamesPlayed) games together"
+        HomeAuroraArmy.note(army) ?? "Every piece remembers its games"
     }
 
     private var gamesLine: String {
@@ -528,7 +532,10 @@ struct HomeView: View {
     private var veiled: Bool { you != nil || shortcutsOpen }
 
     private func openShortcuts() {
-        TipBook.markSeen(.jewelShortcuts)
+        // On the stage home this opens Rooms, which the knight's note says nothing about: the
+        // note still comes later (and marks itself seen when it shows). On the older homes
+        // the jewel's hold is the very thing the note teaches.
+        if !stageOn { TipBook.markSeen(.jewelShortcuts) }
         jewelTip = false
         withAnimation(reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.4, dampingFraction: 0.8)) {
             shortcutsOpen = true
@@ -773,7 +780,8 @@ extension HomeView {
             analyze: actions.analyze,
             analyzePosition: actions.analyzePosition,
             you: { openYou(.bottom) },
-            rooms: openShortcuts)
+            rooms: openShortcuts,
+            famousGame: { game in famous = game })
         let auroraInfo = HomeAuroraInfo(stage: info, games: currentGameList(upNext), look: look,
                                         pieces: match.game.pieces.map(\.piece), finest: finestMove, dna: dna,
                                         people: challenges?.friends.people ?? [])
@@ -789,7 +797,8 @@ extension HomeView {
             if let game = vault.game(id) { actions.openGame(game, ply) }
         }, army: actions.army, armyQuest: { level in playOtherRival(level) }, quickPlay: { primary(upNext) },
            friend: challenges.map { center in { center.compose() } },
-           challengeFriend: { person in challenges?.challenge(person) })
+           challengeFriend: { person in challenges?.challenge(person) },
+           knightMenuOpened: { withAnimation(.easeOut(duration: 0.25)) { jewelTip = false } })
         return HomeAuroraView(tone: tone, info: auroraInfo, actions: auroraActions)
             .task {
                 // Keeps whose move it is in games with people, and how many wait online, up to
@@ -807,16 +816,29 @@ extension HomeView {
             .onReceive(NotificationCenter.default.publisher(for: ScreenCovers.closeAll)) { _ in
                 hall = nil
                 castleRoom = nil
+                famous = nil
             }
             // The army screen's quest button: the same game Home's Your army strip starts.
             .onReceive(NotificationCenter.default.publisher(for: ArmyQuestLink.play)) { note in
                 guard let raw = note.object as? Int, let level = MatchController.Level(rawValue: raw) else { return }
                 playOtherRival(level)
             }
+            // Game of the day (Alex, 2026-11-28): the whole game plays with Leo's story, as in
+            // Rooms > Famous Games, rather than a bare Analyze board he couldn't follow.
+            .fullScreenCover(item: $famous, onDismiss: {
+                // Analyze opens once the player has gone, so the two screens don't collide.
+                if let fen = famousExplore { famousExplore = nil; actions.analyzePosition(fen) }
+            }) { game in
+                FamousGameTheater(game: game, theme: pieceTheme, explore: { fen in
+                    famousExplore = fen
+                    famous = nil
+                })
+            }
             .fullScreenCover(item: $castleRoom) { room in
                 CastleRoomScreen(room: room, theme: pieceTheme)
                     .environment(vault)
                     .environment(puzzles)
+                    .environment(training)
             }
             .fullScreenCover(item: $hall) { visit in
                 RivalsHall(start: visit.start, intro: visit.intro, begin: { level in
@@ -834,6 +856,8 @@ extension HomeView {
                         hall = nil
                     }
                 }, close: { hall = nil })
+                // For what a rival remembers, on his own page.
+                .environment(vault)
             }
     }
 

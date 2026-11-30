@@ -397,7 +397,7 @@ private struct TalkPanelVerdicts: View {
 
     private var header: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            SectionLabel(text: "Leo checked")
+            SectionLabel(text: "\(Coach.current.name) checked")
             if check.judgedCount > 0 {
                 Text("\(check.rightCount) of \(check.judgedCount) right")
                     .font(theme.talkFont(.footnote, .semibold))

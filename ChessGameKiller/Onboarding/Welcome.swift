@@ -16,13 +16,24 @@ enum Welcome {
     /// The unit tests run inside the app: their pictures of the game and the home never show the welcome or tips.
     static let isUnderTest = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
 
+    /// Set while the welcome is open again from Settings, until it is closed.
+    static let replayKey = "welcomeReplay"
+
     static func markSeen(_ defaults: UserDefaults = .standard) {
         defaults.set(true, forKey: key)
+        defaults.removeObject(forKey: replayKey)
     }
 
     /// Settings › How it works › Replay the welcome: it opens again straight away.
     static func reset(_ defaults: UserDefaults = .standard) {
         defaults.removeObject(forKey: key)
+        defaults.set(true, forKey: replayKey)
+    }
+
+    /// The welcome is being watched again, by a player who has settings of their own: it starts
+    /// from what is saved and changes only what they change (`WelcomeChoice.apply(_:replaying:)`).
+    static func isReplay(_ defaults: UserDefaults = .standard) -> Bool {
+        defaults.bool(forKey: replayKey)
     }
 
     /// The looks offered on the welcome: the ones every player has. Gilded, the default, first.
@@ -99,6 +110,30 @@ struct WelcomeChoice: Equatable {
         defaults.set(experience.showsHints, forKey: "showBestMoves")
     }
 
+    /// The choice as it is saved now, for a replay: the answer the rating counts from and the
+    /// board in use (any board, not only the three the welcome offers).
+    static func saved(_ defaults: UserDefaults = .standard) -> WelcomeChoice {
+        var choice = WelcomeChoice()
+        let start = defaults.integer(forKey: HomeLadder.startKey)
+        if let was = Experience.allCases.first(where: { $0.startingRating == start }) { choice.experience = was }
+        if let raw = defaults.string(forKey: "boardTheme"), let id = BoardTheme.ID(rawValue: raw) { choice.look = id }
+        return choice
+    }
+
+    /// A replay saves only the picks that changed from `old`, the choice it started from.
+    /// Skipping it, or reading it through without touching a picker, changes nothing: the
+    /// rating keeps counting from where it did, the next rival, the board and the hints stay
+    /// (a replay with Skip once sent a club player's rating back to a beginner's).
+    func apply(_ defaults: UserDefaults = .standard, replaying old: WelcomeChoice) {
+        if experience != old.experience {
+            defaults.set(experience.level.rawValue, forKey: "setup.level")
+            RivalLadder.noteStart(experience.level, defaults)
+            defaults.set(experience.startingRating, forKey: HomeLadder.startKey)
+            defaults.set(experience.showsHints, forKey: "showBestMoves")
+        }
+        if look != old.look { defaults.set(look.rawValue, forKey: "boardTheme") }
+    }
+
     /// The first game: against the rival picked, on last time's side and clock.
     @MainActor
     func setup(_ defaults: UserDefaults = .standard) -> MatchController.Setup {
@@ -127,7 +162,7 @@ enum HouseRule: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .help: return "Help halves the reward"
-        case .leaving: return "Leaving a game is a loss"
+        case .leaving: return "Quitting a game is a loss"
         case .grudges: return "Rivals hold grudges"
         case .stakes: return "A piece on the line can be taken"
         }
@@ -138,7 +173,7 @@ enum HouseRule: String, CaseIterable, Identifiable {
         case .help:
             return "Undo, played hints and talking it through are always there. A game with any of them earns your pieces half the XP."
         case .leaving:
-            return "Starting a new game mid-game counts as a loss for your pieces. Going home only pauses it."
+            return "Starting a new game mid-game counts as a loss, like resigning. Going home or closing the app only pauses it."
         case .grudges:
             return "A rival that takes the same piece three times holds a grudge. Win with that piece making a capture for bonus XP."
         case .stakes:
