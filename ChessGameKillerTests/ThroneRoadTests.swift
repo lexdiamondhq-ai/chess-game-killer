@@ -1,0 +1,141 @@
+import SwiftUI
+import UIKit
+import XCTest
+@testable import ChessGameKiller
+
+/// The road to the throne (tap your Rating on Home) and the sky that keeps time over Home
+/// (Alex picked A and D, 2026-11-29).
+@MainActor
+final class ThroneRoadTests: XCTestCase {
+    override func tearDown() async throws {
+        UserDefaults.standard.removeObject(forKey: "skyHour")
+        UserDefaults.standard.removeObject(forKey: HomeSky.key)
+        UserDefaults.standard.removeObject(forKey: HomeToneMode.key)
+        try await super.tearDown()
+    }
+
+    // MARK: The road
+
+    func testANewPlayerStandsBeforeTheCub() {
+        let road = ThroneRoad(ladder: RivalLadder(beatenNames: []))
+        XCTAssertEqual(road.gates.map(\.film.level), Array(MatchController.Level.allCases.reversed()), "The road reads from the top")
+        XCTAssertEqual(road.next, .beginner)
+        XCTAssertFalse(road.won)
+        XCTAssertEqual(road.gates.last?.state, .next)
+        XCTAssertEqual(road.gates.first?.state, .locked("Beat the Lionheart"), "Only a win opens the Ashen King")
+        XCTAssertEqual(road.gates[3].state, .locked("Beat the Cub or reach 1200"))
+        XCTAssertEqual(road.callout.title, "The Cub waits.")
+        XCTAssertEqual(road.callout.detail, "Beat him and the Hunter's gate opens.")
+        XCTAssertEqual(road.buttonTitle, "Face him")
+    }
+
+    func testBeatenRivalsFallBehindYou() {
+        let road = ThroneRoad(ladder: RivalLadder(beatenNames: ["the cub", "the hunter"]))
+        let states = Dictionary(uniqueKeysWithValues: road.gates.map { ($0.film.level, $0.state) })
+        XCTAssertEqual(states[.beginner], .beaten)
+        XCTAssertEqual(states[.casual], .beaten)
+        XCTAssertEqual(states[.club], .next)
+        XCTAssertEqual(road.next, .club)
+        XCTAssertEqual(road.gates.first { $0.film.level == .club }?.status, "Your next gate")
+    }
+
+    func testTheKingSaysTheThroneIsNext() {
+        let names: Set<String> = ["the cub", "the hunter", "the berserker", "the lionheart"]
+        let road = ThroneRoad(ladder: RivalLadder(beatenNames: names))
+        XCTAssertEqual(road.next, .grandmaster)
+        XCTAssertEqual(road.callout.detail, "Beat him and the throne is yours.")
+    }
+
+    func testEveryRivalBeatenWinsTheThrone() {
+        let names: Set<String> = ["the cub", "the hunter", "the berserker", "the lionheart", "the ashen king"]
+        let road = ThroneRoad(ladder: RivalLadder(beatenNames: names))
+        XCTAssertTrue(road.won)
+        XCTAssertEqual(road.next, .grandmaster)
+        XCTAssertEqual(road.callout.title, "The throne is yours.")
+        XCTAssertEqual(road.buttonTitle, "Face the king")
+        XCTAssertTrue(road.gates.allSatisfy { $0.state == .beaten })
+    }
+
+    func testPremiumOpensTheRoadButTheNextGateStaysTheFirstUnbeaten() {
+        let road = ThroneRoad(ladder: RivalLadder(beatenNames: ["the cub"], allOpen: true))
+        let states = Dictionary(uniqueKeysWithValues: road.gates.map { ($0.film.level, $0.state) })
+        XCTAssertEqual(states[.casual], .next)
+        XCTAssertEqual(states[.grandmaster], .open)
+    }
+
+    // MARK: The sky
+
+    func testTheSkyRestsAtEachTimeOfDay() {
+        XCTAssertEqual(HomeSky.at(2), .night)
+        XCTAssertEqual(HomeSky.at(23), .night)
+        XCTAssertEqual(HomeSky.at(7), .dawn)
+        XCTAssertEqual(HomeSky.at(12), .noon)
+        XCTAssertEqual(HomeSky.at(19), .evening, "Dusk keeps the light Home always wore")
+        XCTAssertEqual(HomeSky.at(0), HomeSky.at(24))
+    }
+
+    func testTheSkySlidesBetweenRests() {
+        let between = HomeSky.at(6)
+        XCTAssertNotEqual(between, .night)
+        XCTAssertNotEqual(between, .dawn)
+        XCTAssertGreaterThan(between.stars, 0)
+        XCTAssertLessThan(between.stars, 1)
+        XCTAssertEqual(HomeSky.at(21).stars, 0.5, accuracy: 0.01)
+    }
+
+    func testAPictureCanSetTheHour() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "ThroneRoadSky"))
+        defaults.removePersistentDomain(forName: "ThroneRoadSky")
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "UTC"))
+        let date = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 11, day: 29, hour: 13, minute: 30)))
+        XCTAssertEqual(HomeSky.hour(of: date, calendar: calendar, defaults: defaults), 13.5)
+        defaults.set(23.0, forKey: "skyHour")
+        XCTAssertEqual(HomeSky.hour(of: date, calendar: calendar, defaults: defaults), 23)
+    }
+
+    // MARK: Pictures
+
+    /// The road for a player who has beaten the Cub and the Hunter, and for one who took the throne.
+    func testPictureTheRoad() throws {
+        let shots: [(String, Set<String>)] = [
+            ("zz-road-1-climbing", ["the cub", "the hunter"]),
+            ("zz-road-2-new", []),
+            ("zz-road-3-throne", ["the cub", "the hunter", "the berserker", "the lionheart", "the ashen king"]),
+        ]
+        for (name, beaten) in shots {
+            let view = ThroneRoadView(road: ThroneRoad(ladder: RivalLadder(beatenNames: beaten)), rating: 1_336,
+                                      face: { _ in }, close: {})
+            try snapshot(name, view, wait: 2)
+        }
+    }
+
+    /// Home at dawn, noon, dusk and night, dark and light.
+    func testPictureTheSkyThroughTheDay() throws {
+        for mode in [HomeToneMode.dark, .light] {
+            UserDefaults.standard.set(mode.rawValue, forKey: HomeToneMode.key)
+            for (hour, name) in [(7.0, "1-dawn"), (12.0, "2-noon"), (19.0, "3-dusk"), (23.0, "4-night")] {
+                UserDefaults.standard.set(hour, forKey: "skyHour")
+                try snapshot("zz-sky-\(mode.rawValue)-\(name)", HomeSample.home(), wait: 3)
+            }
+        }
+    }
+
+    private func snapshot(_ name: String, _ view: some View, wait: TimeInterval) throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        window.frame = scene.coordinateSpace.bounds
+        window.rootViewController = UIHostingController(rootView: view)
+        window.makeKeyAndVisible()
+        RunLoop.main.run(until: Date().addingTimeInterval(wait))
+        window.layoutIfNeeded()
+        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        }
+        if let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"], let data = image.pngData() {
+            try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+            try data.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name).png"))
+        }
+        window.isHidden = true
+    }
+}
