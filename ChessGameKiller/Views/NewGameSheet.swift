@@ -503,7 +503,9 @@ struct NewGameSheet: View {
                     RivalCard(rival: rival, isSelected: draftLevel == rival.level, theme: theme,
                           holding: army?.prisoner(of: rival.level).map { army?.displayName(of: $0) ?? "" },
                           lockedBy: ladder.isOpen(rival.level) ? nil
-                              : MatchController.Level(rawValue: rival.level.rawValue - 1)?.rival)
+                              : MatchController.Level(rawValue: rival.level.rawValue - 1)?.rival,
+                          marks: RivalMarks.earned(rival.level, ladder: ladder),
+                          record: RivalRecord.of(rival.level, in: vault?.games ?? []))
                         .containerRelativeFrame(.horizontal) { length, _ in length }
                         .scrollTransition(.interactive, axis: .horizontal) { content, phase in
                             content
@@ -634,6 +636,10 @@ private struct RivalCard: View {
     var holding: String? = nil
     /// The rival to beat first, while this one is locked.
     var lockedBy: Rival? = nil
+    /// Your crowns against him.
+    var marks: Set<RivalMark> = []
+    /// Your record against him, nil before a first game.
+    var record: RivalRecord? = nil
 
     private var holdingNote: String {
         holding.map { " Holding your \($0)." } ?? ""
@@ -665,30 +671,37 @@ private struct RivalCard: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
         } else {
-            HStack(spacing: 4) {
-                ForEach(0..<5, id: \.self) { index in
-                    let lit = index < rival.strength
-                    Capsule()
-                        .fill(lit ? rival.ink(on: theme) : rival.ink(on: theme).opacity(0.22))
-                        .frame(width: 22, height: 5)
-                        .shadow(color: lit && theme.glows ? rival.hue.opacity(0.8) : .clear, radius: 4)
-                }
+            // Your three crowns against him, your record, and how dangerous he is.
+            HStack(spacing: 10) {
+                RivalMarkCrowns(earned: marks, size: 13, dim: rival.ink(on: theme).opacity(0.28),
+                                gold: rival.ink(on: theme))
+                Text(record?.words ?? "No games yet")
+                    .font(.app(.caption, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4)
+                    .background(Capsule().fill(rival.ink(on: theme).opacity(0.1)))
+                Spacer(minLength: 0)
+                RivalDangerMeter(rival: rival, dark: theme.screenIsDark, label: false)
             }
-            .accessibilityHidden(true)
         }
     }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
-        // A framed card (Alex picked A, 2026-11-30): the rival's face from his film on top, then
-        // the name, level and Elo and how he plays across the card's whole width, so "The Ashen
-        // King" and "Elo 2500+" are never cut. Every card has the same lines in the same places.
+        // A living card (Alex picked A "living gates" with C's danger meter and record, 2026-11-30;
+        // no good or bad tags): the rival's face from his film with his weather moving behind
+        // him, his rank medal, name, level and Elo across the whole width (never cut), his taunt
+        // in his own letters, then your crowns and record and how dangerous he is. Every card has the
+        // same lines in the same places.
         VStack(alignment: .leading, spacing: 0) {
-            RivalFaceBand(film: RivalFilm.of(rival.level), height: 138)
+            RivalFaceBand(film: RivalFilm.of(rival.level), height: 150, weather: lockedBy == nil, moves: isSelected)
                 .saturation(lockedBy == nil ? 1 : 0)
                 .opacity(lockedBy == nil ? 1 : 0.55)
                 // The picture melts into the card, so the name below sits on calm ground.
-                .mask(LinearGradient(stops: [.init(color: .black, location: 0.5),
+                .mask(LinearGradient(stops: [.init(color: .black, location: 0.55),
                                              .init(color: .clear, location: 1)],
                                      startPoint: .top, endPoint: .bottom))
                 .overlay {
@@ -699,29 +712,33 @@ private struct RivalCard: View {
                             .shadow(color: .black.opacity(0.5), radius: 4)
                     }
                 }
-            VStack(alignment: .leading, spacing: 3) {
-                Text(rival.name)
-                    .font(.display(.title2, weight: .semibold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                (Text(rival.level.name).foregroundStyle(rival.ink(on: theme)) + Text(" · Elo \(rival.elo)"))
-                    .font(.app(.subheadline, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                Text(rival.blurb)
-                    .font(.app(.subheadline))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(3, reservesSpace: true)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 6)
+            HStack(alignment: .bottom, spacing: 12) {
+                RivalRankMedal(numeral: RivalFilm.of(rival.level).numeral, elo: rival.elo)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(rival.name)
+                        .font(.display(.title2, weight: .semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                    (Text(rival.level.name).foregroundStyle(rival.ink(on: theme)) + Text(" · Elo \(rival.elo)"))
+                        .font(.app(.subheadline, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+                .padding(.bottom, 4)
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, -30)
+            VStack(alignment: .leading, spacing: 0) {
+                RivalTauntLine(level: rival.level, dark: theme.screenIsDark, size: 17)
+                    .frame(minHeight: 44, alignment: .topLeading)
                 bottomLine
                     .frame(height: 32, alignment: .leading)
-                    .padding(.top, 4)
+                    .padding(.top, 8)
             }
             .padding(.horizontal, 18)
-            .padding(.top, 2)
-            .padding(.bottom, 14)
+            .padding(.top, 10)
+            .padding(.bottom, 12)
         }
         .background {
             shape
@@ -741,7 +758,7 @@ private struct RivalCard: View {
         .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .animation(.snappy, value: isSelected)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(rival.name), \(rival.level.name), \(rival.spokenElo). \(rival.blurb)\(holdingNote)\(lockNote)")
+        .accessibilityLabel("\(rival.name), \(rival.level.name), \(rival.spokenElo). \(rival.blurb) \(record?.spoken ?? "No games yet").\(holdingNote)\(lockNote)")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

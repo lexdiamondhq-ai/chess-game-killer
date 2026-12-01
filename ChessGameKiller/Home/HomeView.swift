@@ -844,7 +844,7 @@ extension HomeView {
                 // The rival's film comes up once the road has gone, so the two screens don't collide.
                 if let level = roadFaced { roadFaced = nil; playOtherRival(level) }
             }) {
-                ThroneRoadView(road: ThroneRoad(ladder: RivalLadder()), rating: info.rating,
+                ThroneRoadView(road: ThroneRoad(ladder: RivalLadder()), rating: info.rating, games: vault.games,
                                face: { level in
                                    roadFaced = level
                                    roadOpen = false
