@@ -495,15 +495,16 @@ struct NewGameSheet: View {
 
     private var rivalCarousel: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            // One card fills the width and the next waits off the edge (Alex picked A, 2026-11-30):
-            // the half card that peeked in from the side is gone.
+            // One card fills the width between the margins and the next waits off the edge (Alex
+            // picked A, 2026-11-30): the half card that peeked in from the side is gone. The
+            // container's length is already inside the 20 pt margins.
             LazyHStack(spacing: 24) {
                 ForEach(Rival.all) { rival in
                     RivalCard(rival: rival, isSelected: draftLevel == rival.level, theme: theme,
                           holding: army?.prisoner(of: rival.level).map { army?.displayName(of: $0) ?? "" },
                           lockedBy: ladder.isOpen(rival.level) ? nil
                               : MatchController.Level(rawValue: rival.level.rawValue - 1)?.rival)
-                        .containerRelativeFrame(.horizontal) { length, _ in length - 40 }
+                        .containerRelativeFrame(.horizontal) { length, _ in length }
                         .scrollTransition(.interactive, axis: .horizontal) { content, phase in
                             content
                                 .scaleEffect(phase.isIdentity ? 1 : 0.94)

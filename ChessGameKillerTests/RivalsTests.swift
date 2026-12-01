@@ -170,6 +170,7 @@ final class RivalsTests: XCTestCase {
         // The Ashen King's card, whose name and Elo were cut off before the framed cards.
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "RivalsPictureKing"))
         defaults.removePersistentDomain(forName: "RivalsPictureKing")
+        defaults.set(true, forKey: Premium.activeKey)
         defaults.set(MatchController.Level.grandmaster.rawValue, forKey: "setup.level")
         try snapshot("crowd-new-game-king", view: Color.black.ignoresSafeArea().sheet(isPresented: .constant(true)) {
             NewGameSheet(theme: .named(.gilded), defaults: defaults, start: { _ in })
