@@ -495,13 +495,15 @@ struct NewGameSheet: View {
 
     private var rivalCarousel: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            LazyHStack(spacing: 12) {
+            // One card fills the width and the next waits off the edge (Alex picked A, 2026-11-30):
+            // the half card that peeked in from the side is gone.
+            LazyHStack(spacing: 24) {
                 ForEach(Rival.all) { rival in
                     RivalCard(rival: rival, isSelected: draftLevel == rival.level, theme: theme,
                           holding: army?.prisoner(of: rival.level).map { army?.displayName(of: $0) ?? "" },
                           lockedBy: ladder.isOpen(rival.level) ? nil
                               : MatchController.Level(rawValue: rival.level.rawValue - 1)?.rival)
-                        .containerRelativeFrame(.horizontal) { length, _ in length - 50 }
+                        .containerRelativeFrame(.horizontal) { length, _ in length - 40 }
                         .scrollTransition(.interactive, axis: .horizontal) { content, phase in
                             content
                                 .scaleEffect(phase.isIdentity ? 1 : 0.94)
@@ -519,7 +521,7 @@ struct NewGameSheet: View {
         .scrollTargetBehavior(.viewAligned)
         .scrollPosition(id: $scrolledLevel)
         .scrollClipDisabled()
-        .safeAreaPadding(.horizontal, 25)
+        .safeAreaPadding(.horizontal, 20)
         .padding(.horizontal, -20)
         .onChange(of: scrolledLevel) { _, scrolled in
             if let scrolled, scrolled != draftLevel {
@@ -622,7 +624,7 @@ struct NewGameSheet: View {
     }
 }
 
-/// One rival in the carousel: sigil, name, rating, a line about its style, and strength bars.
+/// One rival in the carousel: his face, name, rating, a line about his style, and strength bars.
 private struct RivalCard: View {
     let rival: Rival
     let isSelected: Bool
@@ -676,65 +678,65 @@ private struct RivalCard: View {
     }
 
     var body: some View {
-        HStack(spacing: 12) {
-            RivalCoin(rival: rival, size: 92)
+        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+        // A framed card (Alex picked A, 2026-11-30): the rival's face from his film on top, then
+        // the name, level and Elo and how he plays across the card's whole width, so "The Ashen
+        // King" and "Elo 2500+" are never cut. Every card has the same lines in the same places.
+        VStack(alignment: .leading, spacing: 0) {
+            RivalFaceBand(film: RivalFilm.of(rival.level), height: 138)
                 .saturation(lockedBy == nil ? 1 : 0)
                 .opacity(lockedBy == nil ? 1 : 0.55)
+                // The picture melts into the card, so the name below sits on calm ground.
+                .mask(LinearGradient(stops: [.init(color: .black, location: 0.5),
+                                             .init(color: .clear, location: 1)],
+                                     startPoint: .top, endPoint: .bottom))
                 .overlay {
                     if lockedBy != nil {
                         Image(systemName: "lock.fill")
-                            .font(.system(size: 22, weight: .semibold))
+                            .font(.system(size: 24, weight: .semibold))
                             .foregroundStyle(.white)
                             .shadow(color: .black.opacity(0.5), radius: 4)
                     }
                 }
-                .scaleEffect(isSelected ? 1 : 0.92)
-                .frame(width: 100, height: 100)
-                .animation(.spring(response: 0.45, dampingFraction: 0.75), value: isSelected)
-            // Every card has the same lines in the same places (Alex, 2026-11-08): the name, the
-            // level and Elo, four lines kept for how they play, then one bottom line that shows
-            // the strength bars, or who to beat first, or the piece the rival is holding.
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(rival.name)
                     .font(.display(.title2, weight: .semibold))
                     .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .minimumScaleFactor(0.7)
                 (Text(rival.level.name).foregroundStyle(rival.ink(on: theme)) + Text(" · Elo \(rival.elo)"))
-                    .font(.app(.caption, weight: .semibold))
+                    .font(.app(.subheadline, weight: .semibold))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .minimumScaleFactor(0.8)
                 Text(rival.blurb)
-                    .font(.app(.caption))
+                    .font(.app(.subheadline))
                     .foregroundStyle(.secondary)
-                    .lineLimit(4, reservesSpace: true)
+                    .lineLimit(3, reservesSpace: true)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 2)
+                    .padding(.top, 6)
                 bottomLine
                     .frame(height: 32, alignment: .leading)
                     .padding(.top, 4)
             }
-            Spacer(minLength: 0)
+            .padding(.horizontal, 18)
+            .padding(.top, 2)
+            .padding(.bottom, 14)
         }
-        .padding(.leading, 8)
-        .padding(.trailing, 14)
-        .padding(.vertical, 16)
         .background {
-            let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
             shape
                 .fill(theme.screenIsDark ? AnyShapeStyle(.ultraThinMaterial) : AnyShapeStyle(Color(.secondarySystemGroupedBackground)))
-                .overlay {
-                    if isSelected {
-                        // The rival's pale hue is made for a dark page; on a light one the
-                        // chosen card takes the page's gold, so it never looks fainter than the rest.
-                        shape.strokeBorder(rival.ink(on: theme), lineWidth: 1.5)
-                    } else {
-                        PolishedEdge(shape: shape, edge: .card, dark: theme.screenIsDark)
-                    }
-                }
-                .shadow(color: isSelected ? rival.ink(on: theme).opacity(theme.glows ? 0.4 : 0.25) : .clear, radius: 16)
         }
+        .clipShape(shape)
+        .overlay {
+            if isSelected {
+                // The rival's pale hue is made for a dark page; on a light one the
+                // chosen card takes the page's gold, so it never looks fainter than the rest.
+                shape.strokeBorder(rival.ink(on: theme), lineWidth: 1.5)
+            } else {
+                PolishedEdge(shape: shape, edge: .card, dark: theme.screenIsDark)
+            }
+        }
+        .shadow(color: isSelected ? rival.ink(on: theme).opacity(theme.glows ? 0.4 : 0.25) : .clear, radius: 16)
         .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .animation(.snappy, value: isSelected)
         .accessibilityElement(children: .combine)

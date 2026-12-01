@@ -167,6 +167,13 @@ final class RivalsTests: XCTestCase {
         try snapshot("crowd-new-game", view: Color.black.ignoresSafeArea().sheet(isPresented: .constant(true)) {
             NewGameSheet(theme: .named(.gilded), start: { _ in })
         }, wait: 3)
+        // The Ashen King's card, whose name and Elo were cut off before the framed cards.
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "RivalsPictureKing"))
+        defaults.removePersistentDomain(forName: "RivalsPictureKing")
+        defaults.set(MatchController.Level.grandmaster.rawValue, forKey: "setup.level")
+        try snapshot("crowd-new-game-king", view: Color.black.ignoresSafeArea().sheet(isPresented: .constant(true)) {
+            NewGameSheet(theme: .named(.gilded), defaults: defaults, start: { _ in })
+        }, wait: 3)
     }
 
     private func snapshot(_ name: String, view: some View, wait: TimeInterval) throws {

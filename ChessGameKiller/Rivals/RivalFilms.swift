@@ -420,3 +420,49 @@ final class RivalTheme: RivalBed {
         }
     }
 }
+
+extension RivalFilm {
+    /// How far down the 9:16 still a short wide band starts so it sits on the rival's face, as a
+    /// share of the room the band can slide (0 is the top, 1 the bottom). The Ashen King sits low
+    /// on his throne under the dragon; the riders' faces are near the top.
+    var faceFocus: CGFloat {
+        switch level {
+        case .beginner: return 0.25
+        case .casual: return 0.16
+        case .club: return 0.2
+        case .expert: return 0.22
+        case .grandmaster: return 0.37
+        }
+    }
+}
+
+/// A wide band cut from the rival's film still, on his face (Alex picked A, 2026-11-30): the road's
+/// framed gates and the New game card. Falls back to the coin if the still is missing.
+struct RivalFaceBand: View {
+    let film: RivalFilm
+    let height: CGFloat
+
+    var body: some View {
+        GeometryReader { geo in
+            let width = geo.size.width
+            if let still = film.cardImage {
+                let tall = width * still.size.height / max(still.size.width, 1)
+                Image(uiImage: still)
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: width, height: tall)
+                    .offset(y: -film.faceFocus * max(tall - height, 0))
+                    .frame(width: width, height: height, alignment: .top)
+                    .clipped()
+            } else {
+                Image(film.rival.portraitName)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: width, height: height)
+                    .clipped()
+            }
+        }
+        .frame(height: height)
+        .accessibilityHidden(true)
+    }
+}
