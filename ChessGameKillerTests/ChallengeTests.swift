@@ -435,6 +435,66 @@ final class ChallengeTests: XCTestCase {
         XCTAssertTrue(sounds.played.isEmpty, "a rebuilt board is quiet")
     }
 
+    /// The friend took a piece while the player was away: opening the game shows the board one
+    /// move back, then their move plays out with the capture sound. Seen once, it isn't again.
+    func testAFriendsMoveMadeWhileAwayPlaysOutWhenTheGameOpens() async {
+        let sounds = SilentSounds()
+        let api = FakeChallengeAPI()
+        let state = FriendGameState.sample(moves: ["e2e4", "d7d5", "e4d5", "d8d5"])
+        api.games[state.code] = state
+        let game = OnlineGame(record: .sample(state, seat: .white), api: api, sounds: sounds, seen: defaults,
+                              initial: state)
+        XCTAssertEqual(game.boardMoves, ["e2e4", "d7d5", "e4d5"], "the board opens one move back")
+        XCTAssertTrue(sounds.played.isEmpty)
+
+        game.activate()
+        await waitUntil("the friend's move has played out") { game.boardMoves.count == 4 }
+        XCTAssertEqual(game.match.game.lastPlayed?.uci, "d8d5", "their move is the one marked")
+        XCTAssertEqual(placement(game.match.game.fen), placement(state.fen))
+        XCTAssertEqual(sounds.played, [.capture], "a take is heard as a take")
+        game.deactivate()
+
+        let quiet = SilentSounds()
+        let again = OnlineGame(record: .sample(state, seat: .white), api: api, sounds: quiet, seen: defaults,
+                               initial: state)
+        XCTAssertEqual(again.boardMoves.count, 4, "a move already seen isn't played out again")
+        XCTAssertTrue(quiet.played.isEmpty)
+    }
+
+    /// The player's own move last: nothing of the friend's to show, so the board opens as it stands.
+    func testOpeningAfterYourOwnMoveShowsTheBoardAsItStands() {
+        let sounds = SilentSounds()
+        let state = FriendGameState.sample(moves: ["e2e4", "e7e5", "g1f3"])
+        let game = OnlineGame(record: .sample(state, seat: .white), api: FakeChallengeAPI(), sounds: sounds,
+                              seen: defaults, initial: state)
+        XCTAssertEqual(game.boardMoves.count, 3)
+        XCTAssertTrue(sounds.played.isEmpty)
+    }
+
+    /// Mated while away: the mating move plays out first, then the ending is told and heard.
+    func testAMateMadeWhileAwayPlaysOutWithItsEnding() async {
+        let sounds = SilentSounds()
+        let api = FakeChallengeAPI()
+        var mate = FriendGameState.sample(moves: ["f2f3", "e7e5", "g2g4", "d8h4"])
+        mate.status = .over
+        mate.result = FriendGameState.Result(winner: .black, reason: .checkmate)
+        api.games[mate.code] = mate
+        var finished = 0
+        let game = OnlineGame(record: .sample(mate, seat: .white), api: api, sounds: sounds, seen: defaults)
+        game.onFinish = { _, _ in finished += 1 }
+        game.apply(mate)
+        XCTAssertEqual(game.phase, .over)
+        XCTAssertEqual(game.boardMoves.count, 3)
+        XCTAssertEqual(finished, 0, "the ending waits for the move")
+
+        game.activate()
+        await waitUntil("the mate has played out") { finished == 1 }
+        XCTAssertEqual(game.boardMoves.count, 4)
+        XCTAssertTrue(game.match.game.isGameOver)
+        XCTAssertEqual(sounds.played.last, .defeat)
+        game.deactivate()
+    }
+
     func testOlderStatesAreIgnored() {
         let newer = FriendGameState.sample(moves: ["e2e4", "e7e5"])
         let older = FriendGameState.sample(moves: ["e2e4"])
