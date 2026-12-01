@@ -72,6 +72,12 @@ struct ThroneRoadView: View {
     let road: ThroneRoad
     /// Your Home rating, nil before your first few games.
     let rating: Int?
+    /// The saved games, for your record against each rival.
+    var games: [SavedGame] = []
+    /// Your crowns against each rival; tests pass their own.
+    var marks: (MatchController.Level) -> Set<RivalMark> = { RivalMarks.earned($0) }
+    /// A moment to hold the weather and the shine at, for pictures in tests.
+    var still: Double? = nil
     let face: (MatchController.Level) -> Void
     let close: () -> Void
 
@@ -92,9 +98,10 @@ struct ThroneRoadView: View {
                             .tracking(3)
                             .foregroundStyle(gold)
                             .padding(.top, 70)
-                            .padding(.bottom, 18)
+                            .padding(.bottom, 14)
                             .accessibilityAddTraits(.isHeader)
                             .accessibilityIdentifier("throne-road")
+                        climb
                         ForEach(road.gates) { gate in
                             gateRow(gate)
                                 .id(gate.id)
@@ -116,119 +123,206 @@ struct ThroneRoadView: View {
         .overlay(alignment: .topTrailing) { closeButton }
     }
 
+    // MARK: Climb
+
+    /// The climb to the throne (Alex picked "living gates", 2026-11-30): a gold bar from 800 to
+    /// the Ashen King's 2500, a notch at each rival's rating, and you on it.
+    static let climbFloor = 800
+    static let climbTop = 2_500
+
+    /// Where a rating sits on the climb, 0...1.
+    static func climbShare(_ rating: Int) -> CGFloat {
+        CGFloat(min(max(rating - climbFloor, 0), climbTop - climbFloor)) / CGFloat(climbTop - climbFloor)
+    }
+
+    private var climb: some View {
+        let share = rating.map(Self.climbShare) ?? 0
+        let notches: [Int] = MatchController.Level.allCases.map { $0 == .grandmaster ? Self.climbTop : $0.rating }
+        return VStack(spacing: 8) {
+            HStack {
+                Text("YOUR CLIMB")
+                Spacer()
+                Text("THE THRONE")
+            }
+            .font(.carved(10))
+            .tracking(2)
+            .foregroundStyle(gold.opacity(0.85))
+            GeometryReader { geo in
+                let w = geo.size.width
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.white.opacity(0.08)).frame(height: 8)
+                    Capsule()
+                        .fill(LinearGradient(colors: [Color(hex: 0x9C6B2C), Color(hex: 0xF3D99A)],
+                                             startPoint: .leading, endPoint: .trailing))
+                        .frame(width: max(8, w * share), height: 8)
+                    ForEach(notches, id: \.self) { notch in
+                        Rectangle().fill(gold.opacity(0.45))
+                            .frame(width: 2, height: 14)
+                            .offset(x: w * Self.climbShare(notch) - 1)
+                    }
+                    Circle()
+                        .fill(Color(hex: 0xF3D99A))
+                        .overlay(Circle().strokeBorder(Color(hex: 0x0D0907), lineWidth: 2))
+                        .frame(width: 20, height: 20)
+                        .shadow(color: gold.opacity(0.9), radius: 8)
+                        .offset(x: w * share - 10)
+                        .opacity(rating == nil ? 0 : 1)
+                }
+                .frame(height: 20)
+            }
+            .frame(height: 20)
+            HStack {
+                Text("You · \(rating.map { $0.formatted(.number) } ?? "New")")
+                Spacer()
+                Text(Self.climbTop.formatted(.number))
+            }
+            .font(.app(size: 11, weight: .medium).monospacedDigit())
+            .foregroundStyle(ink.opacity(0.65))
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous)
+            .fill(LinearGradient(colors: [Color(hex: 0x1F1812), Color(hex: 0x140F0B)], startPoint: .top, endPoint: .bottom)))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(gold.opacity(0.25), lineWidth: 1))
+        .padding(.horizontal, 14)
+        .padding(.bottom, 12)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Your climb: \(rating.map { String($0) } ?? "no rating yet") of \(Self.climbTop) for the throne")
+        .accessibilityIdentifier("throne-road-climb")
+    }
+
     // MARK: Gates
 
+    private let plate = Color(hex: 0x17110D)
+
+    /// One living gate (Alex picked A "living gates" with C's danger meter and record, 2026-11-30;
+    /// no good or bad tags): its own card, the words on a calm dark side and the rival's face on
+    /// the right with his weather moving behind him. His rank and film, name, your crowns and
+    /// record against him, and how dangerous he is. The next gate glows, a shine sweeps across it and he
+    /// taunts you; a beaten gate wears a wax seal; a locked one is barred.
     private func gateRow(_ gate: ThroneRoad.Gate) -> some View {
         let locked: Bool = { if case .locked = gate.state { return true } else { return false } }()
-        return ZStack(alignment: .leading) {
-            // The rival's film still, fading into the night from the left so the words stand clear.
-            if let still = gate.film.cardImage {
-                Image(uiImage: still)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(height: 150)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                    .clipped()
-                    .saturation(locked ? 0.2 : 1)
-                    .opacity(locked ? 0.45 : 0.9)
-                    .mask(LinearGradient(stops: [.init(color: .clear, location: 0.05),
-                                                 .init(color: .black, location: 0.55)],
-                                         startPoint: .leading, endPoint: .trailing))
-                    .accessibilityHidden(true)
-            }
-            HStack(alignment: .center, spacing: 14) {
-                medallion(gate, locked: locked)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(gate.rival.name)
-                        .font(.display(size: 21, weight: .medium))
-                        .foregroundStyle(ink.opacity(locked ? 0.7 : 1))
-                    Text(gate.film.title.uppercased())
-                        .font(.carved(10))
-                        .tracking(1.6)
-                        .foregroundStyle(gold.opacity(locked ? 0.55 : 0.9))
-                    Text(gate.status)
-                        .font(.app(size: 13, weight: gate.state == .next ? .semibold : .regular))
-                        .foregroundStyle(gate.state == .next ? gold : ink.opacity(0.72))
-                        .lineLimit(2)
-                        .padding(.top, 1)
+        let isNext = gate.state == .next
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        let record = RivalRecord.of(gate.film.level, in: games)
+        return VStack(alignment: .leading, spacing: 0) {
+            Text("\(gate.film.numeral) · \(gate.film.title.uppercased())")
+                .font(.carved(9.5))
+                .tracking(1.6)
+                .foregroundStyle(gold.opacity(locked ? 0.55 : 0.88))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            Text(gate.rival.name)
+                .font(.display(size: 21, weight: .medium))
+                .foregroundStyle(ink.opacity(locked ? 0.7 : 1))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .padding(.top, 3)
+            if locked {
+                statusPill(gate, locked: true)
+                    .padding(.top, 7)
+            } else {
+                HStack(spacing: 8) {
+                    RivalMarkCrowns(earned: marks(gate.film.level), size: 11, dim: gold.opacity(0.28), gold: gold)
+                    Text(record?.words ?? "No games yet")
+                        .font(.app(size: 11.5, weight: .medium).monospacedDigit())
+                        .foregroundStyle(ink.opacity(0.66))
+                        .lineLimit(1)
                 }
-                Spacer(minLength: 0)
+                .padding(.top, 7)
             }
-            .padding(.leading, 22)
+            if isNext {
+                RivalTauntLine(level: gate.film.level, dark: true, size: 15)
+                    .padding(.top, 8)
+            }
         }
-        .frame(height: 150)
-        .background(alignment: .leading) { roadLine(solid: gate.state == .beaten || gate.state == .next) }
+        .padding(.leading, 16)
+        .padding(.trailing, 8)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .background(alignment: .trailing) {
+            GeometryReader { geo in
+                RivalFaceBand(film: gate.film, height: geo.size.height, weather: !locked, at: still)
+                    .frame(width: geo.size.width * 0.5)
+                    .saturation(locked ? 0.15 : 1)
+                    .opacity(locked ? 0.5 : 1)
+                    // The face fades into the dark side, so the words always stand on calm ground.
+                    .mask(LinearGradient(stops: [.init(color: .clear, location: 0),
+                                                 .init(color: .black, location: 0.45)],
+                                         startPoint: .leading, endPoint: .trailing))
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+        }
+        .overlay { if locked { GateChains().opacity(0.8) } }
+        .overlay { if isNext { GateShine(still: still != nil) } }
+        .overlay(alignment: .topTrailing) {
+            if gate.state == .beaten {
+                RivalWaxSeal(size: 40).padding(12)
+            } else if isNext {
+                statusPill(gate, locked: false).padding(12)
+            }
+        }
+        .overlay(alignment: .bottomTrailing) {
+            RivalDangerMeter(rival: gate.rival, dark: true, label: false)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
+                .background(Capsule().fill(Color.black.opacity(0.55)))
+                .padding(10)
+        }
+        .frame(height: isNext ? 150 : 112)
+        .background(shape.fill(plate))
+        .clipShape(shape)
+        .overlay(shape.strokeBorder(isNext ? gold : gold.opacity(0.14), lineWidth: isNext ? 1.5 : 1))
+        .shadow(color: isNext ? gold.opacity(0.3) : .clear, radius: 16)
+        .padding(.horizontal, 14)
+        .padding(.bottom, 10)
         .opacity(shown ? 1 : 0)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(gate.rival.name), \(gate.film.title). \(gate.status)")
+        .accessibilityLabel("\(gate.rival.name), \(gate.film.title). \(gate.status). \(record?.spoken ?? "No games yet").")
     }
 
-    /// The rival's coin on the road: a gold rim round the next gate, a seal once beaten, a lock while shut.
-    private func medallion(_ gate: ThroneRoad.Gate, locked: Bool) -> some View {
-        RivalCoin(rival: gate.rival, size: gate.state == .next ? 58 : 50)
-            .saturation(locked ? 0 : 1)
-            .opacity(locked ? 0.6 : 1)
-            .overlay {
-                if gate.state == .next {
-                    Circle().strokeBorder(gold, lineWidth: 2).padding(-4)
-                }
+    /// Where the gate stands: gold for the next one, a check once beaten, a lock while shut.
+    private func statusPill(_ gate: ThroneRoad.Gate, locked: Bool) -> some View {
+        let isNext = gate.state == .next
+        let symbol: String? = gate.state == .beaten ? "checkmark" : locked ? "lock.fill" : nil
+        return HStack(spacing: 5) {
+            if let symbol {
+                Image(systemName: symbol).font(.system(size: 9, weight: .bold))
             }
-            .overlay(alignment: .bottomTrailing) {
-                if gate.state == .beaten {
-                    seal("checkmark", fill: gold, ink: Polish.onMetal)
-                } else if locked {
-                    seal("lock.fill", fill: Color(hex: 0x2A2420), ink: ink.opacity(0.8))
-                }
-            }
-            .frame(width: 62, height: 62)
-    }
-
-    private func seal(_ symbol: String, fill: Color, ink: Color) -> some View {
-        Image(systemName: symbol)
-            .font(.system(size: 9, weight: .bold))
-            .foregroundStyle(ink)
-            .frame(width: 19, height: 19)
-            .background(Circle().fill(fill))
-            .overlay(Circle().strokeBorder(Color.black.opacity(0.35), lineWidth: 1))
-            .offset(x: 2, y: 2)
-    }
-
-    /// The road itself, behind the coins: gold where you have walked, a dotted thread ahead.
-    private func roadLine(solid: Bool) -> some View {
-        Group {
-            if solid {
-                Rectangle().fill(gold.opacity(0.75)).frame(width: 2)
+            Text(gate.status)
+                .lineLimit(locked ? 2 : 1)
+                .minimumScaleFactor(0.85)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .font(.app(size: 12, weight: isNext ? .semibold : .medium))
+        .foregroundStyle(isNext ? Polish.onMetal : gate.state == .beaten ? gold : ink.opacity(0.78))
+        .padding(.horizontal, 10)
+        .padding(.vertical, 4)
+        .background {
+            if isNext {
+                PolishedFill(shape: Capsule()).environment(\.polishMetal, nil)
             } else {
-                RoadThread().stroke(gold.opacity(0.4), style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [0.1, 7]))
-                    .frame(width: 2)
+                Capsule().fill(Color.black.opacity(0.35))
             }
         }
-        .padding(.leading, 22 + 30)
-        .accessibilityHidden(true)
     }
 
     /// You, standing on the road just under your next gate.
     private var youMark: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
             Image(systemName: "crown.fill")
-                .font(.system(size: 14, weight: .semibold))
+                .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(gold)
-                .frame(width: 40, height: 40)
-                .background(Circle().fill(Color(hex: 0x1A1410)))
-                .overlay(Circle().strokeBorder(gold, lineWidth: 1.5))
-                .padding(.leading, 11)
             Text("You · \(rating.map { $0.formatted(.number) } ?? "New")")
                 .font(.app(size: 14, weight: .semibold))
                 .monospacedDigit()
                 .foregroundStyle(Polish.onMetal)
                 .padding(.horizontal, 14)
-                .padding(.vertical, 7)
+                .padding(.vertical, 6)
                 .background { PolishedFill(shape: Capsule()).environment(\.polishMetal, nil) }
-            Spacer()
         }
-        .padding(.leading, 22)
-        .frame(height: 56)
-        .background(alignment: .leading) { roadLine(solid: true) }
+        .frame(maxWidth: .infinity)
+        .padding(.bottom, 12)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("You, rating \(rating.map { String($0) } ?? "new")")
         .accessibilityIdentifier("throne-road-you")
@@ -284,15 +378,5 @@ struct ThroneRoadView: View {
         .padding(.top, 10)
         .accessibilityLabel("Close")
         .accessibilityIdentifier("throne-road-close")
-    }
-}
-
-/// A straight line down the middle of its frame.
-private struct RoadThread: Shape {
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        path.move(to: CGPoint(x: rect.midX, y: rect.minY))
-        path.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
-        return path
     }
 }

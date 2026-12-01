@@ -420,3 +420,117 @@ final class RivalTheme: RivalBed {
         }
     }
 }
+
+extension RivalFilm {
+    /// How far down the 9:16 still a short wide band starts so it sits on the rival's face, as a
+    /// share of the room the band can slide (0 is the top, 1 the bottom). The Ashen King sits low
+    /// on his throne under the dragon; the riders' faces are near the top.
+    var faceFocus: CGFloat {
+        switch level {
+        case .beginner: return 0.25
+        case .casual: return 0.16
+        case .club: return 0.2
+        case .expert: return 0.22
+        case .grandmaster: return 0.37
+        }
+    }
+}
+
+/// A wide band cut from the rival's film still, on his face (Alex picked A, 2026-11-30): the road's
+/// framed gates and the New game card. Falls back to the coin if the still is missing. With
+/// `weather`, his own weather moves behind him (Alex picked "living gates", 2026-11-30), drawn
+/// through his cut-out so it never crosses his face.
+struct RivalFaceBand: View {
+    let film: RivalFilm
+    let height: CGFloat
+    var weather = false
+    /// False holds the weather still: a card out of sight.
+    var moves = true
+    /// A moment to hold the weather at, for pictures in tests.
+    var at: Double? = nil
+
+    var body: some View {
+        GeometryReader { geo in
+            let width = geo.size.width
+            if let still = film.cardImage {
+                let tall = width * still.size.height / max(still.size.width, 1)
+                let lift = -film.faceFocus * max(tall - height, 0)
+                Image(uiImage: still)
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: width, height: tall)
+                    .offset(y: lift)
+                    .frame(width: width, height: height, alignment: .top)
+                    .clipped()
+                    .overlay {
+                        if weather, let cut = film.cutImage {
+                            RivalBandWeather(level: film.level, cut: cut, width: width, height: height,
+                                             tall: tall, lift: lift, moves: moves, at: at)
+                        }
+                    }
+            } else {
+                Image(film.rival.portraitName)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: width, height: height)
+                    .clipped()
+            }
+        }
+        .frame(height: height)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Home's rival weather (HomeRivalWeatherPainter, made for a square) on a wide band: painted on
+/// a square as wide as the band, centred on it, so flakes and drops keep their shape, and masked
+/// by the rival's cut-out laid exactly as the band lays the still.
+private struct RivalBandWeather: View {
+    let level: MatchController.Level
+    let cut: UIImage
+    let width: CGFloat
+    let height: CGFloat
+    let tall: CGFloat
+    let lift: CGFloat
+    let moves: Bool
+    let at: Double?
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.weatherRests) private var rests
+
+    private var sky: HomeRivalSky { HomeRivalSky(level) }
+    private var paused: Bool { at != nil || reduceMotion || rests || !moves || scenePhase != .active }
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: paused)) { timeline in
+            let time: Double = at ?? (reduceMotion ? HomeRivalWeatherPainter.restTime
+                                                   : timeline.date.timeIntervalSinceReferenceDate)
+            let square = CGSize(width: width, height: width)
+            ZStack {
+                Canvas { context, _ in
+                    context.translateBy(x: 0, y: (height - width) / 2)
+                    HomeRivalWeatherPainter(sky: sky, time: time, size: square).paintBehind(&context)
+                }
+                .mask {
+                    Image(uiImage: cut)
+                        .resizable()
+                        .interpolation(.high)
+                        .frame(width: width, height: tall)
+                        .offset(y: lift)
+                        .frame(width: width, height: height, alignment: .top)
+                        .clipped()
+                }
+                if sky.lightsTheRival {
+                    Canvas { context, _ in
+                        context.translateBy(x: 0, y: (height - width) / 2)
+                        HomeRivalWeatherPainter(sky: sky, time: time, size: square).paintLight(&context)
+                    }
+                }
+            }
+        }
+        .frame(width: width, height: height)
+        .clipped()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}

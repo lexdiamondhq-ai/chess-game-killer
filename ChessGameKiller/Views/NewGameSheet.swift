@@ -495,13 +495,18 @@ struct NewGameSheet: View {
 
     private var rivalCarousel: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            LazyHStack(spacing: 12) {
+            // One card fills the width between the margins and the next waits off the edge (Alex
+            // picked A, 2026-11-30): the half card that peeked in from the side is gone. The
+            // container's length is already inside the 20 pt margins.
+            LazyHStack(spacing: 24) {
                 ForEach(Rival.all) { rival in
                     RivalCard(rival: rival, isSelected: draftLevel == rival.level, theme: theme,
                           holding: army?.prisoner(of: rival.level).map { army?.displayName(of: $0) ?? "" },
                           lockedBy: ladder.isOpen(rival.level) ? nil
-                              : MatchController.Level(rawValue: rival.level.rawValue - 1)?.rival)
-                        .containerRelativeFrame(.horizontal) { length, _ in length - 50 }
+                              : MatchController.Level(rawValue: rival.level.rawValue - 1)?.rival,
+                          marks: RivalMarks.earned(rival.level, ladder: ladder),
+                          record: RivalRecord.of(rival.level, in: vault?.games ?? []))
+                        .containerRelativeFrame(.horizontal) { length, _ in length }
                         .scrollTransition(.interactive, axis: .horizontal) { content, phase in
                             content
                                 .scaleEffect(phase.isIdentity ? 1 : 0.94)
@@ -519,7 +524,7 @@ struct NewGameSheet: View {
         .scrollTargetBehavior(.viewAligned)
         .scrollPosition(id: $scrolledLevel)
         .scrollClipDisabled()
-        .safeAreaPadding(.horizontal, 25)
+        .safeAreaPadding(.horizontal, 20)
         .padding(.horizontal, -20)
         .onChange(of: scrolledLevel) { _, scrolled in
             if let scrolled, scrolled != draftLevel {
@@ -622,7 +627,7 @@ struct NewGameSheet: View {
     }
 }
 
-/// One rival in the carousel: sigil, name, rating, a line about its style, and strength bars.
+/// One rival in the carousel: his face, name, rating, a line about his style, and strength bars.
 private struct RivalCard: View {
     let rival: Rival
     let isSelected: Bool
@@ -631,6 +636,10 @@ private struct RivalCard: View {
     var holding: String? = nil
     /// The rival to beat first, while this one is locked.
     var lockedBy: Rival? = nil
+    /// Your crowns against him.
+    var marks: Set<RivalMark> = []
+    /// Your record against him, nil before a first game.
+    var record: RivalRecord? = nil
 
     private var holdingNote: String {
         holding.map { " Holding your \($0)." } ?? ""
@@ -662,83 +671,94 @@ private struct RivalCard: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
         } else {
-            HStack(spacing: 4) {
-                ForEach(0..<5, id: \.self) { index in
-                    let lit = index < rival.strength
-                    Capsule()
-                        .fill(lit ? rival.ink(on: theme) : rival.ink(on: theme).opacity(0.22))
-                        .frame(width: 22, height: 5)
-                        .shadow(color: lit && theme.glows ? rival.hue.opacity(0.8) : .clear, radius: 4)
-                }
+            // Your three crowns against him, your record, and how dangerous he is.
+            HStack(spacing: 10) {
+                RivalMarkCrowns(earned: marks, size: 13, dim: rival.ink(on: theme).opacity(0.28),
+                                gold: rival.ink(on: theme))
+                Text(record?.words ?? "No games yet")
+                    .font(.app(.caption, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4)
+                    .background(Capsule().fill(rival.ink(on: theme).opacity(0.1)))
+                Spacer(minLength: 0)
+                RivalDangerMeter(rival: rival, dark: theme.screenIsDark, label: false)
             }
-            .accessibilityHidden(true)
         }
     }
 
     var body: some View {
-        HStack(spacing: 12) {
-            RivalCoin(rival: rival, size: 92)
+        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+        // A living card (Alex picked A "living gates" with C's danger meter and record, 2026-11-30;
+        // no good or bad tags): the rival's face from his film with his weather moving behind
+        // him, his rank medal, name, level and Elo across the whole width (never cut), his taunt
+        // in his own letters, then your crowns and record and how dangerous he is. Every card has the
+        // same lines in the same places.
+        VStack(alignment: .leading, spacing: 0) {
+            RivalFaceBand(film: RivalFilm.of(rival.level), height: 150, weather: lockedBy == nil, moves: isSelected)
                 .saturation(lockedBy == nil ? 1 : 0)
                 .opacity(lockedBy == nil ? 1 : 0.55)
+                // The picture melts into the card, so the name below sits on calm ground.
+                .mask(LinearGradient(stops: [.init(color: .black, location: 0.55),
+                                             .init(color: .clear, location: 1)],
+                                     startPoint: .top, endPoint: .bottom))
                 .overlay {
                     if lockedBy != nil {
                         Image(systemName: "lock.fill")
-                            .font(.system(size: 22, weight: .semibold))
+                            .font(.system(size: 24, weight: .semibold))
                             .foregroundStyle(.white)
                             .shadow(color: .black.opacity(0.5), radius: 4)
                     }
                 }
-                .scaleEffect(isSelected ? 1 : 0.92)
-                .frame(width: 100, height: 100)
-                .animation(.spring(response: 0.45, dampingFraction: 0.75), value: isSelected)
-            // Every card has the same lines in the same places (Alex, 2026-11-08): the name, the
-            // level and Elo, four lines kept for how they play, then one bottom line that shows
-            // the strength bars, or who to beat first, or the piece the rival is holding.
-            VStack(alignment: .leading, spacing: 4) {
-                Text(rival.name)
-                    .font(.display(.title2, weight: .semibold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                    .fixedSize(horizontal: false, vertical: true)
-                (Text(rival.level.name).foregroundStyle(rival.ink(on: theme)) + Text(" · Elo \(rival.elo)"))
-                    .font(.app(.caption, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(rival.blurb)
-                    .font(.app(.caption))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(4, reservesSpace: true)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 2)
+            HStack(alignment: .bottom, spacing: 12) {
+                RivalRankMedal(numeral: RivalFilm.of(rival.level).numeral, elo: rival.elo)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(rival.name)
+                        .font(.display(.title2, weight: .semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                    (Text(rival.level.name).foregroundStyle(rival.ink(on: theme)) + Text(" · Elo \(rival.elo)"))
+                        .font(.app(.subheadline, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+                .padding(.bottom, 4)
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, -30)
+            VStack(alignment: .leading, spacing: 0) {
+                RivalTauntLine(level: rival.level, dark: theme.screenIsDark, size: 17)
+                    .frame(minHeight: 44, alignment: .topLeading)
                 bottomLine
                     .frame(height: 32, alignment: .leading)
-                    .padding(.top, 4)
+                    .padding(.top, 8)
             }
-            Spacer(minLength: 0)
+            .padding(.horizontal, 18)
+            .padding(.top, 10)
+            .padding(.bottom, 12)
         }
-        .padding(.leading, 8)
-        .padding(.trailing, 14)
-        .padding(.vertical, 16)
         .background {
-            let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
             shape
                 .fill(theme.screenIsDark ? AnyShapeStyle(.ultraThinMaterial) : AnyShapeStyle(Color(.secondarySystemGroupedBackground)))
-                .overlay {
-                    if isSelected {
-                        // The rival's pale hue is made for a dark page; on a light one the
-                        // chosen card takes the page's gold, so it never looks fainter than the rest.
-                        shape.strokeBorder(rival.ink(on: theme), lineWidth: 1.5)
-                    } else {
-                        PolishedEdge(shape: shape, edge: .card, dark: theme.screenIsDark)
-                    }
-                }
-                .shadow(color: isSelected ? rival.ink(on: theme).opacity(theme.glows ? 0.4 : 0.25) : .clear, radius: 16)
         }
+        .clipShape(shape)
+        .overlay {
+            if isSelected {
+                // The rival's pale hue is made for a dark page; on a light one the
+                // chosen card takes the page's gold, so it never looks fainter than the rest.
+                shape.strokeBorder(rival.ink(on: theme), lineWidth: 1.5)
+            } else {
+                PolishedEdge(shape: shape, edge: .card, dark: theme.screenIsDark)
+            }
+        }
+        .shadow(color: isSelected ? rival.ink(on: theme).opacity(theme.glows ? 0.4 : 0.25) : .clear, radius: 16)
         .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .animation(.snappy, value: isSelected)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(rival.name), \(rival.level.name), \(rival.spokenElo). \(rival.blurb)\(holdingNote)\(lockNote)")
+        .accessibilityLabel("\(rival.name), \(rival.level.name), \(rival.spokenElo). \(rival.blurb) \(record?.spoken ?? "No games yet").\(holdingNote)\(lockNote)")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

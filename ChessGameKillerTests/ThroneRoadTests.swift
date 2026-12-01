@@ -94,6 +94,36 @@ final class ThroneRoadTests: XCTestCase {
         XCTAssertEqual(HomeSky.hour(of: date, calendar: calendar, defaults: defaults), 23)
     }
 
+    // MARK: Living gates
+
+    /// Your record against a rival counts only finished games against him that you played here.
+    func testTheRecordCountsFinishedGamesAgainstHim() {
+        let games = Self.games([(.casual, .win), (.casual, .win), (.casual, .loss), (.casual, .draw),
+                                (.casual, .unfinished), (.club, .loss)])
+        XCTAssertEqual(RivalRecord.of(.casual, in: games), RivalRecord(won: 2, lost: 1, drawn: 1))
+        XCTAssertEqual(RivalRecord.of(.casual, in: games)?.words, "You 2 · Him 1 · Drawn 1")
+        XCTAssertEqual(RivalRecord.of(.club, in: games)?.words, "You 0 · Him 1")
+        XCTAssertNil(RivalRecord.of(.grandmaster, in: games))
+    }
+
+    /// The climb runs from 800 to the throne's 2500 and never leaves the bar.
+    func testTheClimbBarStaysOnTheBar() {
+        XCTAssertEqual(ThroneRoadView.climbShare(500), 0)
+        XCTAssertEqual(ThroneRoadView.climbShare(800), 0)
+        XCTAssertEqual(ThroneRoadView.climbShare(1_650), 0.5, accuracy: 0.001)
+        XCTAssertEqual(ThroneRoadView.climbShare(2_500), 1)
+        XCTAssertEqual(ThroneRoadView.climbShare(3_000), 1)
+    }
+
+    static func games(_ plan: [(MatchController.Level, SavedGame.Result)]) -> [SavedGame] {
+        plan.map { level, result in
+            let base = RewindSample.game(date: .now)
+            return SavedGame(id: UUID(), date: .now, opponent: level.rival.name, level: level.rawValue,
+                             playerIsWhite: true, result: result, accuracy: 80,
+                             positions: base.positions, moves: base.moves, moments: base.moments)
+        }
+    }
+
     // MARK: Pictures
 
     /// The road for a player who has beaten the Cub and the Hunter, and for one who took the throne.
@@ -105,6 +135,10 @@ final class ThroneRoadTests: XCTestCase {
         ]
         for (name, beaten) in shots {
             let view = ThroneRoadView(road: ThroneRoad(ladder: RivalLadder(beatenNames: beaten)), rating: 1_336,
+                                      games: Self.games([(.beginner, .win), (.beginner, .win), (.casual, .win),
+                                                         (.casual, .loss), (.club, .loss), (.club, .loss)]),
+                                      marks: { level in level == .beginner ? [.beat, .alone] : level == .casual ? [.beat] : [] },
+                                      still: HomeRivalWeatherPainter.restTime,
                                       face: { _ in }, close: {})
             try snapshot(name, view, wait: 2)
         }
