@@ -1,6 +1,16 @@
 package com.chessgamekiller.app.game
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -57,7 +67,6 @@ import com.chessgamekiller.app.leo.LeoClient
 import com.chessgamekiller.app.leo.LeoPanel
 import com.chessgamekiller.app.leo.LeoReply
 import com.chessgamekiller.app.leo.TalkContext
-import com.chessgamekiller.app.ui.ChessBoard
 import com.chessgamekiller.app.ui.GoldButton
 import com.chessgamekiller.app.ui.Palette
 import com.chessgamekiller.app.ui.QuietButton
@@ -243,16 +252,7 @@ fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: 
             }
 
             // The moves so far.
-            Text(
-                game.pgnMoves().ifEmpty { if (playWhite) "You have White. Tap a piece, then its square." else "You have Black." },
-                style = Type.small,
-                maxLines = 1,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState(), reverseScrolling = true)
-                    .padding(horizontal = 16.dp, vertical = 10.dp)
-                    .testTag("move-list"),
-            )
+            MoveRibbon(game.moves.map { it.san }, Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
 
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -375,3 +375,71 @@ private fun RivalWords(line: String, rival: Rival) {
         )
     }
 }
+
+/**
+ * The moves so far in one line under the board, as on the iPhone (MoveRibbon): numbers faint,
+ * moves bold, the newest one bright with a fine gold line under it. A long game keeps its newest
+ * move in view and the oldest fade out at the left. Before the first move it says how to begin.
+ */
+@Composable
+private fun MoveRibbon(moves: List<String>, modifier: Modifier = Modifier) {
+    if (moves.isEmpty()) {
+        Text(
+            "Tap a piece to see where it can go",
+            style = Type.small.copy(color = Palette.inkFaint),
+            maxLines = 1,
+            modifier = modifier.fillMaxWidth().testTag("move-list"),
+        )
+        return
+    }
+    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    val scroll = rememberScrollState()
+    LaunchedEffect(moves.size) { scroll.animateScrollTo(scroll.maxValue) }
+    var lastStart = 0
+    val text = buildAnnotatedString {
+        moves.forEachIndexed { index, san ->
+            if (index > 0) append(" ")
+            if (index % 2 == 0) withStyle(SpanStyle(color = Palette.inkFaint, fontWeight = FontWeight.Medium)) { append("${index / 2 + 1}. ") }
+            if (index == moves.lastIndex) lastStart = length
+            withStyle(SpanStyle(color = if (index == moves.lastIndex) Palette.ink else Palette.inkSoft, fontWeight = FontWeight.SemiBold)) { append(san) }
+        }
+    }
+    val end = text.length
+    val start = lastStart
+    Box(
+        modifier
+            .fillMaxWidth()
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .drawWithContent {
+                drawContent()
+                // A long, eased fade, so the oldest move melts away instead of reading as cut.
+                if (scroll.value > 0) drawRect(
+                    Brush.horizontalGradient(
+                        0f to Color.Transparent, (30.dp.toPx() / size.width) to Color.Black.copy(alpha = 0.45f),
+                        (64.dp.toPx() / size.width) to Color.Black,
+                    ),
+                    blendMode = BlendMode.DstIn,
+                )
+            },
+    ) {
+        Text(
+            text,
+            style = Type.small.copy(fontFeatureSettings = "tnum"),
+            maxLines = 1,
+            softWrap = false,
+            onTextLayout = { layout = it },
+            modifier = Modifier
+                .horizontalScroll(scroll)
+                .padding(vertical = 3.dp)
+                .drawBehind {
+                    val l = layout ?: return@drawBehind
+                    if (end <= start || end > l.layoutInput.text.length) return@drawBehind
+                    val a = l.getBoundingBox(start); val b = l.getBoundingBox(end - 1)
+                    val y = a.bottom + 1.dp.toPx()
+                    drawLine(Palette.gold, Offset(a.left, y), Offset(b.right, y), strokeWidth = 1.5.dp.toPx())
+                }
+                .testTag("move-list"),
+        )
+    }
+}
+

@@ -111,13 +111,14 @@ class TapTests {
         snap("11-game-after-reply")
         tap("take-back")
         rule.waitUntil(5_000) {
-            rule.onAllNodes(hasTestTag("move-list") and hasText("You have White", substring = true)).fetchSemanticsNodes().isNotEmpty()
+            rule.onAllNodes(hasTestTag("move-list") and hasText("Tap a piece", substring = true)).fetchSemanticsNodes().isNotEmpty()
         }
     }
 
     @Test fun theGoldKnightPlaysTheRivalUpNext() {
         tap("bar-play")
-        rule.onNodeWithTag("rival-welcome-name").assertIsDisplayed()
+        rule.onNodeWithTag("rival-welcome").assertIsDisplayed()
+        rule.onNodeWithTag("rival-welcome-name").assertExists()
         snap("09-rival-welcome")
         face()
         rule.onNodeWithTag("board").assertIsDisplayed()

@@ -98,13 +98,16 @@ object Fonts {
     )
     /**
      * The display serif for names and headings: the iPhone draws them in its own serif (New York);
-     * Source Serif 4 (SIL OFL) is its nearest open match, in the same weights.
+     * Source Serif 4 and its italic (SIL OFL) are its nearest open match, in the same weights.
      */
     @OptIn(ExperimentalTextApi::class)
     val display = FontFamily(
         listOf(400 to FontWeight.Normal, 500 to FontWeight.Medium, 600 to FontWeight.SemiBold, 700 to FontWeight.Bold).flatMap { (w, weight) ->
             listOf(FontStyle.Normal, FontStyle.Italic).map { style ->
-                Font(R.font.source_serif, weight, style, variationSettings = FontVariation.Settings(FontVariation.weight(w)))
+                Font(
+                    if (style == FontStyle.Italic) R.font.source_serif_italic else R.font.source_serif,
+                    weight, style, variationSettings = FontVariation.Settings(FontVariation.weight(w)),
+                )
             }
         },
     )

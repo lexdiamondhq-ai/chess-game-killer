@@ -138,13 +138,24 @@ object BoardArt {
         Side(bitmap("board_$name.png"), corners, centers, scales)
     }
 
-    fun sprite(set: PieceSet, piece: Char, black: Boolean): Sprite {
-        val key = "${set.id}_${if (piece.isUpperCase()) "w" else "b"}${piece.uppercaseChar()}_${if (black) "black" else "white"}".lowercase()
+    fun sprite(set: PieceSet, piece: Char, black: Boolean): Sprite = sprite(set.id, piece, black)
+
+    /** One piece as the iPhone draws it: a set's id, or "clay" for Home's board of the day. */
+    fun sprite(set: String, piece: Char, black: Boolean): Sprite {
+        val key = "${set}_${if (piece.isUpperCase()) "w" else "b"}${piece.uppercaseChar()}_${if (black) "black" else "white"}".lowercase()
         return sprites.getOrPut(key) {
-            val foot = json!!.getJSONObject("pieces").getJSONObject(set.id).getJSONObject(key)
+            val pieces = json!!.getJSONObject("pieces")
+            val group = if (pieces.has(set)) pieces.getJSONObject(set) else pieces.getJSONObject(set.lowercase())
+            val foot = group.getJSONObject(key)
             Sprite(bitmap("$key.png"), Offset(foot.getDouble("footX").toFloat(), foot.getDouble("footY").toFloat()))
         }
     }
+
+    /** How wide e4 is in the art, where every piece was drawn: a sprite's size against a square. */
+    val homeWidth: Float by lazy { squareWidth(side(false), 28) }
+
+    /** Whether [set]'s pieces are in the app. */
+    fun has(set: String): Boolean = json?.getJSONObject("pieces")?.let { it.has(set) || it.has(set.lowercase()) } == true
 }
 
 /** The tilted board's marks, in the iPhone's colors (SculptedLook). */
