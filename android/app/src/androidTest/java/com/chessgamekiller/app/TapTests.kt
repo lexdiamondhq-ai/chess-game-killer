@@ -19,6 +19,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -34,6 +35,14 @@ import kotlinx.coroutines.runBlocking
 @RunWith(AndroidJUnit4::class)
 class TapTests {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+
+    /** Alerts are allowed up front, so Android's own "Allow alerts?" window never covers the app mid-test. */
+    @Before fun allowAlerts() {
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            val instrumentation = InstrumentationRegistry.getInstrumentation()
+            instrumentation.uiAutomation.grantRuntimePermission(instrumentation.targetContext.packageName, android.Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
 
     private fun snap(name: String) {
         rule.waitForIdle()
