@@ -4,7 +4,7 @@ import UIKit
 @testable import ChessGameKiller
 
 /// The Gilded Knight, the opening as the app starts (Alex's pick, 2026-11-30; born from lava
-/// with a Royal script title, 2026-12-01).
+/// with a Royal script title, 2026-12-01; 4 seconds with a lava crown splash, 2026-12-02).
 final class OpeningTests: XCTestCase {
     /// The film is in the app and long enough for the title and the dissolve.
     func testTheFilmIsInTheApp() async throws {
@@ -31,6 +31,6 @@ final class OpeningTests: XCTestCase {
     func testTheBeats() {
         typealias Beat = GildedKnightOpening.Beat
         XCTAssertLessThan(Beat.titleRises + Beat.titleLength, Beat.dissolves)
-        XCTAssertLessThanOrEqual(Beat.dissolves + Beat.dissolveLength, 3.1)
+        XCTAssertLessThanOrEqual(Beat.dissolves + Beat.dissolveLength, 4)
     }
 }

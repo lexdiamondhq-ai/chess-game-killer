@@ -5,13 +5,15 @@ import SwiftUI
 /// born from lava (Alex, 2026-12-01). Lava glows in the cracks of a dark marble board, a tornado of
 /// embers spins, the black-and-gold knight of the intro film (Road to the Throne) forms inside it,
 /// the embers slow into a ring around him, "Beauty of Chess" rises above him in Royal script
-/// (Cormorant Garamond, Alex's pick), and the picture dissolves into Home. 3.1 seconds at most
-/// (Alex's limit), under a low lava rumble (the wind whoosh was cut at Alex's word).
+/// (Cormorant Garamond, Alex's pick), lava splashes up around his base in a crown (Alex's pick,
+/// 2026-12-02), and the picture dissolves into Home. 4 seconds (Alex asked for 3.5 to 4), under a
+/// low lava rumble that swells again with the splash (the wind whoosh was cut at Alex's word).
 ///
 /// The launch screen is plain black (`LaunchDark`, `UILaunchScreen` in project.yml) and the film
 /// fades up from black, so the hand-off from iOS is seamless. A tap skips it. With Reduce Motion
-/// it is a short dissolve from black. The clip (opening-knight.mp4, 3.08 s, rumble baked in) is a
-/// Kling film from two stills of our knight, sped up and with a fade from black; the sources are in
+/// it is a short dissolve from black. The clip (opening-knight.mp4, 4 s, rumble baked in) is two
+/// Kling films from stills of our knight (the rise, then the splash), sped up, joined with a short
+/// cross-fade and a fade from black; the sources are in
 /// the project files under opening-animation/lava.
 struct GildedKnightOpening: View {
     /// Called once the picture has faded away (or was tapped away).
@@ -29,9 +31,10 @@ struct GildedKnightOpening: View {
     /// The beats, in seconds from the start.
     enum Beat {
         /// Once the ember swirl has dropped below where the title sits.
-        static let titleRises = 1.7
-        static let titleLength = 0.6
-        static let dissolves = 2.6
+        static let titleRises = 2.2
+        static let titleLength = 0.7
+        /// While the lava crown is still splashing up at the knight's feet.
+        static let dissolves = 3.5
         static let dissolveLength = 0.5
         /// With Reduce Motion: black, then a plain dissolve.
         static let stillDissolve = 0.4
