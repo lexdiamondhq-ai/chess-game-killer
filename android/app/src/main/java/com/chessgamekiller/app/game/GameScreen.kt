@@ -14,6 +14,8 @@ import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.filled.ViewInAr
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -213,7 +215,7 @@ fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: 
     // rival's card above a board that runs edge to edge; the moves on glass under it beside the
     // Tilted / Flat switch; and a floating glass dock with your line, Leo's orb and Undo and Flip.
     Box(Modifier.fillMaxSize().background(Palette.night)) {
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
             Row(
                 Modifier.fillMaxWidth().height(54.dp).padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -295,16 +297,19 @@ fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: 
                 }
             }
 
-            // The dock: your line, Leo's orb, Undo and Flip on one floating pane of glass. The
-            // orb opens Leo in the same glass.
-            val dockShape = RoundedCornerShape(if (coachOpen) 30.dp else 40.dp)
+            // The dock, as the iPhone's board style draws it: Home's glass sheet across the foot
+            // of the screen with your line, Leo's orb, Undo and Flip. The orb opens Leo in it.
+            val dockShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
             Column(
                 Modifier
-                    .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)
+                    .padding(top = 8.dp)
                     .fillMaxWidth()
                     .glass(dockShape)
+                    .navigationBarsPadding()
                     .animateContentSize(),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
+                Box(Modifier.padding(top = 7.dp).size(36.dp, 5.dp).clip(CircleShape).background(Palette.ink.copy(alpha = 0.22f)))
                 if (coachOpen && !over) {
                     LeoPanel(
                         reply = leoReply,
@@ -326,7 +331,7 @@ fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: 
                         },
                     )
                 }
-                Row(Modifier.fillMaxWidth().height(80.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().height(80.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     // Your line: "Your move" in bold green, and what you have taken.
                     Column(Modifier.weight(1f).padding(start = 10.dp, end = 2.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         val green = if (Palette.dark) Color(0xFF5CCB94) else Color(0xFF1C7A4E)
@@ -662,26 +667,27 @@ private fun CoachOrb(
     }
 }
 
-/** Tilted / Flat beside the moves, as on the iPhone (BoardViewSwitch). */
+/** Tilted / Flat beside the moves, as on the iPhone (BoardViewSwitch): the one in use sits in a gilded capsule. */
 @Composable
 private fun TiltSwitch() {
     val shape = CircleShape
     Row(Modifier.fillMaxHeight().glass(shape).padding(3.dp), verticalAlignment = Alignment.CenterVertically) {
-        for ((label, tilted) in listOf("3D" to true, "2D" to false)) {
+        for ((label, tilted) in listOf("Tilted" to true, "Flat" to false)) {
             val on = Progress.tilted == tilted
-            Box(
+            Row(
                 Modifier
                     .fillMaxHeight()
                     .clip(shape)
-                    .background(if (on) Brush.verticalGradient(listOf(Palette.goldTop, Palette.goldFoot)) else Brush.linearGradient(listOf(Color.Transparent, Color.Transparent)))
+                    .then(if (on) Modifier.background(Palette.ink.copy(alpha = if (Palette.dark) 0.08f else 0.05f)).polishedEdge(shape, Edge.PILL) else Modifier)
                     .clickable { Progress.chooseTilted(tilted) }
-                    .padding(horizontal = 12.dp)
+                    .padding(horizontal = 10.dp)
                     .testTag(if (tilted) "game-tilted" else "game-flat"),
-                contentAlignment = Alignment.Center,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(label, style = Type.small.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (on) Palette.onMetal else Palette.inkSoft))
+                Icon(if (tilted) Icons.Filled.ViewInAr else Icons.Filled.GridView, null, tint = if (on) Palette.ink else Palette.inkSoft, modifier = Modifier.size(13.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(label, style = Type.small.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (on) Palette.ink else Palette.inkSoft))
             }
         }
     }
 }
-
