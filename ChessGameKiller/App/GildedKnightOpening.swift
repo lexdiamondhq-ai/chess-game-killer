@@ -1,15 +1,18 @@
 import AVFoundation
 import SwiftUI
 
-/// The opening as the app starts: "The Gilded Knight" (Alex's pick, 2026-11-30, on every open).
-/// The black-and-gold knight from the last shot of the intro film (Road to the Throne) stands in
-/// gold dust on dark marble; the camera pushes in slowly, light runs over the gold, BEAUTY OF
-/// CHESS rises above him, and the picture dissolves into Home. About 2.8 seconds.
+/// The opening as the app starts: "The Gilded Knight" (Alex's pick, 2026-11-30, on every open),
+/// born from lava (Alex, 2026-12-01). Lava glows in the cracks of a dark marble board, a tornado of
+/// embers spins, the black-and-gold knight of the intro film (Road to the Throne) forms inside it,
+/// the embers slow into a ring around him, "Beauty of Chess" rises above him in Royal script
+/// (Cormorant Garamond, Alex's pick), and the picture dissolves into Home. 3.1 seconds at most
+/// (Alex's limit), under a low lava rumble (the wind whoosh was cut at Alex's word).
 ///
 /// The launch screen is plain black (`LaunchDark`, `UILaunchScreen` in project.yml) and the film
 /// fades up from black, so the hand-off from iOS is seamless. A tap skips it. With Reduce Motion
-/// it is a short dissolve from black. The clip (opening-knight.mp4, 3 s, silent) is cut from
-/// intro-film/clips/end-A-knight-take2.mp4 with a slow push-in and a fade from black baked in.
+/// it is a short dissolve from black. The clip (opening-knight.mp4, 3.08 s, rumble baked in) is a
+/// Kling film from two stills of our knight, sped up and with a fade from black; the sources are in
+/// the project files under opening-animation/lava.
 struct GildedKnightOpening: View {
     /// Called once the picture has faded away (or was tapped away).
     var finished: () -> Void = {}
@@ -25,9 +28,10 @@ struct GildedKnightOpening: View {
 
     /// The beats, in seconds from the start.
     enum Beat {
-        static let titleRises = 0.9
-        static let titleLength = 0.8
-        static let dissolves = 2.3
+        /// Once the ember swirl has dropped below where the title sits.
+        static let titleRises = 1.7
+        static let titleLength = 0.6
+        static let dissolves = 2.6
         static let dissolveLength = 0.5
         /// With Reduce Motion: black, then a plain dissolve.
         static let stillDissolve = 0.4
@@ -36,8 +40,24 @@ struct GildedKnightOpening: View {
 
     static var url: URL? { Bundle.main.url(forResource: "opening-knight", withExtension: "mp4") }
 
+    /// The title's faces: Cormorant Garamond (OFL, App/Fonts), "of" in its italic.
+    static let titleFont = "CormorantGaramond-SemiBold"
+    static let titleItalicFont = "CormorantGaramond-MediumItalic"
+
+    /// Whether the opening covers the app as it starts. Tests and screenshots start on the app
+    /// itself; the tap tests pass `-openingOff YES`, so their first tap reaches Home.
+    static var showsOnLaunch: Bool {
+        !Welcome.isUnderTest && !UserDefaults.standard.bool(forKey: "openingOff")
+    }
+
+    /// Whether the film (and its rumble) plays as the app starts, in place of the welcome chime.
+    @MainActor static var playsFilm: Bool {
+        showsOnLaunch && !UIAccessibility.isReduceMotionEnabled && url != nil
+    }
+
     private static let gold = Color(hex: 0xE8C27A)
-    private static let paleGold = Color(hex: 0xF6E3B4)
+    private static let paleGold = Color(hex: 0xFBEFCB)
+    private static let deepGold = Color(hex: 0xB8893F)
 
     var body: some View {
         ZStack {
@@ -46,7 +66,7 @@ struct GildedKnightOpening: View {
             GeometryReader { geo in
                 titleWords
                     .frame(width: geo.size.width)
-                    .position(x: geo.size.width / 2, y: geo.size.height * 0.2 + 10 * (1 - title))
+                    .position(x: geo.size.width / 2, y: geo.size.height * 0.19 + 10 * (1 - title))
                     .opacity(title)
             }
         }
@@ -59,16 +79,22 @@ struct GildedKnightOpening: View {
         .onDisappear { player?.pause() }
     }
 
-    /// BEAUTY / OF CHESS in the carved face, gold, as on the intro film's last frame.
+    /// "Beauty / of Chess" in Royal script: Cormorant Garamond, "of" in its italic, as the
+    /// "Beauty of Chess" at the top of Home, in gold over a thin gold line.
     private var titleWords: some View {
-        VStack(spacing: 2) {
-            Text("BEAUTY")
-            Text("OF CHESS")
+        VStack(spacing: 10) {
+            VStack(spacing: -6) {
+                Text("Beauty")
+                (Text("of ").font(.custom(Self.titleItalicFont, size: 40)) + Text("Chess"))
+            }
+            .font(.custom(Self.titleFont, size: 50))
+            .tracking(0.5)
+            .foregroundStyle(LinearGradient(colors: [Self.paleGold, Self.gold, Self.deepGold],
+                                            startPoint: .top, endPoint: .bottom))
+            LinearGradient(colors: [.clear, Self.gold, .clear], startPoint: .leading, endPoint: .trailing)
+                .frame(width: 120, height: 1)
         }
-        .font(.custom(HomeCarvingFont.plain, size: 34))
-        .tracking(3)
-        .foregroundStyle(LinearGradient(colors: [Self.paleGold, Self.gold], startPoint: .top, endPoint: .bottom))
-        .shadow(color: .black.opacity(0.6), radius: 10, y: 2)
+        .shadow(color: .black.opacity(0.7), radius: 10, y: 2)
         .multilineTextAlignment(.center)
     }
 
@@ -77,10 +103,11 @@ struct GildedKnightOpening: View {
             try? await Task.sleep(for: .milliseconds(150))
             return finish(after: Beat.stillDissolve)
         }
-        // Silent: the welcome chime (ContentView) is the opening's sound, and the player's own
-        // music is never stopped.
+        // The lava rumble in the film is the opening's sound (the welcome chime waits it out,
+        // ContentView). The app's ambient sound session (SoundPlayer) mixes it with the player's
+        // own music and keeps it quiet under the silent switch; with sound off it is muted.
         let made = AVPlayer(url: url)
-        made.isMuted = true
+        made.isMuted = !SoundPlayer.shared.isEnabled
         made.actionAtItemEnd = .pause
         player = made
         made.play()

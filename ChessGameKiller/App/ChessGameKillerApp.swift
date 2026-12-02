@@ -72,7 +72,7 @@ struct ChessGameKillerApp: App {
 struct LaunchFade: ViewModifier {
     /// Tests and screenshots start on the app itself. The tap tests pass `-openingOff YES`, so
     /// their first tap reaches Home instead of skipping the opening.
-    @State private var covered = !Welcome.isUnderTest && !UserDefaults.standard.bool(forKey: "openingOff")
+    @State private var covered = GildedKnightOpening.showsOnLaunch
 
     func body(content: Content) -> some View {
         content
