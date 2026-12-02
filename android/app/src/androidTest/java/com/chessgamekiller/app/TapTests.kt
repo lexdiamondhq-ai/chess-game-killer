@@ -91,7 +91,7 @@ class TapTests {
         tap("tab-rooms")
         snap("09-rooms-dark")
         // A game by night: the Berserker's storm behind his card.
-        rule.onNodeWithTag("face-berserker").performScrollTo().performClick()
+        press("face-berserker")
         face()
         rule.onNodeWithTag("rival-card").assertIsDisplayed()
         snap("18-game-dark")
