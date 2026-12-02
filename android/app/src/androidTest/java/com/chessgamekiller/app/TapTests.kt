@@ -136,6 +136,7 @@ class TapTests {
         rule.waitUntil(15_000) {
             rule.onAllNodes(hasTestTag("game-status") and hasText("Your move")).fetchSemanticsNodes().isNotEmpty()
         }
+        tap("game-more")
         tap("resign")
         tap("resign-confirm")
         rule.onNodeWithTag("end-play-again").assertIsDisplayed()
@@ -187,7 +188,8 @@ class TapTests {
         tap("tab-rooms")
         rule.onNodeWithTag("face-hunter").performScrollTo().performClick()
         face()
-        rule.onNodeWithTag("leo-input").performScrollTo().assertIsDisplayed()
+        tap("coach-orb")
+        rule.onNodeWithTag("leo-input").assertIsDisplayed()
         rule.onNodeWithTag("leo-mic").assertIsDisplayed()
         snap("17-game-leo")
     }

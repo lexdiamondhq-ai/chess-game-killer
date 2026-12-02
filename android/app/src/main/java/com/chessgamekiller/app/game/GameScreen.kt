@@ -1,6 +1,26 @@
 package com.chessgamekiller.app.game
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.text.style.TextAlign
+import com.chessgamekiller.app.ui.Edge
+import com.chessgamekiller.app.ui.polishedEdge
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -184,110 +204,163 @@ fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: 
     DisposableEffect(Unit) { onDispose { com.chessgamekiller.app.show.RivalTheme.rest(800) } }
     BackHandler { rivalJob?.cancel(); onExit() }
 
+    var flipped by remember { mutableStateOf(!playWhite) }
+    var coachOpen by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
+    val lead = rivalLead(position, playWhite)
+
+    // The game as on the iPhone (ContentView): Home, the game's title and ••• in the bar; the
+    // rival's card above a board that runs edge to edge; the moves on glass under it beside the
+    // Tilted / Flat switch; and a floating glass dock with your line, Leo's orb and Undo and Flip.
     Box(Modifier.fillMaxSize().background(Palette.night)) {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .verticalScroll(rememberScrollState()),
-        ) {
-            // The rival across the board.
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+                Modifier.fillMaxWidth().height(54.dp).padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = { rivalJob?.cancel(); onExit() }, modifier = Modifier.testTag("game-back")) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Palette.ink)
-                }
-                RivalFrame(rival, 50.dp)
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(rival.title, style = Type.title.copy(fontSize = 22.sp, fontWeight = FontWeight.Normal))
-                    // What the rival says under its name, as on the iPhone: dark, cocky, turning as the fight turns.
-                    RivalWords(RivalTaunts.line(rival, gameNumber, game.moves.size, RivalMood.of(rivalLead(position, playWhite))), rival)
-                }
-            }
-
-            com.chessgamekiller.app.ui.GameBoard(
-                position = position,
-                flipped = !playWhite,
-                lastMove = game.lastMove,
-                arrows = leoReply?.arrows ?: emptyList(),
-                highlights = leoReply?.squares ?: emptySet(),
-                interactive = playerToMove && !thinking && !over,
-                onMove = ::play,
-                modifier = Modifier.padding(horizontal = 6.dp),
-            )
-
-            // You, across the board from the rival.
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    Modifier.size(36.dp).clip(CircleShape)
-                        .background(Brush.radialGradient(listOf(Palette.goldTop, Palette.goldFoot)))
-                        .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) { KnightGlyph(Modifier.size(18.dp, 22.dp)) }
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("You", style = Type.heading.copy(fontSize = 18.sp))
-                    Text(
-                        (if (playWhite) "White" else "Black") + " · " + (Progress.rating?.let { "Rating $it" } ?: "New"),
-                        style = Type.small.copy(fontSize = 12.sp),
-                    )
+                BarButton(Modifier.testTag("game-back"), onClick = { rivalJob?.cancel(); onExit() }) {
+                    Icon(Icons.Outlined.Home, contentDescription = "Home", tint = Palette.ink, modifier = Modifier.size(22.dp))
                 }
                 Text(
                     when {
-                        thinking -> "Thinking…"
-                        over -> statusText(game.status, resigned, playWhite, game.whiteWon)
-                        playerToMove -> "Your move"
-                        else -> ""
+                        over -> "Game over"
+                        game.moves.isEmpty() -> "New game"
+                        else -> "Move ${game.moves.size / 2 + 1}"
                     },
-                    style = Type.button.copy(fontSize = 14.sp, color = if (playerToMove && !over) Palette.gold else Palette.inkSoft),
-                    modifier = Modifier.testTag("game-status"),
+                    style = Type.button.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Palette.ink, fontFeatureSettings = "tnum"),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f).testTag("game-title"),
                 )
+                Box {
+                    BarButton(Modifier.testTag("game-more"), onClick = { menuOpen = true }) {
+                        Icon(Icons.Filled.MoreHoriz, contentDescription = "More", tint = Palette.ink, modifier = Modifier.size(22.dp))
+                    }
+                    DropdownMenu(menuOpen, onDismissRequest = { menuOpen = false }, containerColor = Palette.cardHigh) {
+                        // Resign comes first and is there from the start of the game (iPhone, 2026-11-12).
+                        DropdownMenuItem(
+                            text = { Text("Resign", style = Type.body.copy(color = Palette.bad)) },
+                            leadingIcon = { Icon(Icons.Filled.Flag, null, tint = Palette.bad) },
+                            enabled = !over && game.moves.isNotEmpty(),
+                            onClick = { menuOpen = false; confirmResign = true },
+                            modifier = Modifier.testTag("resign"),
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Analyze this position", style = Type.body) },
+                            leadingIcon = { Icon(Icons.Filled.Search, null, tint = Palette.ink) },
+                            onClick = { menuOpen = false; onAnalyze(game.position.fen) },
+                            modifier = Modifier.testTag("game-analyze"),
+                        )
+                        DropdownMenuItem(
+                            text = { Text("New game", style = Type.body) },
+                            leadingIcon = { Icon(Icons.Filled.Add, null, tint = Palette.ink) },
+                            onClick = { menuOpen = false; newGame() },
+                            modifier = Modifier.testTag("game-new"),
+                        )
+                    }
+                }
             }
 
-            // The moves so far.
-            MoveRibbon(game.moves.map { it.san }, Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
-
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            Column(
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
             ) {
-                QuietButton("Take back", enabled = game.moves.isNotEmpty() && !over, modifier = Modifier.weight(1f).testTag("take-back")) { takeBack() }
-                QuietButton("Analyze", modifier = Modifier.weight(1f).testTag("game-analyze")) { onAnalyze(game.position.fen) }
-                QuietButton("Resign", enabled = !over && game.moves.isNotEmpty(), modifier = Modifier.weight(1f).testTag("resign")) { confirmResign = true }
+                RivalCard(
+                    rival = rival,
+                    line = RivalTaunts.line(rival, gameNumber, game.moves.size, RivalMood.of(lead)),
+                    taken = takenBy(position, rivalWhite = !playWhite),
+                    active = thinking,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+                com.chessgamekiller.app.ui.GameBoard(
+                    position = position,
+                    flipped = flipped,
+                    lastMove = game.lastMove,
+                    arrows = leoReply?.arrows ?: emptyList(),
+                    highlights = leoReply?.squares ?: emptySet(),
+                    interactive = playerToMove && !thinking && !over,
+                    onMove = ::play,
+                )
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(44.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.weight(1f).fillMaxHeight().glass(CircleShape).padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
+                        MoveRibbon(game.moves.map { it.san })
+                    }
+                    TiltSwitch()
+                }
+                if (over) {
+                    GoldButton("Play again", modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("play-again")) { newGame() }
+                }
             }
 
-            Spacer(Modifier.height(12.dp))
-            if (!over) {
-                LeoPanel(
-                    reply = leoReply,
-                    busy = leoBusy,
-                    modifier = Modifier.padding(horizontal = 12.dp),
-                    onAsk = { said, typed ->
-                        if (leoBusy) return@LeoPanel
-                        leoBusy = true
-                        leoReply = LeoReply()
-                        val fen = game.position.fen
-                        scope.launch {
-                            leo.talk(
-                                fen = fen, said = said, typed = typed, reveal = true,
-                                talkContext = TalkContext.GAME,
-                                lastMove = game.lastMove?.uci, voice = true,
-                            ) { leoReply = it }
-                            leoBusy = false
+            // The dock: your line, Leo's orb, Undo and Flip on one floating pane of glass. The
+            // orb opens Leo in the same glass.
+            val dockShape = RoundedCornerShape(if (coachOpen) 30.dp else 40.dp)
+            Column(
+                Modifier
+                    .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)
+                    .fillMaxWidth()
+                    .glass(dockShape)
+                    .animateContentSize(),
+            ) {
+                if (coachOpen && !over) {
+                    LeoPanel(
+                        reply = leoReply,
+                        busy = leoBusy,
+                        modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp),
+                        onAsk = { said, typed ->
+                            if (leoBusy) return@LeoPanel
+                            leoBusy = true
+                            leoReply = LeoReply()
+                            val fen = game.position.fen
+                            scope.launch {
+                                leo.talk(
+                                    fen = fen, said = said, typed = typed, reveal = true,
+                                    talkContext = TalkContext.GAME,
+                                    lastMove = game.lastMove?.uci, voice = true,
+                                ) { leoReply = it }
+                                leoBusy = false
+                            }
+                        },
+                    )
+                }
+                Row(Modifier.fillMaxWidth().height(80.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    // Your line: "Your move" in bold green, and what you have taken.
+                    Column(Modifier.weight(1f).padding(start = 10.dp, end = 2.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        val green = if (Palette.dark) Color(0xFF5CCB94) else Color(0xFF1C7A4E)
+                        val words = when {
+                            over -> statusText(game.status, resigned, playWhite, game.whiteWon)
+                            thinking -> "${rival.title} is thinking"
+                            playerToMove && position.inCheck -> "Check. Your move"
+                            playerToMove -> "Your move"
+                            else -> ""
                         }
-                    },
-                )
-            } else {
-                GoldButton("Play again", modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("play-again")) { newGame() }
+                        Text(
+                            words,
+                            style = Type.button.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = if (playerToMove && !over) green else green.copy(alpha = 0.6f)),
+                            maxLines = 2,
+                            modifier = Modifier.testTag("game-status"),
+                        )
+                        Taken(takenBy(position, rivalWhite = playWhite), lead = -lead)
+                    }
+                    CoachOrb(
+                        rival = rival,
+                        thinking = thinking,
+                        over = over,
+                        won = game.whiteWon?.let { it == playWhite } ?: (if (resigned) false else null),
+                        share = (0.5f - lead * 0.04f).coerceIn(0.05f, 0.95f),
+                        open = coachOpen,
+                        onClick = { coachOpen = !coachOpen },
+                        modifier = Modifier.padding(horizontal = 6.dp),
+                    )
+                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        DockButton("Undo", Icons.AutoMirrored.Filled.Undo, enabled = game.moves.isNotEmpty() && !over, modifier = Modifier.testTag("take-back")) { takeBack() }
+                        DockButton("Flip", Icons.Filled.SwapVert, modifier = Modifier.testTag("game-flip")) { flipped = !flipped }
+                    }
+                }
             }
-            Spacer(Modifier.height(24.dp))
         }
     }
 
@@ -440,6 +513,174 @@ private fun MoveRibbon(moves: List<String>, modifier: Modifier = Modifier) {
                 }
                 .testTag("move-list"),
         )
+    }
+}
+
+/** The pieces the side took, from what is missing on the board: the rival's or yours. */
+private fun takenBy(position: com.chessgamekiller.chess.Position, rivalWhite: Boolean): List<Char> {
+    val start = mapOf('p' to 8, 'n' to 2, 'b' to 2, 'r' to 2, 'q' to 1)
+    val left = HashMap<Char, Int>()
+    for (sq in 0..63) {
+        val c = position[sq]
+        if (c == '.') continue
+        // The pieces of the other side are the ones this side takes.
+        if (c.isUpperCase() != rivalWhite) left[c.lowercaseChar()] = (left[c.lowercaseChar()] ?: 0) + 1
+    }
+    return listOf('q', 'r', 'b', 'n', 'p').flatMap { k ->
+        val gone = (start.getValue(k) - (left[k] ?: 0)).coerceAtLeast(0)
+        List(gone) { if (rivalWhite) k else k.uppercaseChar() }
+    }
+}
+
+/** A side's taken pieces, small, and its lead in pawns. */
+@Composable
+private fun Taken(pieces: List<Char>, lead: Int, modifier: Modifier = Modifier) {
+    if (pieces.isEmpty() && lead <= 0) return
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy((-4).dp)) {
+        for (c in pieces) Image(painterResource(com.chessgamekiller.app.ui.pieceDrawable(c)), null, modifier = Modifier.size(15.dp))
+        if (lead > 0) Text("  +$lead", style = Type.small.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Palette.inkSoft))
+    }
+}
+
+/** The iPhone's glass pane: a frosted body and the gilded edge every pane wears. */
+private fun Modifier.glass(shape: androidx.compose.ui.graphics.Shape, edge: Edge = Edge.GLASS): Modifier =
+    this
+        .shadow(if (Palette.dark) 0.dp else 10.dp, shape, ambientColor = Color.Black.copy(alpha = 0.12f), spotColor = Color.Black.copy(alpha = 0.12f))
+        .clip(shape)
+        .background(if (Palette.dark) Color(0xCC1C1612) else Color(0xE6FFFFFF))
+        .polishedEdge(shape, edge)
+
+/** A round glass button in the bar. */
+@Composable
+private fun BarButton(modifier: Modifier = Modifier, onClick: () -> Unit, content: @Composable () -> Unit) {
+    Box(
+        modifier.size(44.dp).glass(CircleShape).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { content() }
+}
+
+/**
+ * The rival's card above the board (ExecutivePlate): its coin, its name with what it has taken,
+ * and its words under it in its own letters. On the dark looks its film and weather show behind
+ * it; while it thinks it wears the bright gold edge.
+ */
+@Composable
+private fun RivalCard(rival: Rival, line: String, taken: List<Char>, active: Boolean, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(22.dp)
+    Box(
+        modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 76.dp)
+            .glass(shape, if (active) Edge.LIT else Edge.GLASS)
+            .testTag("rival-card"),
+    ) {
+        if (Palette.dark) com.chessgamekiller.app.show.RivalCardBackdrop(rival, Modifier.matchParentSize())
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            RivalFrame(rival, 40.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        rival.title,
+                        style = Type.button.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = if (Palette.dark) Color.White else Palette.ink),
+                        maxLines = 1,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Taken(taken, lead = 0)
+                }
+                RivalWords(line, rival)
+            }
+        }
+    }
+}
+
+/** A dock control: its icon with its name under it. */
+@Composable
+private fun DockButton(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+    val ink = if (enabled) Palette.ink else Palette.inkFaint.copy(alpha = 0.35f)
+    Column(
+        modifier
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+            .defaultMinSize(minWidth = 52.dp, minHeight = 56.dp)
+            .padding(horizontal = 4.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(24.dp))
+        Spacer(Modifier.height(4.dp))
+        Text(title, style = Type.small.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = ink), maxLines = 1)
+    }
+}
+
+/**
+ * Leo's orb in the dock (CoachOrb): a gauge round it with your share of the game in gold, the
+ * rival's in grey, meeting at the tick at the top when it is even; inside, sparkles, the rival's
+ * coin breathing while it thinks, or the result once the game is over. A tap opens Leo.
+ */
+@Composable
+private fun CoachOrb(
+    rival: Rival, thinking: Boolean, over: Boolean, won: Boolean?, share: Float, open: Boolean,
+    onClick: () -> Unit, modifier: Modifier = Modifier,
+) {
+    val accent = Palette.gold
+    val shown by androidx.compose.animation.core.animateFloatAsState(if (over) (if (won == true) 1f else if (won == false) 0f else 0.5f) else share, label = "share")
+    val breath = androidx.compose.animation.core.rememberInfiniteTransition(label = "breath")
+    val pulse by breath.animateFloat(
+        0.92f, 1.06f,
+        androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1100), androidx.compose.animation.core.RepeatMode.Reverse),
+        label = "pulse",
+    )
+    val faint = Palette.ink
+    Box(
+        modifier
+            .size(68.dp)
+            .clip(CircleShape)
+            .background(faint.copy(alpha = if (Palette.dark) 0.055f else 0.04f))
+            .border(0.75.dp, Brush.linearGradient(listOf(accent.copy(alpha = if (open) 0.8f else 0.35f), faint.copy(alpha = 0.08f))), CircleShape)
+            .clickable(onClick = onClick)
+            .testTag("coach-orb"),
+        contentAlignment = Alignment.Center,
+    ) {
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize().padding(1.75.dp)) {
+            val stroke = 3.5.dp.toPx()
+            val inset = stroke / 2
+            val arc = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke)
+            drawCircle(faint.copy(alpha = 0.3f), radius = size.minDimension / 2 - inset, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
+            // Yours fills from the bottom, clockwise.
+            drawArc(accent, 90f, 360f * shown, false, Offset(inset, inset), arc, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
+            drawLine(faint.copy(alpha = 0.8f), Offset(size.width / 2, -1.5f), Offset(size.width / 2, stroke + 1.5f), 1.dp.toPx())
+        }
+        when {
+            thinking -> Box(Modifier.size(36.dp).graphicsLayer { scaleX = pulse; scaleY = pulse }) { RivalFrame(rival, 36.dp) }
+            over && won == true -> Text("♛", style = Type.title.copy(fontSize = 24.sp, color = accent))
+            over && won == false -> Icon(Icons.Filled.Flag, null, tint = Palette.ink.copy(alpha = 0.85f), modifier = Modifier.size(22.dp))
+            over -> Text("½", style = Type.title.copy(fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Palette.inkSoft))
+            else -> Icon(Icons.Filled.AutoAwesome, null, tint = accent, modifier = Modifier.size(22.dp))
+        }
+    }
+}
+
+/** Tilted / Flat beside the moves, as on the iPhone (BoardViewSwitch). */
+@Composable
+private fun TiltSwitch() {
+    val shape = CircleShape
+    Row(Modifier.fillMaxHeight().glass(shape).padding(3.dp), verticalAlignment = Alignment.CenterVertically) {
+        for ((label, tilted) in listOf("3D" to true, "2D" to false)) {
+            val on = Progress.tilted == tilted
+            Box(
+                Modifier
+                    .fillMaxHeight()
+                    .clip(shape)
+                    .background(if (on) Brush.verticalGradient(listOf(Palette.goldTop, Palette.goldFoot)) else Brush.linearGradient(listOf(Color.Transparent, Color.Transparent)))
+                    .clickable { Progress.chooseTilted(tilted) }
+                    .padding(horizontal = 12.dp)
+                    .testTag(if (tilted) "game-tilted" else "game-flat"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(label, style = Type.small.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (on) Palette.onMetal else Palette.inkSoft))
+            }
+        }
     }
 }
 
