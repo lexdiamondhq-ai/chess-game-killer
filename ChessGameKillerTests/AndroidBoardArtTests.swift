@@ -21,17 +21,20 @@ final class AndroidBoardArtTests: XCTestCase {
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         var sets: [String: Any] = [:]
         var sides: [String: Any] = [:]
-        for set in PieceSet.allCases {
+        var nextID = 1
+        // The six sets on the gilded board, and Home's clay pieces (its board of the day).
+        let looks: [(String, SculptedLook)] = PieceSet.allCases.map { ($0.rawValue, $0.dress(.gilded)) } + [("clay", .clay)]
+        for (setName, look) in looks {
             var pieces: [String: Any] = [:]
             for flipped in [false, true] {
-                let (scene, window) = try stage(look: set.dress(.gilded))
+                let (scene, window) = try stage(look: look)
                 let size = scene.view.bounds.size
                 let side = flipped ? "black" : "white"
                 // The empty board, with its files and ranks.
                 scene.apply(SculptedBoardState(pieces: [], flipped: flipped, showsCoordinates: true), animated: false)
                 settle()
                 let board = try XCTUnwrap(scene.still(from: scene.camera, size: size, scale: Self.scale))
-                if set == .stone {
+                if setName == PieceSet.stone.rawValue {
                     try png(board, out.appendingPathComponent("board_\(side).png"))
                     sides[side] = layout(scene.camera, size: size)
                 }
@@ -42,7 +45,11 @@ final class AndroidBoardArtTests: XCTestCase {
                 for color in [Piece.Color.white, .black] {
                     for kind in [Piece.Kind.king, .queen, .rook, .bishop, .knight, .pawn] {
                         let piece = Piece(kind, color: color, square: Self.home)
-                        let state = SculptedBoardState(pieces: [PlacedPiece(id: 1, piece: piece)], flipped: flipped,
+                        // A new piece each time, on a cleared board, so the scene makes it afresh.
+                        scene.apply(SculptedBoardState(pieces: [], flipped: flipped, showsCoordinates: false), animated: false)
+                        settle()
+                        nextID += 1
+                        let state = SculptedBoardState(pieces: [PlacedPiece(id: nextID, piece: piece)], flipped: flipped,
                                                        showsCoordinates: false)
                         scene.apply(state, animated: false)
                         settle()
@@ -50,7 +57,7 @@ final class AndroidBoardArtTests: XCTestCase {
                         let hidden = hideAllButPieces(scene)
                         let alone = try XCTUnwrap(scene.still(from: scene.camera, size: size, scale: Self.scale))
                         hidden.forEach { $0.isHidden = false }
-                        let name = "\(set.rawValue)_\(color == .white ? "w" : "b")\(letter(kind))_\(side)"
+                        let name = "\(setName)_\(color == .white ? "w" : "b")\(letter(kind))_\(side)"
                         let (sprite, origin) = try XCTUnwrap(cutOut(piece: alone, onBoard: onBoard, bare: bare))
                         try png(sprite, out.appendingPathComponent("\(name.lowercased()).png"))
                         pieces[name.lowercased()] = [
@@ -61,7 +68,7 @@ final class AndroidBoardArtTests: XCTestCase {
                 }
                 window.isHidden = true
             }
-            sets[set.rawValue] = pieces
+            sets[setName] = pieces
         }
         let info: [String: Any] = [
             "width": Double(Self.side * Self.scale),
