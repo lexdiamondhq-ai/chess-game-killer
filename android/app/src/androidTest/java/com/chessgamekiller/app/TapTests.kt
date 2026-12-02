@@ -118,7 +118,8 @@ class TapTests {
     @Test fun theGoldKnightPlaysTheRivalUpNext() {
         tap("bar-play")
         rule.onNodeWithTag("rival-welcome").assertIsDisplayed()
-        rule.onNodeWithTag("rival-welcome-name").assertExists()
+        // The name sits inside the welcome's tap-to-skip area, which merges what it holds.
+        rule.onNodeWithTag("rival-welcome-name", useUnmergedTree = true).assertIsDisplayed()
         snap("09-rival-welcome")
         face()
         rule.onNodeWithTag("board").assertIsDisplayed()

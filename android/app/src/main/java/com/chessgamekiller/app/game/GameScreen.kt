@@ -576,7 +576,8 @@ private fun RivalCard(rival: Rival, line: String, taken: List<Char>, active: Boo
     ) {
         if (Palette.dark) com.chessgamekiller.app.show.RivalCardBackdrop(rival, Modifier.matchParentSize())
         Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            RivalFrame(rival, 40.dp)
+            // Its bronze coin, as on the iPhone's card.
+            Image(painterResource(rival.portrait), null, modifier = Modifier.size(40.dp))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

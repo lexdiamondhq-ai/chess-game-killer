@@ -45,9 +45,9 @@ val Rival.weather: Weather get() = when (this) {
 
 /** The slice of the rival's film behind its card. */
 val Rival.card: Int get() = when (this) {
-    Rival.CUB -> R.drawable.rival_1000s_card; Rival.HUNTER -> R.drawable.rival_1200s_card
-    Rival.BERSERKER -> R.drawable.rival_1600s_card; Rival.LIONHEART -> R.drawable.rival_2000s_card
-    Rival.ASHEN_KING -> R.drawable.rival_masters_card
+    Rival.CUB -> R.drawable.rival_1000s_strip; Rival.HUNTER -> R.drawable.rival_1200s_strip
+    Rival.BERSERKER -> R.drawable.rival_1600s_strip; Rival.LIONHEART -> R.drawable.rival_2000s_strip
+    Rival.ASHEN_KING -> R.drawable.rival_masters_strip
 }
 
 /**
