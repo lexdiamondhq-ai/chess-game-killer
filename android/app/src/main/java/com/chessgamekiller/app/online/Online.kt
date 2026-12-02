@@ -136,15 +136,15 @@ object Online {
     /** Checks in with the directory: your @username, and the name friends see. */
     suspend fun checkIn() {
         val o = PlayServer.friends("me", body().apply { if (name.isNotBlank()) put("name", name) })
-        setUsername(o.optJSONObject("you")?.optStringOrNull("username"))
+        storeUsername(o.optJSONObject("you")?.optStringOrNull("username"))
     }
 
     suspend fun claim(wanted: String) {
         val o = PlayServer.friends("claim", body().put("username", wanted.trim().removePrefix("@")).apply { if (name.isNotBlank()) put("name", name) })
-        setUsername(o.optJSONObject("you")?.optStringOrNull("username"))
+        storeUsername(o.optJSONObject("you")?.optStringOrNull("username"))
     }
 
-    private fun setUsername(value: String?) {
+    private fun storeUsername(value: String?) {
         username = value
         prefs.edit().putString("username", value).apply()
     }
