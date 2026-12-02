@@ -105,8 +105,10 @@ jobs:
           accountId: ${{ env.CF_ACCOUNT_ID }}
           workingDirectory: play
           wranglerVersion: "4"
-      - name: Hand the phone-alert key to the worker
-        # Optional: APNS_KEY (the .p8 file's text), APNS_KEY_ID and APNS_TEAM_ID. Without them no alerts are sent.
+      - name: Hand the phone-alert keys to the worker
+        # Optional. iPhones: APNS_KEY (the .p8 file's text), APNS_KEY_ID and APNS_TEAM_ID.
+        # Android phones: FCM_SERVICE_ACCOUNT (the Firebase service-account key's JSON text).
+        # Without them no alerts are sent to that kind of phone.
         if: steps.secrets.outputs.ready == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -114,17 +116,26 @@ jobs:
           APNS_KEY: ${{ secrets.APNS_KEY }}
           APNS_KEY_ID: ${{ secrets.APNS_KEY_ID }}
           APNS_TEAM_ID: ${{ secrets.APNS_TEAM_ID }}
+          FCM_SERVICE_ACCOUNT: ${{ secrets.FCM_SERVICE_ACCOUNT }}
         shell: bash
         working-directory: play
         run: |
-          if [ -z "$APNS_KEY" ] || [ -z "$APNS_KEY_ID" ] || [ -z "$APNS_TEAM_ID" ]; then
-            echo "::notice::Phone alerts are off: set the APNS_KEY, APNS_KEY_ID and APNS_TEAM_ID secrets to turn them on."
-            exit 0
+          echo '{}' > /tmp/alerts.json
+          if [ -n "$APNS_KEY" ] && [ -n "$APNS_KEY_ID" ] && [ -n "$APNS_TEAM_ID" ]; then
+            jq --arg key "$APNS_KEY" --arg id "$APNS_KEY_ID" --arg team "$APNS_TEAM_ID" \
+              '. + {APNS_KEY: $key, APNS_KEY_ID: $id, APNS_TEAM_ID: $team}' /tmp/alerts.json > /tmp/alerts.next && mv /tmp/alerts.next /tmp/alerts.json
+          else
+            echo "::notice::iPhone alerts are off: set the APNS_KEY, APNS_KEY_ID and APNS_TEAM_ID secrets to turn them on."
           fi
-          jq -n --arg key "$APNS_KEY" --arg id "$APNS_KEY_ID" --arg team "$APNS_TEAM_ID" \
-            '{APNS_KEY: $key, APNS_KEY_ID: $id, APNS_TEAM_ID: $team}' > /tmp/apns.json
-          npx --yes wrangler@4 secret bulk /tmp/apns.json
-          rm -f /tmp/apns.json
+          if [ -n "$FCM_SERVICE_ACCOUNT" ]; then
+            jq --arg fcm "$FCM_SERVICE_ACCOUNT" '. + {FCM_SERVICE_ACCOUNT: $fcm}' /tmp/alerts.json > /tmp/alerts.next && mv /tmp/alerts.next /tmp/alerts.json
+          else
+            echo "::notice::Android alerts are off: set the FCM_SERVICE_ACCOUNT secret to turn them on."
+          fi
+          if [ "$(jq 'length' /tmp/alerts.json)" -gt 0 ]; then
+            npx --yes wrangler@4 secret bulk /tmp/alerts.json
+          fi
+          rm -f /tmp/alerts.json
       - name: Play a game on the live server
         if: steps.secrets.outputs.ready == 'true'
         env:

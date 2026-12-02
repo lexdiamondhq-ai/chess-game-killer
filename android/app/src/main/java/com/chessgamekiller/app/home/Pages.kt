@@ -97,6 +97,15 @@ fun RoomsPage(actions: HomeActions) {
     val context = LocalContext.current
     val games = remember { Classics.all(context) }
     Page("Rooms", "page-rooms") {
+        SectionTitle("Play people", note = com.chessgamekiller.app.online.Online.username?.let { "@$it" })
+        Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().card(padding = 16.dp, glow = Palette.rose), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Friends on iPhone or Android, or someone new online.", style = Type.small)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Pill("Challenge a friend", main = true, modifier = Modifier.testTag("rooms-challenge")) { actions.people("challenge") }
+                Pill("Play online", modifier = Modifier.testTag("rooms-online")) { actions.people("lobby") }
+            }
+            Pill("Your games and challenges", modifier = Modifier.testTag("rooms-people")) { actions.people("hub") }
+        }
         SectionTitle("The rivals' hall", note = "${Progress.beaten.size} of ${Rival.entries.size} beaten")
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             for (rival in Rival.entries) {

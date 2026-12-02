@@ -23,6 +23,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import com.chessgamekiller.app.online.Online
+import com.chessgamekiller.app.online.PlayServer
+import kotlinx.coroutines.runBlocking
 
 /**
  * Real taps on the real screens: each test taps what a player taps and checks what happens next.
@@ -245,5 +248,39 @@ class TapTests {
         press("door-dna")
         waitForTag("dna-page")
         snap("29-chess-dna")
+    }
+
+    /**
+     * A real game on the live server, as an iPhone friend would play it: Android makes the challenge,
+     * a second player (the test, standing in for the iPhone) joins by the code, and the moves go both ways.
+     */
+    @Test fun playAFriendFromAndroid() {
+        press("home-friends")
+        waitForTag("people-hub")
+        snap("30-play-people")
+        press("people-challenge")
+        waitForTag("people-challenge-page")
+        press("side-white")
+        snap("31-challenge")
+        press("challenge-link")
+        waitForTag("friend-code", 20_000)
+        snap("32-challenge-waiting")
+        val code = Online.games.first().code
+
+        // The friend joins from "another phone" and plays Black.
+        val friendKey = "f".repeat(31) + "1"
+        val friend = runBlocking { PlayServer.join(code, "Test friend", friendKey) }
+        waitForText("Your move", 20_000)
+        tap("square-e2"); tap("square-e4")
+        waitForText("Their move", 20_000)
+        runBlocking { PlayServer.move(code, "e7e5", 1, friend.token) }
+        rule.waitUntil(20_000) {
+            rule.onAllNodes(hasText("e5", substring = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() &&
+                rule.onAllNodes(hasText("Your move"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        snap("33-friend-game")
+        runBlocking { PlayServer.act(code, "resign", friend.token) }
+        waitForText("You won", 20_000)
+        snap("34-friend-game-won")
     }
 }
