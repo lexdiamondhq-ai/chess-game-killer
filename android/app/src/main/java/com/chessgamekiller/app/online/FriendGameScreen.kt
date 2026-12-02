@@ -240,7 +240,7 @@ fun FriendGameScreen(code: String, onExit: () -> Unit, onOpen: (String) -> Unit,
             }
 
             Plate(s, them, tick, seat = seat)
-            ChessBoard(
+            com.chessgamekiller.app.ui.GameBoard(
                 position = position,
                 flipped = seat == "black",
                 lastMove = lastMove,

@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -85,6 +86,9 @@ private fun Page(title: String, tag: String, content: @Composable ColumnScope.()
 
 @Composable
 fun LearnPage(actions: HomeActions) {
+    // "The Maze That Remembers" plays once, the first time Learn opens, as on the iPhone.
+    val context = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.runtime.LaunchedEffect(Unit) { com.chessgamekiller.app.show.Show.once(context, "learn-film") }
     Page("Learn", "page-learn") {
         com.chessgamekiller.app.learn.LearnTab(open = actions.learn, askLeo = actions.askLeo)
     }
@@ -170,11 +174,17 @@ fun YouPage() {
         Choices(SideChoice.entries.map { it.label }, SideChoice.entries.indexOf(Progress.side), "side") {
             Progress.chooseSide(SideChoice.entries[it])
         }
+        SectionTitle("Board")
+        Choices(listOf("Tilted", "Flat"), if (Progress.tilted) 0 else 1, "board") { Progress.chooseTilted(it == 0) }
+        SectionTitle("Pieces", note = Progress.pieceSet.title)
+        PieceSets()
         SectionTitle("Sound")
         Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().card(padding = 4.dp)) {
             Toggle("Board sounds", "Wooden pieces on every move", Progress.soundsOn, "toggle-sounds") { Progress.chooseSounds(it) }
             Box(Modifier.padding(horizontal = 14.dp).fillMaxWidth().height(0.7.dp).background(Palette.line))
             Toggle("Home music", "\"The Long Winter\" on Today", Progress.musicOn, "toggle-music") { Progress.chooseMusic(it) }
+            Box(Modifier.padding(horizontal = 14.dp).fillMaxWidth().height(0.7.dp).background(Palette.line))
+            Toggle("Rival themes", "Each rival's music under the game", Progress.themesOn, "toggle-themes") { Progress.chooseThemes(it) }
         }
         SectionTitle("About")
         Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().card(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -199,7 +209,7 @@ private fun Choices(labels: List<String>, selected: Int, tag: String, onPick: (I
     val shape = RoundedCornerShape(50)
     Row(
         Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(shape).background(Palette.card)
-            .border(0.8.dp, Palette.gold.copy(alpha = 0.4f), shape).padding(4.dp),
+            .border(com.chessgamekiller.app.ui.Polish.width(com.chessgamekiller.app.ui.Edge.WELL), com.chessgamekiller.app.ui.Polish.edge(com.chessgamekiller.app.ui.Edge.WELL), shape).padding(4.dp),
     ) {
         labels.forEachIndexed { i, label ->
             val on = i == selected
@@ -230,5 +240,48 @@ private fun Toggle(title: String, detail: String, on: Boolean, tag: String, onCh
             checked = on, onCheckedChange = onChange,
             colors = SwitchDefaults.colors(checkedTrackColor = Palette.gold, checkedThumbColor = Color.White),
         )
+    }
+}
+
+/**
+ * The six piece sets of the tilted board, as the iPhone's Settings > Pieces: each set's knight on
+ * the gilded stone, its name and what it is made of; the chosen one lit in gold.
+ */
+@Composable
+private fun PieceSets() {
+    val tiles = mapOf(
+        com.chessgamekiller.app.ui.PieceSet.STONE to com.chessgamekiller.app.R.drawable.pieceset_stone,
+        com.chessgamekiller.app.ui.PieceSet.BLACK_PEARL to com.chessgamekiller.app.R.drawable.pieceset_blackpearl,
+        com.chessgamekiller.app.ui.PieceSet.JADE to com.chessgamekiller.app.R.drawable.pieceset_jade,
+        com.chessgamekiller.app.ui.PieceSet.CRYSTAL to com.chessgamekiller.app.R.drawable.pieceset_crystal,
+        com.chessgamekiller.app.ui.PieceSet.SOVEREIGN to com.chessgamekiller.app.R.drawable.pieceset_sovereign,
+        com.chessgamekiller.app.ui.PieceSet.PORCELAIN to com.chessgamekiller.app.R.drawable.pieceset_porcelain,
+    )
+    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        for (row in tiles.entries.chunked(3)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                for ((set, tile) in row) {
+                    val on = Progress.pieceSet == set
+                    val shape = RoundedCornerShape(18.dp)
+                    Column(
+                        Modifier.weight(1f).clip(shape).background(Palette.card)
+                            .border(if (on) 1.5.dp else 0.8.dp, if (on) Palette.gold else Palette.gold.copy(alpha = 0.3f), shape)
+                            .clickable { Progress.choosePieceSet(set) }
+                            .padding(bottom = 10.dp)
+                            .testTag("pieces-${set.id.lowercase()}"),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        androidx.compose.foundation.Image(
+                            androidx.compose.ui.res.painterResource(tile), null,
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            modifier = Modifier.fillMaxWidth().aspectRatio(1f),
+                        )
+                        Text(set.title, style = Type.button.copy(fontSize = 13.sp, color = if (on) Palette.gold else Palette.ink), maxLines = 1,
+                            modifier = Modifier.padding(top = 8.dp, start = 6.dp, end = 6.dp))
+                    }
+                }
+            }
+        }
+        Text(Progress.pieceSet.blurb, style = Type.small, modifier = Modifier.padding(start = 4.dp))
     }
 }

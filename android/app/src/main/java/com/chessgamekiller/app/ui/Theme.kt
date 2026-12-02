@@ -29,6 +29,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontVariation
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.chessgamekiller.app.R
@@ -93,8 +96,29 @@ object Fonts {
         Font(R.font.geist_semibold, FontWeight.SemiBold),
         Font(R.font.geist_bold, FontWeight.Bold),
     )
-    /** The display serif for names and headings. */
-    val display = FontFamily.Serif
+    /**
+     * The display serif for names and headings: the iPhone draws them in its own serif (New York);
+     * Source Serif 4 (SIL OFL) is its nearest open match, in the same weights.
+     */
+    @OptIn(ExperimentalTextApi::class)
+    val display = FontFamily(
+        listOf(400 to FontWeight.Normal, 500 to FontWeight.Medium, 600 to FontWeight.SemiBold, 700 to FontWeight.Bold).flatMap { (w, weight) ->
+            listOf(FontStyle.Normal, FontStyle.Italic).map { style ->
+                Font(R.font.source_serif, weight, style, variationSettings = FontVariation.Settings(FontVariation.weight(w)))
+            }
+        },
+    )
+    /** Royal script: Cormorant Garamond (SIL OFL), "of" in its italic, for the app's name. */
+    val royal = FontFamily(
+        Font(R.font.cormorant_semibold, FontWeight.SemiBold),
+        Font(R.font.cormorant_medium_italic, FontWeight.Medium, FontStyle.Italic),
+    )
+    /** Cinzel Decorative (SIL OFL): the name carved into Home's marble. */
+    val decorative = FontFamily(Font(R.font.cinzel_decorative_bold, FontWeight.Bold))
+    /** New Rocker (SIL OFL): the rivals' own hand, for their taunts. */
+    val rocker = FontFamily(Font(R.font.new_rocker, FontWeight.Normal))
+    /** Creepster (SIL OFL): the Ashen King's dripping blood-red words. */
+    val creepster = FontFamily(Font(R.font.creepster, FontWeight.Normal))
 }
 
 object Type {
@@ -152,12 +176,56 @@ fun QuietButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = 
     TextButton(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.border(1.dp, Palette.gold.copy(alpha = if (enabled) 0.55f else 0.2f), shape).defaultMinSize(minHeight = 44.dp),
+        modifier = modifier.border(Polish.width(Edge.PILL), if (enabled) Polish.edge(Edge.PILL) else Brush.linearGradient(listOf(Palette.gold.copy(alpha = 0.2f), Palette.gold.copy(alpha = 0.2f))), shape).defaultMinSize(minHeight = 44.dp),
         shape = shape,
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
         colors = ButtonDefaults.textButtonColors(contentColor = Palette.ink, disabledContentColor = Palette.inkFaint),
     ) { Text(text, style = Type.button.copy(fontSize = 14.sp)) }
 }
+
+/** What a gilded edge is for (Views/Polish.swift, the Rich finish Alex picked). */
+enum class Edge(val scale: Float) {
+    /** A card or a row at rest. */
+    CARD(1f),
+    /** A pane of the app's glass: a bar, the dock. */
+    GLASS(0.8f),
+    /** The one thing to look at: your move, a selected choice. It glows. */
+    LIT(1.25f),
+    /** A small pill or chip. */
+    PILL(0.9f),
+    /** A well or a choice set into a card. */
+    WELL(0.55f),
+}
+
+/**
+ * The app's finish, as on the iPhone: one gilded edge every card, bar and pane wears. Light
+ * falls from the top left, so the line is brightest there, thins through the middle, and catches
+ * again at the far corner.
+ */
+object Polish {
+    fun catchLight(dark: Boolean = Palette.dark) = Color(if (dark) 0xFFFBE6B0 else 0xFFD9A94E)
+    fun base(dark: Boolean = Palette.dark) = Color(if (dark) 0xFFE8C27A else 0xFFB7832E)
+    fun deep(dark: Boolean = Palette.dark) = Color(if (dark) 0xFFA8793A else 0xFF8A5F1E)
+
+    fun edge(edge: Edge, dark: Boolean = Palette.dark): Brush {
+        val room = if (dark) 1f else 1.12f
+        val c = minOf(1f, 0.95f * edge.scale * room)
+        val m = minOf(1f, 0.32f * edge.scale * room)
+        val f = minOf(1f, 0.62f * edge.scale * room)
+        return Brush.linearGradient(
+            0f to catchLight(dark).copy(alpha = c), 0.38f to base(dark).copy(alpha = m),
+            0.66f to deep(dark).copy(alpha = m), 1f to base(dark).copy(alpha = f),
+            start = androidx.compose.ui.geometry.Offset.Zero, end = androidx.compose.ui.geometry.Offset.Infinite,
+        )
+    }
+
+    fun width(edge: Edge) = if (edge == Edge.LIT) 1.25.dp else 1.dp
+}
+
+/** Lays the gilded edge on, in [shape]; a lit edge also glows. */
+fun Modifier.polishedEdge(shape: androidx.compose.ui.graphics.Shape, edge: Edge = Edge.CARD): Modifier =
+    (if (edge == Edge.LIT) this.shadow(10.dp, shape, ambientColor = Polish.base(), spotColor = Polish.base()) else this)
+        .border(Polish.width(edge), Polish.edge(edge), shape)
 
 /** A Home card: its body a shade off the page, a gilded hairline edge, a soft lift by day. */
 fun Modifier.card(padding: androidx.compose.ui.unit.Dp = 16.dp, radius: androidx.compose.ui.unit.Dp = 24.dp, glow: Color? = null): Modifier {
@@ -167,7 +235,7 @@ fun Modifier.card(padding: androidx.compose.ui.unit.Dp = 16.dp, radius: androidx
         .clip(shape)
         .background(Palette.card)
         .then(if (glow != null) Modifier.background(Brush.radialGradient(listOf(glow.copy(alpha = if (Palette.dark) 0.16f else 0.11f), Color.Transparent), center = androidx.compose.ui.geometry.Offset.Zero, radius = 700f)) else Modifier)
-        .border(0.8.dp, Brush.verticalGradient(listOf(Palette.gold.copy(alpha = 0.75f), Palette.gold.copy(alpha = 0.22f))), shape)
+        .border(Polish.width(Edge.CARD), Polish.edge(Edge.CARD), shape)
         .padding(padding)
 }
 
@@ -196,7 +264,7 @@ fun Pill(text: String, modifier: Modifier = Modifier, main: Boolean = false, ico
         .then(
             if (main) Modifier.background(Brush.verticalGradient(listOf(Palette.goldTop, Palette.goldFoot)), shape)
                 .border(0.75.dp, Color.White.copy(alpha = 0.35f), shape)
-            else Modifier.border(1.dp, Palette.gold.copy(alpha = 0.7f), shape),
+            else Modifier.border(Polish.width(Edge.PILL), Polish.edge(Edge.PILL), shape),
         )
         .clickable(onClick = onClick)
         .padding(horizontal = if (main) 16.dp else 14.dp, vertical = 7.dp)

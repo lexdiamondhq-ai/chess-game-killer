@@ -91,6 +91,9 @@ fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: 
     /** The result is counted once per game, for your rating and the rivals you've beaten. */
     var recorded by remember { mutableStateOf(false) }
 
+    /** Which game this is, so the rival's lines start somewhere new and its theme from the top. */
+    var gameNumber by remember { mutableIntStateOf((System.currentTimeMillis() / 1000 % 997).toInt()) }
+
     // Read version so the screen redraws after every move.
     @Suppress("UNUSED_VARIABLE") val tick = version
     val position = game.position
@@ -124,7 +127,7 @@ fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: 
             val waited = System.currentTimeMillis() - started
             if (waited < 450) delay(450 - waited)
             if (uci != null && game.position.fen == fen) {
-                game.playUci(uci)?.let { sounds.playMove(it.san) }
+                game.playUci(uci)?.let { sounds.playMove(it.san); if (it.san.endsWith("+")) com.chessgamekiller.app.show.RivalTheme.stepBack() }
                 version++
             }
             thinking = false
@@ -136,6 +139,7 @@ fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: 
         if (!playerToMove || thinking || over) return
         val played = runCatching { game.play(move) }.getOrNull() ?: return
         sounds.playMove(played.san)
+        if (played.san.endsWith("+")) com.chessgamekiller.app.show.RivalTheme.stepBack()
         leoReply = null
         version++
         finished()
@@ -156,11 +160,19 @@ fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: 
     fun newGame() {
         rivalJob?.cancel(); thinking = false
         game = Game(); resigned = false; showEnd = false; leoReply = null; recorded = false
+        gameNumber += 1
         version++
         if (!playWhite) rivalMove()
     }
 
     LaunchedEffect(Unit) { if (!playWhite) rivalMove() }
+    // The rival's theme under the game, quiet, until the game ends or leaves the screen.
+    val themeOn = Progress.themesOn
+    LaunchedEffect(over, gameNumber, themeOn) {
+        if (over || !themeOn) com.chessgamekiller.app.show.RivalTheme.rest(1500)
+        else com.chessgamekiller.app.show.RivalTheme.play(context, rival, gameNumber)
+    }
+    DisposableEffect(Unit) { onDispose { com.chessgamekiller.app.show.RivalTheme.rest(800) } }
     BackHandler { rivalJob?.cancel(); onExit() }
 
     Box(Modifier.fillMaxSize().background(Palette.night)) {
@@ -183,20 +195,12 @@ fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: 
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(rival.title, style = Type.title.copy(fontSize = 22.sp, fontWeight = FontWeight.Normal))
-                    Text(
-                        when {
-                            thinking -> "Thinking…"
-                            over -> statusText(game.status, resigned, playWhite, game.whiteWon)
-                            playerToMove -> "Your move"
-                            else -> rival.elo
-                        },
-                        style = Type.small.copy(color = if (playerToMove && !over) Palette.gold else Palette.inkSoft),
-                        modifier = Modifier.testTag("game-status"),
-                    )
+                    // What the rival says under its name, as on the iPhone: dark, cocky, turning as the fight turns.
+                    RivalWords(RivalTaunts.line(rival, gameNumber, game.moves.size, RivalMood.of(rivalLead(position, playWhite))), rival)
                 }
             }
 
-            ChessBoard(
+            com.chessgamekiller.app.ui.GameBoard(
                 position = position,
                 flipped = !playWhite,
                 lastMove = game.lastMove,
@@ -226,6 +230,16 @@ fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: 
                         style = Type.small.copy(fontSize = 12.sp),
                     )
                 }
+                Text(
+                    when {
+                        thinking -> "Thinking…"
+                        over -> statusText(game.status, resigned, playWhite, game.whiteWon)
+                        playerToMove -> "Your move"
+                        else -> ""
+                    },
+                    style = Type.button.copy(fontSize = 14.sp, color = if (playerToMove && !over) Palette.gold else Palette.inkSoft),
+                    modifier = Modifier.testTag("game-status"),
+                )
             }
 
             // The moves so far.
@@ -321,4 +335,43 @@ fun statusText(status: GameStatus, resigned: Boolean, playWhite: Boolean, whiteW
     status == GameStatus.FIFTY_MOVES -> "Draw by the 50-move rule"
     status == GameStatus.INSUFFICIENT_MATERIAL -> "Draw: nobody can mate"
     else -> ""
+}
+
+/** The rival's material lead in pawns, from where the pieces stand. */
+private fun rivalLead(position: com.chessgamekiller.chess.Position, playWhite: Boolean): Int {
+    var white = 0; var black = 0
+    for (sq in 0..63) {
+        val c = position[sq]
+        val v = when (c.lowercaseChar()) { 'p' -> 1; 'n', 'b' -> 3; 'r' -> 5; 'q' -> 9; else -> 0 }
+        if (c.isUpperCase()) white += v else black += v
+    }
+    return if (playWhite) black - white else white - black
+}
+
+/**
+ * The rival's words under its name (Rivals/RivalLetters.swift): the Ashen King in blood red
+ * dripping letters (Creepster), the rivals below him in tarnished silver old iron script (New
+ * Rocker) in heavy shadow. Two lines at most, never cut off.
+ */
+@Composable
+private fun RivalWords(line: String, rival: Rival) {
+    val blood = rival == Rival.ASHEN_KING
+    val dark = Palette.dark
+    val ink = if (blood) (if (dark) Color(0.88f, 0.08f, 0.11f) else Color(0.66f, 0.03f, 0.06f))
+    else (if (dark) Color(0.62f, 0.64f, 0.67f) else Color(0.24f, 0.24f, 0.26f))
+    val halo = if (blood) ink.copy(alpha = if (dark) 0.4f else 0.2f) else Color.Black.copy(alpha = if (dark) 0.95f else 0.25f)
+    androidx.compose.animation.Crossfade(line, label = "taunt") { words ->
+        Text(
+            words,
+            style = androidx.compose.ui.text.TextStyle(
+                fontFamily = if (blood) com.chessgamekiller.app.ui.Fonts.creepster else com.chessgamekiller.app.ui.Fonts.rocker,
+                fontSize = (if (blood) 20.8f else 20f).sp,
+                lineHeight = 23.sp,
+                color = ink,
+                shadow = androidx.compose.ui.graphics.Shadow(halo, androidx.compose.ui.geometry.Offset(0f, 1f), if (blood) 10f else 16f),
+            ),
+            maxLines = 2,
+            modifier = Modifier.testTag("rival-taunt"),
+        )
+    }
 }

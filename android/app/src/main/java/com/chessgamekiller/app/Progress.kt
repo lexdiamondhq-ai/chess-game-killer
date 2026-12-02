@@ -32,6 +32,21 @@ object Progress {
         private set
     var side by mutableStateOf(SideChoice.WHITE)
         private set
+    /** Each rival's theme under the game, as the iPhone's Settings > Sound & feel > Rival themes. */
+    var themesOn by mutableStateOf(true)
+        private set
+    /** The tilted 3D board (the iPhone's default), or the flat one. */
+    var tilted by mutableStateOf(true)
+        private set
+    /** The tilted board's pieces, as the iPhone's Settings > Pieces. */
+    var pieceSet by mutableStateOf(com.chessgamekiller.app.ui.PieceSet.STONE)
+        private set
+    /** The intro film plays once, after the first opening. */
+    var introSeen by mutableStateOf(false)
+        private set
+    /** The rooms whose film has played, so it plays only the first time. */
+    var roomFilmsSeen by mutableStateOf<Set<String>>(emptySet())
+        private set
     /** Nil until your first finished game: Home shows "New". */
     var rating by mutableStateOf<Int?>(null); private set
     var games by mutableIntStateOf(0)
@@ -49,6 +64,11 @@ object Progress {
         soundsOn = prefs.getBoolean("sounds", true)
         musicOn = prefs.getBoolean("music", true)
         side = runCatching { SideChoice.valueOf(prefs.getString("side", null)!!) }.getOrDefault(SideChoice.WHITE)
+        themesOn = prefs.getBoolean("rivalThemes", true)
+        tilted = prefs.getBoolean("tilted", true)
+        pieceSet = runCatching { com.chessgamekiller.app.ui.PieceSet.valueOf(prefs.getString("pieceSet", null)!!) }.getOrDefault(com.chessgamekiller.app.ui.PieceSet.STONE)
+        introSeen = prefs.getBoolean("introSeen", false)
+        roomFilmsSeen = prefs.getStringSet("roomFilms", emptySet())!!.toSet()
         rating = prefs.getInt("rating", 0).takeIf { it > 0 }
         games = prefs.getInt("games", 0)
         wins = prefs.getInt("wins", 0)
@@ -60,6 +80,11 @@ object Progress {
     fun chooseSounds(on: Boolean) { soundsOn = on; prefs.edit().putBoolean("sounds", on).apply() }
     fun chooseMusic(on: Boolean) { musicOn = on; prefs.edit().putBoolean("music", on).apply() }
     fun chooseSide(value: SideChoice) { side = value; prefs.edit().putString("side", value.name).apply() }
+    fun chooseThemes(on: Boolean) { themesOn = on; prefs.edit().putBoolean("rivalThemes", on).apply() }
+    fun chooseTilted(on: Boolean) { tilted = on; prefs.edit().putBoolean("tilted", on).apply() }
+    fun choosePieceSet(value: com.chessgamekiller.app.ui.PieceSet) { pieceSet = value; prefs.edit().putString("pieceSet", value.name).apply() }
+    fun markIntroSeen() { introSeen = true; prefs.edit().putBoolean("introSeen", true).apply() }
+    fun markRoomFilmSeen(room: String) { roomFilmsSeen = roomFilmsSeen + room; prefs.edit().putStringSet("roomFilms", roomFilmsSeen).apply() }
 
     /** The rival up next: the first one not yet beaten, else the Ashen King. */
     val upNext: Rival get() = Rival.entries.firstOrNull { it.name !in beaten } ?: Rival.ASHEN_KING

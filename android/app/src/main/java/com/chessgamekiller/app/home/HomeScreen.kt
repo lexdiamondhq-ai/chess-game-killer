@@ -424,7 +424,8 @@ private fun Tile(
 private fun HomeMusic() {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val on = Progress.musicOn
+    // It waits while the opening or a film covers the app.
+    val on = Progress.musicOn && !com.chessgamekiller.app.show.Show.covering
     DisposableEffect(on) {
         if (!on) return@DisposableEffect onDispose { }
         val player = runCatching { MediaPlayer.create(context, R.raw.music_home) }.getOrNull()
@@ -461,7 +462,7 @@ private fun BottomBar(tab: TabKind, onTab: (TabKind) -> Unit, analyze: () -> Uni
                 .shadow(16.dp, bar, ambientColor = Color.Black.copy(alpha = 0.4f), spotColor = Color.Black.copy(alpha = 0.4f))
                 .clip(bar)
                 .background(Palette.bar)
-                .border(0.8.dp, Brush.verticalGradient(listOf(Palette.gold.copy(alpha = 0.55f), Palette.gold.copy(alpha = 0.15f))), bar)
+                .border(com.chessgamekiller.app.ui.Polish.width(com.chessgamekiller.app.ui.Edge.GLASS), com.chessgamekiller.app.ui.Polish.edge(com.chessgamekiller.app.ui.Edge.GLASS), bar)
                 .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -487,7 +488,7 @@ private fun BottomBar(tab: TabKind, onTab: (TabKind) -> Unit, analyze: () -> Uni
                 .shadow(12.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.4f), spotColor = Color.Black.copy(alpha = 0.4f))
                 .clip(CircleShape)
                 .background(Palette.bar)
-                .border(1.dp, Brush.verticalGradient(listOf(Palette.gold.copy(alpha = 0.8f), Palette.gold.copy(alpha = 0.25f))), CircleShape)
+                .border(com.chessgamekiller.app.ui.Polish.width(com.chessgamekiller.app.ui.Edge.GLASS), com.chessgamekiller.app.ui.Polish.edge(com.chessgamekiller.app.ui.Edge.GLASS), CircleShape)
                 .clickable(onClick = analyze)
                 .testTag("bar-analyze"),
             horizontalAlignment = Alignment.CenterHorizontally,

@@ -443,6 +443,9 @@ private fun Bar(score: Int?) {
 
 @Composable
 fun DnaPage(onBack: () -> Unit, open: (String) -> Unit, onPlay: () -> Unit) {
+    // "The Forge" fades in once, the first time Chess DNA opens.
+    val filmContext = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.runtime.LaunchedEffect(Unit) { com.chessgamekiller.app.show.Show.once(filmContext, "dna-film") }
     val context = LocalContext.current
     LaunchedEffect(Unit) { Dna.gradePending(context) }
     val readings = Dna.readings()

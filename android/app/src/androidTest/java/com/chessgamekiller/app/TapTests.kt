@@ -57,6 +57,12 @@ class TapTests {
 
     private fun tap(tag: String) = rule.onNodeWithTag(tag, useUnmergedTree = true).performClick()
 
+    /** Every Play opens the rival's welcome first, as on the iPhone: Face starts the game. */
+    private fun face() {
+        rule.onNodeWithTag("rival-welcome").assertIsDisplayed()
+        tap("rival-face")
+    }
+
     @Test fun homeLooksLikeTheIPhone() {
         rule.onNodeWithTag("home-title").assertIsDisplayed()
         rule.onNodeWithTag("day-board").assertIsDisplayed()
@@ -91,6 +97,7 @@ class TapTests {
 
     @Test fun playAMoveAndTheCubAnswers() {
         tap("play-cub")
+        face()
         rule.onNodeWithTag("board").assertIsDisplayed()
         tap("square-e2")
         snap("10-game-selected")
@@ -110,7 +117,11 @@ class TapTests {
 
     @Test fun theGoldKnightPlaysTheRivalUpNext() {
         tap("bar-play")
+        rule.onNodeWithTag("rival-welcome-name").assertIsDisplayed()
+        snap("09-rival-welcome")
+        face()
         rule.onNodeWithTag("board").assertIsDisplayed()
+        rule.onNodeWithTag("rival-taunt").assertIsDisplayed()
         rule.onNodeWithTag("game-status").assertIsDisplayed()
         tap("game-back")
         rule.onNodeWithTag("home-title").assertIsDisplayed()
@@ -118,6 +129,7 @@ class TapTests {
 
     @Test fun resignEndsTheGame() {
         tap("play-cub")
+        face()
         tap("square-d2"); tap("square-d4")
         rule.waitForIdle()
         rule.waitUntil(15_000) {
@@ -136,6 +148,7 @@ class TapTests {
         rule.onNodeWithTag("option-white").assertIsDisplayed()
         snap("13-options")
         tap("option-play")
+        face()
         rule.onNodeWithTag("board").assertIsDisplayed()
     }
 
@@ -172,6 +185,7 @@ class TapTests {
     @Test fun leoIsInTheGame() {
         tap("tab-rooms")
         rule.onNodeWithTag("face-hunter").performScrollTo().performClick()
+        face()
         rule.onNodeWithTag("leo-input").performScrollTo().assertIsDisplayed()
         rule.onNodeWithTag("leo-mic").assertIsDisplayed()
         snap("17-game-leo")

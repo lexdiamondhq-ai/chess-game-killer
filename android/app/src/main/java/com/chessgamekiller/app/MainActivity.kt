@@ -129,6 +129,10 @@ fun App() {
             .onFailure { e -> linkProblem = e.message }
     }
 
+    // The lava opening as the app starts (not under the tap tests, and not when coming back).
+    var opened by rememberSaveable { mutableStateOf(com.chessgamekiller.app.show.UnderTest.on) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+
     fun play(rival: Rival) {
         rivalName = rival.name
         playWhite = when (Progress.side) {
@@ -136,7 +140,8 @@ fun App() {
             SideChoice.BLACK -> false
             SideChoice.RANDOM -> Math.random() < 0.5
         }
-        screen = "game"
+        // The rival's welcome film first, every time, as on the iPhone; Face starts the game.
+        screen = "welcome"
     }
 
     fun analyze(start: AnalyzeStart, fen: String? = null, from: String = "home") {
@@ -183,6 +188,13 @@ fun App() {
                 onAnalyze = { fen -> analyze(AnalyzeStart.POSITION, fen, "friend") },
             )
         }
+        if (screen == "welcome") {
+            com.chessgamekiller.app.show.RivalWelcome(
+                rival = Rival.valueOf(rivalName),
+                begin = { screen = "game" },
+                back = { screen = "home" },
+            )
+        }
         if (screen == "analyze") {
             AnalyzeScreen(
                 start = analyzeStart,
@@ -207,6 +219,15 @@ fun App() {
                     openGame = ::openGame,
                 ),
             )
+        }
+        // Learn's, Chess DNA's and the rooms' films, the first time; then the opening over everything.
+        com.chessgamekiller.app.show.ShowFilm()
+        if (!opened) {
+            com.chessgamekiller.app.show.Opening {
+                opened = true
+                // "Road to the Throne" plays once, after the first opening.
+                com.chessgamekiller.app.show.Show.once(context, "intro-film")
+            }
         }
     }
 
