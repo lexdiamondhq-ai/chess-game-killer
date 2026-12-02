@@ -322,3 +322,23 @@ test("a failure inside a game is a 500 that gives nothing away", async () => {
   assert.equal(logged.length, 3);
   assert.ok(logged.every((line) => !line.includes(TOKEN)));
 });
+
+test("an Android phone hands over its Firebase token for alerts", async () => {
+  const { env } = fakeEnv();
+  const seen = [];
+  env.DIRECTORY = {
+    idFromName: (name) => ({ name }),
+    get: () => ({ phone: async (input) => { seen.push(input); return { status: 200, body: { phone: true } }; } }),
+  };
+  const player = "c".repeat(32);
+  const fcm = "dK3x:APA91b" + "Z".repeat(120);
+  const ok = await send(env, "POST", "/api/friends/phone", { body: { player, phone: fcm, platform: "android" } });
+  assert.equal(ok.status, 200);
+  assert.equal(seen[0].platform, "android");
+  assert.equal(seen[0].token, fcm);
+  const bad = await send(env, "POST", "/api/friends/phone", { body: { player, phone: "nope", platform: "android" } });
+  assert.equal(bad.status, 400);
+  // An iPhone's token is still checked as Apple's.
+  const apple = await send(env, "POST", "/api/friends/phone", { body: { player, phone: fcm } });
+  assert.equal(apple.status, 400);
+});

@@ -11,7 +11,7 @@ import { parseCreateInput, ACTIONS } from "./game.js";
 import { parseSeekInput } from "./lobby.js";
 import { parseQuery, parseUsername } from "./friends.js";
 import { isDailyDay, parseDailyReport } from "./daily.js";
-import { parsePhoneToken } from "./push.js";
+import { parseFcmToken, parsePhoneToken } from "./push.js";
 import { renderHomePage, renderInvitePage } from "./pages.js";
 import {
   errorResponse,
@@ -356,6 +356,12 @@ async function friendsRequest(request, env, path) {
     case "phone": {
       // { player, phone: Apple's device token or null to stop alerts, sandbox: a build from Xcode }
       if (input.phone === null) return fromRoom(await dir.phone({ playerHash, token: null }));
+      // An Android phone sends its Firebase token, with { platform: "android" }.
+      if (input.platform === "android") {
+        const fcm = parseFcmToken(input.phone);
+        if (!fcm) return badRequest('"phone" must be the phone\'s push token, or null.');
+        return fromRoom(await dir.phone({ playerHash, token: fcm, sandbox: false, platform: "android" }));
+      }
       const token = parsePhoneToken(input.phone);
       if (!token) return badRequest('"phone" must be the phone\'s push token, or null.');
       return fromRoom(await dir.phone({ playerHash, token, sandbox: input.sandbox === true }));

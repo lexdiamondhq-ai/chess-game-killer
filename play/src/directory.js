@@ -61,6 +61,9 @@ export class Directory extends DurableObject {
       );
       CREATE INDEX IF NOT EXISTS phones_token ON phones (token);
     `);
+    // Android phones (Firebase) beside iPhones (Apple): added after the table, so older storage gains the column.
+    const columns = this.sql.exec("PRAGMA table_info(phones)").toArray().map((c) => c.name);
+    if (!columns.includes("platform")) this.sql.exec("ALTER TABLE phones ADD COLUMN platform TEXT NOT NULL DEFAULT 'ios'");
   }
 
   #player(hash) {
@@ -206,7 +209,7 @@ export class Directory extends DurableObject {
   }
 
   /** Keeps (or with no token, forgets) the phone that gets this player's alerts. */
-  async phone({ playerHash, token, sandbox }) {
+  async phone({ playerHash, token, sandbox, platform = "ios" }) {
     if (!token) {
       this.sql.exec("DELETE FROM phones WHERE hash = ?", playerHash);
       return reply(200, { phone: false });
@@ -214,9 +217,9 @@ export class Directory extends DurableObject {
     // One phone, one player: a phone that changed hands stops getting the old player's alerts.
     this.sql.exec("DELETE FROM phones WHERE token = ? AND hash != ?", token, playerHash);
     this.sql.exec(
-      `INSERT INTO phones (hash, token, sandbox, updated) VALUES (?, ?, ?, ?)
-       ON CONFLICT (hash) DO UPDATE SET token = excluded.token, sandbox = excluded.sandbox, updated = excluded.updated`,
-      playerHash, token, sandbox ? 1 : 0, Date.now(),
+      `INSERT INTO phones (hash, token, sandbox, updated, platform) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (hash) DO UPDATE SET token = excluded.token, sandbox = excluded.sandbox, updated = excluded.updated, platform = excluded.platform`,
+      playerHash, token, sandbox ? 1 : 0, Date.now(), platform === "android" ? "android" : "ios",
     );
     return reply(200, { phone: true });
   }
@@ -230,7 +233,17 @@ export class Directory extends DurableObject {
   /** Sends an alert to a player's phone, if they have one. Never throws. */
   #alert(playerHash, alert, { kind, code = null }) {
     const row = this.sql.exec("SELECT * FROM phones WHERE hash = ?", playerHash).toArray()[0];
-    if (!row || !push.canSend(this.env)) return Promise.resolve();
+    if (!row) return Promise.resolve();
+    if (row.platform === "android") {
+      if (!push.canSendFcm(this.env)) return Promise.resolve();
+      return push
+        .sendFcm(this.env, { token: row.token, alert, kind, code })
+        .then((result) => {
+          if (result.gone) this.sql.exec("DELETE FROM phones WHERE hash = ? AND token = ?", playerHash, row.token);
+        })
+        .catch((error) => console.error("fcm failed:", error && error.message));
+    }
+    if (!push.canSend(this.env)) return Promise.resolve();
     const payload = push.apnsPayload(alert, { kind, code });
     // One alert of each kind per game: a newer one replaces the older on the lock screen.
     const collapseId = code ? `${kind}-${code}` : null;

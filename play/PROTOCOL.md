@@ -237,7 +237,7 @@ Every call is `POST /api/friends/{part}` with a JSON body that always has `"play
 | `invite` | `{ "player", "to", "code" }` | `201 { "sent": Person }`; `400` without your own username; `404` no such player or game; `409 game_over` once joined; `429` too many waiting |
 | `inbox` | `{ "player" }` | `200 { "invites": [{ "id", "code", "clock", "seat", "at", "from": Person }] }`, newest first, at most 10. `seat` is the one the friend takes |
 | `dismiss` | `{ "player", "id" }` | `200 { "dismissed": true }` |
-| `phone` | `{ "player", "phone": token\|null, "sandbox"? }` | `200 { "phone": true\|false }`: keeps the phone's Apple push token for alerts, or with `null` forgets it. `sandbox` is true for a build from Xcode. No username needed |
+| `phone` | `{ "player", "phone": token\|null, "sandbox"?, "platform"? }` | `200 { "phone": true\|false }`: keeps the phone's push token for alerts, or with `null` forgets it. An iPhone sends Apple's token (`sandbox` true for a build from Xcode); an Android phone sends its Firebase token with `"platform": "android"`. No username needed |
 
 `Person` is `{ "username", "name", "online" }`. All of these count against the moves-and-actions rate limit.
 
@@ -254,7 +254,9 @@ so a tap opens that game:
 A game only knows whom to alert when the app sends its private `player` key (only its hash is kept) when it
 creates or joins the game; a joining app with a token sends it again so older games learn it. Paired online
 games get it from the lobby. Sending needs the worker secrets `APNS_KEY` (the .p8 file's text), `APNS_KEY_ID`
-and `APNS_TEAM_ID`; without them nothing is sent.
+and `APNS_TEAM_ID`; without them nothing is sent to iPhones. Android phones get the same four alerts through
+Firebase Cloud Messaging, which needs the worker secret `FCM_SERVICE_ACCOUNT` (the Firebase service-account key's
+JSON text); each carries `{ "kind", "code" }` as data so a tap opens that game.
 
 ## Pages
 

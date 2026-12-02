@@ -1,6 +1,7 @@
 package com.chessgamekiller.app
 
 import android.app.Application
+import android.content.Intent
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -18,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -46,6 +48,10 @@ class MainActivity : ComponentActivity() {
         Progress.load(this)
         com.chessgamekiller.app.learn.Training.load(this)
         com.chessgamekiller.app.learn.Dna.load(this)
+        com.chessgamekiller.app.online.Online.load(this)
+        com.chessgamekiller.app.online.Alerts.start(this)
+        com.chessgamekiller.app.online.Alerts.register(this)
+        Links.take(intent)
         enableEdgeToEdge()
         setContent {
             val dark = when (Progress.appearance) {
@@ -63,6 +69,31 @@ class MainActivity : ComponentActivity() {
             BeautyTheme { App() }
         }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        Links.take(intent)
+    }
+}
+
+/** A challenge link opened from Messages, a browser or an alert: the game's code, waiting for the app to open it. */
+object Links {
+    var code by mutableStateOf<String?>(null)
+
+    fun take(intent: Intent?) {
+        // An alert's tap: Firebase hands the alert's data as extras.
+        (intent?.getStringExtra("game") ?: intent?.getStringExtra("code"))?.let { found ->
+            if (found.length == 6) { code = found.uppercase(); return }
+        }
+        val uri = intent?.data ?: return
+        val parts = uri.pathSegments.orEmpty()
+        val found = when {
+            uri.scheme == "chessgamekiller" -> (listOfNotNull(uri.host) + parts).let { p -> p.getOrNull(p.indexOfFirst { it == "c" || it == "challenge" } + 1) }
+            parts.firstOrNull() == "c" -> parts.getOrNull(1)
+            else -> null
+        }
+        code = found?.uppercase()?.takeIf { it.length == 6 }
+    }
 }
 
 /** Which screen is up. Kept as plain strings so it survives the app being put away. */
@@ -79,6 +110,24 @@ fun App() {
     var optionsFor by rememberSaveable { mutableStateOf<String?>(null) }
     var choosingAnalyze by rememberSaveable { mutableStateOf(false) }
     var learnRoute by rememberSaveable { mutableStateOf("today") }
+    var peopleRoute by rememberSaveable { mutableStateOf("hub") }
+    var friendCode by rememberSaveable { mutableStateOf("") }
+    var linkProblem by remember { mutableStateOf<String?>(null) }
+
+    fun openGame(code: String) { friendCode = code; screen = "friend" }
+
+    // A challenge link: take the seat (or get yours back) and open the game.
+    val linked = Links.code
+    LaunchedEffect(linked) {
+        val code = linked ?: return@LaunchedEffect
+        Links.code = null
+        val online = com.chessgamekiller.app.online.Online
+        val result = runCatching {
+            com.chessgamekiller.app.online.PlayServer.join(code, online.shownName, online.player, online.ticket(code)?.token)
+        }
+        result.onSuccess { t -> online.remember(t); openGame(t.code) }
+            .onFailure { e -> linkProblem = e.message }
+    }
 
     fun play(rival: Rival) {
         rivalName = rival.name
@@ -119,6 +168,21 @@ fun App() {
                 onAskLeo = { analyze(AnalyzeStart.POSITION, from = "learn") },
             )
         }
+        if (screen == "people") {
+            com.chessgamekiller.app.online.PeopleHost(
+                start = peopleRoute,
+                onExit = { screen = "home" },
+                onOpenGame = ::openGame,
+            )
+        }
+        if (screen == "friend" || (screen == "analyze" && analyzeFrom == "friend")) {
+            com.chessgamekiller.app.online.FriendGameScreen(
+                code = friendCode,
+                onExit = { peopleRoute = "hub"; screen = "people" },
+                onOpen = ::openGame,
+                onAnalyze = { fen -> analyze(AnalyzeStart.POSITION, fen, "friend") },
+            )
+        }
         if (screen == "analyze") {
             AnalyzeScreen(
                 start = analyzeStart,
@@ -139,9 +203,21 @@ fun App() {
                     askLeo = { analyze(AnalyzeStart.POSITION) },
                     replay = { replayId = it.id; screen = "replay" },
                     learn = { learnRoute = it; screen = "learn" },
+                    people = { peopleRoute = it; screen = "people" },
+                    openGame = ::openGame,
                 ),
             )
         }
+    }
+
+    linkProblem?.let { why ->
+        AlertDialog(
+            onDismissRequest = { linkProblem = null },
+            containerColor = Palette.card,
+            title = { Text("Couldn't open that game", style = Type.heading) },
+            text = { Text(why, style = Type.body) },
+            confirmButton = { QuietButton("OK") { linkProblem = null } },
+        )
     }
 
     // A rival's Options: which side you take.

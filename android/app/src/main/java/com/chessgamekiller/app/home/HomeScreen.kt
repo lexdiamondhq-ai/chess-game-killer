@@ -33,6 +33,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -85,6 +86,10 @@ class HomeActions(
     val replay: (ClassicGame) -> Unit,
     /** Opens a Learn page: today, daily, vine, lessons, puzzles, dna, lesson:<id>... */
     val learn: (String) -> Unit = {},
+    /** Opens Play people: hub, challenge or lobby. */
+    val people: (String) -> Unit = {},
+    /** Opens a game against a person by its code. */
+    val openGame: (String) -> Unit = {},
 )
 
 /**
@@ -210,6 +215,8 @@ private fun TodaySheet(day: ClassicGame?, actions: HomeActions, modifier: Modifi
         )
         SectionTitle("Next game")
         RivalPager(actions)
+        Spacer(Modifier.height(12.dp))
+        FriendRow(actions, Modifier.padding(horizontal = 16.dp))
         SectionTitle("For today")
         if (day != null) {
             GameOfTheDay(day, Modifier.padding(horizontal = 16.dp)) { actions.replay(day) }
@@ -251,6 +258,44 @@ private fun TodaySheet(day: ClassicGame?, actions: HomeActions, modifier: Modifi
             )
         }
         Spacer(Modifier.navigationBarsPadding().height(120.dp))
+    }
+}
+
+/** Play a friend, as on the iPhone's Home: whose move it is in your games, and challenges waiting for you. */
+@Composable
+private fun FriendRow(actions: HomeActions, modifier: Modifier = Modifier) {
+    val online = com.chessgamekiller.app.online.Online
+    LaunchedEffect(Unit) {
+        if (online.loaded) {
+            online.refresh()
+            runCatching { online.loadInbox() }
+        }
+    }
+    val yourMove = online.games.firstOrNull { it.yourTurn }
+    val invites = online.invites.size
+    Row(
+        modifier.fillMaxWidth().card(padding = 14.dp, glow = Palette.rose)
+            .clickable { if (yourMove != null) actions.openGame(yourMove.code) else actions.people("hub") }
+            .testTag("home-friends"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        JewelTile(Jewel.RUBY) { Text("♞", fontSize = 22.sp, color = JewelGold) }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text("PLAY A FRIEND", style = Type.small.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, color = Palette.rose))
+            Text(
+                when {
+                    yourMove != null -> "Your move vs ${yourMove.opponent ?: "your friend"}"
+                    invites > 0 -> if (invites == 1) "1 challenge for you" else "$invites challenges for you"
+                    else -> "Friends and online"
+                },
+                style = Type.title.copy(fontSize = 19.sp, fontWeight = FontWeight.Normal), maxLines = 1,
+            )
+            Text(online.username?.let { "You're @$it · iPhone and Android" } ?: "Pick a @username and challenge anyone", style = Type.small.copy(fontSize = 12.sp), maxLines = 1)
+        }
+        Pill(if (yourMove != null) "Play" else "Open", main = yourMove != null || invites > 0) {
+            if (yourMove != null) actions.openGame(yourMove.code) else actions.people("hub")
+        }
     }
 }
 

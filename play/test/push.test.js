@@ -133,3 +133,49 @@ test("a phone that's gone is reported, and nothing is sent without the secrets",
   assert.deepEqual(none, { sent: false, sandbox: false, gone: false });
   assert.equal(called, false);
 });
+
+test("Android phones: Firebase tokens, the message, and sending with the service account", async () => {
+  const fcmToken = "dK3x:APA91b" + "Q".repeat(140);
+  assert.equal(push.parseFcmToken(` ${fcmToken} `), fcmToken);
+  assert.equal(push.parseFcmToken("short"), null);
+  assert.equal(push.parseFcmToken("has spaces in it but is long enough"), null);
+
+  const message = push.fcmMessage(fcmToken, { title: "Your move against Alex", body: "Alex played pawn to e4." }, { kind: "move", code: "7KQ2XM" });
+  assert.equal(message.message.token, fcmToken);
+  assert.deepEqual(message.message.data, { kind: "move", code: "7KQ2XM" });
+  assert.equal(message.message.android.notification.tag, "move-7KQ2XM");
+  assert.equal(message.message.android.priority, "high");
+
+  assert.equal(push.canSendFcm({}), false);
+  assert.equal(push.canSendFcm({ FCM_SERVICE_ACCOUNT: "{not json" }), false);
+
+  const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const account = { project_id: "beauty-of-chess", client_email: "push@beauty-of-chess.iam.gserviceaccount.com",
+    private_key: privateKey.export({ type: "pkcs8", format: "pem" }) };
+  const env = { FCM_SERVICE_ACCOUNT: JSON.stringify(account) };
+  assert.equal(push.canSendFcm(env), true);
+
+  const calls = [];
+  const fetcher = async (url, init) => {
+    calls.push({ url, init });
+    if (url.startsWith("https://oauth2.googleapis.com/")) {
+      const assertion = new URLSearchParams(init.body).get("assertion");
+      const [head, claims, signature] = assertion.split(".");
+      const verify = createVerify("RSA-SHA256");
+      verify.update(`${head}.${claims}`);
+      assert.ok(verify.verify(publicKey, Buffer.from(signature, "base64url")));
+      assert.equal(JSON.parse(Buffer.from(claims, "base64url")).iss, account.client_email);
+      return Response.json({ access_token: "ya29.test" });
+    }
+    return Response.json({ name: "projects/beauty-of-chess/messages/1" });
+  };
+  const sent = await push.sendFcm(env, { token: fcmToken, alert: { title: "t", body: "b" }, kind: "move", code: "7KQ2XM" }, fetcher);
+  assert.deepEqual(sent, { sent: true, gone: false });
+  const send = calls.find((c) => c.url.includes("fcm.googleapis.com"));
+  assert.equal(send.url, "https://fcm.googleapis.com/v1/projects/beauty-of-chess/messages:send");
+  assert.equal(send.init.headers.authorization, "Bearer ya29.test");
+
+  const gone = await push.sendFcm(env, { token: fcmToken, alert: { title: "t", body: "b" }, kind: "move" },
+    async (url) => (url.includes("oauth2") ? Response.json({ access_token: "x" }) : Response.json({ error: { status: "UNREGISTERED" } }, { status: 404 })));
+  assert.equal(gone.gone, true);
+});
