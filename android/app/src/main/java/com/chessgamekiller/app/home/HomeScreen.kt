@@ -279,9 +279,13 @@ private fun Header(modifier: Modifier = Modifier) {
                 maxLines = 1,
                 modifier = Modifier.weight(1f).testTag("home-title"),
             )
-            HeaderNumber(Progress.rating?.toString() ?: "New", "Rating")
+            // As on the iPhone: Rating, your training rank (Pawn 1 to King 6), and Streak.
+            val context = LocalContext.current
+            val library = remember { com.chessgamekiller.app.learn.Library.get(context) }
+            val rank = library.course.ranks.indexOf(library.rank(com.chessgamekiller.app.learn.Training.xp)) + 1
+            HeaderNumber(Progress.rating?.let { "%,d".format(it) } ?: "New", "Rating")
             Hairline()
-            HeaderNumber("${Progress.wins}", "Wins")
+            HeaderNumber("${rank.coerceAtLeast(1)}", "Rank")
             Hairline()
             HeaderNumber("${Progress.streak}", "Streak")
         }
@@ -295,8 +299,8 @@ private fun Header(modifier: Modifier = Modifier) {
 @Composable
 private fun HeaderNumber(value: String, label: String) {
     Column(Modifier.width(52.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, style = Type.title.copy(fontSize = 18.sp, fontWeight = FontWeight.Normal), maxLines = 1)
-        Text(label.uppercase(), style = Type.small.copy(fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, color = Palette.gold))
+        Text(value, style = Type.title.copy(fontSize = 17.sp, fontWeight = FontWeight.Normal, fontFeatureSettings = "tnum"), maxLines = 1)
+        Text(label.uppercase(), style = Type.small.copy(fontSize = 7.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, color = Palette.gold))
     }
 }
 

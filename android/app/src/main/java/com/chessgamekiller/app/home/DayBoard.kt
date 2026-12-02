@@ -103,18 +103,21 @@ private fun diff(before: Position, after: Position): Move? {
 private class Projector(val w: Float, val h: Float, yawDeg: Float) {
     private val yaw = Math.toRadians(yawDeg.toDouble())
     private val cy = cos(yaw).toFloat(); private val sy = sin(yaw).toFloat()
-    private val pitch = Math.toRadians(50.0)
+    // Lower and nearer, as the iPhone's Home camera (about 40 degrees up): the board fills the
+    // width, its far corners swinging just past the edges as it turns.
+    private val pitch = Math.toRadians(40.0)
     private val cp = cos(pitch).toFloat(); private val sp = sin(pitch).toFloat()
-    private val distance = 17f
-    private val focal = w * 1.15f
-    private val centerY = h * 0.52f
+    private val distance = 15f
+    private val focal = w * 1.12f
+    private val centerX = w * 0.54f
+    private val centerY = h * 0.5f
 
     /** A point on the board's plane (x, z from -4 to 4, z toward you), lifted [y] above it. */
     fun at(x: Float, z: Float, y: Float = 0f): Triple<Float, Float, Float> {
         val xr = x * cy - z * sy
         val zr = x * sy + z * cy
         val depth = distance - zr * cp + y * sp
-        val sx = w / 2 + focal * xr / depth
+        val sx = centerX + focal * xr / depth
         val syy = centerY + focal * (zr * sp - y * cp) / depth
         return Triple(sx, syy, focal / depth)
     }
