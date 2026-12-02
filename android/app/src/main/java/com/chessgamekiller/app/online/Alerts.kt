@@ -29,11 +29,11 @@ import kotlinx.coroutines.launch
  * The project's settings come from its google-services.json; until they're filled in, alerts stay off.
  */
 object Alerts {
-    /** From the Firebase project's google-services.json. Empty: no alerts yet. */
-    private const val PROJECT_ID = ""
-    private const val APP_ID = ""
-    private const val API_KEY = ""
-    private const val SENDER_ID = ""
+    /** From the Firebase project's google-services.json (project "beauty-of-chess"). These are public app settings, not secrets. */
+    private const val PROJECT_ID = "beauty-of-chess"
+    private const val APP_ID = "1:797943679890:android:8716ea258a049b51718f4b"
+    private const val API_KEY = "AIzaSyBWP3vJPddlyexfv9OYGdtAex26HSQqRcM"
+    private const val SENDER_ID = "797943679890"
 
     const val CHANNEL = "moves"
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
