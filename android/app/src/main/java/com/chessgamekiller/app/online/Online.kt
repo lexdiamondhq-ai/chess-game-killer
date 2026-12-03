@@ -80,8 +80,8 @@ object Online {
     val askedForAlerts get() = loaded && prefs.getBoolean("askedAlerts", false)
     fun markAskedForAlerts() { prefs.edit().putBoolean("askedAlerts", true).apply() }
 
-    /** The name the other player sees: the one you chose, or "Player". */
-    val shownName get() = name.ifBlank { "Player" }
+    /** The name the other player sees: the one you chose, else your @username, else "Player". */
+    val shownName get() = name.ifBlank { username?.takeIf { it.isNotBlank() } ?: "Player" }
 
     fun chooseName(value: String) {
         name = value.trim().replace(Regex("\\s+"), " ").take(24)

@@ -367,6 +367,11 @@ final class SculptedBoardScene {
         return UIImage(cgImage: cgImage, scale: scale, orientation: .up)
     }
 
+    /// Where a piece stands on the board now, by its id: for tests.
+    func standingPoint(ofPiece id: Int) -> SIMD3<Float>? {
+        nodes[id]?.root.simdPosition
+    }
+
     private static func pieceID(of node: SCNNode) -> Int? {
         var current: SCNNode? = node
         while let candidate = current {
@@ -916,14 +921,20 @@ final class SculptedBoardScene {
         // One unbroken movement, like a hand carrying the piece: it starts to rise before it starts
         // across, never stops at the top, and is coming down as it arrives. Across, it eases in and
         // out (smootherstep); up, it follows a soft arch, or for a big capture peaks late and slams.
-        let action = SCNAction.customAction(duration: t.total) { root, elapsed in
+        // The way across runs on its own ("travel"), apart from the lift and lean ("pose"): a
+        // selection change mid-flight (a move held for its ✓ lifts the piece at once) replaces
+        // the pose, and must never leave the piece stranded on the square it came from.
+        let travel = SCNAction.customAction(duration: flight) { root, elapsed in
+            let u = Float(min(Double(elapsed) / max(flight, 0.001), 1))
+            root.simdPosition = start + offset * Ease.smoother(u)
+        }
+        node.root.runAction(.sequence([travel, .run { $0.simdPosition = end }]), forKey: "travel")
+        let action = SCNAction.customAction(duration: t.total) { _, elapsed in
             let time = Double(elapsed)
-            var position = end
             var y: Float = 0
             var tilt: Float = 0
             if time < flight {
                 let u = Float(time / flight)
-                position = start + offset * Ease.smoother(u)
                 let arch = t.slam ? sin(.pi * pow(u, 1.6)) : pow(max(0, sin(.pi * u)), 1.3)
                 y = startY * (1 - Ease.smooth(u)) + peak * arch
                 tilt = t.lean * sin(.pi * u)
@@ -931,7 +942,6 @@ final class SculptedBoardScene {
                 let u = Float((time - flight) / max(t.wobble, 0.001))
                 tilt = 2.2 * .pi / 180 * exp(-4 * u) * sin(3 * .pi * u)
             }
-            root.simdPosition = position
             let pose = Self.pose(y: y, axis: axis, angle: tilt, scale: 1, yaw: yaw)
             model.simdTransform = lie.map { $0.lean(at: time, within: riseTime) * pose } ?? pose
         }
