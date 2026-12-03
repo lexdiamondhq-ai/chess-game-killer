@@ -215,9 +215,16 @@ struct LearningVinePage: View {
 
     /// Top to bottom: the furthest bud, the nearer buds, the flower, then the leaves, newest first.
     private var nodes: [VineNode] {
-        var list = vine.buds.reversed().map { VineNode(kind: $0.premium ? .premiumBud : .bud, title: $0.title, detail: $0.detail) }
-        if let bloom = vine.bloom { list.append(VineNode(kind: .bloom, title: bloom.title, detail: bloom.detail)) }
-        list += vine.leaves.map { VineNode(kind: .leaf, title: $0.title, detail: Self.leafDetail($0)) }
+        var list = vine.buds.reversed().enumerated().map { index, bud in
+            VineNode(id: "bud-\(index)-\(bud.title)", kind: bud.premium ? .premiumBud : .bud,
+                     title: bud.title, detail: bud.detail)
+        }
+        if let bloom = vine.bloom {
+            list.append(VineNode(id: "bloom-\(bloom.title)", kind: .bloom, title: bloom.title, detail: bloom.detail))
+        }
+        list += vine.leaves.enumerated().map { index, leaf in
+            VineNode(id: "leaf-\(index)-\(leaf.title)", kind: .leaf, title: leaf.title, detail: Self.leafDetail(leaf))
+        }
         return list
     }
 
@@ -229,7 +236,7 @@ struct LearningVinePage: View {
 
 struct VineNode: Identifiable, Equatable {
     enum Kind { case leaf, bloom, bud, premiumBud }
-    var id: String { "\(kind)-\(title)-\(detail)" }
+    let id: String
     let kind: Kind
     let title: String
     let detail: String

@@ -160,7 +160,11 @@ struct DailyCalendarView: View {
         HStack(spacing: 12) {
             step(-1, month)
             hairline(leading: true)
-            Text(month.start.formatted(.dateTime.month(.wide)).uppercased())
+            let sameYear = Calendar.current.isDate(month.start, equalTo: .now, toGranularity: .year)
+            let heading = sameYear
+                ? month.start.formatted(.dateTime.month(.wide))
+                : month.start.formatted(.dateTime.month(.wide).year())
+            Text(heading.uppercased())
                 .font(.custom(HomeCarvingFont.plain, size: 21))
                 .tracking(5)
                 .foregroundStyle(accent)
@@ -330,7 +334,7 @@ struct DailyCalendarView: View {
                     .foregroundStyle(accent)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
-                Text(puzzle.map { String($0.headline.dropLast()) } ?? "Today's Move")
+                Text(puzzle.map { $0.headline.hasSuffix(".") ? String($0.headline.dropLast()) : $0.headline } ?? "Today's Move")
                     .font(.app(.subheadline, weight: .semibold))
                     .fixedSize(horizontal: false, vertical: true)
                 Text(note(day))

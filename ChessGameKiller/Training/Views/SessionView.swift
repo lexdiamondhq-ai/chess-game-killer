@@ -322,6 +322,7 @@ struct SessionSummary: View {
     let done: () -> Void
 
     @State private var shown = false
+    @State private var doneLine: String?
     /// The app-wide daily streak, when the app provides it.
     @Environment(DailyStore.self) private var daily: DailyStore?
 
@@ -363,7 +364,7 @@ struct SessionSummary: View {
                     rankCard
                 }
 
-                if let line = store.library?.course.lines.sessionDone.randomElement() {
+                if let line = doneLine ?? store.library?.course.lines.sessionDone.first {
                     HStack(alignment: .top, spacing: 12) {
                         CoachAvatar(theme: theme, size: 40)
                         // The streak on this page is the app-wide daily one, so its rest day is
@@ -398,6 +399,9 @@ struct SessionSummary: View {
             .padding(.bottom, 8)
         }
         .onAppear {
+            if doneLine == nil {
+                doneLine = store.library?.course.lines.sessionDone.randomElement()
+            }
             withAnimation(.easeOut(duration: 1.1).delay(0.2)) { shown = true }
         }
         .sensoryFeedback(.success, trigger: shown) { _, _ in hapticsOn }

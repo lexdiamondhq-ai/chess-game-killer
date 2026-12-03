@@ -16,6 +16,11 @@ struct ChessGameKillerApp: App {
     @State private var router = AppRouter()
 
     init() {
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "resetState") {
+            Self.resetDebugState()
+        }
+        #endif
         LookIntroduction.applyOnce()
         HintsIntroduction.applyOnce()
         HomeLayouts.settle()
@@ -67,6 +72,24 @@ struct ChessGameKillerApp: App {
         return ["XCTestConfigurationFilePath", "XCTestBundlePath", "XCTestSessionIdentifier"]
             .contains { environment[$0] != nil }
     }()
+
+    #if DEBUG
+    /// Wipes persisted user defaults and Application Support files when `-resetState YES` is passed
+    /// by automated UI tests. Volatile launch-argument overrides remain intact.
+    private static func resetDebugState() {
+        if let bundleID = Bundle.main.bundleIdentifier {
+            UserDefaults.standard.removePersistentDomain(forName: bundleID)
+        }
+        let fm = FileManager.default
+        if let support = try? fm.url(for: .applicationSupportDirectory, in: .userDomainMask,
+                                     appropriateFor: nil, create: false),
+           let items = try? fm.contentsOfDirectory(at: support, includingPropertiesForKeys: nil) {
+            for item in items {
+                try? fm.removeItem(at: item)
+            }
+        }
+    }
+    #endif
 }
 
 /// The opening over the app's first frames, so the app arrives out of its launch screen instead of

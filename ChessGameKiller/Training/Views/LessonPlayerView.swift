@@ -9,6 +9,7 @@ struct LessonScreen: View {
     @Environment(TrainingStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var reward: TrainingReward?
+    @State private var doneLine: String?
     @State private var practice: SessionPlan?
 
     var body: some View {
@@ -16,11 +17,12 @@ struct LessonScreen: View {
             SessionView(plan: practice, theme: theme)
         } else {
             LessonPlayerView(lesson: lesson, theme: theme, onFinish: {
+                doneLine = store.library?.course.lines.lessonDone.randomElement()
                 reward = store.completeLesson(lesson.id)
             })
             .overlay {
                 if let reward {
-                    LessonDoneCard(lesson: lesson, theme: theme, reward: reward, line: store.library?.course.lines.lessonDone.randomElement()) {
+                    LessonDoneCard(lesson: lesson, theme: theme, reward: reward, line: doneLine) {
                         if let skill = store.library?.skill(lesson.skill) {
                             practice = store.practicePlan(for: skill)
                         }
