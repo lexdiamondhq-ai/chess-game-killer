@@ -151,6 +151,7 @@ struct TalkPanelConversation: View {
     /// Lights a verdict on the board.
     let select: (TalkFocus) -> Void
     let stopSpeaking: () -> Void
+    var onOffer: (() -> Void)? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -184,7 +185,8 @@ struct TalkPanelConversation: View {
                     .transition(arrival)
             }
             if session.phase == .failed, session.outOfTalks {
-                PremiumLimitCard(feature: .talk, accent: theme.challengeAccent, gilded: theme.screenTone != nil)
+                PremiumLimitCard(feature: .talk, accent: theme.challengeAccent,
+                                 gilded: theme.screenTone != nil, onOffer: onOffer)
                     .id(Self.problemID)
                     .transition(arrival)
             } else if session.phase == .failed {

@@ -33,9 +33,27 @@ struct SettingsSheet: View {
     /// One reminder a day, at the hour you usually play, only on a day not done yet.
     @AppStorage(DailyReminders.enabledKey) private var remindersOn = true
 
+    private enum PremiumSheet: Identifiable {
+        case general
+        case feature(PremiumFeature)
+
+        var id: String {
+            switch self {
+            case .general: return "general"
+            case .feature(let feature): return feature.id
+            }
+        }
+
+        var feature: PremiumFeature? {
+            switch self {
+            case .general: return nil
+            case .feature(let feature): return feature
+            }
+        }
+    }
+
     @Environment(\.dismiss) private var dismiss
-    @State private var offer: PremiumFeature?
-    @State private var showingPremium = false
+    @State private var premiumSheet: PremiumSheet?
 
     private var theme: BoardTheme { .named(themeID) }
     private var accent: Color { theme.trainingAccent }
@@ -46,7 +64,7 @@ struct SettingsSheet: View {
                 VStack(alignment: .leading, spacing: 22) {
                     preview
 
-                    PremiumSettingsCard(theme: theme) { showingPremium = true }
+                    PremiumSettingsCard(theme: theme) { premiumSheet = .general }
 
                     // Light or dark lives here, not on the Today screen (Alex, 2026-11-07). The app
                     // icon sat with it; it has its own section lower down now (Alex, 2026-11-09).
@@ -263,9 +281,8 @@ struct SettingsSheet: View {
         .presentationBackground {
             TrainingBackdrop(theme: theme)
         }
-        .premiumOffer($offer)
-        .sheet(isPresented: $showingPremium) {
-            PremiumOfferView(feature: nil)
+        .sheet(item: $premiumSheet) { sheet in
+            PremiumOfferView(feature: sheet.feature)
         }
         .tint(accent)
         .screenScheme(theme)
@@ -314,7 +331,7 @@ struct SettingsSheet: View {
                     if open {
                         withAnimation(.easeInOut(duration: 0.35)) { themeID = option.id }
                     } else {
-                        offer = .boardLooks
+                        premiumSheet = .feature(.boardLooks)
                     }
                 }
             }

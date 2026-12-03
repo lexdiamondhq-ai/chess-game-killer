@@ -43,6 +43,15 @@
 		<string>Geist-Bold.ttf</string>
 		<string>CinzelDecorative-Bold.ttf</string>
 		<string>Cinzel-Bold.ttf</string>
+		<string>Creepster-Regular.ttf</string>
+		<string>NewRocker-Regular.ttf</string>
+		<string>CormorantGaramond-SemiBold.ttf</string>
+		<string>CormorantGaramond-MediumItalic.ttf</string>
 	</array>
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>LaunchDark</string>
+	</dict>
 </dict>
 </plist>

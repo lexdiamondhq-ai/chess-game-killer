@@ -108,6 +108,8 @@ struct HomeAuroraView: View {
     let actions: HomeAuroraActions
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.weatherRests) private var homeCovered
     @AppStorage("haptics") private var hapticsOn = true
     /// The tiles that grow into their screens say so as they are tapped.
     @Environment(\.homeZoomMark) private var markZoom
@@ -136,6 +138,8 @@ struct HomeAuroraView: View {
 
     private var palette: HomeAuroraPalette { HomeAuroraPalette(dark: tone.scheme == .dark) }
     private var stage: HomeStageInfo { info.stage }
+    /// Pauses the 3D turning board and rival weather when Home is covered by another screen or backgrounded.
+    private var animationsPaused: Bool { reduceMotion || homeCovered || scenePhase != .active }
 
     /// Your games, or the next game when none is going. Only games: Today's Move and the game
     /// of the day are rows under For today (Alex, 2026-11-08).
@@ -355,7 +359,7 @@ struct HomeAuroraView: View {
                                // the board (Alex, 2026-11-07). The clay board keeps its own even light.
                                light: nil,
                                leaning: upNext.inProgress && upNext.yourMove, plinth: nil,
-                               still: reduceMotion, dive: 0,
+                               still: animationsPaused, dive: 0,
                                // Far enough back that the turning board's corners never reach
                                // the view's edge: nothing cuts it off (Alex, 2026-11-08).
                                pullBack: 5)
@@ -516,7 +520,7 @@ struct HomeAuroraView: View {
     /// under it say where you are. Play starts the rival in front; a locked one says who to
     /// beat first.
     private func rivalPager(_ card: HomeAuroraGameCard, upNext: HomeUpNext) -> some View {
-        let ladder = RivalLadder()
+        let ladder = RivalLadder.live()
         let levels: [MatchController.Level] = MatchController.Level.allCases
         let shown: MatchController.Level = rivalShown ?? upNext.level
         return VStack(spacing: 12) {
@@ -526,7 +530,7 @@ struct HomeAuroraView: View {
                         ForEach(levels) { level in
                             // The rival in front and the ones beside it, which show as you swipe.
                             rivalCard(level, card: card, upNext: upNext, ladder: ladder,
-                                      weatherMoves: abs(level.rawValue - shown.rawValue) <= 1)
+                                      weatherMoves: !animationsPaused && abs(level.rawValue - shown.rawValue) <= 1)
                                 .containerRelativeFrame(.horizontal)
                                 .id(level)
                         }

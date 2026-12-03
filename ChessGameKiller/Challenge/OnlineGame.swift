@@ -1320,12 +1320,21 @@ final class OnlineGame {
         guard phase == .playing else { return }
         if leaveRuleApplies { leftAt = .now }
         let app = UIApplication.shared
-        let backgroundTask = app.beginBackgroundTask(withName: "Friend game away", expirationHandler: nil)
+        var backgroundTask: UIBackgroundTaskIdentifier = .invalid
+        let finishBackground: @MainActor () -> Void = {
+            guard backgroundTask != .invalid else { return }
+            let id = backgroundTask
+            backgroundTask = .invalid
+            app.endBackgroundTask(id)
+        }
+        backgroundTask = app.beginBackgroundTask(withName: "Friend game away") {
+            Task { @MainActor in finishBackground() }
+        }
         let code = record.code
         let token = record.token
         Task { [api] in
             _ = try? await api.act(.away, in: code, token: token)
-            if backgroundTask != .invalid { UIApplication.shared.endBackgroundTask(backgroundTask) }
+            await MainActor.run { finishBackground() }
         }
     }
 

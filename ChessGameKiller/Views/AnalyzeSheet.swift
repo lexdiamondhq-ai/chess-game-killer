@@ -23,6 +23,8 @@ struct AnalyzeSheet: View {
     @State private var photoItem: PhotosPickerItem?
     @State private var isLoadingPhoto = false
     @State private var showingCamera = false
+    /// Held until the camera cover finishes dismissing so a scan-limit sheet never collides with it.
+    @State private var capturedPhoto: UIImage?
     /// Photo scans run out (3 a week free; Premium only meets a high fair-use guard): then the offer shows.
     @State private var offer: PremiumFeature?
     @Environment(\.dismiss) private var dismiss
@@ -180,8 +182,13 @@ struct AnalyzeSheet: View {
                 photoItem = nil
             }
         }
-        .fullScreenCover(isPresented: $showingCamera) {
-            CameraPicker { image in scan(image) }
+        .fullScreenCover(isPresented: $showingCamera, onDismiss: {
+            if let image = capturedPhoto {
+                capturedPhoto = nil
+                scan(image)
+            }
+        }) {
+            CameraPicker { image in capturedPhoto = image }
                 .ignoresSafeArea()
         }
         .premiumOffer($offer)

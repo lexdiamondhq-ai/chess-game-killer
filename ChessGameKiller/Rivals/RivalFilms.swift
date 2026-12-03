@@ -181,12 +181,25 @@ struct RivalLadder {
         defaults.set(level.rawValue, forKey: startKey)
     }
 
+    /// Reactive ladder for SwiftUI views: tracks `Premium.shared.isPremium` so buying or
+    /// restoring Premium unlocks every rival on already-open screens immediately.
+    @MainActor
+    static func live(_ defaults: UserDefaults = .standard) -> RivalLadder {
+        var ladder = RivalLadder(defaults: defaults)
+        if defaults === UserDefaults.standard, Premium.shared.isPremium {
+            ladder.allOpen = true
+        }
+        return ladder
+    }
+
     /// Premium (remembered at launch, as Premium itself reads it) opens every rival. Debug
-    /// builds put on the phone from the Mac do too, so every rival can be tried; tests don't.
+    /// builds put on the phone from the Mac do too, so every rival can be tried; tests don't
+    /// (and UI tests that pass `-premium NO` keep the real ladder locks).
     static func opensEverything(_ defaults: UserDefaults) -> Bool {
         if defaults.bool(forKey: Premium.activeKey) { return true }
         #if DEBUG
-        return ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
+        guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return false }
+        return defaults.string(forKey: "premium") == nil
         #else
         return false
         #endif

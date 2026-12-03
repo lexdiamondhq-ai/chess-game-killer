@@ -232,6 +232,7 @@ struct HighlightReelView: View {
     @State private var exporting = false
     @State private var exported: URL?
     @State private var exportFailed = false
+    @State private var exportTask: Task<Void, Never>?
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -247,13 +248,18 @@ struct HighlightReelView: View {
             }
             // One slim line: Close, the name, then Play again and Share as plain gold icons.
             HStack(spacing: 0) {
-                Button { stopVoice(); dismiss() } label: {
+                Button {
+                    exportTask?.cancel()
+                    stopVoice()
+                    dismiss()
+                } label: {
                     plainIcon("xmark", color: .primary)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Close")
                 Spacer()
                 Button {
+                    CoachVoice.shared.stop()
                     started = Date()
                     spoken = -1
                 } label: {
@@ -285,11 +291,15 @@ struct HighlightReelView: View {
             CoachVoice.shared.beginLesson()
             started = Date()
         }
-        .onDisappear { stopVoice() }
+        .onDisappear {
+            exportTask?.cancel()
+            exportTask = nil
+            stopVoice()
+        }
         // The page's light or dark, kept to the reel so the game behind it stays as it is.
         .environment(\.colorScheme, theme.screenIsDark ? .dark : .light)
         .alert("Couldn't make the video", isPresented: $exportFailed) {
-            Button("Try again") { Task { await export() } }
+            Button("Try again") { shareVideo() }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Something went wrong while making it. The reel still plays here.")
@@ -308,14 +318,7 @@ struct HighlightReelView: View {
     /// One tap: makes the video the first time, then opens the share sheet.
     private var shareButton: some View {
         Button {
-            if let exported {
-                present(exported)
-            } else {
-                Task {
-                    await export()
-                    if let exported { present(exported) }
-                }
-            }
+            shareVideo()
         } label: {
             ZStack {
                 if exporting {
@@ -333,8 +336,22 @@ struct HighlightReelView: View {
         .accessibilityLabel(exporting ? "Making video" : "Share video")
     }
 
+    private func shareVideo() {
+        if let exported {
+            present(exported)
+            return
+        }
+        guard exportTask == nil else { return }
+        exportTask = Task {
+            defer { exportTask = nil }
+            await export()
+            guard !Task.isCancelled, let exported else { return }
+            present(exported)
+        }
+    }
+
     private func present(_ url: URL) {
-        guard let top = ChallengePresenter.top() else { return }
+        guard let top = ChallengePresenter.top(), top.presentedViewController == nil else { return }
         let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
         if let popover = sheet.popoverPresentationController {
             popover.sourceView = top.view
@@ -365,6 +382,8 @@ struct HighlightReelView: View {
         defer { exporting = false }
         do {
             exported = try await ReelExporter.export(reel, theme: theme)
+        } catch is CancellationError {
+            return
         } catch {
             exportFailed = true
         }

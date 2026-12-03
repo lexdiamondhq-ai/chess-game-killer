@@ -12,6 +12,8 @@ struct ChessGameKillerApp: App {
     @UIApplicationDelegateAdaptor(AppOrientation.self) private var orientation
     /// Challenge a friend: the links, the live games and the screens they open.
     @State private var challenges = Showcase.challenges() ?? ChallengeCenter.live()
+    /// Single presentation coordinator for root covers, sheets, and onboarding gating.
+    @State private var router = AppRouter()
 
     init() {
         LookIntroduction.applyOnce()
@@ -52,6 +54,7 @@ struct ChessGameKillerApp: App {
                 }
                 .challengeHost()
                 .environment(challenges)
+                .environment(router)
                 // Loads the Premium plans and the player's subscription, and listens for renewals.
                 .task { Premium.shared.start() }
             }
@@ -73,9 +76,13 @@ struct LaunchFade: ViewModifier {
     /// Tests and screenshots start on the app itself. The tap tests pass `-openingOff YES`, so
     /// their first tap reaches Home instead of skipping the opening.
     @State private var covered = GildedKnightOpening.showsOnLaunch
+    @Environment(AppRouter.self) private var router: AppRouter?
 
     func body(content: Content) -> some View {
         content
+            .onChange(of: covered, initial: true) { _, active in
+                router?.launchFilmActive = active
+            }
             .overlay {
                 // The Gilded Knight (`GildedKnightOpening`) rises out of the black launch screen,
                 // plays, and dissolves into Home on every open.
@@ -144,6 +151,7 @@ struct Showcase {
 
     @MainActor
     static func fromLaunchArguments(_ defaults: UserDefaults = .standard) -> Showcase? {
+        #if DEBUG
         guard defaults.string(forKey: "showcase") == "game" else { return nil }
         let look = defaults.string(forKey: "showcaseLook").flatMap(BoardTheme.ID.init(rawValue:)) ?? .gilded
         defaults.set(look.rawValue, forKey: "boardTheme")
@@ -167,11 +175,15 @@ struct Showcase {
         }
         return Showcase(match: match, coachOpen: defaults.string(forKey: "showcaseCoach") == "open",
                         atHome: flag("showcaseHome", in: defaults) ?? false)
+        #else
+        return nil
+        #endif
     }
 
     /// Friend and online games for Current games, kept in memory and never checked with the server.
     @MainActor
     static func challenges(_ defaults: UserDefaults = .standard) -> ChallengeCenter? {
+        #if DEBUG
         guard flag("showcaseGames", in: defaults) == true else { return nil }
         let now = Date.now
         let games = [
@@ -194,6 +206,9 @@ struct Showcase {
         let center = ChallengeCenter(api: LiveChallengeAPI(), store: ChallengeStore(games: games), sounds: nil)
         center.holdsStill = true
         return center
+        #else
+        return nil
+        #endif
     }
 
     /// A rival game the app was closed on, for the tap tests (`-showcaseKept YES`): five plies in
@@ -202,6 +217,7 @@ struct Showcase {
     /// it), so no later launch finds it.
     @MainActor
     static func keptGame(_ defaults: UserDefaults = .standard) -> MatchController? {
+        #if DEBUG
         guard flag("showcaseKept", in: defaults) == true else { return nil }
         let kept = KeptGame(
             id: UUID(), startedAt: Date.now.addingTimeInterval(-3_600),
@@ -212,6 +228,9 @@ struct Showcase {
         )
         let match = MatchController.live()
         return match.pickUp(kept) ? match : nil
+        #else
+        return nil
+        #endif
     }
 
     /// A YES/NO launch argument. Arguments arrive as text, which a Bool setting won't read.
