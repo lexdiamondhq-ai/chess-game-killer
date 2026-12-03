@@ -496,55 +496,50 @@ struct NewGameSheet: View {
     // MARK: Rivals
 
     private var rivalCarousel: some View {
-        ScrollViewReader { proxy in
-            ScrollView(.horizontal, showsIndicators: false) {
-                // One card fills the width between the margins and the next waits off the edge (Alex
-                // picked A, 2026-11-30): the half card that peeked in from the side is gone. The
-                // container's length is already inside the 20 pt margins.
-                LazyHStack(spacing: 24) {
-                    ForEach(Rival.all) { rival in
-                        RivalCard(rival: rival, isSelected: draftLevel == rival.level, theme: theme,
-                              holding: army?.prisoner(of: rival.level).map { army?.displayName(of: $0) ?? "" },
-                              lockedBy: ladder.isOpen(rival.level) ? nil
-                                  : MatchController.Level(rawValue: rival.level.rawValue - 1)?.rival,
-                              marks: RivalMarks.earned(rival.level, ladder: ladder),
-                              record: RivalRecord.of(rival.level, in: vault?.games ?? []))
-                            .containerRelativeFrame(.horizontal) { length, _ in length }
-                            .scrollTransition(.interactive, axis: .horizontal) { content, phase in
-                                content
-                                    .scaleEffect(phase.isIdentity ? 1 : 0.94)
-                                    .opacity(phase.isIdentity ? 1 : 0.6)
-                            }
-                            .id(rival.level)
-                            .onTapGesture { pickCrowd(rival.level) }
-                            .accessibilityAddTraits(.isButton)
-                            .accessibilityAction { pickCrowd(rival.level) }
-                    }
-                }
-                .scrollTargetLayout()
-                .padding(.vertical, 8)
-            }
-            .scrollTargetBehavior(.viewAligned)
-            .scrollPosition(id: $scrolledLevel)
-            .scrollClipDisabled()
-            .safeAreaPadding(.horizontal, 20)
-            .padding(.horizontal, -20)
-            .onAppear {
-                let target = draftLevel
-                scrolledLevel = target
-                proxy.scrollTo(target, anchor: .center)
-                DispatchQueue.main.async {
-                    scrolledLevel = target
-                    proxy.scrollTo(target, anchor: .center)
-                    carouselReady = true
+        ScrollView(.horizontal, showsIndicators: false) {
+            // One card fills the width between the margins and the next waits off the edge (Alex
+            // picked A, 2026-11-30): the half card that peeked in from the side is gone. The
+            // container's length is already inside the 20 pt margins.
+            LazyHStack(spacing: 24) {
+                ForEach(Rival.all) { rival in
+                    RivalCard(rival: rival, isSelected: draftLevel == rival.level, theme: theme,
+                          holding: army?.prisoner(of: rival.level).map { army?.displayName(of: $0) ?? "" },
+                          lockedBy: ladder.isOpen(rival.level) ? nil
+                              : MatchController.Level(rawValue: rival.level.rawValue - 1)?.rival,
+                          marks: RivalMarks.earned(rival.level, ladder: ladder),
+                          record: RivalRecord.of(rival.level, in: vault?.games ?? []))
+                        .containerRelativeFrame(.horizontal) { length, _ in length }
+                        .scrollTransition(.interactive, axis: .horizontal) { content, phase in
+                            content
+                                .scaleEffect(phase.isIdentity ? 1 : 0.94)
+                                .opacity(phase.isIdentity ? 1 : 0.6)
+                        }
+                        .id(rival.level)
+                        .onTapGesture { pickCrowd(rival.level) }
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityAction { pickCrowd(rival.level) }
                 }
             }
-            .onChange(of: scrolledLevel) { _, scrolled in
-                guard carouselReady else { return }
-                if let scrolled, scrolled != draftLevel {
-                    withAnimation(.snappy) {
-                        draftLevel = scrolled
-                    }
+            .scrollTargetLayout()
+            .padding(.vertical, 8)
+        }
+        .scrollTargetBehavior(.viewAligned)
+        .scrollPosition(id: $scrolledLevel)
+        .scrollClipDisabled()
+        .safeAreaPadding(.horizontal, 20)
+        .padding(.horizontal, -20)
+        .task {
+            let target = draftLevel
+            scrolledLevel = target
+            await Task.yield()
+            scrolledLevel = target
+            carouselReady = true
+        }
+        .onChange(of: scrolledLevel) { _, scrolled in
+            guard carouselReady else { return }
+            if let scrolled, scrolled != draftLevel {
+                withAnimation(.snappy) {
+                    draftLevel = scrolled
                 }
             }
         }

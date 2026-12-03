@@ -256,32 +256,27 @@ struct BustHall: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            ScrollViewReader { proxy in
-                ScrollView(.horizontal) {
-                    HStack(spacing: 10) {
-                        ForEach(rivals) { entry in
-                            arch(entry)
-                                .containerRelativeFrame(.horizontal) { width, _ in width - Self.peek * 2 - 20 }
-                                .id(entry.id)
-                        }
-                    }
-                    .scrollTargetLayout()
-                }
-                .scrollTargetBehavior(.viewAligned)
-                .scrollPosition(id: $focus)
-                .safeAreaPadding(.horizontal, Self.peek + 10)
-                .scrollIndicators(.hidden)
-                .frame(height: Self.height)
-                .onAppear {
-                    guard focus == nil else { return }
-                    let target = front
-                    focus = target
-                    proxy.scrollTo(target, anchor: .center)
-                    DispatchQueue.main.async {
-                        focus = target
-                        proxy.scrollTo(target, anchor: .center)
+            ScrollView(.horizontal) {
+                HStack(spacing: 10) {
+                    ForEach(rivals) { entry in
+                        arch(entry)
+                            .containerRelativeFrame(.horizontal) { width, _ in width - Self.peek * 2 - 20 }
+                            .id(entry.id)
                     }
                 }
+                .scrollTargetLayout()
+            }
+            .scrollTargetBehavior(.viewAligned)
+            .scrollPosition(id: $focus)
+            .safeAreaPadding(.horizontal, Self.peek + 10)
+            .scrollIndicators(.hidden)
+            .frame(height: Self.height)
+            .task {
+                guard focus == nil else { return }
+                let target = front
+                focus = target
+                await Task.yield()
+                focus = target
             }
             dots
         }
