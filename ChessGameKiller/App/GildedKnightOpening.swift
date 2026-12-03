@@ -1,18 +1,18 @@
 import AVFoundation
 import SwiftUI
 
-/// The opening as the app starts: "The Gilded Knight" (Alex's pick, 2026-11-30, on every open),
-/// born from lava (Alex, 2026-12-01). Lava glows in the cracks of a dark marble board, a tornado of
-/// embers spins, the black-and-gold knight of the intro film (Road to the Throne) forms inside it,
-/// the embers slow into a ring around him, "Beauty of Chess" rises above him in Royal script
-/// (Cormorant Garamond, Alex's pick), and the picture dissolves into Home. 3.1 seconds at most
-/// (Alex's limit), under a low lava rumble (the wind whoosh was cut at Alex's word).
+/// The opening as the app starts, on every open: "Eclipse" (Alex's pick of six, 2026-12-03, after
+/// the lava opening was dropped). Out of the dark, a thin ring of gold light opens behind the
+/// black-and-gold knight of the intro film (Road to the Throne) and grows around him like the
+/// corona of an eclipse; its light spills over him so his gold gleams, "Beauty of Chess" rises above
+/// him in Royal script (Cormorant Garamond, Alex's pick), and the picture dissolves into Home.
+/// 4 seconds, under one soft warm tone like a singing bowl.
 ///
 /// The launch screen is plain black (`LaunchDark`, `UILaunchScreen` in project.yml) and the film
 /// fades up from black, so the hand-off from iOS is seamless. A tap skips it. With Reduce Motion
-/// it is a short dissolve from black. The clip (opening-knight.mp4, 3.08 s, rumble baked in) is a
-/// Kling film from two stills of our knight, sped up and with a fade from black; the sources are in
-/// the project files under opening-animation/lava.
+/// it is a short dissolve from black. The clip (opening-knight.mp4, 4 s, its tone baked in) is a
+/// Kling film between two stills of our knight (ring off, ring lit), sped up, with a fade from
+/// black; the sources are in the project files under opening-animation/eclipse.
 struct GildedKnightOpening: View {
     /// Called once the picture has faded away (or was tapped away).
     var finished: () -> Void = {}
@@ -28,10 +28,10 @@ struct GildedKnightOpening: View {
 
     /// The beats, in seconds from the start.
     enum Beat {
-        /// Once the ember swirl has dropped below where the title sits.
-        static let titleRises = 1.7
-        static let titleLength = 0.6
-        static let dissolves = 2.6
+        /// Once the ring has opened to its full size.
+        static let titleRises = 2.3
+        static let titleLength = 0.7
+        static let dissolves = 3.5
         static let dissolveLength = 0.5
         /// With Reduce Motion: black, then a plain dissolve.
         static let stillDissolve = 0.4
@@ -50,7 +50,7 @@ struct GildedKnightOpening: View {
         !Welcome.isUnderTest && !UserDefaults.standard.bool(forKey: "openingOff")
     }
 
-    /// Whether the film (and its rumble) plays as the app starts, in place of the welcome chime.
+    /// Whether the film (and its tone) plays as the app starts, in place of the welcome chime.
     @MainActor static var playsFilm: Bool {
         showsOnLaunch && !UIAccessibility.isReduceMotionEnabled && url != nil
     }
@@ -66,7 +66,7 @@ struct GildedKnightOpening: View {
             GeometryReader { geo in
                 titleWords
                     .frame(width: geo.size.width)
-                    .position(x: geo.size.width / 2, y: geo.size.height * 0.19 + 10 * (1 - title))
+                    .position(x: geo.size.width / 2, y: geo.size.height * 0.17 + 10 * (1 - title))
                     .opacity(title)
             }
         }
@@ -103,7 +103,7 @@ struct GildedKnightOpening: View {
             try? await Task.sleep(for: .milliseconds(150))
             return finish(after: Beat.stillDissolve)
         }
-        // The lava rumble in the film is the opening's sound (the welcome chime waits it out,
+        // The soft tone in the film is the opening's sound (the welcome chime waits it out,
         // ContentView). The app's ambient sound session (SoundPlayer) mixes it with the player's
         // own music and keeps it quiet under the silent switch; with sound off it is muted.
         let made = AVPlayer(url: url)
