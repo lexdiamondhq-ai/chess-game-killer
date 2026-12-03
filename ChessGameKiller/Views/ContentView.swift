@@ -626,11 +626,14 @@ struct ContentView: View {
     @ViewBuilder
     private var screens: some View {
         if showingHome {
+            let homeCovered = router.isPresenting || challenges?.isPresenting == true
+                || showingWelcome || showingIntroFilm || router.launchFilmActive || scenePhase != .active
             // The home is dressed in the player's own look, not a rival's board.
             HomeView(match: match, theme: .named(themeID), actions: homeActions, tab: homeTab, rises: homeRises,
                      onTab: { tab in homeTab = tab })
                 .environment(\.homeZoom, homeZoom)
                 .environment(\.homeZoomMark, { id in zoomFrom = id })
+                .environment(\.weatherRests, homeCovered)
                 .transition(.opacity)
         } else {
             gameScreen

@@ -57,6 +57,7 @@ struct HomeView: View {
     /// Challenge a friend, when the app provides it (pictures drawn in tests don't).
     @Environment(ChallengeCenter.self) private var challenges: ChallengeCenter?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.weatherRests) private var outerCovered
 
     @AppStorage("setup.side") private var side: SideChoice = .white
     /// Nil until a rival has been picked: a first game is against Spark.
@@ -815,6 +816,7 @@ extension HomeView {
            knightMenuOpened: { withAnimation(.easeOut(duration: 0.25)) { jewelTip = false } },
            road: { cover = .road })
         return HomeAuroraView(tone: tone, info: auroraInfo, actions: auroraActions)
+            .environment(\.weatherRests, outerCovered || cover != nil)
             .task {
                 // Keeps whose move it is in games with people, and how many wait online, up to
                 // date while Home is showing. The earlier homes did this from their Play tile;
