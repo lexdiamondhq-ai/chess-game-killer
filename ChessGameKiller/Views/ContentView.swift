@@ -130,7 +130,7 @@ struct ContentView: View {
     private var boardCovered: Bool {
         showingHome || router.isPresenting
             || coach.presentedLesson != nil || coach.presentedSession != nil
-            || challenges?.isPresenting == true
+            || challenges?.isPresenting == true || talkMove != nil
             || showingWelcome || showingIntroFilm || filmCurtain || router.launchFilmActive
     }
     /// The Ashen King's game, or the Cub's, is on screen with nothing over it: turned sideways,
@@ -301,7 +301,12 @@ struct ContentView: View {
             }
             .onChange(of: showBestMoves) { _, on in
                 // Hints turned back on anywhere (Settings) bring the button back for good.
-                if on { hintsHidden = false }
+                if on {
+                    hintsHidden = false
+                    if match.isUnderway, match.setup.stake != nil {
+                        match.markAssisted()
+                    }
+                }
                 syncCoachSettings()
             }
             .onChange(of: showSecondBest) { _, _ in syncCoachSettings() }
@@ -618,7 +623,7 @@ struct ContentView: View {
             }
             .onChange(of: match.clock?.running, initial: true) { _, running in
                 // The screen stays awake while a clock runs.
-                UIApplication.shared.isIdleTimerDisabled = running != nil
+                IdleTimerCoordinator.shared.set(.rivalClock, active: running != nil)
             }
     }
 
@@ -698,6 +703,7 @@ struct ContentView: View {
         if UserDefaults.standard.bool(forKey: "showcaseDaily") { DailyLink.pending = true }
         #endif
         if DailyLink.pending { openDaily() }
+        if LiveGameLink.pending { openLiveGame() }
         #if DEBUG
         // CI's pictures open one screen over the home with `-showcaseOpen learn`.
         if let screen = UserDefaults.standard.string(forKey: "showcaseOpen") { openForShowcase(screen) }
@@ -744,7 +750,12 @@ struct ContentView: View {
     /// The game on the Lock Screen was tapped: the game comes forward, over the home and any
     /// screen opened over it. (After a cold start there is no game, and the home stays.)
     private func openLiveGame() {
-        guard !router.isBlockingExternalLinks, match.hasStarted else { return }
+        guard !router.isBlockingExternalLinks else {
+            LiveGameLink.pending = true
+            return
+        }
+        LiveGameLink.pending = false
+        guard match.hasStarted else { return }
         if challenges?.isPresenting == true { challenges?.dismiss() }
         closeCovers()
         leaveHome()
@@ -872,10 +883,11 @@ struct ContentView: View {
         }
     }
 
-    /// The window's light: the board home's room while it shows (Light and Middle are light),
-    /// the board's look everywhere else.
+    /// The window's light: Welcome's cream backdrop stays light, the board home's room follows
+    /// Light/Middle/Dark while it shows, and the board's look rules everywhere else.
     private var windowScheme: ColorScheme? {
-        if showingHome, homeLit, boardSheet || stageHome, !showingWelcome { return homeTone.scheme }
+        if showingWelcome && !showingIntroFilm { return .light }
+        if showingHome, homeLit, boardSheet || stageHome { return homeTone.scheme }
         return theme.isDark ? .dark : nil
     }
 

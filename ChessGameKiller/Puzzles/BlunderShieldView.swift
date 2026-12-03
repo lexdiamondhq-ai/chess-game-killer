@@ -8,6 +8,7 @@ struct BlunderShieldView: View {
     @Environment(PuzzleStore.self) private var puzzles
     @Environment(TrainingStore.self) private var training: TrainingStore?
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @State private var session: BlunderShieldSession?
     @AppStorage("haptics") private var hapticsOn = true
     private let engine: ChessEngine?
@@ -41,7 +42,11 @@ struct BlunderShieldView: View {
         .tint(theme.trainingAccent)
         .task {
             await puzzles.load()
+            guard !Task.isCancelled else { return }
             begin()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { session?.syncClock() }
         }
         .onDisappear { session?.cancel() }
         .sensoryFeedback(trigger: session?.outcome) { _, outcome in
@@ -146,6 +151,7 @@ private struct ShieldRing: View {
     let session: BlunderShieldSession
     let theme: BoardTheme
     private let size: CGFloat = 44
+    @Environment(\.scenePhase) private var scenePhase
     @State private var fill: Double = 1
 
     var body: some View {
@@ -168,6 +174,9 @@ private struct ShieldRing: View {
         .accessibilityElement(children: .combine)
         .onAppear(perform: sweep)
         .onChange(of: session.startedAt) { sweep() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { sweep() }
+        }
         .onChange(of: session.stage) { _, stage in
             guard stage != .choosing else { return }
             // Stop the sweep where it is.

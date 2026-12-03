@@ -10,6 +10,7 @@ struct PuzzlesView: View {
     @Environment(TrainingStore.self) private var training
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
 
     enum Mode: String, CaseIterable, Identifiable {
         case rated = "Rated"
@@ -22,6 +23,8 @@ struct PuzzlesView: View {
     @State private var runner: DrillRunner?
     @State private var change: Int?
     @State private var rush: RushRound?
+    @State private var rushTask: Task<Void, Never>?
+    @State private var rushAdvanceTask: Task<Void, Never>?
     /// Asking before a Rush under way is thrown away: by End, or by closing.
     @State private var confirmingEnd: EndChoice?
     /// Today's free puzzles (or Rush) are used up.
@@ -125,15 +128,31 @@ struct PuzzlesView: View {
         .onChange(of: Premium.shared.isPremium) { _, premium in
             if premium, limit != nil, mode == .rated { nextRated() }
         }
-        .onChange(of: mode) { _, mode in
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active, let round = rush, !round.isOver {
+                scheduleRushEnd(for: round)
+            }
+        }
+        .onChange(of: mode) { _, newMode in
+            if newMode == .rated, rush?.isOver == false { endRush() }
+            rushTask?.cancel()
+            rushTask = nil
+            rushAdvanceTask?.cancel()
+            rushAdvanceTask = nil
             runner?.cancel()
             runner = nil
             puzzle = nil
             change = nil
             limit = nil
-            if mode == .rated { rush = nil; nextRated() }
+            if newMode == .rated { rush = nil; nextRated() }
         }
-        .onDisappear { runner?.cancel() }
+        .onDisappear {
+            rushTask?.cancel()
+            rushTask = nil
+            rushAdvanceTask?.cancel()
+            rushAdvanceTask = nil
+            runner?.cancel()
+        }
         .confirmationDialog("End this Rush?", isPresented: Binding(get: { confirmingEnd != nil },
                                                                    set: { if !$0 { confirmingEnd = nil } }),
                             titleVisibility: .visible, presenting: confirmingEnd) { choice in
@@ -324,14 +343,21 @@ struct PuzzlesView: View {
             if outcome == .firstTry { round.score += 1 } else { round.strikes += 1 }
             round.played.insert(puzzle.id)
             rush = round
-            if round.strikes >= RushRound.lives {
+            if round.strikes >= RushRound.lives || round.endsAt <= .now {
                 endRush()
                 return
             }
             let solvedSoFar = round.score
-            Task { @MainActor in
+            let expectedEndsAt = round.endsAt
+            rushAdvanceTask?.cancel()
+            rushAdvanceTask = Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(outcome == .firstTry ? 350 : 550))
-                guard let current = rush, !current.isOver else { return }
+                guard !Task.isCancelled, mode == .rush,
+                      let current = rush, !current.isOver, current.endsAt == expectedEndsAt else { return }
+                if current.endsAt <= .now {
+                    endRush()
+                    return
+                }
                 withAnimation(.snappy) {
                     show(store.nextRush(solvedSoFar: solvedSoFar, avoid: current.played), strict: true)
                 }
@@ -352,13 +378,28 @@ struct PuzzlesView: View {
         withAnimation(.snappy) {
             show(store.nextRush(solvedSoFar: 0, avoid: []), strict: true)
         }
-        Task { @MainActor in
-            try? await Task.sleep(for: .seconds(RushRound.duration))
-            if rush?.endsAt == round.endsAt { endRush() }
+        scheduleRushEnd(for: round)
+    }
+
+    private func scheduleRushEnd(for round: RushRound) {
+        rushTask?.cancel()
+        let left = round.endsAt.timeIntervalSince(.now)
+        if left <= 0 {
+            endRush()
+            return
+        }
+        rushTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(left))
+            guard !Task.isCancelled, rush?.endsAt == round.endsAt else { return }
+            endRush()
         }
     }
 
     private func endRush() {
+        rushTask?.cancel()
+        rushTask = nil
+        rushAdvanceTask?.cancel()
+        rushAdvanceTask = nil
         guard var round = rush, !round.isOver else { return }
         runner?.cancel()
         round.isOver = true

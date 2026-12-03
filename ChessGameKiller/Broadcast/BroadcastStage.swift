@@ -246,6 +246,15 @@ final class BroadcastStage {
     private func kingActs(_ uci: String) async {
         guard let match, king != nil else { return }
         let run = self.run
+        let side = match.game.activeColor
+        let heldClock = match.clock?.running == side
+        if heldClock { match.clock?.hold() }
+        defer {
+            if heldClock, !match.isSuspended, let clock = match.clock, clock.held {
+                let next: Piece.Color? = (!match.game.isGameOver && match.game.plyCount > 0) ? match.game.activeColor : nil
+                clock.release(next)
+            }
+        }
         let wait = kingFreeAt - CACurrentMediaTime()
         if wait > 0 { await BroadcastStage.pause(wait, while: { [weak self] in self?.run == run }) }
         guard self.run == run, !Task.isCancelled, !ended, let king else { return }

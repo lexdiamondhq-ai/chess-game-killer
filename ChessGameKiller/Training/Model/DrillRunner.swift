@@ -234,19 +234,23 @@ final class DrillRunner {
         react(right ? .nice : .missed)
         phase = .waiting
         // Show what happens: the move, then their reply if it punishes it.
+        pending?.cancel()
         pending = Task { [weak self] in
             guard let self else { return }
             try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled else { return }
             if let candidate = self.candidate {
                 self.arrows = []
                 self.playMove(candidate)
             }
             if let reply = self.reply {
                 try? await Task.sleep(for: .milliseconds(750))
+                guard !Task.isCancelled else { return }
                 if let squares = Notation.squares(of: reply) {
                     self.arrows = [BoardArrow(from: squares.from.notation, to: squares.to.notation, color: .red, dashed: nil)]
                 }
                 try? await Task.sleep(for: .milliseconds(350))
+                guard !Task.isCancelled else { return }
                 self.playMove(reply)
             }
             self.phase = .done(right ? .firstTry : .missed)
@@ -599,9 +603,10 @@ final class DrillRunner {
                 : "Tap your piece that's in danger."
             let flash = SquareMark(square: name, color: .red)
             marks.append(flash)
+            pending?.cancel()
             pending = Task { [weak self] in
                 try? await Task.sleep(for: .milliseconds(650))
-                guard let self, let position = self.marks.lastIndex(of: flash) else { return }
+                guard !Task.isCancelled, let self, let position = self.marks.lastIndex(of: flash) else { return }
                 self.marks.remove(at: position)
                 if self.mistakes >= 3, self.phase == .solving {
                     self.reveal()

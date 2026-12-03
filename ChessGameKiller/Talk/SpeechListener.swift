@@ -129,6 +129,7 @@ final class SpeechListener: TalkListener {
         self.onLevel = onLevel
         audioEngine = engine
         self.request = request
+        installAudioObservers()
         task = recognizer.recognitionTask(with: request,
                                           resultHandler: SpeechListener.resultHandler(for: self, generation: current))
     }
@@ -257,7 +258,41 @@ final class SpeechListener: TalkListener {
 
     // MARK: Tearing down
 
+    private var audioObservers: [NSObjectProtocol] = []
+
+    deinit {
+        for observer in audioObservers {
+            NotificationCenter.default.removeObserver(observer)
+        }
+    }
+
+    private func installAudioObservers() {
+        removeAudioObservers()
+        let center = NotificationCenter.default
+        let interrupt = center.addObserver(forName: AVAudioSession.interruptionNotification,
+                                           object: AVAudioSession.sharedInstance(), queue: .main) { [weak self] note in
+            let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+            guard raw == AVAudioSession.InterruptionType.began.rawValue else { return }
+            Task { @MainActor in self?.cancel() }
+        }
+        let route = center.addObserver(forName: AVAudioSession.routeChangeNotification,
+                                       object: AVAudioSession.sharedInstance(), queue: .main) { [weak self] note in
+            let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
+            guard raw == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue else { return }
+            Task { @MainActor in self?.cancel() }
+        }
+        audioObservers = [interrupt, route]
+    }
+
+    private func removeAudioObservers() {
+        for observer in audioObservers {
+            NotificationCenter.default.removeObserver(observer)
+        }
+        audioObservers = []
+    }
+
     private func stopAudio() {
+        removeAudioObservers()
         if let engine = audioEngine {
             engine.inputNode.removeTap(onBus: 0)
             engine.stop()

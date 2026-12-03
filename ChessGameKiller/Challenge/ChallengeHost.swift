@@ -48,7 +48,10 @@ struct ChallengeHost: ViewModifier {
                 if let code = PhoneAlertLink.take() { center?.open(code: code) }
             }
             .onReceive(NotificationCenter.default.publisher(for: PhoneAlertLink.inboxNotification)) { _ in
-                Task { await center?.friends.checkInbox(force: true) }
+                Task {
+                    await center?.friends.checkInbox(force: true)
+                    await center?.refreshGames()
+                }
             }
             .onOpenURL { url in
                 // The Today's Move widget opens the game screen's daily puzzle, and the game on the

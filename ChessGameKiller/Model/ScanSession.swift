@@ -116,11 +116,13 @@ final class ScanSession {
         readTask = Task { [weak self, reader] in
             do {
                 let reading = try await reader.read(image)
+                guard !Task.isCancelled, let self, self.isReading, id == self.readID else { return }
                 answered?()
-                self?.finishReading(reading, id: id)
+                self.finishReading(reading, id: id)
             } catch {
+                guard !Task.isCancelled, let self, self.isReading, id == self.readID else { return }
                 if (error as? BoardReaderError) == .noBoard { answered?() }
-                self?.failReading(error, id: id)
+                self.failReading(error, id: id)
             }
         }
     }
@@ -169,6 +171,7 @@ final class ScanSession {
     }
 
     private func startAnalysis(of position: PositionDraft) {
+        analysis?.cancel()
         analyzedGame = nil
         analyzed = position
         analysisRun += 1
@@ -238,6 +241,7 @@ final class ScanSession {
     private func reset() {
         readTask?.cancel()
         readTask = nil
+        readID += 1
         photo = nil
         isReading = false
         readingNote = nil
@@ -297,8 +301,8 @@ final class AnalysisModel {
     private var cache: [String: (lines: [EngineLine], depth: Int)] = [:]
     /// Counts analyses, so one overtaken by a newer position can't report into it.
     private var generation = 0
-    private var analysisTask: Task<Void, Never>?
-    private var lineTask: Task<Void, Never>?
+    @ObservationIgnored private var analysisTask: Task<Void, Never>?
+    @ObservationIgnored private var lineTask: Task<Void, Never>?
     private var nextStepID = 0
     /// A saved game's own moves, when the board was opened on one: the person can wander off
     /// them to try an idea and come back (`backToGame`).
@@ -316,6 +320,11 @@ final class AnalysisModel {
         self.engine = engine
         self.sounds = sounds
         self.lineBeat = lineBeat
+    }
+
+    deinit {
+        analysisTask?.cancel()
+        lineTask?.cancel()
     }
 
     /// The ending, when the side to move has no moves left.
@@ -640,6 +649,15 @@ final class AnalysisModel {
         lineTask?.cancel()
         lineTask = nil
         isPlayingLine = false
+    }
+
+    /// Cancels both line playback and any in-flight engine analysis.
+    func cancel() {
+        stopLine()
+        generation += 1
+        analysisTask?.cancel()
+        analysisTask = nil
+        isThinking = false
     }
 
     private func go(to index: Int, sound: Bool = false) {

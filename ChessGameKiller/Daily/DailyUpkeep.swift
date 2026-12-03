@@ -9,13 +9,19 @@ enum DailyUpkeep {
     /// The widget's kind, as the extension names it (DailyMoveWidget.kind).
     static let widgetKind = "DailyMove"
 
+    private static var scheduleTask: Task<Void, Never>?
+
     static func refresh(daily: DailyStore, army: ArmyStore, lastGame: Date?, now: Date = .now) {
         let hero = army.hero
         daily.snapshot(hero: hero?.name, heroRank: hero?.rank.title).write()
         WidgetCenter.shared.reloadTimelines(ofKind: widgetKind)
         let plans = DailyReminders.plan(now: now, hour: daily.usualHour,
                                         facts: facts(daily: daily, army: army, lastGame: lastGame, now: now))
-        Task { await DailyReminders.schedule(plans) }
+        let previous = scheduleTask
+        scheduleTask = Task {
+            await previous?.value
+            await DailyReminders.schedule(plans)
+        }
     }
 
     /// What the reminders can talk about, from the streak, the army and the last game.
@@ -73,13 +79,17 @@ final class DailyNotificationDelegate: NSObject, UNUserNotificationCenterDelegat
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                 withCompletionHandler completionHandler: @escaping () -> Void) {
-        if response.notification.request.identifier.hasPrefix(DailyReminders.idPrefix) {
-            Task { @MainActor in DailyLink.open() }
-        } else if let code = PhoneAlertLink.code(in: response.notification.request.content.userInfo) {
-            // A phone alert about a friend's game (PhoneAlerts): open that game.
-            Task { @MainActor in PhoneAlertLink.open(code) }
+        let id = response.notification.request.identifier
+        let info = response.notification.request.content.userInfo
+        Task { @MainActor in
+            if id.hasPrefix(DailyReminders.idPrefix) {
+                DailyLink.open()
+            } else if let code = PhoneAlertLink.code(in: info) {
+                // A phone alert about a friend's game (PhoneAlerts): open that game.
+                PhoneAlertLink.open(code)
+            }
+            completionHandler()
         }
-        completionHandler()
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,

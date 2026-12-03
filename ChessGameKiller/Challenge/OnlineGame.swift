@@ -369,16 +369,22 @@ final class OnlineGame {
         if phase == .playing { report(.away) }
         disconnect()
         stopPolling()
+        moveTask?.cancel()
+        moveTask = nil
         deadlineTask?.cancel()
         deadlineTask = nil
         claimTask?.cancel()
         claimTask = nil
+        toastTask?.cancel()
+        toastTask = nil
+        for task in bubbleTasks.values { task.cancel() }
+        bubbleTasks = [:]
         cameBackTask?.cancel()
         cameBack = false
         // Closed before the friend's move played out: it plays the next time the game opens.
         replayTask?.cancel()
         replayTask = nil
-        UIApplication.shared.isIdleTimerDisabled = false
+        IdleTimerCoordinator.shared.set(.friendClock, active: false)
     }
 
     /// Fetches the game. While the live connection is down this runs every few seconds.
@@ -1367,7 +1373,7 @@ final class OnlineGame {
     /// The game screen says it again as it appears, after whatever was on screen before let go.
     func refreshIdleTimer() {
         guard isActive else { return }
-        UIApplication.shared.isIdleTimerDisabled = phase == .playing && isTimed
+        IdleTimerCoordinator.shared.set(.friendClock, active: phase == .playing && isTimed)
     }
 }
 

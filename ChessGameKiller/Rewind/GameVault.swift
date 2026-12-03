@@ -113,6 +113,7 @@ final class GameVault {
     func delete(_ id: UUID) {
         games.removeAll { $0.id == id }
         if starred.remove(id) != nil { saveStarred() }
+        if isOnDevice { DeepReviewStore.live.delete(id) }
         save()
     }
 
@@ -123,7 +124,8 @@ final class GameVault {
         var over = games.count - Self.limit
         guard over > 0 else { return }
         for index in games.indices.reversed() where over > 0 && !starred.contains(games[index].id) {
-            games.remove(at: index)
+            let removed = games.remove(at: index)
+            if isOnDevice { DeepReviewStore.live.delete(removed.id) }
             over -= 1
         }
     }

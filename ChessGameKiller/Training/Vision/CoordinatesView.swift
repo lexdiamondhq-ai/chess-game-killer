@@ -7,6 +7,7 @@ struct CoordinatesView: View {
     let theme: BoardTheme
     @State private var drill: CoordinatesDrill
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @AppStorage("haptics") private var hapticsOn = true
 
     init(theme: BoardTheme) {
@@ -58,6 +59,9 @@ struct CoordinatesView: View {
             hapticsOn && new > old
         }
         .sensoryFeedback(.impact(weight: .light), trigger: drill.phase) { _, new in hapticsOn && new != .ready }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { drill.syncClock() }
+        }
         .onDisappear { drill.stop() }
     }
 

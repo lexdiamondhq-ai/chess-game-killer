@@ -39,9 +39,11 @@ protocol OnlineGameSource: Sendable {
 struct OnlineGamesClient: OnlineGameSource {
     private let session: URLSession
 
-    init(session: URLSession = OnlineGamesClient.makeSession()) {
+    init(session: URLSession = OnlineGamesClient.sharedSession) {
         self.session = session
     }
+
+    static let sharedSession: URLSession = makeSession()
 
     static func makeSession() -> URLSession {
         let configuration = URLSessionConfiguration.default
@@ -81,6 +83,10 @@ struct OnlineGamesClient: OnlineGameSource {
         let response: URLResponse
         do {
             (data, response) = try await session.data(for: request)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch let error as URLError where error.code == .cancelled {
+            throw CancellationError()
         } catch {
             throw GameImportError.unreachable(site)
         }
@@ -375,6 +381,7 @@ final class GameImporter {
     @ObservationIgnored private let engine: any ChessEngine
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var task: Task<Void, Never>?
+    @ObservationIgnored private var generation = 0
 
     static let accountKey = "onlineGames.account"
 
@@ -388,12 +395,14 @@ final class GameImporter {
 
     /// Starts bringing games in. What's already here is skipped.
     func start(site: OnlineSite, username: String, vault: GameVault, store: TrainingStore?) {
+        generation += 1
         task?.cancel()
         task = Task { await run(site: site, username: username, vault: vault, store: store) }
     }
 
     /// Stops after the game being graded. Games already graded stay.
     func cancel() {
+        generation += 1
         task?.cancel()
         task = nil
         if phase.isWorking { phase = .idle }
@@ -406,6 +415,8 @@ final class GameImporter {
     }
 
     func run(site: OnlineSite, username: String, vault: GameVault, store: TrainingStore?) async {
+        generation += 1
+        let runID = generation
         let name = username.trimmingCharacters(in: .whitespacesAndNewlines)
         guard OnlineGames.cleaned(name) != nil else {
             phase = .failed(GameImportError.badUsername.message)
@@ -415,14 +426,20 @@ final class GameImporter {
         let games: [ImportedGame]
         do {
             games = try await source.recentGames(site: site, username: name, count: OnlineGames.importCount)
+        } catch is CancellationError {
+            return
+        } catch let error as URLError where error.code == .cancelled {
+            return
         } catch let error as GameImportError {
+            guard !Task.isCancelled, runID == generation else { return }
             phase = .failed(error.message)
             return
         } catch {
+            guard !Task.isCancelled, runID == generation else { return }
             phase = .failed(GameImportError.unreachable(site).message)
             return
         }
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled, runID == generation else { return }
         remember(Account(site: site, username: name))
 
         let fresh = games.filter { !vault.hasImported($0.sourceID) }
@@ -430,16 +447,18 @@ final class GameImporter {
         var added = 0
         var mistakes = 0
         for (index, online) in fresh.enumerated() {
+            guard !Task.isCancelled, runID == generation else { return }
             phase = .reading(done: index, total: fresh.count)
             guard let game = await grader.grade(online, username: name) else {
-                if Task.isCancelled { return }
+                if Task.isCancelled || runID != generation { return }
                 continue
             }
-            if Task.isCancelled { return }
+            if Task.isCancelled || runID != generation { return }
             vault.record(game)
             added += 1
             if let store { mistakes += Self.saveMistakes(from: game, to: store) }
         }
+        guard !Task.isCancelled, runID == generation else { return }
         phase = .finished(added: added, mistakes: mistakes)
     }
 

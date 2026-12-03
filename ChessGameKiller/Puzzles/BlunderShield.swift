@@ -287,7 +287,22 @@ final class BlunderShieldSession {
     /// The player taps a card.
     func pick(_ option: ShieldOption) {
         guard stage == .choosing else { return }
+        if Date().timeIntervalSince(startedAt) >= limit {
+            reveal(nil)
+            return
+        }
         reveal(option)
+    }
+
+    /// Re-syncs the countdown with wall-clock time after returning from the background.
+    func syncClock(at now: Date = .now) {
+        guard stage == .choosing else { return }
+        let left = limit - now.timeIntervalSince(startedAt)
+        if left <= 0 {
+            reveal(nil)
+            return
+        }
+        runClock(for: left)
     }
 
     /// The next position, or the round's score once ten are done.
@@ -362,14 +377,13 @@ final class BlunderShieldSession {
         outcome = nil
         startedAt = Date()
         stage = .choosing
-        runClock()
+        runClock(for: limit)
     }
 
-    private func runClock() {
+    private func runClock(for duration: TimeInterval) {
         clock?.cancel()
-        let limit = limit
         clock = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(limit))
+            try? await Task.sleep(for: .seconds(duration))
             guard let self, !Task.isCancelled, self.stage == .choosing else { return }
             self.reveal(nil)
         }
