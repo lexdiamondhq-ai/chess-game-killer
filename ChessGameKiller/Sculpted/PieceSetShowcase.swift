@@ -86,6 +86,11 @@ final class PieceSetShowcaseScene {
 
     private static var stills: [String: UIImage] = [:]
 
+    /// Fast cache-only lookup safe for `View.body` (never runs Metal rendering synchronously).
+    static func cachedStill(of look: SculptedLook, side: CGFloat, scale: CGFloat) -> UIImage? {
+        stills["\(look.name)-\(Int(side * scale))"]
+    }
+
     /// A still of `look`'s tile, drawn once and kept.
     static func still(of look: SculptedLook, side: CGFloat, scale: CGFloat) -> UIImage? {
         let key = "\(look.name)-\(Int(side * scale))"

@@ -82,6 +82,8 @@ struct CastleRoomScreen: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
             .opacity(filmPlaying ? 0 : 1)
+            .allowsHitTesting(!filmPlaying)
+            .accessibilityHidden(filmPlaying)
             if filmPlaying {
                 RoomFilm(room: room) {
                     room.markFilmSeen()

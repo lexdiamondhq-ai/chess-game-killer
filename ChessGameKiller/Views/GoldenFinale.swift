@@ -25,10 +25,15 @@ struct GoldenFinale: Equatable {
     /// "Checkmate" fades in.
     static let wordsAt: TimeInterval = 1.65
 
+    /// The cracks running out from the mate square, precomputed once so Canvas doesn't regenerate them every frame.
+    let cracks: [Crack]
+
     init(from: Square, to: Square, kind: Piece.Kind) {
         self.from = from
         self.to = to
         self.kind = kind
+        let seed = UInt64(to.fileIndex * 8 + to.rankIndex) &+ UInt64(from.fileIndex * 64 + from.rankIndex * 512)
+        self.cracks = Self.cracks(from: Self.middle(of: to), seed: seed)
     }
 
     /// The finale of `move`, the mate just played on `game`'s board.
@@ -62,12 +67,6 @@ struct GoldenFinale: Equatable {
         var weight: CGFloat
         /// Where along the cracks' growth this one starts, 0 to 1: branches start late.
         var start: CGFloat
-    }
-
-    /// The cracks running out from the mate square. The same mate always cracks the same way,
-    /// and every point stays on the board.
-    var cracks: [Crack] {
-        Self.cracks(from: Self.middle(of: to), seed: UInt64(to.fileIndex * 8 + to.rankIndex) &+ UInt64(from.fileIndex * 64 + from.rankIndex * 512))
     }
 
     static func cracks(from origin: BoardPoint, seed: UInt64, count: Int = 11) -> [Crack] {
@@ -147,35 +146,48 @@ struct GoldenFinaleLayer: View {
     var frozenAt: TimeInterval?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
     @State private var appeared = Date.now
     @State private var skipped = false
+    @State private var finished = false
 
     private static let gold = Color(red: 0.96, green: 0.80, blue: 0.45)
     private static let paleGold = Color(red: 1.0, green: 0.93, blue: 0.75)
 
     var body: some View {
-        TimelineView(.animation(paused: frozenAt != nil || skipped)) { context in
+        TimelineView(.animation(paused: frozenAt != nil || skipped || finished || scenePhase != .active)) { context in
             let time = self.time(at: context.date)
             ZStack {
                 Canvas { canvas, _ in draw(in: &canvas, at: time) }
                 words(at: time)
             }
             .contentShape(Rectangle())
-            .allowsHitTesting(time >= 0 && time < GoldenFinale.length && !skipped)
-            .onTapGesture {
-                skipped = true
-                skip()
-            }
+            .allowsHitTesting(time >= 0 && time < GoldenFinale.length && !skipped && !finished)
+            .onTapGesture { skipFinale() }
         }
-        .onAppear { appeared = .now }
+        .onAppear {
+            appeared = .now
+            finished = false
+        }
+        .task(id: appeared) {
+            guard frozenAt == nil else { return }
+            let total = max(0, delay + GoldenFinale.length + 0.1)
+            try? await Task.sleep(for: .seconds(total))
+            guard !Task.isCancelled else { return }
+            finished = true
+        }
         .accessibilityElement()
         .accessibilityLabel("Checkmate. \(finale.line)")
         .accessibilityHint("Tap to skip")
         .accessibilityAddTraits(.isButton)
-        .accessibilityAction {
-            skipped = true
-            skip()
-        }
+        .accessibilityAction { skipFinale() }
+    }
+
+    private func skipFinale() {
+        skipped = true
+        finished = true
+        SoundPlayer.shared.stopAll(fade: 0.12)
+        skip()
     }
 
     /// Seconds into the finale: below 0 before it starts. A skip, or Reduce Motion once the

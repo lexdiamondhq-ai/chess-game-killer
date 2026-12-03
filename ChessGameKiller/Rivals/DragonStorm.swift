@@ -9,6 +9,7 @@ import SwiftUI
 struct DragonStorm: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.weatherRests) private var rests
 
     private var still: Bool { reduceMotion || Welcome.isUnderTest }
 
@@ -20,7 +21,7 @@ struct DragonStorm: View {
                 .init(color: Color(hex: 0x111A2C).opacity(0.4), location: 0.32),
                 .init(color: .clear, location: 0.62),
             ], startPoint: .top, endPoint: .bottom)
-            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: still || scenePhase != .active)) { timeline in
+            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: still || rests || scenePhase != .active)) { timeline in
                 let time = still ? 0 : timeline.date.timeIntervalSinceReferenceDate
                 Canvas { context, size in
                     DragonStorm.drawLightning(in: &context, size: size, time: time, flashes: !still)

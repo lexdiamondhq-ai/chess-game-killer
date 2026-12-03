@@ -122,7 +122,10 @@ final class SoundPlayer: SoundPlaying {
             forName: AVAudioSession.mediaServicesWereResetNotification, object: AVAudioSession.sharedInstance(),
             queue: .main
         ) { _ in
-            MainActor.assumeIsolated { SoundPlayer.shared.loadPlayers() }
+            MainActor.assumeIsolated {
+                try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
+                SoundPlayer.shared.loadPlayers()
+            }
         }
     }
 

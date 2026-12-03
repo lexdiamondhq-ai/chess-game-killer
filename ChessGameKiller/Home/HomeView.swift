@@ -275,6 +275,12 @@ struct HomeView: View {
             HomeRecall.plan = plan
         }
         .task(id: notesKey) { await readToday() }
+        .onChange(of: cover != nil, initial: true) { _, covered in
+            SoundBoss.shared.cover(.homeCover, covered)
+        }
+        .onDisappear {
+            SoundBoss.shared.cover(.homeCover, false)
+        }
     }
 
     /// Changes whenever today's plan would: a session done, a new day, a game saved.
@@ -649,7 +655,7 @@ struct HomeView: View {
     /// after the panel closes.
     private var roomsArmy: HomeAuroraArmy {
         HomeAuroraArmy(army: army, color: upNext.playerColor, pieceTheme: pieceTheme, nextRival: upNext.level,
-                       palette: HomeAuroraPalette(dark: tone.scheme == .dark),
+                       palette: HomeAuroraPalette(mode: tone.mode),
                        open: { closeShortcuts(); actions.army() },
                        play: { level in closeShortcuts(); playOtherRival(level) })
     }

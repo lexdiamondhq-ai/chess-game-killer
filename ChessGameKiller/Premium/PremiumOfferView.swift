@@ -10,7 +10,7 @@ struct PremiumOfferView: View {
     @AppStorage("boardTheme") private var themeID: BoardTheme.ID = .gilded
     @Environment(\.dismiss) private var dismiss
     @State private var plan: PremiumPlan = .yearly
-    @State private var trial = true
+    @State private var trial = false
     /// Apple's page for the plan, for a subscriber who came here from You.
     @State private var managing = false
     @AppStorage("haptics") private var hapticsOn = true

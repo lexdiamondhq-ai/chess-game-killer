@@ -261,8 +261,12 @@ struct LivingRivalCoin: View {
     let losing: Bool
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.weatherRests) private var rests
+    @Environment(\.scenePhase) private var scenePhase
     @State private var turn: Double = 0
     @State private var glint: CGFloat = -1.3
+
+    private var spinPaused: Bool { reduceMotion || rests || scenePhase != .active }
 
     var body: some View {
         RivalCoin(rival: rival, size: size)
@@ -276,8 +280,8 @@ struct LivingRivalCoin: View {
             .overlay { shine }
             .modifier(CoinTurn(angle: turn, size: size))
             .animation(.easeInOut(duration: 0.8), value: losing)
-            .task(id: reduceMotion) {
-                guard !reduceMotion else { return }
+            .task(id: spinPaused) {
+                guard !spinPaused else { return }
                 while !Task.isCancelled {
                     try? await Task.sleep(for: .seconds(Double.random(in: 16...24)))
                     if Task.isCancelled { break }

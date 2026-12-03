@@ -92,7 +92,7 @@ struct ThroneRoadView: View {
             Color(hex: 0x0D0907).ignoresSafeArea()
             ScrollViewReader { scroller in
                 ScrollView(showsIndicators: false) {
-                    VStack(spacing: 0) {
+                    LazyVStack(spacing: 0) {
                         Text("The road to the throne".uppercased())
                             .font(.carved(15, relativeTo: .headline))
                             .tracking(3)

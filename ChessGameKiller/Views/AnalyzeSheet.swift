@@ -668,6 +668,7 @@ struct AnalysisView: View {
     @State private var flipped: Bool
     @State private var showingPhoto = false
     @State private var showingHelp = false
+    @State private var confirmingPlay = false
     /// The two lines as last shown, kept to hold their place while the next position is looked at.
     @State private var lastLines: [LineText] = []
     @AppStorage("haptics") private var hapticsOn = true
@@ -896,6 +897,7 @@ struct AnalysisView: View {
                     checkNote
                     madeMoves
                     lines
+                    playFromHere
                     help
                 }
             }
@@ -952,6 +954,17 @@ struct AnalysisView: View {
         .task { if !readingPhoto { await model.run() } }
         .onDisappear { if readingPhoto { onLeaveReading?() } }
         .onDisappear { model.stopLine() }
+        .confirmationDialog("Start from this position?", isPresented: $confirmingPlay, titleVisibility: .visible) {
+            Button("Play from here", role: .destructive) {
+                model.stopLine()
+                onPlay(model.draft)
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            if let forfeits {
+                Text("Your game against \(forfeits) will be abandoned.")
+            }
+        }
         .sheet(isPresented: $showingPhoto) {
             if let photo {
                 Image(uiImage: photo)
@@ -960,6 +973,47 @@ struct AnalysisView: View {
                     .padding()
                     .presentationDetents([.medium, .large])
             }
+        }
+    }
+
+    // MARK: Play from here
+
+    @ViewBuilder
+    private var playFromHere: some View {
+        if model.ending == nil && !model.isDeadDraw {
+            let clockNote = clock == .unlimited ? "" : " · \(clock.name)"
+            Button {
+                if forfeits != nil {
+                    confirmingPlay = true
+                } else {
+                    model.stopLine()
+                    onPlay(model.draft)
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "play.fill")
+                        .font(.system(size: 13, weight: .bold))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Play from here")
+                            .font(.app(.subheadline, weight: .semibold))
+                        Text("As \(sideName) vs \(rival)\(clockNote)")
+                            .font(.app(.caption))
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right")
+                        .font(.app(.caption, weight: .bold))
+                        .foregroundStyle(.tertiary)
+                }
+                .foregroundStyle(Color.primary)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .glassPane(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Play from here as \(sideName) against \(rival)\(clockNote)")
         }
     }
 
