@@ -288,7 +288,7 @@ struct ContentView: View {
             }
             .task {
                 // The welcome chime as the app opens, once per launch, unless the opening film
-                // plays: its lava rumble is the opening's sound then.
+                // plays: its soft tone is the opening's sound then.
                 if !GildedKnightOpening.playsFilm { SoundPlayer.shared.playWelcome() }
                 await StockfishEngine.shared.warmUp()
                 // Games against people that ended before they could be graded are read now.

@@ -3,8 +3,8 @@ import XCTest
 import UIKit
 @testable import ChessGameKiller
 
-/// The Gilded Knight, the opening as the app starts (Alex's pick, 2026-11-30; born from lava
-/// with a Royal script title, 2026-12-01).
+/// The opening as the app starts: Eclipse, a ring of gold light behind the gilded knight
+/// (Alex's pick, 2026-12-03).
 final class OpeningTests: XCTestCase {
     /// The film is in the app and long enough for the title and the dissolve.
     func testTheFilmIsInTheApp() async throws {
@@ -14,11 +14,11 @@ final class OpeningTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(seconds, Beat.dissolves + Beat.dissolveLength - 0.05)
     }
 
-    /// The film carries its lava rumble.
+    /// The film carries its soft tone.
     func testTheFilmHasItsSound() async throws {
         let url = try XCTUnwrap(GildedKnightOpening.url)
         let tracks = try await AVURLAsset(url: url).loadTracks(withMediaType: .audio)
-        XCTAssertFalse(tracks.isEmpty, "opening-knight.mp4 has lost its rumble")
+        XCTAssertFalse(tracks.isEmpty, "opening-knight.mp4 has lost its sound")
     }
 
     /// The title's two faces are in the app.
@@ -31,6 +31,6 @@ final class OpeningTests: XCTestCase {
     func testTheBeats() {
         typealias Beat = GildedKnightOpening.Beat
         XCTAssertLessThan(Beat.titleRises + Beat.titleLength, Beat.dissolves)
-        XCTAssertLessThanOrEqual(Beat.dissolves + Beat.dissolveLength, 3.1)
+        XCTAssertLessThanOrEqual(Beat.dissolves + Beat.dissolveLength, 4)
     }
 }
