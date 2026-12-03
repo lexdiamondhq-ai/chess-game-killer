@@ -69,7 +69,8 @@ struct NewGameSheet: View {
     @Environment(GameVault.self) private var vault: GameVault?
     @Environment(\.dismiss) private var dismiss
     /// Which rivals are open: each waits until the one before it is beaten (Alex, 2026-11-08).
-    private let ladder: RivalLadder
+    private let defaults: UserDefaults
+    private var ladder: RivalLadder { RivalLadder.live(defaults) }
 
     /// `stakesOpen` and `stake` are for pictures: On the line unfolded, with a piece already picked.
     init(theme: BoardTheme, forfeits: String? = nil, defaults: UserDefaults = .standard,
@@ -84,8 +85,8 @@ struct NewGameSheet: View {
         self.challenge = challenge
         self.online = online
         self.onlineWaiting = onlineWaiting
-        let ladder = RivalLadder(defaults: defaults)
-        self.ladder = ladder
+        self.defaults = defaults
+        let ladder = RivalLadder.live(defaults)
         let saved = (defaults.object(forKey: "setup.level") as? Int).flatMap { MatchController.Level(rawValue: $0) }
         let level = saved.map { ladder.isOpen($0) ? $0 : ladder.current } ?? ladder.current
         _draftSide = State(initialValue: defaults.string(forKey: "setup.side").flatMap { SideChoice(rawValue: $0) } ?? .white)

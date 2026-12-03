@@ -13,16 +13,20 @@ enum ReelExporter {
     enum Failure: Error { case writer, frame }
 
     static func export(_ reel: GameReel, theme: BoardTheme) async throws -> URL {
-        let folder = FileManager.default.temporaryDirectory
-        let silent = folder.appendingPathComponent("reel-silent-\(UUID().uuidString).mp4")
+        let root = FileManager.default.temporaryDirectory
+        let silent = root.appendingPathComponent("reel-silent-\(UUID().uuidString).mp4")
+        defer { try? FileManager.default.removeItem(at: silent) }
+
+        let folder = root.appendingPathComponent("reel-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let final = folder.appendingPathComponent("Chess highlights.mp4")
-        try? FileManager.default.removeItem(at: final)
 
         try await writeFrames(reel, theme: theme, to: silent)
+        try Task.checkCancellation()
         if try await addVoice(reel, video: silent, to: final) {
-            try? FileManager.default.removeItem(at: silent)
             return final
         }
+        try Task.checkCancellation()
         try FileManager.default.moveItem(at: silent, to: final)
         return final
     }
@@ -51,18 +55,35 @@ enum ReelExporter {
 
         let frames = Int(reel.length * Double(fps))
         for frame in 0..<frames {
-            let time = Double(frame) / Double(fps)
-            let renderer = ImageRenderer(content: ReelFrame(reel: reel, theme: theme, time: time)
-                .frame(width: size.width, height: size.height))
-            renderer.scale = scale
-            guard let image = renderer.cgImage, let buffer = pixelBuffer(from: image, size: pixels, pool: adaptor.pixelBufferPool)
-            else { throw Failure.frame }
+            if Task.isCancelled {
+                writer.cancelWriting()
+                throw CancellationError()
+            }
+            guard writer.status == .writing else { throw Failure.writer }
             while !input.isReadyForMoreMediaData {
+                if Task.isCancelled {
+                    writer.cancelWriting()
+                    throw CancellationError()
+                }
+                guard writer.status == .writing else { throw Failure.writer }
                 try await Task.sleep(for: .milliseconds(5))
             }
-            adaptor.append(buffer, withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: fps))
-            // Let the screen breathe between frames.
-            if frame % 10 == 0 { await Task.yield() }
+            let appended: Bool = try autoreleasepool {
+                let time = Double(frame) / Double(fps)
+                let renderer = ImageRenderer(content: ReelFrame(reel: reel, theme: theme, time: time)
+                    .frame(width: size.width, height: size.height))
+                renderer.scale = scale
+                guard let image = renderer.cgImage,
+                      let buffer = pixelBuffer(from: image, size: pixels, pool: adaptor.pixelBufferPool)
+                else { throw Failure.frame }
+                return adaptor.append(buffer, withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: fps))
+            }
+            guard appended else {
+                writer.cancelWriting()
+                throw Failure.writer
+            }
+            // Yield every frame so animations, cancel taps, and progress indicators stay responsive.
+            await Task.yield()
         }
         input.markAsFinished()
         await writer.finishWriting()

@@ -45,13 +45,18 @@ final class Premium {
     }
 
     /// The app's own: unlimited under XCTest (so tests and their pictures aren't counted),
-    /// and Premium when CI launches with `-premium YES` for screenshots.
+    /// and Premium when CI launches with `-premium YES` for screenshots (Debug builds only).
     static func live(_ defaults: UserDefaults = .standard) -> Premium {
+        #if DEBUG
         let underTest = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
         let forced = defaults.string(forKey: "premium").map { ["yes", "true", "1"].contains($0.lowercased()) }
         return Premium(defaults: defaults, isPremium: forced, unlimited: underTest)
+        #else
+        return Premium(defaults: defaults, isPremium: nil, unlimited: false)
+        #endif
     }
 
+    #if DEBUG
     /// For the tests' pictures only: stands as a free player (false) or a Premium one (true),
     /// so both sides of the app can be drawn; nil goes back to everything open, as tests run.
     /// Nothing is saved, and the app itself never calls it.
@@ -59,6 +64,7 @@ final class Premium {
         unlimited = premium == nil
         isPremium = premium ?? false
     }
+    #endif
 
     // MARK: Allowances
 
@@ -78,6 +84,7 @@ final class Premium {
 
     /// Whether a counted feature can be used now, without taking a use.
     func canUse(_ feature: PremiumFeature, key: String? = nil) -> Bool {
+        _ = uses
         if feature.isLocked, !opens(feature) { return false }
         guard let allowance = allowance(feature) else { return opens(feature) || !feature.isLocked }
         if let key, ledger.alreadyUsed(feature, key: key, allowance: allowance) { return true }
@@ -157,8 +164,10 @@ final class Premium {
             guard case .verified(let transaction) = result, Self.grants(transaction) else { continue }
             active = true
         }
+        #if DEBUG
         // A screenshot launch forced Premium on; leave it.
         if defaults.string(forKey: "premium") != nil { return }
+        #endif
         if keepingActive && isPremium && !active { return }
         setPremium(active)
     }

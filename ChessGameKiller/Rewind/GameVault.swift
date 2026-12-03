@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import UIKit
 
 /// The player's finished games, newest first, saved on this device.
 @MainActor
@@ -207,9 +208,27 @@ final class GameVault {
         }
     }
 
-    /// Waits until every save asked for so far is on disk.
+    /// Waits until every save asked for so far is on disk (for tests).
     func waitUntilSaved() {
         writer.sync {}
+    }
+
+    /// Lets any pending disk write finish safely in the background without blocking the main thread.
+    func flushInBackground() {
+        let app = UIApplication.shared
+        var backgroundTask: UIBackgroundTaskIdentifier = .invalid
+        let finish: @MainActor () -> Void = {
+            guard backgroundTask != .invalid else { return }
+            let id = backgroundTask
+            backgroundTask = .invalid
+            app.endBackgroundTask(id)
+        }
+        backgroundTask = app.beginBackgroundTask(withName: "Save games") {
+            Task { @MainActor in finish() }
+        }
+        writer.async {
+            Task { @MainActor in finish() }
+        }
     }
 }
 

@@ -5,15 +5,21 @@ import SwiftUI
 /// Applied once, at the app's root, inside the environment that holds the `ChallengeCenter`.
 struct ChallengeHost: ViewModifier {
     @Environment(ChallengeCenter.self) private var center: ChallengeCenter?
+    @Environment(AppRouter.self) private var router: AppRouter?
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("boardTheme") private var themeID: BoardTheme.ID = .gilded
     @State private var shown = false
+    @State private var presentTask: Task<Void, Never>?
+
+    private var blockedByOnboarding: Bool {
+        router?.isBlockingExternalLinks == true
+    }
 
     func body(content: Content) -> some View {
         content
             // A challenge a friend sent by username, over the app until it's opened or let go.
             .overlay(alignment: .top) {
-                if let center, !center.isPresenting, let note = center.friends.inbox.first {
+                if !blockedByOnboarding, let center, !center.isPresenting, let note = center.friends.inbox.first {
                     FriendInviteBanner(note: note, theme: BoardTheme.named(themeID)) {
                         center.friends.dismiss(note)
                         center.open(code: note.code)
@@ -62,9 +68,16 @@ struct ChallengeHost: ViewModifier {
             .onChange(of: center?.isPresenting == true, initial: true) { _, presenting in
                 present(presenting)
             }
+            .onChange(of: blockedByOnboarding) { _, blocked in
+                if !blocked, center?.isPresenting == true {
+                    present(true)
+                }
+            }
             .fullScreenCover(isPresented: $shown, onDismiss: {
                 // Closed some other way than its own buttons: the screens go too.
                 if center?.isPresenting == true { center?.dismiss() }
+                // If `dismiss()` promoted a `heldCode` synchronously, re-present cleanly instead of wedging.
+                if center?.isPresenting == true { present(true) }
             }) {
                 if let center {
                     ChallengeScreens()
@@ -73,16 +86,29 @@ struct ChallengeHost: ViewModifier {
             }
     }
 
-    /// Covers the screen once whatever was opening or closing (the New Game sheet, say) has finished.
+    /// Covers the screen once onboarding and whatever was opening or closing has finished.
     private func present(_ presenting: Bool) {
+        presentTask?.cancel()
+        presentTask = nil
         guard presenting else {
             shown = false
             return
         }
+        guard !blockedByOnboarding else { return }
         guard !shown else { return }
-        Task { @MainActor in
+        presentTask = Task { @MainActor in
             await ScreenCovers.settled()
-            if center?.isPresenting == true { shown = true }
+            guard !Task.isCancelled else { return }
+            presentTask = nil
+            guard !blockedByOnboarding, center?.isPresenting == true else { return }
+            guard !ScreenCovers.anyUp, !ChallengePresenter.isTransitioning else {
+                // One more settle pass if a nested dismissal was still unwinding.
+                await ScreenCovers.settled()
+                guard !Task.isCancelled, !blockedByOnboarding, center?.isPresenting == true, !ScreenCovers.anyUp else { return }
+                shown = true
+                return
+            }
+            shown = true
         }
     }
 }

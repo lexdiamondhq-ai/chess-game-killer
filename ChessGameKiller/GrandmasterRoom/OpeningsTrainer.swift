@@ -177,7 +177,8 @@ struct OpeningsView: View {
                 everyOpening
                     .padding(.top, 8)
             } else if !allOpen {
-                PremiumLimitCard(feature: .allOpenings, accent: theme.trainingAccent, gilded: theme.screenTone != nil)
+                PremiumLimitCard(feature: .allOpenings, accent: theme.trainingAccent,
+                                 gilded: theme.screenTone != nil, onOffer: { offer = .allOpenings })
                     .padding(.top, 20)
             } else if matches.isEmpty {
                 Text("No opening matches \u{201C}\(query)\u{201D}.")

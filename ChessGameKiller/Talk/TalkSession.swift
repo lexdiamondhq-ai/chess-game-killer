@@ -275,6 +275,16 @@ final class TalkSession: Identifiable {
         resetGo()
     }
 
+    /// Upgrading to Premium clears a free-allowance stop so the player can talk right away.
+    func unlockAfterPremium() {
+        guard outOfTalks else { return }
+        outOfTalks = false
+        if phase == .failed {
+            problem = nil
+            phase = .ready
+        }
+    }
+
     /// Quiet Leo now.
     func stopSpeaking() {
         hasSpoken = true

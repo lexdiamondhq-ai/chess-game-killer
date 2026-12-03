@@ -113,6 +113,9 @@ struct TrainingHubView: View {
             }
         }
         .task { await planToday() }
+        .onChange(of: Premium.shared.isPremium) { _, _ in
+            Task { await planToday() }
+        }
         .confirmationDialog("Start training over?", isPresented: $confirmingReset, titleVisibility: .visible) {
             Button("Erase training progress", role: .destructive) {
                 store.reset()

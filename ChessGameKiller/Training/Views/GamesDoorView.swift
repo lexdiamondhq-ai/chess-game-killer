@@ -13,6 +13,7 @@ struct GamesDoorView: View {
     @State private var session: SessionPlan?
     @State private var rewinding: SavedGame?
     @State private var showingAllGames = false
+    @State private var offer: PremiumFeature?
 
     /// Recent games shown here; the rest are a tap away.
     private static let recentCount = 3
@@ -47,7 +48,8 @@ struct GamesDoorView: View {
                     if whole {
                         CoachReportCard(report: report, theme: theme)
                     } else {
-                        PremiumLimitCard(feature: .coachProfile, accent: theme.trainingAccent, gilded: theme.screenTone != nil)
+                        PremiumLimitCard(feature: .coachProfile, accent: theme.trainingAccent,
+                                         gilded: theme.screenTone != nil, onOffer: { offer = .coachProfile })
                     }
                 } else if (dna?.gamesRead ?? 0) == 0 || !Premium.shared.opens(.coachProfile) {
                     waitingCard(gamesRead: report.gamesRead)
@@ -90,6 +92,7 @@ struct GamesDoorView: View {
                 .environment(vault)
                 .environment(store)
         }
+        .premiumOffer($offer)
     }
 
     /// Changes when there is something new to read: a game saved, or a game against a person

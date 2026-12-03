@@ -277,7 +277,14 @@ actor StockfishEngine: ChessEngine {
                 } else {
                     owedSince = nil
                 }
-                try? await Task.sleep(for: .milliseconds(50))
+                let pause: Duration
+                if pending == nil, asking == 0, unansweredGos == 0, let lastAsked {
+                    let elapsed = ContinuousClock.now - lastAsked
+                    pause = elapsed < calm ? min(calm - elapsed, .milliseconds(250)) : .milliseconds(50)
+                } else {
+                    pause = .milliseconds(250)
+                }
+                try? await Task.sleep(for: pause)
             }
         } else {
             asking += 1
@@ -297,7 +304,9 @@ actor StockfishEngine: ChessEngine {
         latestRequest += 1
         let ticket = latestRequest
         while pending != nil {
-            if Task.isCancelled || latestRequest != ticket { return SearchResult(bestMove: nil, lines: []) }
+            if Task.isCancelled || latestRequest != ticket {
+                return SearchResult(bestMove: nil, lines: [], cutShort: true)
+            }
             // Stop the search in progress, but only once its "go" is out: a stop sent
             // while it is still being set up reaches an idle engine and is lost, and
             // the search then runs its full time.
@@ -322,7 +331,9 @@ actor StockfishEngine: ChessEngine {
         // The engine may still owe the answer to a search that was given up on.
         let waitStart = ContinuousClock.now
         while unansweredGos > 0 {
-            if Task.isCancelled || latestRequest != ticket { return SearchResult(bestMove: nil, lines: []) }
+            if Task.isCancelled || latestRequest != ticket {
+                return SearchResult(bestMove: nil, lines: [], cutShort: true)
+            }
             if ContinuousClock.now - waitStart > Self.lostAnswer {
                 Self.trace?("an ended search never answered; carrying on")
                 unansweredGos = 0
@@ -330,7 +341,9 @@ actor StockfishEngine: ChessEngine {
             }
             try? await Task.sleep(for: .milliseconds(5))
         }
-        if latestRequest != ticket { return SearchResult(bestMove: nil, lines: []) }
+        if Task.isCancelled || latestRequest != ticket {
+            return SearchResult(bestMove: nil, lines: [], cutShort: true)
+        }
 
         let (stream, continuation) = AsyncStream<SearchResult>.makeStream()
         let id = nextSearchID
@@ -341,35 +354,67 @@ actor StockfishEngine: ChessEngine {
         Self.trace?("start search \(id) for request \(ticket)")
 
         for (name, value) in options {
+            if Task.isCancelled {
+                pending?.cutShort = true
+                finish(searchID: id, bestMove: nil)
+                return SearchResult(bestMove: nil, lines: [], cutShort: true)
+            }
             await engine.send(command: .setoption(id: name, value: value))
         }
         if threadsApplied != threadsWanted {
+            if Task.isCancelled {
+                pending?.cutShort = true
+                finish(searchID: id, bestMove: nil)
+                return SearchResult(bestMove: nil, lines: [], cutShort: true)
+            }
             threadsApplied = threadsWanted
             await engine.send(command: .setoption(id: "Threads", value: "\(threadsWanted)"))
         }
+        if Task.isCancelled {
+            pending?.cutShort = true
+            finish(searchID: id, bestMove: nil)
+            return SearchResult(bestMove: nil, lines: [], cutShort: true)
+        }
         await engine.send(command: .position(.fen(fen)))
+        if Task.isCancelled {
+            pending?.cutShort = true
+            finish(searchID: id, bestMove: nil)
+            return SearchResult(bestMove: nil, lines: [], cutShort: true)
+        }
         // Counted before it is sent, so its answer can never find the count at zero.
         unansweredGos += 1
         if quiet { quietSearches += 1 }
         pending?.goIssued = true
         await engine.send(command: go)
-        if pending?.id == id { pending?.goSent = true }
+        if pending?.id == id {
+            pending?.goSent = true
+            if Task.isCancelled || pending?.cutShort == true {
+                await cancelSearch(searchID: id)
+            }
+        }
 
         // Safety net in case the engine never answers: ask it to stop, so its
         // bestmove still lands on this search rather than on the next one, and
         // give up on it a little after that.
-        Task { [weak self] in
+        let safety = Task { [weak self] in
             try? await Task.sleep(for: timeout)
+            guard !Task.isCancelled else { return }
             let stopped = await self?.stopIfPending(searchID: id) ?? false
             guard stopped else { return }
             try? await Task.sleep(for: Self.stopGrace)
+            guard !Task.isCancelled else { return }
             await self?.finish(searchID: id, bestMove: nil)
         }
+        defer { safety.cancel() }
 
-        for await result in stream {
-            return result
+        return await withTaskCancellationHandler {
+            for await result in stream {
+                return result
+            }
+            return SearchResult(bestMove: nil, lines: [], cutShort: true)
+        } onCancel: {
+            Task { await self.cancelSearch(searchID: id) }
         }
-        return SearchResult(bestMove: nil, lines: [])
     }
 
     /// How long a stopped search gets to report before it is ended without its "bestmove".
@@ -553,14 +598,35 @@ actor StockfishEngine: ChessEngine {
             pending = search
 
         case .bestmove(let move, _):
+            guard unansweredGos == 0 else {
+                Self.trace?("stale bestmove while \(unansweredGos) still owed")
+                return
+            }
             if move == "(none)" {
                 finish(searchID: search.id, bestMove: nil)
             } else if isLegal(move, in: search.position) {
                 finish(searchID: search.id, bestMove: move)
+            } else {
+                finish(searchID: search.id, bestMove: nil)
             }
 
         default:
             break
+        }
+    }
+
+    /// Stops a search whose caller cancelled its task and unblocks it at once.
+    private func cancelSearch(searchID: Int) async {
+        guard let search = pending, search.id == searchID else { return }
+        pending?.cutShort = true
+        if search.goSent, !search.stopSent {
+            pending?.stopSent = true
+            pending?.stoppedAt = .now
+            Self.trace?("cancel search \(searchID)")
+            await engine.send(command: .stop)
+            finish(searchID: searchID, bestMove: nil)
+        } else if !search.goIssued {
+            finish(searchID: searchID, bestMove: nil)
         }
     }
 

@@ -286,6 +286,8 @@ final class LineExplorer {
     private func lines(for fen: String, count: Int, engine: ChessEngine) async -> [EngineLine] {
         if let cached = cache[fen], cached.count >= count { return cached }
         let lines = await engine.analyze(fen: fen, depth: 14, lines: count, maxTimeMs: 1200)
+        guard !Task.isCancelled, !lines.isEmpty else { return lines }
+        if let existing = cache[fen], existing.count > lines.count { return existing }
         cache[fen] = lines
         return lines
     }

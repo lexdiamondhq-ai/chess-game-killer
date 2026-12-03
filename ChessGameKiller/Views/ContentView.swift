@@ -7,20 +7,20 @@ import UIKit
 /// with a labeled row of controls around the coach orb. Neon keeps its colors and glows.
 /// When the orb unfolds, the players fold into one line and the board makes room.
 struct ContentView: View {
+    @Environment(AppRouter.self) private var sharedRouter: AppRouter?
+    @State private var localRouter = AppRouter()
+    private var router: AppRouter { sharedRouter ?? localRouter }
+    /// Tracks the sheet/cover being dismissed so `onDismiss` runs the right post-dismiss hook.
+    @State private var lastSheet: AppRouter.Sheet?
+    @State private var lastCover: AppRouter.Cover?
+    private let openNewGameOnAppear: Bool
+    @State private var openedInitialSheet = false
+
     @State private var match = MatchController.live()
-    @State private var showingNewGame = true
-    @State private var showingSettings = false
-    /// The Premium page, opened from Home's You panel.
-    @State private var showingPremium = false
     @State private var confirmingResign = false
     @State private var confirmingDraw = false
-    /// The welcome's Play, waiting on the first rival's film: its Begin starts this game.
-    @State private var welcomeFilm: WelcomeFilm?
-    /// What the welcome picked, held while the intro film plays after it.
-    @State private var introAfterWelcome: PendingWelcomeEnd?
-    /// The next rival's film, asked for from a won game's end panel.
-    @State private var nextRivalFilm: NextRivalFilm?
-    @State private var showingAnalyze = false
+    /// The intro film plays once after finishing the first-run welcome, then lands on Home.
+    @State private var showingIntroFilm = false
     /// The analyzer, kept while the app runs: closing Analyze and opening it again finds the same board.
     @State private var analyzer = ScanSession(reader: CloudBoardReader.live, engine: StockfishEngine.shared,
                                               sounds: SoundPlayer.shared)
@@ -39,16 +39,10 @@ struct ContentView: View {
     @State private var training: TrainingStore
     /// The daily streak and Today's Move, for the whole app.
     @State private var daily: DailyStore
-    @State private var showingDaily = false
     @State private var coach = GameCoach()
-    @State private var showingTraining = false
-    /// The door Learn opens on, when Home asked for one (its Chess DNA card).
-    @State private var trainingDoor: TrainDoor?
     @State private var puzzles = PuzzleStore.live()
-    @State private var showingPuzzles = false
     /// The player's army; the tap tests and CI's pictures can bring a new one (`-showcaseArmy fresh`).
     @State private var army = Showcase.army() ?? ArmyStore.live()
-    @State private var showingArmy = false
     @State private var armyNews: ArmyNews?
     /// Black behind a rival's film as it gives way to its game: the film's last frame cuts to
     /// this and the board fades up from it, so the home (or the game before) never shows between.
@@ -60,11 +54,6 @@ struct ContentView: View {
     @State private var vault = Showcase.vault() ?? GameVault.live()
     /// Grades the games played against people, quietly, after they end. Made the first time it is wanted.
     @State private var quietGrader: QuietGrader?
-    @State private var showingGames = false
-    /// A game picked on the home screen, opened straight away in Rewind.
-    @State private var rewindOpening: UUID?
-    /// Where that game opens, as when Home's finest move replays at the move. Nil: the first moment.
-    @State private var rewindOpeningPly: Int?
     /// The home screen covers the game until a game is started or resumed.
     @State private var showingHome: Bool
     /// Where the home's tiles and the screens they open meet, so a screen grows out of its tile.
@@ -93,8 +82,6 @@ struct ContentView: View {
     /// Tilted or flat 3D board (Settings, Board view).
     @AppStorage(BoardTilt.storageKey) private var tilt = BoardTilt.tilted
     @AppStorage(BoardTheme.coordinatesKey) private var showsCoordinates = true
-    /// Talk it through, open over the game.
-    @State private var talk: TalkSession?
     /// The move the player pressed Play on in Talk it through, made once the talk has slid away.
     @State private var talkMove: PendingTalkMove?
     /// The first-run welcome, over everything until the player starts or skips.
@@ -117,8 +104,16 @@ struct ContentView: View {
         _homeLit = State(initialValue: home)
         _showingWelcome = State(initialValue: welcome)
         // A game picked up from before the app was closed is on the board: nothing asks for a new one.
-        _showingNewGame = State(initialValue: startsWithNewGame && !home && !welcome && match?.isUnderway != true)
+        openNewGameOnAppear = startsWithNewGame && !home && !welcome && match?.isUnderway != true
         _coachExpanded = State(initialValue: coachOpen)
+    }
+
+    private var coverBinding: Binding<AppRouter.Cover?> {
+        Binding(get: { router.cover }, set: { router.cover = $0 })
+    }
+
+    private var sheetBinding: Binding<AppRouter.Sheet?> {
+        Binding(get: { router.sheet }, set: { router.sheet = $0 })
     }
 
     /// The look picked in Settings, for the game and everything else.
@@ -133,16 +128,16 @@ struct ContentView: View {
     private var boardHidden: Bool { scenePhase != .active || boardCovered }
     /// Another screen is over the game, or in its place.
     private var boardCovered: Bool {
-        showingHome || showingTraining || showingArmy || showingPuzzles || showingGames || showingDaily
-            || showingNewGame || showingSettings || showingAnalyze
+        showingHome || router.isPresenting
             || coach.presentedLesson != nil || coach.presentedSession != nil
-            || challenges?.isPresenting == true || talk != nil || showingWelcome
-            // A rival's film is a screen of its own: the phone stays upright under it.
-            || welcomeFilm != nil || nextRivalFilm != nil
+            || challenges?.isPresenting == true
+            || showingWelcome || showingIntroFilm || filmCurtain || router.launchFilmActive
     }
     /// The Ashen King's game, or the Cub's, is on screen with nothing over it: turned sideways,
     /// the phone shows his hall or the forest (`BroadcastView`). Every other screen stays upright.
-    private var hallOpen: Bool { BroadcastHall(match.setup.level) != nil && match.hasStarted && !boardCovered }
+    private var hallOpen: Bool {
+        BroadcastHall(match.setup.level) != nil && match.hasStarted && !boardHidden
+    }
     /// Seconds from a game ending until its summary opens: once the ending has been seen on
     /// the board (the losing king is down, a draw's lights have settled), and one beat more.
     /// A checkmate given to a rival holds the board a little longer for its gold finale.
@@ -231,7 +226,7 @@ struct ContentView: View {
             .overlay {
                 // The intro film, once, right after the welcome; the welcome counts as open until
                 // it ends, so nothing else opens over it.
-                if introAfterWelcome != nil {
+                if showingIntroFilm {
                     IntroFilmView {
                         IntroFilm.markSeen()
                         // The welcome goes first, unseen under the film, so its last page never
@@ -240,16 +235,26 @@ struct ContentView: View {
                         quiet.disablesAnimations = true
                         withTransaction(quiet) { showingWelcome = false }
                         endWelcomeAtHome()
-                        withAnimation(.easeInOut(duration: 0.5)) { introAfterWelcome = nil }
+                        withAnimation(.easeInOut(duration: 0.5)) { showingIntroFilm = false }
                     }
                     .transition(.opacity)
                 }
+            }
+            .onChange(of: showingWelcome || showingIntroFilm, initial: true) { _, onboarding in
+                router.onboardingActive = onboarding
+            }
+            .onChange(of: router.isBlockingExternalLinks) { _, blocked in
+                if !blocked, DailyLink.pending { openDaily() }
             }
             .onChange(of: welcomeSeen) { _, seen in
                 // Settings › How it works › Replay the welcome.
                 if !seen { withAnimation(.easeInOut(duration: 0.35)) { showingWelcome = true } }
             }
             .onAppear {
+                if openNewGameOnAppear, !openedInitialSheet {
+                    openedInitialSheet = true
+                    router.present(.newGame)
+                }
                 syncCoachSettings()
                 // A game picked up from before the app was closed waits like any game under a
                 // screen (`MatchController.pickUp`); with its board already in sight, it goes on.
@@ -301,17 +306,32 @@ struct ContentView: View {
             }
             .onChange(of: showSecondBest) { _, _ in syncCoachSettings() }
             .onChange(of: showVerdicts) { _, _ in syncCoachSettings() }
-            .onChange(of: showingNewGame) { _, showing in
-                if showing { setCoach(expanded: false) }
+            .onChange(of: router.cover?.id) { _, _ in
+                if let current = router.cover {
+                    lastCover = current
+                    switch current {
+                    case .training, .puzzles: setCoach(expanded: false)
+                    default: break
+                    }
+                }
             }
-            .onChange(of: showingAnalyze) { _, showing in
-                if showing { setCoach(expanded: false) }
+            .onChange(of: router.sheet) { _, sheet in
+                if let sheet {
+                    lastSheet = sheet
+                    if sheet == .newGame || sheet == .analyze { setCoach(expanded: false) }
+                }
             }
-            .onChange(of: showingTraining) { _, showing in
-                if showing { setCoach(expanded: false) } else { trainingDoor = nil }
+            .onChange(of: coach.presentedLesson?.id) { _, _ in
+                if let lesson = coach.presentedLesson {
+                    coach.presentedLesson = nil
+                    router.present(.lesson(lesson))
+                }
             }
-            .onChange(of: showingPuzzles) { _, showing in
-                if showing { setCoach(expanded: false) }
+            .onChange(of: coach.presentedSession?.id) { _, _ in
+                if let plan = coach.presentedSession {
+                    coach.presentedSession = nil
+                    router.present(.session(plan))
+                }
             }
             // A beaten rival asks to give up, and the person chooses.
             .modifier(RivalYieldQuestion(match: match))
@@ -330,13 +350,13 @@ struct ContentView: View {
                 let wait = summaryWait
                 Task { @MainActor in
                     try? await Task.sleep(for: .seconds(wait))
-                    guard match.isOver, match.gameNumber == number, !showingNewGame else { return }
+                    guard match.isOver, match.gameNumber == number, router.sheet != .newGame else { return }
                     setCoach(expanded: true)
                 }
             }
             // Tapping past the gold finale opens the summary at once.
             .onChange(of: match.finaleSkipped) { _, skipped in
-                guard skipped, match.isOver, !showingNewGame else { return }
+                guard skipped, match.isOver, router.sheet != .newGame else { return }
                 setCoach(expanded: true)
             }
             // Every pane's gilded edge is cut from this look's metal (see Polish).
@@ -344,103 +364,27 @@ struct ContentView: View {
     }
 
     /// A screen is open over Home or over the game, and the music rests under it (`SoundBoss`):
-    /// training, today's move, puzzles, games, the army, a lesson, a session, Leo, Analyze, or a
-    /// game with a person.
+    /// training, today's move, puzzles, games, the army, a lesson, a session, Leo, Analyze,
+    /// onboarding, opening film, or a game with a person.
     private var coversHome: Bool {
-        showingTraining || showingDaily || showingPuzzles || showingGames || showingArmy
-            || coach.presentedLesson != nil || coach.presentedSession != nil || talk != nil || showingAnalyze
-            // The intro film: Home's strings rest under Leo's voice.
-            || introAfterWelcome != nil
+        router.cover?.coversMusic == true
+            || router.sheet == .analyze
+            || coach.presentedLesson != nil || coach.presentedSession != nil
+            // Opening film, welcome, and intro film: Home's strings rest under their audio.
+            || router.launchFilmActive || showingWelcome || showingIntroFilm
             // A game with a friend, a daily game or an online one has no music of its own:
             // neither Home's strings nor a rival's theme play on under it.
             || challenges?.isPresenting == true
     }
 
-    /// The game screen with its sheets and full-screen covers.
+    /// The game screen with its single centralized full-screen cover and sheet presenters.
     private var presented: some View {
         observed
-            .fullScreenCover(isPresented: $showingTraining, onDismiss: { zoomFrom = nil }) {
-                TrainingHubView(theme: chosenTheme, door: trainingDoor).environment(training).environment(puzzles).environment(vault)
-                    .environment(daily)
-                    .homeZoom(.coach, in: homeZoom, when: zooms(.coach))
+            .fullScreenCover(item: coverBinding, onDismiss: handleCoverDismiss) { active in
+                coverContent(for: active)
             }
-            .fullScreenCover(isPresented: $showingDaily, onDismiss: { zoomFrom = nil }) {
-                DailyMoveView(theme: chosenTheme, morePuzzles: {
-                    // Once Today's Move has slid away: as soon as it has, however it closes
-                    // (the zoom back into its card takes longer than a slide).
-                    Task { @MainActor in
-                        try? await Task.sleep(for: .milliseconds(200))
-                        await ScreenCovers.settled()
-                        showingPuzzles = true
-                    }
-                })
-                .environment(daily).environment(puzzles).environment(training)
-                .homeZoom(.daily, in: homeZoom, when: zooms(.daily))
-            }
-            .fullScreenCover(isPresented: $showingPuzzles, onDismiss: { zoomFrom = nil }) {
-                PuzzlesView(theme: chosenTheme).environment(puzzles).environment(training)
-                    .homeZoom(.puzzles, in: homeZoom, when: zooms(.puzzles))
-            }
-            .onChange(of: showingGames) { _, showing in
-                if !showing { rewindOpening = nil; rewindOpeningPly = nil }
-            }
-            .fullScreenCover(isPresented: $showingGames) {
-                RewindGamesView(theme: chosenTheme, opening: rewindOpening, openingPly: rewindOpeningPly, forfeits: forfeits) { game in playAgain(game) }
-                    .environment(vault).environment(training)
-                    .homeZoom(.games, in: homeZoom, when: zooms(.games))
-            }
-            .fullScreenCover(isPresented: $showingArmy) {
-                // Opened from Home, the quest and a held piece each carry a button that plays the
-                // rival; over a game they stay words only.
-                ArmyView(theme: chosenTheme, color: match.setup.playerColor, nextRival: armyQuestRival,
-                         play: showingHome && stageHome ? { level in playArmyQuest(level) } : nil)
-                    .environment(army)
-                    .homeZoom(.army, in: homeZoom, when: zooms(.army))
-            }
-            // The welcome's Play shows the first rival's film, as Home's Play does, and its Begin
-            // starts the game (audit, 2026-11-09: the films are the app's entrance, so the first
-            // game shouldn't skip them). Backing out is "Look around first".
-            .fullScreenCover(item: $welcomeFilm) { film in
-                RivalsHall(start: film.id, intro: true, begin: { level in
-                    var setup = film.choice.setup()
-                    setup.level = level
-                    startGame(setup, underFilm: { welcomeFilm = nil })
-                }, close: {
-                    welcomeFilm = nil
-                    lookAround()
-                })
-                // For what a rival remembers, on his own page.
-                .environment(vault)
-            }
-            // "Face the Hunter" on a won game's end panel: that rival's film, then the game,
-            // on the side and clock of the game just played (Alex, 2026-11-11, audit pick R2).
-            .fullScreenCover(item: $nextRivalFilm) { film in
-                RivalsHall(start: film.id, intro: true, begin: { level in
-                    var setup = MatchController.Setup(playerColor: film.setup.playerColor, level: level,
-                                                      timeControl: film.setup.timeControl)
-                    setup.opponent = film.setup.opponent
-                    UserDefaults.standard.set(level.rawValue, forKey: "setup.level")
-                    startGame(setup, underFilm: { nextRivalFilm = nil })
-                }, close: { nextRivalFilm = nil })
-                .environment(vault)
-            }
-            .fullScreenCover(item: $coach.presentedLesson) { lesson in
-                LessonScreen(lesson: lesson, theme: chosenTheme).environment(training).environment(daily)
-            }
-            .fullScreenCover(item: $coach.presentedSession, onDismiss: { zoomFrom = nil }) { plan in
-                // Asked for with one tap, so it starts at once. The puzzle store lets a missed
-                // puzzle in the session come back for review.
-                SessionView(plan: plan, theme: chosenTheme, startsAtOnce: true)
-                    .environment(training)
-                    .environment(puzzles)
-                    .environment(daily)
-                    .homeZoom(stageHome ? .session : .coach, in: homeZoom, when: zooms(.session))
-            }
-            .fullScreenCover(item: $talk, onDismiss: playTalkMove) { (session: TalkSession) in
-                TalkPanel(session: session, theme: theme, play: { (uci: String) in
-                    talkMove = PendingTalkMove(fen: session.fen, uci: uci)
-                    talk = nil
-                }, close: { talk = nil })
+            .sheet(item: sheetBinding, onDismiss: handleSheetDismiss) { active in
+                sheetContent(for: active)
             }
             .animation(.easeInOut(duration: 0.35), value: theme.id)
             .onChange(of: coversHome, initial: true) { _, covers in
@@ -448,46 +392,139 @@ struct ContentView: View {
                 // theme alike, so Leo is heard alone.
                 SoundBoss.shared.cover(.screen, covers)
             }
-            .sheet(isPresented: $showingNewGame, onDismiss: startIfNeeded) {
-                NewGameSheet(theme: theme, forfeits: forfeits, start: { setup in
-                    withAnimation(.snappy) { match.start(setup) }
-                    showingNewGame = false
-                    leaveHome()
-                }, challenge: {
-                    showingNewGame = false
-                    challenges?.compose()
-                }, online: challenges == nil ? nil : {
-                    showingNewGame = false
-                    challenges?.playOnline()
-                }, onlineWaiting: challenges?.onlineWaiting)
-                .task { await challenges?.refreshOnlineCount() }
+    }
+
+    private func handleCoverDismiss() {
+        zoomFrom = nil
+        let dismissed = lastCover
+        lastCover = nil
+        if dismissed?.isTalk == true {
+            playTalkMove()
+        }
+        router.coverDidDismiss()
+    }
+
+    private func handleSheetDismiss() {
+        let dismissed = lastSheet
+        lastSheet = nil
+        switch dismissed {
+        case .newGame: startIfNeeded()
+        case .settings: refreshDaily()
+        default: break
+        }
+        router.sheetDidDismiss()
+    }
+
+    @ViewBuilder
+    private func coverContent(for active: AppRouter.Cover) -> some View {
+        switch active {
+        case .training(let door):
+            TrainingHubView(theme: chosenTheme, door: door)
+                .environment(training).environment(puzzles).environment(vault).environment(daily)
+                .homeZoom(.coach, in: homeZoom, when: zooms(.coach))
+        case .daily:
+            DailyMoveView(theme: chosenTheme, morePuzzles: {
+                router.present(.puzzles)
+            })
+            .environment(daily).environment(puzzles).environment(training)
+            .homeZoom(.daily, in: homeZoom, when: zooms(.daily))
+        case .puzzles:
+            PuzzlesView(theme: chosenTheme)
+                .environment(puzzles).environment(training)
+                .homeZoom(.puzzles, in: homeZoom, when: zooms(.puzzles))
+        case .games(let opening, let ply):
+            RewindGamesView(theme: chosenTheme, opening: opening, openingPly: ply, forfeits: forfeits) { game in
+                playAgain(game)
+            }
+            .environment(vault).environment(training)
+            .homeZoom(.games, in: homeZoom, when: zooms(.games))
+        case .army:
+            // Opened from Home, the quest and a held piece each carry a button that plays the
+            // rival; over a game they stay words only.
+            ArmyView(theme: chosenTheme, color: match.setup.playerColor, nextRival: armyQuestRival,
+                     play: showingHome && stageHome ? { level in playArmyQuest(level) } : nil)
                 .environment(army)
-                .environment(vault)
+                .homeZoom(.army, in: homeZoom, when: zooms(.army))
+        case .welcomeFilm(let choice):
+            RivalsHall(start: choice.experience.level, intro: true, begin: { level in
+                var setup = choice.setup()
+                setup.level = level
+                startGame(setup, underFilm: { router.cover = nil })
+            }, close: {
+                router.cover = nil
+                lookAround()
+            })
+            .environment(vault)
+        case .nextRivalFilm(let targetLevel, let priorSetup):
+            RivalsHall(start: targetLevel, intro: true, begin: { level in
+                var setup = MatchController.Setup(playerColor: priorSetup.playerColor, level: level,
+                                                  timeControl: priorSetup.timeControl)
+                setup.opponent = priorSetup.opponent
+                UserDefaults.standard.set(level.rawValue, forKey: "setup.level")
+                startGame(setup, underFilm: { router.cover = nil })
+            }, close: { router.cover = nil })
+            .environment(vault)
+        case .lesson(let lesson):
+            LessonScreen(lesson: lesson, theme: chosenTheme)
+                .environment(training).environment(daily)
+        case .session(let plan):
+            // Asked for with one tap, so it starts at once. The puzzle store lets a missed
+            // puzzle in the session come back for review.
+            SessionView(plan: plan, theme: chosenTheme, startsAtOnce: true)
+                .environment(training).environment(puzzles).environment(daily)
+                .homeZoom(stageHome ? .session : .coach, in: homeZoom, when: zooms(.session))
+        case .talk(let session):
+            TalkPanel(session: session, theme: theme, play: { (uci: String) in
+                session.close()
+                talkMove = PendingTalkMove(fen: session.fen, uci: uci)
+                router.cover = nil
+            }, close: {
+                session.close()
+                router.cover = nil
+            })
+        }
+    }
+
+    @ViewBuilder
+    private func sheetContent(for active: AppRouter.Sheet) -> some View {
+        switch active {
+        case .newGame:
+            NewGameSheet(theme: theme, forfeits: forfeits, start: { setup in
+                withAnimation(.snappy) { match.start(setup) }
+                router.sheet = nil
+                leaveHome()
+            }, challenge: {
+                router.sheet = nil
+                challenges?.compose()
+            }, online: challenges == nil ? nil : {
+                router.sheet = nil
+                challenges?.playOnline()
+            }, onlineWaiting: challenges?.onlineWaiting)
+            .task { await challenges?.refreshOnlineCount() }
+            .environment(army)
+            .environment(vault)
+            .boardSheetGrabber(boardSheet)
+        case .settings:
+            SettingsSheet()
                 .boardSheetGrabber(boardSheet)
+        case .premium:
+            PremiumOfferView(feature: nil)
+        case .analyze:
+            AnalyzeSheet(
+                theme: theme,
+                currentFEN: match.hasStarted ? match.game.fen : nil,
+                engine: StockfishEngine.shared,
+                session: analyzer,
+                rival: fromHereSetup.rival.name,
+                clock: fromHereSetup.timeControl,
+                forfeits: forfeits,
+                onAnalyzeGame: analyzeGame
+            ) { draft in
+                play(from: draft)
             }
-            .sheet(isPresented: $showingSettings, onDismiss: refreshDaily) {
-                SettingsSheet()
-                    .boardSheetGrabber(boardSheet)
-            }
-            .sheet(isPresented: $showingPremium) {
-                PremiumOfferView(feature: nil)
-            }
-            .sheet(isPresented: $showingAnalyze) {
-                AnalyzeSheet(
-                    theme: theme,
-                    currentFEN: match.hasStarted ? match.game.fen : nil,
-                    engine: StockfishEngine.shared,
-                    session: analyzer,
-                    rival: fromHereSetup.rival.name,
-                    clock: fromHereSetup.timeControl,
-                    forfeits: forfeits,
-                    onAnalyzeGame: analyzeGame
-                ) { draft in
-                    play(from: draft)
-                }
-                .environment(vault)
-                .boardSheetGrabber(boardSheet)
-            }
+            .environment(vault)
+            .boardSheetGrabber(boardSheet)
+        }
     }
 
     /// The game screen, watching the match for the coach and the clock.
@@ -508,12 +545,7 @@ struct ContentView: View {
             .onChange(of: challenges?.reviewing) { _, id in
                 guard let id else { return }
                 challenges?.reviewing = nil
-                Task { @MainActor in
-                    try? await Task.sleep(for: .milliseconds(200))
-                    await ScreenCovers.settled()
-                    rewindOpening = id
-                    showingGames = true
-                }
+                router.present(.games(opening: id, ply: nil))
             }
             .onReceive(NotificationCenter.default.publisher(for: DailyLink.notification)) { _ in openDaily() }
             .onReceive(NotificationCenter.default.publisher(for: LiveGameLink.notification)) { _ in openLiveGame() }
@@ -547,14 +579,22 @@ struct ContentView: View {
                 AppOrientation.allowLandscape(open)
             }
             .onChange(of: scenePhase) { _, phase in
-                // A new day may have started while away; the reminders and the widget follow.
-                if phase == .active || phase == .background { refreshDaily() }
-                // iOS may end the app while it is away: a game long enough to keep is kept in
-                // Your games, on disk before the app is put to sleep.
-                if phase == .background, match.hasStarted, !match.isOver,
-                   match.game.plyCount >= MatchController.pliesWorthKeeping {
-                    recordGame()
-                    vault.waitUntilSaved()
+                // A new day may have started while away; the reminders, widget, and entitlements follow.
+                if phase == .active {
+                    refreshDaily()
+                    Task { await Premium.shared.refreshEntitlement() }
+                    if !Welcome.isUnderTest { quietGrader?.catchUp() }
+                } else if phase == .background {
+                    refreshDaily()
+                    quietGrader?.stop()
+                    // iOS may end the app while it is away: a game long enough to keep is kept in
+                    // Your games, flushed asynchronously inside a background task so the main thread
+                    // is never blocked.
+                    if match.hasStarted, !match.isOver,
+                       match.game.plyCount >= MatchController.pliesWorthKeeping {
+                        recordGame()
+                        vault.flushInBackground()
+                    }
                 }
             }
             .onChange(of: BoardView.playsIn3D(theme, setting: sculpted3D), initial: true) { _, threeD in
@@ -565,13 +605,14 @@ struct ContentView: View {
                 // it, or any screen a friend's link arrived over); with no game under way, the sheet comes back after.
                 if presenting {
                     closeCovers()
-                    showingDaily = false
                 } else {
-                    if DailyLink.pending {
+                    if challenges?.reviewing != nil || router.isPresenting {
+                        return
+                    } else if DailyLink.pending {
                         // Today's Move was asked for during a friend game: it opens now that the game has closed.
                         openDaily()
                     } else if !match.hasStarted, !showingHome {
-                        showingNewGame = true
+                        router.present(.newGame)
                     }
                 }
             }
@@ -599,7 +640,7 @@ struct ContentView: View {
 
     private var homeActions: HomeActions {
         HomeActions(
-            play: { showingNewGame = true },
+            play: { router.present(.newGame) },
             start: { setup in
                 withAnimation(.snappy) { match.start(setup) }
                 leaveHome()
@@ -608,34 +649,29 @@ struct ContentView: View {
             playRival: { level in
                 // The New Game sheet opens on this rival.
                 UserDefaults.standard.set(level.rawValue, forKey: "setup.level")
-                showingNewGame = true
+                router.present(.newGame)
             },
             resume: { leaveHome() },
-            analyze: { showingAnalyze = true },
+            analyze: { router.present(.analyze) },
             analyzePosition: { fen in
                 // Opened on a position (the home's masterpiece): straight to its analysis.
                 analyzer.analyze(fen: fen)
-                showingAnalyze = true
+                router.present(.analyze)
             },
-            train: { showingTraining = true },
-            chessDNA: {
-                trainingDoor = .games
-                showingTraining = true
-            },
-            trainToday: { plan in coach.presentedSession = plan },
-            puzzles: { showingPuzzles = true },
+            train: { router.present(.training(door: nil)) },
+            chessDNA: { router.present(.training(door: .games)) },
+            trainToday: { plan in router.present(.session(plan)) },
+            puzzles: { router.present(.puzzles) },
             dailyMove: { openDaily() },
-            rewind: { showingGames = true },
+            rewind: { router.present(.games(opening: nil, ply: nil)) },
             openGame: { game, ply in
-                rewindOpening = game.id
-                rewindOpeningPly = ply
-                showingGames = true
+                router.present(.games(opening: game.id, ply: ply))
             },
-            army: { showingArmy = true },
-            settings: { showingSettings = true },
+            army: { router.present(.army) },
+            settings: { router.present(.settings) },
             // The You panel's Premium row was built but never switched on, so a free player
             // could only find Premium in Settings or by running out of something (inspection, 2026-11-14).
-            premium: { showingPremium = true }
+            premium: { router.present(.premium) }
         )
     }
 
@@ -654,35 +690,39 @@ struct ContentView: View {
         }
         daily.onChange = { refreshDaily() }
         refreshDaily()
+        #if DEBUG
         // CI's pictures open Today's Move with `-showcaseDaily YES`; a normal launch never passes it.
         if UserDefaults.standard.bool(forKey: "showcaseDaily") { DailyLink.pending = true }
+        #endif
         if DailyLink.pending { openDaily() }
+        #if DEBUG
         // CI's pictures open one screen over the home with `-showcaseOpen learn`.
         if let screen = UserDefaults.standard.string(forKey: "showcaseOpen") { openForShowcase(screen) }
+        #endif
     }
 
+    #if DEBUG
     /// The screens CI can picture on the simulator: `-showcaseOpen learn` (or dna, settings, analyze,
     /// newgame, puzzles, army, games, premium). A normal launch never passes it.
     private func openForShowcase(_ screen: String) {
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(1.2))
             switch screen {
-            case "learn": showingTraining = true
+            case "learn": router.present(.training(door: nil))
             // Learn opened on Chess DNA, as Home's Chess DNA card opens it.
-            case "dna":
-                trainingDoor = .games
-                showingTraining = true
-            case "settings": showingSettings = true
-            case "analyze": showingAnalyze = true
-            case "newgame": showingNewGame = true
-            case "puzzles": showingPuzzles = true
-            case "army": showingArmy = true
-            case "games": showingGames = true
-            case "premium": showingPremium = true
+            case "dna": router.present(.training(door: .games))
+            case "settings": router.present(.settings)
+            case "analyze": router.present(.analyze)
+            case "newgame": router.present(.newGame)
+            case "puzzles": router.present(.puzzles)
+            case "army": router.present(.army)
+            case "games": router.present(.games(opening: nil, ply: nil))
+            case "premium": router.present(.premium)
             default: break
             }
         }
     }
+    #endif
 
     private func refreshDaily() {
         DailyUpkeep.refresh(daily: daily, army: army, lastGame: vault.games.map(\.date).max())
@@ -693,58 +733,40 @@ struct ContentView: View {
     /// Closes every screen opened over the home or the game, here and in the views that own
     /// their own (the rivals' hall, Review game, Highlights), so a link's screen can come forward.
     private func closeCovers() {
-        showingTraining = false
-        showingPuzzles = false
-        showingGames = false
-        showingArmy = false
-        showingNewGame = false
-        showingSettings = false
-        showingPremium = false
-        showingAnalyze = false
         coach.presentedLesson = nil
         coach.presentedSession = nil
-        talk = nil
-        nextRivalFilm = nil
-        ScreenCovers.close()
+        router.dismissAll()
     }
 
     /// The game on the Lock Screen was tapped: the game comes forward, over the home and any
     /// screen opened over it. (After a cold start there is no game, and the home stays.)
     private func openLiveGame() {
-        // The first rival's film is still part of the welcome.
-        guard !showingWelcome, welcomeFilm == nil, match.hasStarted else { return }
+        guard !router.isBlockingExternalLinks, match.hasStarted else { return }
+        if challenges?.isPresenting == true { challenges?.dismiss() }
         closeCovers()
-        showingDaily = false
         leaveHome()
     }
 
     /// Opens Today's Move over whatever is showing (from Home, the widget or a reminder).
     private func openDaily() {
+        guard !router.isBlockingExternalLinks else {
+            DailyLink.pending = true
+            return
+        }
         DailyLink.pending = false
-        guard !showingWelcome, welcomeFilm == nil else { return }
         // A game with a friend keeps the screen (leaving a timed one costs clock): Today's Move
         // opens when it closes.
         if challenges?.isPresenting == true {
             DailyLink.pending = true
             return
         }
-        let covered = ScreenCovers.anyUp
-        closeCovers()
-        if !covered {
-            showingDaily = true
-            return
-        }
-        // Once the screen that was up has slid away.
-        Task { @MainActor in
-            await ScreenCovers.settled()
-            showingDaily = true
-        }
+        router.present(.daily)
     }
 
     /// The rival up next, as Home works it out: the one played last while it is open, else the
     /// first one on the ladder not yet beaten.
     private var armyQuestRival: MatchController.Level {
-        let ladder = RivalLadder()
+        let ladder = RivalLadder.live()
         if let raw = UserDefaults.standard.object(forKey: "setup.level") as? Int,
            let stored = MatchController.Level(rawValue: raw), ladder.isOpen(stored) {
             return stored
@@ -752,46 +774,36 @@ struct ContentView: View {
         return ladder.current
     }
 
-    /// The army screen's quest button: the army closes, and once it has slid away Home plays
+    /// The army screen's quest button: the army closes, and once it has dismissed Home plays
     /// that rival as its own quest button does.
     private func playArmyQuest(_ level: MatchController.Level) {
-        showingArmy = false
-        Task { @MainActor in
-            await ScreenCovers.settled()
+        router.dismissCover {
             NotificationCenter.default.post(name: ArmyQuestLink.play, object: level.rawValue)
         }
     }
 
     /// Tips keep out of the way of the army's news and the unfolded coach.
     private var tipsBlocked: Bool {
-        armyNews != nil || coachExpanded || showingWelcome
+        armyNews != nil || coachExpanded || showingWelcome || showingIntroFilm
     }
 
-    /// The welcome is done: the first rival's film, then its game; or leave the player on the
-    /// home (or the New Game sheet).
+    /// The welcome is done: tapping Skip goes straight to Home; finishing Welcome plays
+    /// Road to the Throne once on first run and lands on Home.
     private func finishWelcome(play: Bool, choice: WelcomeChoice) {
-        // The first time, Road to the Throne plays first (Alex, 2026-11-24).
+        if !play {
+            endWelcomeAtHome()
+            return
+        }
         if IntroFilm.shouldShow() {
             withAnimation(.easeInOut(duration: 0.5)) {
-                introAfterWelcome = PendingWelcomeEnd(play: play, choice: choice)
+                showingIntroFilm = true
             }
             return
         }
-        endWelcome(play: play, choice: choice)
+        endWelcomeAtHome()
     }
 
-    private func endWelcome(play: Bool, choice: WelcomeChoice) {
-        withAnimation(.easeInOut(duration: 0.35)) { showingWelcome = false }
-        syncCoachSettings()
-        if play {
-            welcomeFilm = WelcomeFilm(choice: choice)
-        } else {
-            lookAround()
-        }
-    }
-
-    /// After the intro film, Begin always lands on the home, never the first rival's film
-    /// (Alex, 2026-11-24).
+    /// Lands cleanly on Home after the welcome or intro film.
     private func endWelcomeAtHome() {
         withAnimation(.easeInOut(duration: 0.35)) { showingWelcome = false }
         syncCoachSettings()
@@ -801,7 +813,7 @@ struct ContentView: View {
     /// "Look around first", or backing out of the first rival's film: the home stays, or the New
     /// Game sheet opens over a bare board.
     private func lookAround() {
-        if !showingHome, !match.hasStarted { showingNewGame = true }
+        if !showingHome, !match.hasStarted { router.present(.newGame) }
     }
 
     /// Begin on a rival's film. The film has faded to black (`RivalsHall.face`); `closeFilm`
@@ -901,7 +913,7 @@ struct ContentView: View {
                 if let news = armyNews {
                     ArmyNewsBanner(news: news, color: match.setup.playerColor, theme: theme, open: {
                         armyNews = nil
-                        showingArmy = true
+                        router.present(.army)
                     })
                     .padding(.horizontal, Self.inset)
                     .padding(.bottom, 8)
@@ -1083,7 +1095,7 @@ struct ContentView: View {
             // With Home on, new games start only from Home (Alex, 2026-11-07).
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
-                    showingNewGame = true
+                    router.present(.newGame)
                 } label: {
                     Label("New game", systemImage: "plus")
                 }
@@ -1135,18 +1147,18 @@ struct ContentView: View {
             Section {
                 if !homeScreenOn {
                     Button {
-                        showingGames = true
+                        router.present(.games(opening: nil, ply: nil))
                     } label: {
                         Label("Your games", image: Glyphs.games)
                     }
                     Button {
-                        showingArmy = true
+                        router.present(.army)
                     } label: {
                         Label("Your army", image: Glyphs.army)
                     }
                 }
                 Button {
-                    showingSettings = true
+                    router.present(.settings)
                 } label: {
                     Label("Settings", image: Glyphs.settings)
                 }
@@ -1266,18 +1278,20 @@ struct ContentView: View {
             CoachOrb(match: match, theme: theme, isExpanded: $coachExpanded,
                      expandedMaxHeight: summaryHeight ?? coachHeight,
                      expandedMinHeight: summaryHeight == nil ? nil : coachHeight,
-                     newGame: homeScreenOn ? nil : { showingNewGame = true },
-                     home: homeScreenOn ? { goHome() } : nil, showGames: { showingGames = true },
+                     newGame: homeScreenOn ? nil : { router.present(.newGame) },
+                     home: homeScreenOn ? { goHome() } : nil, showGames: { router.present(.games(opening: nil, ply: nil)) },
                      talk: { openTalk() }, analyze: {
                          // From a game, Analyze opens on its first page with "This game" on top,
                          // not on an old photo's analysis; Home's Analyze still remembers (#119).
+                         analyzer.leaveReading()
+                         analyzer.analysis?.stopLine()
                          analyzer.path = []
-                         showingAnalyze = true
+                         router.present(.analyze)
                      },
                      faceNext: { level in
                          // The victory theme gives way to the next rival's film.
                          SoundPlayer.shared.stopAll(fade: 0.4)
-                         nextRivalFilm = NextRivalFilm(id: level, setup: match.setup)
+                         router.present(.nextRivalFilm(level: level, setup: match.setup))
                      })
                 .padding(.horizontal, coachExpanded ? 0 : 6)
         }
@@ -1290,9 +1304,9 @@ struct ContentView: View {
 
     /// Talk it through for the position on the board, over the game, which waits under it.
     private func openTalk() {
-        guard talk == nil, let session = match.talkSession() else { return }
+        guard router.cover?.isTalk != true, let session = match.talkSession() else { return }
         setCoach(expanded: false)
-        talk = session
+        router.present(.talk(session))
     }
 
     /// The move the player pressed Play on in Talk it through, made as their own now that the
@@ -1417,7 +1431,7 @@ struct ContentView: View {
             setup.timeControl = clock
         }
         withAnimation(.snappy) { match.start(setup) }
-        showingNewGame = false
+        router.dismissAll()
         leaveHome()
     }
 
@@ -1428,6 +1442,7 @@ struct ContentView: View {
         var setup = fromHereSetup
         setup.playerColor = draft.sideToMove
         withAnimation(.snappy) { match.start(setup, from: position) }
+        router.dismissAll()
         leaveHome()
     }
 
@@ -1459,26 +1474,6 @@ private struct PendingTalkMove: Equatable {
 }
 
 #Preview { ContentView() }
-
-/// The rival above the one just beaten, held while its film plays, with the game just played
-/// for its side and clock.
-private struct NextRivalFilm: Identifiable {
-    let id: MatchController.Level
-    let setup: MatchController.Setup
-}
-
-/// What the welcome picked, held while the intro film plays.
-private struct PendingWelcomeEnd {
-    let play: Bool
-    let choice: WelcomeChoice
-}
-
-/// What the welcome picked, held while the first rival's film plays.
-private struct WelcomeFilm: Identifiable {
-    let choice: WelcomeChoice
-    /// The rival whose film plays, and the hall's start.
-    var id: MatchController.Level { choice.experience.level }
-}
 
 /// A beaten rival's question (`MatchController.rivalAsksToYield`): take the win now, or play on
 /// and give mate yourself. It is an alert, so both answers show on every iOS (a confirmation

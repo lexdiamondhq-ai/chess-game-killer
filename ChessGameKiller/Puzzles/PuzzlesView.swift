@@ -21,13 +21,24 @@ struct PuzzlesView: View {
     @State private var puzzle: LichessPuzzle?
     @State private var runner: DrillRunner?
     @State private var change: Int?
-    @State private var showingThemes = false
     @State private var rush: RushRound?
     /// Asking before a Rush under way is thrown away: by End, or by closing.
     @State private var confirmingEnd: EndChoice?
     /// Today's free puzzles (or Rush) are used up.
     @State private var limit: PremiumFeature?
-    @State private var offer: PremiumFeature?
+    @State private var sheet: ActiveSheet?
+
+    enum ActiveSheet: Identifiable {
+        case themes
+        case offer(PremiumFeature)
+
+        var id: String {
+            switch self {
+            case .themes: return "themes"
+            case .offer(let feature): return "offer.\(feature.id)"
+            }
+        }
+    }
 
     enum EndChoice: Identifiable {
         case end, close
@@ -54,7 +65,8 @@ struct PuzzlesView: View {
                         Spacer()
                     } else if let limit {
                         Spacer()
-                        PremiumLimitCard(feature: limit, accent: theme.trainingAccent, gilded: theme.screenTone != nil)
+                        PremiumLimitCard(feature: limit, accent: theme.trainingAccent,
+                                         gilded: theme.screenTone != nil, onOffer: { sheet = .offer(limit) })
                             .padding(.horizontal, 16)
                         Spacer()
                     } else if mode == .rush, rush == nil || rush?.isOver == true {
@@ -85,7 +97,7 @@ struct PuzzlesView: View {
                                 .font(.app(.subheadline))
                                 .foregroundStyle(.secondary)
                                 .multilineTextAlignment(.center)
-                            Button("Pick another theme") { showingThemes = true }
+                            Button("Pick another theme") { sheet = .themes }
                                 .buttonStyle(TrainingButtonStyle(theme: theme, prominent: false))
                                 .frame(maxWidth: 240)
                         }
@@ -102,6 +114,7 @@ struct PuzzlesView: View {
         .animation(.snappy, value: mode)
         .task {
             await store.load()
+            guard !Task.isCancelled else { return }
             if puzzle == nil, mode == .rated { nextRated() }
         }
         .onChange(of: runner?.outcome) { _, outcome in
@@ -120,7 +133,6 @@ struct PuzzlesView: View {
             limit = nil
             if mode == .rated { rush = nil; nextRated() }
         }
-        .premiumOffer($offer)
         .onDisappear { runner?.cancel() }
         .confirmationDialog("End this Rush?", isPresented: Binding(get: { confirmingEnd != nil },
                                                                    set: { if !$0 { confirmingEnd = nil } }),
@@ -136,13 +148,18 @@ struct PuzzlesView: View {
         } message: { _ in
             Text("Your score so far counts toward your best.")
         }
-        .sheet(isPresented: $showingThemes) {
-            ThemePicker(theme: theme, selected: store.theme, library: store.library) { picked in
-                store.theme = picked
-                showingThemes = false
-                nextRated()
+        .sheet(item: $sheet) { active in
+            switch active {
+            case .themes:
+                ThemePicker(theme: theme, selected: store.theme, library: store.library) { picked in
+                    store.theme = picked
+                    sheet = nil
+                    nextRated()
+                }
+                .presentationDetents([.large])
+            case .offer(let feature):
+                PremiumOfferView(feature: feature)
             }
-            .presentationDetents([.large])
         }
     }
 
@@ -191,7 +208,7 @@ struct PuzzlesView: View {
     /// The theme in use, one tap from the picker.
     private var themeRow: some View {
         Button {
-            showingThemes = true
+            sheet = .themes
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: store.theme.symbol)
@@ -327,7 +344,7 @@ struct PuzzlesView: View {
     private func startRush() {
         // One free Rush a day.
         guard Premium.shared.use(.puzzleRush) else {
-            offer = .puzzleRush
+            sheet = .offer(.puzzleRush)
             return
         }
         let round = RushRound(endsAt: .now.addingTimeInterval(RushRound.duration))

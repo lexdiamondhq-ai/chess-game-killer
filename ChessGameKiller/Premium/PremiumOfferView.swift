@@ -440,6 +440,9 @@ struct PremiumLimitCard: View {
     /// On the gold looks the crown sits on its amber stone and the button is the gold main
     /// button; a look with its own color (Neon, Blueprint) keeps that color.
     var gilded = false
+    /// Preferred: let the enclosing screen host `.premiumOffer` so buying Premium never tears down
+    /// this conditional card out from under the active celebration sheet.
+    var onOffer: (() -> Void)? = nil
     @State private var offer: PremiumFeature?
 
     var body: some View {
@@ -458,7 +461,11 @@ struct PremiumLimitCard: View {
             // Premium players already have it: their cap comes back tomorrow, nothing to buy.
             if !Premium.shared.isPremium {
                 Button {
-                    offer = feature
+                    if let onOffer {
+                        onOffer()
+                    } else {
+                        offer = feature
+                    }
                 } label: {
                     Text("See Premium")
                         .font(.app(.headline))

@@ -143,7 +143,8 @@ enum ChallengePresenter {
             .compactMap { $0 as? UIWindowScene }
             .flatMap { $0.windows }
         var top = (windows.first { $0.isKeyWindow } ?? windows.first)?.rootViewController
-        while let presented = top?.presentedViewController, !presented.isBeingDismissed {
+        while let presented = top?.presentedViewController {
+            if presented.isBeingDismissed { return nil }
             top = presented
         }
         return top

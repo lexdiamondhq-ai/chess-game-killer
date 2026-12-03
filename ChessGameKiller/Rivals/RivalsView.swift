@@ -20,7 +20,7 @@ struct RivalsHall: View {
     let close: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var ladder: RivalLadder
+    private var ladder: RivalLadder { RivalLadder.live() }
     @State private var selected: MatchController.Level?
     /// The rival whose film is playing.
     @State private var showing: RivalFilm?
@@ -51,8 +51,7 @@ struct RivalsHall: View {
         self.intro = intro && start != nil
         self.begin = begin
         self.close = close
-        let ladder = RivalLadder()
-        _ladder = State(initialValue: ladder)
+        let ladder = RivalLadder.live()
         _selected = State(initialValue: start ?? ladder.current)
         _showing = State(initialValue: intro ? start.map(RivalFilm.of) : nil)
         _playing = State(initialValue: ended)

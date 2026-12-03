@@ -23,6 +23,7 @@ struct TalkPanel: View {
     @State private var pressSends = false
     /// A quick tap started listening, so the next tap sends.
     @State private var latched = false
+    @State private var offer: PremiumFeature?
 
     /// The talk and the dock stop growing here, on iPad.
     private static let column: CGFloat = 560
@@ -89,7 +90,8 @@ struct TalkPanel: View {
         ScrollViewReader { reader in
             ScrollView {
                 TalkPanelConversation(session: session, theme: theme, select: select,
-                                      stopSpeaking: { session.stopSpeaking() })
+                                      stopSpeaking: { session.stopSpeaking() },
+                                      onOffer: { offer = .talk })
                     .frame(maxWidth: Self.column)
                     .frame(maxWidth: .infinity)
                     .padding(.horizontal, 16)
@@ -602,6 +604,10 @@ struct TalkPanel: View {
             .onChange(of: session.phase) { old, new in
                 phaseChanged(from: old, to: new)
             }
+            .onChange(of: Premium.shared.isPremium) { _, premium in
+                if premium { session.unlockAfterPremium() }
+            }
+            .premiumOffer($offer)
     }
 
     private func phaseChanged(from old: TalkSession.Phase, to new: TalkSession.Phase) {

@@ -23,12 +23,12 @@ enum ScreenCovers {
             .contains { $0.rootViewController?.presentedViewController != nil }
     }
 
-    /// Waits for whatever is opening or closing to finish (a moment, a second and a half at
-    /// most), so the next screen isn't presented over one that is still sliding away.
+    /// Waits for whatever is opening or closing to finish (up to 1.5 seconds), checking both
+    /// active UIKit transitions and whether any presented controller is still on the root VC.
     static func settled() async {
         try? await Task.sleep(for: .milliseconds(60))
         var waited = 0
-        while ChallengePresenter.isTransitioning, waited < 30 {
+        while !Task.isCancelled, (anyUp || ChallengePresenter.isTransitioning), waited < 30 {
             try? await Task.sleep(for: .milliseconds(50))
             waited += 1
         }

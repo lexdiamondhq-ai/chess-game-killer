@@ -61,21 +61,30 @@ struct HomeView: View {
     @AppStorage("setup.side") private var side: SideChoice = .white
     /// Nil until a rival has been picked: a first game is against Spark.
     @AppStorage("setup.level") private var storedLevel: Int?
-    /// The rivals' hall is open, on its rival and whether its film plays first. One value, so the
-    /// hall always opens on the rival asked for: with the rival kept apart from the open switch,
-    /// the hall could read the rival from before and open on the Cub (Alex, 2026-11-10: "When I
-    /// hit play it goes to cub rather than the rival I selected").
-    @State private var hall: HallVisit?
-    /// The castle room open from Rooms: Trophy Hall, Famous Games or the Dungeon.
-    @State private var castleRoom: CastleRoom?
-    /// The game of the day, playing in the Famous Games player with Leo's story.
-    @State private var famous: ClassicGame?
-    /// The position "Explore in Analyze" carries out of that player.
+    /// Single active full-screen cover owned by Home (replaces 4 sibling `.fullScreenCover`s).
+    private enum HomeCover: Identifiable {
+        case hall(HallVisit)
+        case castle(CastleRoom)
+        case famous(ClassicGame)
+        case road
+
+        var id: String {
+            switch self {
+            case .hall(let visit): return "hall.\(visit.id.uuidString)"
+            case .castle(let room): return "castle.\(room.id)"
+            case .famous(let game): return "famous.\(game.id)"
+            case .road: return "road"
+            }
+        }
+    }
+
+    @State private var cover: HomeCover?
+    /// The position "Explore in Analyze" carries out of the Game of the Day player.
     @State private var famousExplore: String?
-    /// The road to the throne, open from the Rating.
-    @State private var roadOpen = false
     /// The rival the road's gold button faced: his film plays once the road has gone.
     @State private var roadFaced: MatchController.Level?
+    /// A rival picked from RivalsHall while another game is in progress: opens New Game on dismiss.
+    @State private var playAfterHall: MatchController.Level?
     @AppStorage("setup.clock") private var timeControl: TimeControl = .unlimited
     @AppStorage("haptics") private var hapticsOn = true
     /// The name friends see, from the last challenge: the home says hello with it.
@@ -177,7 +186,7 @@ struct HomeView: View {
     /// rival on the ladder you haven't beaten (Alex, 2026-11-08: each rival waits until the one
     /// before is beaten).
     private var nextLevel: MatchController.Level? {
-        let ladder = RivalLadder()
+        let ladder = RivalLadder.live()
         if let stored = storedLevel.flatMap(MatchController.Level.init(rawValue:)) {
             return ladder.isOpen(stored) ? stored : ladder.current
         }
@@ -583,9 +592,10 @@ struct HomeView: View {
         case .online: challenges?.playOnline()
         case .friend: challenges?.compose()
         case .newGame: secondary(upNext)
-        case .rivals: hall = HallVisit(start: nil, intro: false)
+        case .rivals: cover = .hall(HallVisit(start: nil, intro: false))
         case .games: actions.rewind()
-        case .trophies, .famous, .dungeon: castleRoom = kind.castleRoom
+        case .trophies, .famous, .dungeon:
+            if let room = kind.castleRoom { cover = .castle(room) }
         }
     }
 
@@ -785,7 +795,7 @@ extension HomeView {
             analyzePosition: actions.analyzePosition,
             you: { openYou(.bottom) },
             rooms: openShortcuts,
-            famousGame: { game in famous = game })
+            famousGame: { game in cover = .famous(game) })
         let auroraInfo = HomeAuroraInfo(stage: info, games: currentGameList(upNext), look: look,
                                         pieces: match.game.pieces.map(\.piece), finest: finestMove, dna: dna,
                                         people: challenges?.friends.people ?? [])
@@ -796,14 +806,14 @@ extension HomeView {
                 actions.resume()
             }
         }, playRival: { level in playOtherRival(level) }, options: { level in actions.playRival(level) }, rivals: { level in
-            hall = HallVisit(start: level, intro: false)
+            cover = .hall(HallVisit(start: level, intro: false))
         }, chessDNA: actions.chessDNA, puzzles: actions.puzzles, replay: { id, ply in
             if let game = vault.game(id) { actions.openGame(game, ply) }
         }, army: actions.army, armyQuest: { level in playOtherRival(level) }, quickPlay: { primary(upNext) },
            friend: challenges.map { center in { center.compose() } },
            challengeFriend: { person in challenges?.challenge(person) },
            knightMenuOpened: { withAnimation(.easeOut(duration: 0.25)) { jewelTip = false } },
-           road: { roadOpen = true })
+           road: { cover = .road })
         return HomeAuroraView(tone: tone, info: auroraInfo, actions: auroraActions)
             .task {
                 // Keeps whose move it is in games with people, and how many wait online, up to
@@ -817,64 +827,72 @@ extension HomeView {
                 }
             }
             // A link from outside (a friend's challenge, Today's Move) brings its own screen
-            // forward: the hall steps aside for it.
+            // forward: any Home cover, overlay, or pending post-dismiss handoff steps aside cleanly.
             .onReceive(NotificationCenter.default.publisher(for: ScreenCovers.closeAll)) { _ in
-                hall = nil
-                roadOpen = false
-                castleRoom = nil
-                famous = nil
+                famousExplore = nil
+                roadFaced = nil
+                playAfterHall = nil
+                cover = nil
+                you = nil
+                shortcutsOpen = false
             }
             // The army screen's quest button: the same game Home's Your army strip starts.
             .onReceive(NotificationCenter.default.publisher(for: ArmyQuestLink.play)) { note in
                 guard let raw = note.object as? Int, let level = MatchController.Level(rawValue: raw) else { return }
                 playOtherRival(level)
             }
-            // Game of the day (Alex, 2026-11-28): the whole game plays with Leo's story, as in
-            // Rooms > Famous Games, rather than a bare Analyze board he couldn't follow.
-            .fullScreenCover(item: $famous, onDismiss: {
-                // Analyze opens once the player has gone, so the two screens don't collide.
-                if let fen = famousExplore { famousExplore = nil; actions.analyzePosition(fen) }
-            }) { game in
-                FamousGameTheater(game: game, theme: pieceTheme, explore: { fen in
-                    famousExplore = fen
-                    famous = nil
-                })
+            .fullScreenCover(item: $cover, onDismiss: {
+                if let fen = famousExplore {
+                    famousExplore = nil
+                    actions.analyzePosition(fen)
+                } else if let level = roadFaced {
+                    roadFaced = nil
+                    playOtherRival(level)
+                } else if let level = playAfterHall {
+                    playAfterHall = nil
+                    playRival(level)
+                }
+            }) { active in
+                homeCoverContent(active, info: info, upNext: upNext)
             }
-            .fullScreenCover(isPresented: $roadOpen, onDismiss: {
-                // The rival's film comes up once the road has gone, so the two screens don't collide.
-                if let level = roadFaced { roadFaced = nil; playOtherRival(level) }
-            }) {
-                ThroneRoadView(road: ThroneRoad(ladder: RivalLadder()), rating: info.rating, games: vault.games,
-                               face: { level in
-                                   roadFaced = level
-                                   roadOpen = false
-                               }, close: { roadOpen = false })
-            }
-            .fullScreenCover(item: $castleRoom) { room in
-                CastleRoomScreen(room: room, theme: pieceTheme)
-                    .environment(vault)
-                    .environment(puzzles)
-                    .environment(training)
-            }
-            .fullScreenCover(item: $hall) { visit in
-                RivalsHall(start: visit.start, intro: visit.intro, begin: { level in
-                    // During a game the New Game sheet opens on that rival, as before.
-                    guard !upNext.inProgress else {
-                        var quiet = Transaction()
-                        quiet.disablesAnimations = true
-                        withTransaction(quiet) { hall = nil }
-                        playRival(level)
-                        return
-                    }
-                    // The film's last frame gives way to the game, never to the home under it.
-                    storedLevel = level.rawValue
-                    actions.startFromFilm(MatchController.Setup(playerColor: side.color, level: level, timeControl: timeControl)) {
-                        hall = nil
-                    }
-                }, close: { hall = nil })
-                // For what a rival remembers, on his own page.
+    }
+
+    @ViewBuilder
+    private func homeCoverContent(_ active: HomeCover, info: HomeStageInfo, upNext: HomeUpNext) -> some View {
+        switch active {
+        case .famous(let game):
+            FamousGameTheater(game: game, theme: pieceTheme, explore: { fen in
+                famousExplore = fen
+                cover = nil
+            })
+        case .road:
+            ThroneRoadView(road: ThroneRoad(ladder: RivalLadder.live()), rating: info.rating, games: vault.games,
+                           face: { level in
+                               roadFaced = level
+                               cover = nil
+                           }, close: { cover = nil })
+        case .castle(let room):
+            CastleRoomScreen(room: room, theme: pieceTheme)
                 .environment(vault)
-            }
+                .environment(puzzles)
+                .environment(training)
+        case .hall(let visit):
+            RivalsHall(start: visit.start, intro: visit.intro, begin: { level in
+                // During a game the New Game sheet opens on that rival once the hall has dismissed.
+                guard !upNext.inProgress else {
+                    playAfterHall = level
+                    cover = nil
+                    return
+                }
+                // The film's last frame gives way to the game, never to the home under it.
+                storedLevel = level.rawValue
+                actions.startFromFilm(MatchController.Setup(playerColor: side.color, level: level, timeControl: timeControl)) {
+                    cover = nil
+                }
+            }, close: { cover = nil })
+            // For what a rival remembers, on his own page.
+            .environment(vault)
+        }
     }
 
     /// Play on the next game. Every time you face a rival, its welcome film plays first and its
@@ -899,7 +917,7 @@ extension HomeView {
     }
 
     private func showFilm(_ level: MatchController.Level) {
-        hall = HallVisit(start: level, intro: true)
+        cover = .hall(HallVisit(start: level, intro: true))
     }
 }
 

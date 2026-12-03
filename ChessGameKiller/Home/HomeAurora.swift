@@ -516,7 +516,7 @@ struct HomeAuroraView: View {
     /// under it say where you are. Play starts the rival in front; a locked one says who to
     /// beat first.
     private func rivalPager(_ card: HomeAuroraGameCard, upNext: HomeUpNext) -> some View {
-        let ladder = RivalLadder()
+        let ladder = RivalLadder.live()
         let levels: [MatchController.Level] = MatchController.Level.allCases
         let shown: MatchController.Level = rivalShown ?? upNext.level
         return VStack(spacing: 12) {
