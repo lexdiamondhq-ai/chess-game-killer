@@ -522,6 +522,37 @@ final class SculptedBoardTests: XCTestCase {
         window.isHidden = true
     }
 
+    /// A move held for its ✓ (Confirm moves, friend games): the piece is lifted on its new square
+    /// the moment it is played, while it is still on its way there. It must arrive, not stay
+    /// behind on the square it came from (Alex's friend game, 2026-12-03: 1. e4 and 2. f4 in
+    /// the list, both pawns still on e2 and f2 on the 3D board).
+    func testAMoveHeldForItsTickStillArrives() throws {
+        let scene = SculptedBoardScene()
+        let window = try hostWindow(for: scene.view, side: 390)
+        let start = Self.startPieces
+        scene.apply(SculptedBoardState(pieces: start, selected: .e2, targets: [.e3, .e4]), animated: false)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        let pawn = try XCTUnwrap(start.first { $0.square == .e2 })
+        let played = start.map { $0.id == pawn.id ? PlacedPiece(id: $0.id, piece: Piece(.pawn, color: .white, square: .e4)) : $0 }
+        // Played: the pawn sets off for e4...
+        scene.apply(SculptedBoardState(pieces: played, lastMove: LastMove(from: .e2, to: .e4)), animated: true)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        // ...and a beat later it is held: lifted on e4, waiting for the ✓.
+        scene.apply(SculptedBoardState(pieces: played, selected: .e4, lastMove: LastMove(from: .e2, to: .e4)), animated: true)
+        RunLoop.main.run(until: Date().addingTimeInterval(1.2))
+        let e4 = SculptedCamera.position(of: .e4)
+        var at = try XCTUnwrap(scene.standingPoint(ofPiece: pawn.id))
+        XCTAssertEqual(at.x, e4.x, accuracy: 0.01, "the held pawn stands on e4")
+        XCTAssertEqual(at.z, e4.z, accuracy: 0.01, "the held pawn stands on e4")
+        // The ✓: it settles where it is.
+        scene.apply(SculptedBoardState(pieces: played, lastMove: LastMove(from: .e2, to: .e4)), animated: true)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+        at = try XCTUnwrap(scene.standingPoint(ofPiece: pawn.id))
+        XCTAssertEqual(at.x, e4.x, accuracy: 0.01)
+        XCTAssertEqual(at.z, e4.z, accuracy: 0.01)
+        window.isHidden = true
+    }
+
     /// Looking back through a game: each piece keeps its id, so it walks back rather than fading.
     func testPiecesKeepTheirIdentityWhenLookingBack() {
         var next = 1000
