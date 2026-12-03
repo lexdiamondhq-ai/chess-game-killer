@@ -53,6 +53,15 @@
 				<string>1C8F.1</string>
 			</array>
 		</dict>
+		<!-- Cached deep-review files are pruned by modification date inside the app container. -->
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryFileTimestamp</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>C617.1</string>
+			</array>
+		</dict>
 	</array>
 </dict>
 </plist>
