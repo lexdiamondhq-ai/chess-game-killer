@@ -275,14 +275,14 @@ final class SculptedBoardScene {
     }
 
     /// When the moves under way have all settled, while the board draws at the screen's full rate.
-    private var motionEnds: Date?
+    private var motionEnds: ContinuousClock.Instant?
 
     /// A piece in motion draws at the screen's full rate (120 frames a second on a ProMotion
     /// phone) until it settles; then the board goes back to its usual rate. A still board, and
     /// a phone that should hold back, never draw faster.
     private func boostFrameRate(for duration: Double) {
         guard duration > 0, !PowerPolicy.systemConstrained() else { return }
-        let ends = Date().addingTimeInterval(duration)
+        let ends = ContinuousClock.now.advanced(by: .seconds(duration))
         if let current = motionEnds, current > ends {
             // An earlier move is still in the air longer: its own reset comes later.
         } else {
@@ -290,7 +290,7 @@ final class SculptedBoardScene {
         }
         view.preferredFramesPerSecond = PowerPolicy.motionFramesPerSecond
         DispatchQueue.main.asyncAfter(deadline: .now() + duration + 0.05) { [weak self] in
-            guard let self, let ends = self.motionEnds, Date() >= ends else { return }
+            guard let self, let ends = self.motionEnds, ContinuousClock.now >= ends else { return }
             self.applyPower()
         }
     }
@@ -913,7 +913,7 @@ final class SculptedBoardScene {
         let t = timing
         // A king that began to stand up this very moment keeps rising as it is carried home.
         let lie: Lie? = rising.flatMap { nodes[$0.id] === node && CACurrentMediaTime() - $0.began < 0.1 ? $0.lie : nil }
-        rising = nil
+        if lie != nil { rising = nil }
         let riseTime = min(Lie.riseTime, t.total)
 
         let peak = lift + t.hop

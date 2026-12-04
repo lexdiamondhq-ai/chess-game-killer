@@ -388,11 +388,17 @@ struct OpeningLineView: View {
     let theme: BoardTheme
     @Environment(RepertoireStore.self) private var repertoire
     @Environment(TrainingStore.self) private var training: TrainingStore?
-    @State private var side: Piece.Color = .white
+    @State private var side: Piece.Color
     @State private var runner: OpeningDrillRunner?
     /// A master game from this line, opened in Guess the Move.
     @State private var modelGame: ClassicGame?
     @State private var offer: PremiumFeature?
+
+    init(line: OpeningLine, theme: BoardTheme) {
+        self.line = line
+        self.theme = theme
+        _side = State(initialValue: line.naturalSide)
+    }
 
     /// Master games that followed this line, found once.
     private var modelGames: [ClassicGame] { GrandmasterContent.shared.masterGames(following: line.moves, limit: 6) }
@@ -466,7 +472,6 @@ struct OpeningLineView: View {
         .background { TrainingBackdrop(theme: theme) }
         .onAppear {
             if runner == nil {
-                side = line.naturalSide
                 restart(learn: true)
             }
         }

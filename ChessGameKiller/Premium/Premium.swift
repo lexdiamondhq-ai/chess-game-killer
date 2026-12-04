@@ -247,7 +247,7 @@ final class Premium {
     /// Whether the plan starts with a free trial this player can still take.
     func hasTrial(_ plan: PremiumPlan) async -> Bool {
         guard let subscription = products[plan]?.subscription, subscription.introductoryOffer != nil else {
-            return plan == .yearly && products[plan] == nil
+            return false
         }
         return await subscription.isEligibleForIntroOffer
     }

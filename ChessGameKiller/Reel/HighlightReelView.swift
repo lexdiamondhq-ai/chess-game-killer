@@ -227,7 +227,9 @@ struct HighlightReelView: View {
     let reel: GameReel
     let theme: BoardTheme
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @State private var started = Date()
+    @State private var finished = false
     @State private var spoken = -1
     @State private var exporting = false
     @State private var exported: URL?
@@ -237,14 +239,21 @@ struct HighlightReelView: View {
     var body: some View {
         ZStack(alignment: .top) {
             GeometryReader { geo in
-                TimelineView(.animation) { context in
-                    let t = min(reel.length, context.date.timeIntervalSince(started))
+                TimelineView(.animation(paused: finished || scenePhase != .active)) { context in
+                    let t = finished ? reel.length : min(reel.length, context.date.timeIntervalSince(started))
                     // The picture runs edge to edge; the wordmark is in the bar, its place kept below it.
                     ReelFrame(reel: reel, theme: theme, time: t, wordmarkTop: geo.safeAreaInsets.top + 30,
                               showsWordmark: false)
                         .onChange(of: cueIndex(at: t)) { _, index in speak(index) }
                 }
                 .ignoresSafeArea()
+            }
+            .task(id: started) {
+                finished = false
+                let remaining = max(0, reel.length - Date().timeIntervalSince(started))
+                try? await Task.sleep(for: .seconds(remaining + 0.1))
+                guard !Task.isCancelled else { return }
+                finished = true
             }
             // One slim line: Close, the name, then Play again and Share as plain gold icons.
             HStack(spacing: 0) {
@@ -260,6 +269,7 @@ struct HighlightReelView: View {
                 Spacer()
                 Button {
                     CoachVoice.shared.stop()
+                    finished = false
                     started = Date()
                     spoken = -1
                 } label: {

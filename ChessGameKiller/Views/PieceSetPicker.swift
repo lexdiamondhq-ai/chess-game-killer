@@ -13,10 +13,19 @@ struct PieceSetPicker: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.displayScale) private var displayScale
 
-    /// How far the hand has been dragged, in tiles (positive: toward the earlier sets).
-    @State private var drag: CGFloat = 0
-    /// Whether the finger on the hand is going sideways (a swipe) or up and down (a scroll of Settings).
-    @State private var sideways: Bool?
+    private struct DragSlice: Equatable {
+        var offset: CGFloat = 0
+        var sideways: Bool?
+    }
+
+    /// Live drag state; resets automatically if ScrollView or a system alert cancels the gesture.
+    @GestureState private var gesture = DragSlice()
+    /// Transient settle offset animated back to 0 right after a completed swipe.
+    @State private var settle: CGFloat = 0
+    /// Off-screen stills rendered in `.task`, avoiding synchronous Metal snapshots inside `View.body`.
+    @State private var stills: [String: UIImage] = [:]
+
+    private var drag: CGFloat { gesture.offset + settle }
 
     /// The front tile's side: a little larger than an App icon tile (66), as the one thing shown.
     private static let side: CGFloat = 76
@@ -64,6 +73,24 @@ struct PieceSetPicker: View {
             .accessibilityHidden(true)
         }
         .padding(.vertical, 14)
+        .task(id: "\(board.name)-\(Int(displayScale))") {
+            guard SculptedAssets.shared.isLoaded else { return }
+            for set in sets {
+                guard !Task.isCancelled else { return }
+                let look = set.dress(board)
+                let key = look.name
+                if stills[key] != nil { continue }
+                if let cached = PieceSetShowcaseScene.cachedStill(of: look, side: Self.side, scale: displayScale) {
+                    stills[key] = cached
+                } else {
+                    await Task.yield()
+                    guard !Task.isCancelled else { return }
+                    if let rendered = PieceSetShowcaseScene.still(of: look, side: Self.side, scale: displayScale) {
+                        stills[key] = rendered
+                    }
+                }
+            }
+        }
         .sensoryFeedback(.selection, trigger: selection)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Pieces")
@@ -81,36 +108,40 @@ struct PieceSetPicker: View {
     /// one further), and that set is picked.
     private var swipe: some Gesture {
         DragGesture(minimumDistance: 6)
-            .onChanged { value in
+            .updating($gesture) { value, state, _ in
                 // The page scrolls under a finger going up or down; only a sideways one turns the hand.
-                if sideways == nil {
-                    sideways = abs(value.translation.width) > abs(value.translation.height)
+                if state.sideways == nil {
+                    state.sideways = abs(value.translation.width) > abs(value.translation.height)
                 }
-                guard sideways == true else { return }
-                var moved = value.translation.width / Self.travel
-                // Past either end it gives a little and no more.
-                let low = CGFloat(index) - CGFloat(sets.count - 1)
-                let high = CGFloat(index)
-                if moved > high { moved = high + (moved - high) * 0.25 }
-                if moved < low { moved = low + (moved - low) * 0.25 }
-                drag = moved
+                guard state.sideways == true else { return }
+                state.offset = clampedOffset(for: value.translation.width)
             }
             .onEnded { value in
-                defer { sideways = nil }
-                guard sideways == true else { return }
+                guard abs(value.translation.width) > abs(value.translation.height) else { return }
+                let currentDrag = clampedOffset(for: value.translation.width)
                 let flung = value.predictedEndTranslation.width / Self.travel
                 let target = Int((CGFloat(index) - flung).rounded())
                 let landing = min(max(target, 0), sets.count - 1)
                 // The hand turns from where the finger left it to the new tile in one movement.
-                let from = CGFloat(index) - drag
+                let from = CGFloat(index) - currentDrag
                 var quiet = Transaction()
                 quiet.disablesAnimations = true
                 withTransaction(quiet) {
                     selection = sets[landing]
-                    drag = CGFloat(landing) - from
+                    settle = CGFloat(landing) - from
                 }
-                withAnimation(.spring(response: 0.42, dampingFraction: 0.82)) { drag = 0 }
+                withAnimation(.spring(response: 0.42, dampingFraction: 0.82)) { settle = 0 }
             }
+    }
+
+    private func clampedOffset(for width: CGFloat) -> CGFloat {
+        var moved = width / Self.travel
+        // Past either end it gives a little and no more.
+        let low = CGFloat(index) - CGFloat(sets.count - 1)
+        let high = CGFloat(index)
+        if moved > high { moved = high + (moved - high) * 0.25 }
+        if moved < low { moved = low + (moved - low) * 0.25 }
+        return moved
     }
 
     /// One card of the row: in front it is the set's knight, turning; to each side, a still of it,
@@ -151,7 +182,7 @@ struct PieceSetPicker: View {
         let look = set.dress(board)
         if isFront, PieceSetShowcaseScene.mayTurn, SculptedAssets.shared.isLoaded {
             PieceSetShowcaseView(look: look, turning: drag == 0)
-        } else if let still = PieceSetShowcaseScene.still(of: look, side: Self.side, scale: displayScale) {
+        } else if let still = stills[look.name] ?? PieceSetShowcaseScene.cachedStill(of: look, side: Self.side, scale: displayScale) {
             Image(uiImage: still).resizable().scaledToFit()
         } else {
             set.preview.resizable().scaledToFill()

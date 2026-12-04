@@ -33,6 +33,7 @@ struct RivalsHall: View {
     @State private var ended: MatchController.Level?
     /// Face was tapped: the hall is fading to black, and the game opens from that black.
     @State private var leaving = false
+    @State private var faceTask: Task<Void, Never>?
     /// The rival whose own page is open over the hall.
     @State private var pageLevel: MatchController.Level?
     /// His page's Play was pressed: he is faced once the page has closed.
@@ -130,6 +131,8 @@ struct RivalsHall: View {
             if showing == nil { playFilm(selected) }
         }
         .onDisappear {
+            faceTask?.cancel()
+            faceTask = nil
             // The films play with the ring switch off; everything after them is quiet on silent
             // again. Without this the move sounds and the bells kept playing aloud on a silenced
             // phone whenever Home music or the rival themes were off (audit, 2026-11-11).
@@ -165,8 +168,10 @@ struct RivalsHall: View {
     private func face(_ level: MatchController.Level) {
         guard !leaving else { return }
         withAnimation(.easeIn(duration: 0.3)) { leaving = true }
-        Task { @MainActor in
+        faceTask?.cancel()
+        faceTask = Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(320))
+            guard !Task.isCancelled else { return }
             begin(level)
         }
     }

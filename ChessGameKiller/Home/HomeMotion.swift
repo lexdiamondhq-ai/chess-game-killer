@@ -168,11 +168,19 @@ private struct HomeZoomSource: ViewModifier {
 private struct HomeZoomDestination: ViewModifier {
     let id: HomeZoomID
     let space: Namespace.ID
-    let enabled: Bool
+    /// Captured once when the cover mounts so clearing `zoomFrom` never flips `_ConditionalContent`
+    /// and tears down live cover state.
+    @State private var lockedEnabled: Bool
+
+    init(id: HomeZoomID, space: Namespace.ID, enabled: Bool) {
+        self.id = id
+        self.space = space
+        _lockedEnabled = State(initialValue: enabled)
+    }
 
     @ViewBuilder
     func body(content: Content) -> some View {
-        if #available(iOS 18.0, *), enabled {
+        if #available(iOS 18.0, *), lockedEnabled {
             content.navigationTransition(.zoom(sourceID: id.rawValue, in: space))
         } else {
             content

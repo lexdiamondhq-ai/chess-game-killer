@@ -54,27 +54,91 @@ struct HomeAuroraActions {
     var road: (() -> Void)? = nil
 }
 
-/// Aurora's colors, night and day.
+/// Aurora's colors: daytime cream, calm warm stone (Middle), and night espresso.
 struct HomeAuroraPalette {
-    let dark: Bool
+    let mode: HomeToneMode
+    var dark: Bool { mode == .dark }
+    var middle: Bool { mode == .middle }
 
-    // Dark is the warm espresso of the other dark screens (Alex, 2026-11-09): the page, the
-    // cards and the sheet were a cool blue-black that only Home wore. The glows above are kept.
-    var bg: Color { dark ? Color(hex: 0x100B08) : Color(hex: 0xF6F3EE) }
-    var bgLow: Color { dark ? Color(hex: 0x140F0C) : Color(hex: 0xEFEAE2) }
-    var ink: Color { dark ? Color(hex: 0xF2EEE6) : Color(hex: 0x1C1813) }
+    init(mode: HomeToneMode) {
+        self.mode = mode
+    }
+
+    init(dark: Bool) {
+        self.mode = dark ? .dark : .light
+    }
+
+    // Dark is the warm espresso of the other dark screens (Alex, 2026-11-09); Middle is the
+    // soft warm stone of HomeTone.middle so Settings > Appearance > Middle visibly changes Home.
+    var bg: Color {
+        switch mode {
+        case .dark: return Color(hex: 0x100B08)
+        case .middle: return Color(hex: 0xD9D0C2)
+        case .light: return Color(hex: 0xF6F3EE)
+        }
+    }
+    var bgLow: Color {
+        switch mode {
+        case .dark: return Color(hex: 0x140F0C)
+        case .middle: return Color(hex: 0xCEC4B4)
+        case .light: return Color(hex: 0xEFEAE2)
+        }
+    }
+    var ink: Color {
+        switch mode {
+        case .dark: return Color(hex: 0xF2EEE6)
+        case .middle: return Color(hex: 0x22201C)
+        case .light: return Color(hex: 0x1C1813)
+        }
+    }
     var ink2: Color { ink.opacity(dark ? 0.74 : 0.72) }
     var ink3: Color { ink.opacity(dark ? 0.5 : 0.52) }
-    var line: Color { dark ? Color.white.opacity(0.12) : Color(hex: 0x1C1813).opacity(0.12) }
-    var glass: Color { dark ? Color.white.opacity(0.06) : Color.white.opacity(0.72) }
-    var glassHi: Color { dark ? Color.white.opacity(0.12) : Color.white }
+    var line: Color {
+        switch mode {
+        case .dark: return Color.white.opacity(0.12)
+        case .middle: return Color(hex: 0x22201C).opacity(0.15)
+        case .light: return Color(hex: 0x1C1813).opacity(0.12)
+        }
+    }
+    var glass: Color {
+        switch mode {
+        case .dark: return Color.white.opacity(0.06)
+        case .middle: return Color(hex: 0xECE5D9).opacity(0.78)
+        case .light: return Color.white.opacity(0.72)
+        }
+    }
+    var glassHi: Color {
+        switch mode {
+        case .dark: return Color.white.opacity(0.12)
+        case .middle: return Color(hex: 0xF5EFE4)
+        case .light: return Color.white
+        }
+    }
     /// A card's body: a shade off the page, so its gilded edge has something to stand on.
-    var card: Color { dark ? Color(hex: 0x221B16) : Color.white }
+    var card: Color {
+        switch mode {
+        case .dark: return Color(hex: 0x221B16)
+        case .middle: return Color(hex: 0xE8E0D4)
+        case .light: return Color.white
+        }
+    }
     /// The page that slides up over the board.
-    var sheet: Color { dark ? Color(hex: 0x110C09).opacity(0.97) : Color(hex: 0xF8F5F0).opacity(0.98) }
+    var sheet: Color {
+        switch mode {
+        case .dark: return Color(hex: 0x110C09).opacity(0.97)
+        case .middle: return Color(hex: 0xDED5C7).opacity(0.98)
+        case .light: return Color(hex: 0xF8F5F0).opacity(0.98)
+        }
+    }
     /// The metal and the three jewels, run rich: a warm, full gold, a red ruby, a deep amethyst
     /// and a green jade.
-    var gold: Color { dark ? Color(hex: 0xF0C76E) : Color(hex: 0xAE761C) }
+    var gold: Color {
+        switch mode {
+        case .dark: return Color(hex: 0xF0C76E)
+        case .middle: return Color(hex: 0x8C6224)
+        case .light: return Color(hex: 0xAE761C)
+        }
+    }
     /// The gold Home's words are written in. On the light page it is the deeper gold every
     /// other page writes in (`Polish.goldInk`), so a small label reads (5.6 to 1 on a white
     /// card, where Home's own gold gave 3.9) and Home's words match Learn's. Lines, dots and
@@ -87,8 +151,8 @@ struct HomeAuroraPalette {
     var rose: Color { dark ? Color(hex: 0xFF6688) : Color(hex: 0xD9335E) }
     var violet: Color { dark ? Color(hex: 0x9B7CFF) : Color(hex: 0x603CEA) }
     var teal: Color { dark ? Color(hex: 0x2FE2C2) : Color(hex: 0x089F84) }
-    var shadow: Color { .black.opacity(dark ? 0.45 : 0.12) }
-    var glow: Double { dark ? 1.3 : 0.65 }
+    var shadow: Color { .black.opacity(dark ? 0.45 : (middle ? 0.16 : 0.12)) }
+    var glow: Double { dark ? 1.3 : (middle ? 0.52 : 0.65) }
 
     static let goldButton = LinearGradient(colors: [Color(hex: 0xF6DEA3), Color(hex: 0xC99B4E)],
                                            startPoint: .top, endPoint: .bottom)
@@ -136,7 +200,7 @@ struct HomeAuroraView: View {
     @State private var knightCenter: CGPoint?
     private static let pageTop = "home.pageTop"
 
-    private var palette: HomeAuroraPalette { HomeAuroraPalette(dark: tone.scheme == .dark) }
+    private var palette: HomeAuroraPalette { HomeAuroraPalette(mode: tone.mode) }
     private var stage: HomeStageInfo { info.stage }
     /// Pauses the 3D turning board and rival weather when Home is covered by another screen or backgrounded.
     private var animationsPaused: Bool { reduceMotion || homeCovered || scenePhase != .active }
@@ -184,6 +248,9 @@ struct HomeAuroraView: View {
                                     // With no game of the day the board shows the next game, and plays it.
                                     if stage.masterpiece != nil { openMasterpiece() } else { actions.stage.play() }
                                 }
+                                .accessibilityElement()
+                                .accessibilityAddTraits(.isButton)
+                                .accessibilityLabel(stage.masterpiece != nil ? "Game of the day" : "Play \(stage.upNext.level.rival.name)")
                                 .onGeometryChange(for: CGFloat.self) { proxy in
                                     -proxy.frame(in: .scrollView).minY
                                 } action: { value in
@@ -1963,6 +2030,11 @@ struct HomeAuroraMarble: View {
                 Image(palette.dark ? "home-marble-dark" : "home-marble")
                     .resizable()
                     .scaledToFill()
+                    .overlay {
+                        if palette.middle {
+                            palette.bg.opacity(0.32)
+                        }
+                    }
             }
             .overlay(alignment: .top) {
                 // Part of the slab: cut, clipped and faded with it.

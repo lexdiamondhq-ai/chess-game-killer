@@ -135,6 +135,8 @@ enum SoundCover: Hashable {
     /// A full screen over Home or the game (`ContentView.coversHome`): training, Today's Move,
     /// puzzles, Your games, the army, a lesson, a session, Leo, Analyze, a game with a person.
     case screen
+    /// A full-screen room or road opened directly from Home (Castle rooms, Famous Games, Throne Road).
+    case homeCover
     /// The rivals' hall and its films.
     case hall
     /// The intro film, Road to the Throne.

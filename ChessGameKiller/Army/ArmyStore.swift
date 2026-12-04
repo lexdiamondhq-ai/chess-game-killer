@@ -602,8 +602,17 @@ final class ArmyStore {
         record.name = String(trimmed.prefix(20))
         army.records[slot] = record
         if lastHero?.slot == slot, let hero = lastHero {
-            lastHero = MatchHero(gameID: hero.gameID, slot: slot, name: record.name ?? hero.name,
-                                 line: hero.line.replacingOccurrences(of: hero.name, with: record.name ?? hero.name),
+            let updatedName = record.name ?? hero.name
+            let updatedLine: String
+            if hero.line.hasPrefix(hero.name) {
+                updatedLine = updatedName + hero.line.dropFirst(hero.name.count)
+            } else if let range = hero.line.range(of: hero.name) {
+                updatedLine = hero.line.replacingCharacters(in: range, with: updatedName)
+            } else {
+                updatedLine = hero.line
+            }
+            lastHero = MatchHero(gameID: hero.gameID, slot: slot, name: updatedName,
+                                 line: updatedLine,
                                  xp: hero.xp)
         }
         // The last game's news says the new name too: the piece can be renamed right on the
