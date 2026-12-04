@@ -81,6 +81,7 @@ object PlayStore {
         val made = BillingClient.newBuilder(context.applicationContext)
             .setListener { result, purchases -> bought(result, purchases) }
             .enablePendingPurchases(PendingPurchasesParams.newBuilder().enableOneTimeProducts().build())
+            .enableAutoServiceReconnection()
             .build()
         client = made
         connect { loadPlans(); refresh() }
@@ -112,9 +113,9 @@ object PlayStore {
         val params = QueryProductDetailsParams.newBuilder().setProductList(listOf(
             QueryProductDetailsParams.Product.newBuilder().setProductId(PRODUCT).setProductType(BillingClient.ProductType.SUBS).build(),
         )).build()
-        c.queryProductDetailsAsync(params) { result, list ->
+        c.queryProductDetailsAsync(params) { result, answer ->
             if (result.responseCode != BillingClient.BillingResponseCode.OK) return@queryProductDetailsAsync
-            val details = list.firstOrNull { it.productId == PRODUCT } ?: return@queryProductDetailsAsync
+            val details = answer.productDetailsList.firstOrNull { it.productId == PRODUCT } ?: return@queryProductDetailsAsync
             val found = HashMap<PremiumPlan, PlanOffer>()
             for (plan in PremiumPlan.entries) {
                 val mine = details.subscriptionOfferDetails?.filter { it.basePlanId == plan.basePlan } ?: continue
