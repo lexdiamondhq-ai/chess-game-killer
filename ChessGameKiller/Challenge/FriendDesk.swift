@@ -432,6 +432,8 @@ struct FriendDeskKey: View {
             Image(systemName: symbol)
                 .font(.system(size: 17, weight: .medium))
                 .foregroundStyle(lit ? Color(hex: 0x2A1C08) : Polish.goldBase(dark: true))
+                // One height for every icon, so the names under them line up.
+                .frame(height: 22)
             Text(title)
                 .font(.app(.caption, weight: .medium))
                 .foregroundStyle(lit ? Color(hex: 0x2A1C08) : Color(hex: 0xEFE3CB))
