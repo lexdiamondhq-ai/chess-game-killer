@@ -373,6 +373,7 @@ fun LessonsPage(library: Library, onBack: () -> Unit, open: (String) -> Unit) {
                 for (id in unit.lessons) {
                     val lesson = library.lesson(id) ?: continue
                     val done = id in Training.lessonsDone
+                    val locked = !com.chessgamekiller.app.premium.Premium.lessonOpen(library.lessons.map { it.id }, id)
                     Row(
                         Modifier.fillMaxWidth().card(padding = 14.dp, radius = 18.dp).clickable { open(lesson.id) }.testTag("lesson-${lesson.id}"),
                         verticalAlignment = Alignment.CenterVertically,
@@ -382,11 +383,11 @@ fun LessonsPage(library: Library, onBack: () -> Unit, open: (String) -> Unit) {
                                 .background(if (done) Palette.gold else Color.Transparent)
                                 .border(1.dp, Palette.gold.copy(alpha = 0.7f), RoundedCornerShape(50)),
                             contentAlignment = Alignment.Center,
-                        ) { Text(if (done) "✓" else "▶", fontSize = 13.sp, color = if (done) Palette.onMetal else Palette.gold) }
+                        ) { Text(if (done) "✓" else if (locked) "♛" else "▶", fontSize = 13.sp, color = if (done) Palette.onMetal else Palette.gold) }
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(lesson.title, style = Type.heading.copy(fontSize = 17.sp))
-                            Text(lesson.subtitle, style = Type.small.copy(fontSize = 12.sp), maxLines = 1)
+                            Text(if (locked) "Premium" else lesson.subtitle, style = Type.small.copy(fontSize = 12.sp, color = if (locked) Palette.gold else Palette.inkSoft), maxLines = 1)
                         }
                     }
                 }

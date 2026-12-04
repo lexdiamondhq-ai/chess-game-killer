@@ -58,6 +58,8 @@ import com.chessgamekiller.chess.Position
 import com.chessgamekiller.chess.squareIndex
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.chessgamekiller.app.premium.Premium
+import com.chessgamekiller.app.premium.PremiumFeature
 
 /**
  * Everything Learn opens, one page over another: lessons, sessions, Today's Move, the vine,
@@ -75,22 +77,31 @@ fun LearnHost(start: String, onExit: () -> Unit, onPlay: (Rival) -> Unit, onAskL
     BackHandler { pop() }
     Box(Modifier.fillMaxSize().background(Palette.night)) {
         when {
-            route == "lessons" -> LessonsPage(library, onBack = ::pop, open = { push("lesson:$it") })
+            route == "lessons" -> LessonsPage(library, onBack = ::pop, open = { id ->
+                // The first five lessons are free; Premium opens the rest.
+                if (Premium.lessonOpen(library.lessons.map { it.id }, id)) push("lesson:$id") else Premium.offer(PremiumFeature.LESSONS)
+            })
             route.startsWith("lesson:") -> library.lesson(route.removePrefix("lesson:"))?.let { lesson ->
                 LessonScreen(lesson, library, onExit = ::pop, onPractice = { replace("practice:${library.skillsFor(lesson).joinToString(",")}|${lesson.title}") })
             } ?: LaunchedEffect(route) { pop() }
-            route == "puzzles" -> PuzzlesPage(library, onBack = ::pop, open = ::push)
+            route == "puzzles" -> PuzzlesPage(library, onBack = ::pop, open = { next ->
+                // Fifteen rated puzzles a day are free.
+                if (isRated(next) && !Premium.canUse(PremiumFeature.PUZZLE)) Premium.offer(PremiumFeature.PUZZLE) else push(next)
+            })
             route == "dna" -> DnaPage(onBack = ::pop, open = ::push, onPlay = { onPlay(com.chessgamekiller.app.Progress.upNext) })
             route == "vine" -> VinePage(library, onBack = ::pop)
             route == "daily" -> DailyScreen(library, onExit = ::pop)
             route == "shield" -> BlunderShieldScreen(library, onExit = ::pop)
             else -> {
                 val plan = remember(route) { planFor(route, library) }
-                SessionScreen(plan, library, onExit = ::pop)
+                SessionScreen(plan, library, onExit = ::pop, rated = isRated(route))
             }
         }
     }
 }
+
+/** The puzzle sessions that count toward the free fifteen a day: Puzzles and practice by skill. Today's plan and your own mistakes never do. */
+fun isRated(route: String): Boolean = route == "mixed" || route.startsWith("practice:")
 
 /** today · mixed · practice:<skills>|<title> · fix:<AREA or ALL> */
 fun planFor(route: String, library: Library): Plan = when {
@@ -281,7 +292,7 @@ fun RankLine(library: Library) {
 
 /** A lesson if the plan has one, then its drills one by one, then what it came to. */
 @Composable
-fun SessionScreen(plan: Plan, library: Library, onExit: () -> Unit) {
+fun SessionScreen(plan: Plan, library: Library, onExit: () -> Unit, rated: Boolean = false) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val sounds = remember { Sounds(context) }
@@ -314,6 +325,7 @@ fun SessionScreen(plan: Plan, library: Library, onExit: () -> Unit) {
                 val state = remember(drill.id, index) {
                     DrillState(drill, scope, Engines.get(context), library.course.lines, skill?.prompt, sounds, onFinished = { outcome ->
                         Training.recordDrill(drill, outcome)
+                        if (rated) Premium.use(PremiumFeature.PUZZLE, key = drill.id)
                         earned += outcome.xp
                         if (outcome == Outcome.FIRST_TRY) clean += 1
                     }).also { it.begin() }
@@ -324,7 +336,11 @@ fun SessionScreen(plan: Plan, library: Library, onExit: () -> Unit) {
                 }
                 DrillPanel(state, yesLabel = skill?.yes ?: "Yes", noLabel = skill?.no ?: "No") {
                     GoldButton(if (index + 1 >= plan.drills.size) "Finish" else "Next", modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("drill-next")) {
-                        index += 1
+                        // Today's free puzzles are spent: the session closes here, with the offer.
+                        if (rated && index + 1 < plan.drills.size && !Premium.canUse(PremiumFeature.PUZZLE)) {
+                            Premium.offer(PremiumFeature.PUZZLE)
+                            index = plan.drills.size
+                        } else index += 1
                     }
                 }
             } else {

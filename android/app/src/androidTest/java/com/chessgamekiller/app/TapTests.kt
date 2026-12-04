@@ -364,6 +364,37 @@ class TapTests {
         snap("29-chess-dna")
     }
 
+    /** The Premium page from You, and a free player meeting it at the sixth lesson. */
+    @Test fun premiumPageAndTheFreeLessons() {
+        val premium = com.chessgamekiller.app.premium.Premium
+        premium.pose(false, com.chessgamekiller.app.premium.MapCounts())
+        try {
+            tap("tab-you")
+            press("you-premium")
+            waitForTag("premium-offer")
+            rule.onNodeWithTag("premium-plan-yearly", useUnmergedTree = true).assertExists()
+            rule.onNodeWithTag("premium-plan-monthly", useUnmergedTree = true).assertExists()
+            rule.onNodeWithTag("premium-buy", useUnmergedTree = true).assertExists()
+            snap("40-premium")
+            tap("premium-close")
+            rule.waitUntil(5_000) { rule.onAllNodesWithTag("premium-offer", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() }
+
+            tap("tab-learn")
+            press("door-lessons")
+            waitForTag("lessons-page")
+            val context = InstrumentationRegistry.getInstrumentation().targetContext
+            val sixth = com.chessgamekiller.app.learn.Library.get(context).lessons[5].id
+            press("lesson-$sixth")
+            waitForTag("premium-why")
+            rule.onNode(hasTestTag("premium-why") and hasText("first 5 lessons are free", substring = true), useUnmergedTree = true).assertExists()
+            snap("41-premium-lesson")
+            tap("premium-close")
+            rule.onNodeWithTag("lessons-page").assertIsDisplayed()
+        } finally {
+            premium.pose(null)
+        }
+    }
+
     /**
      * A real game on the live server, as an iPhone friend would play it: Android makes the challenge,
      * a second player (the test, standing in for the iPhone) joins by the code, and the moves go both ways.

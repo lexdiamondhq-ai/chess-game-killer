@@ -244,7 +244,8 @@ object Planner {
 
     /** Today: the course while there's course left, then the weakest skill from games and drills. */
     fun today(library: Library): Plan {
-        nextLesson(library)?.let { lesson ->
+        // The course, while the next lesson is open to this player (the first five are free).
+        nextLesson(library)?.takeIf { com.chessgamekiller.app.premium.Premium.lessonOpen(library.lessons.map { l -> l.id }, it.id) }?.let { lesson ->
             val skills = library.skillsFor(lesson)
             val first = lesson.id == library.lessons.firstOrNull()?.id
             return Plan(
