@@ -19,12 +19,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import com.chessgamekiller.app.ui.BoardArt
 import com.chessgamekiller.app.ui.pieceDrawable
 import com.chessgamekiller.chess.Move
 import com.chessgamekiller.chess.Position
@@ -36,9 +38,10 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * Home's board of the day: a wooden board seen from above at an angle, turning slowly, playing
- * the famous game of the day move by move, as the iPhone's clay board does. The pieces stand
- * up on it, nearer ones larger, drawn back to front.
+ * Home's board of the day: the board seen from above at an angle, turning slowly, playing the
+ * famous game of the day move by move, as the iPhone's clay board does. Its pieces are the
+ * iPhone's clay pieces, drawn from its 3D board; they stand up on it, nearer ones larger, drawn
+ * back to front.
  */
 @Composable
 fun DayBoard(game: ClassicGame?, modifier: Modifier = Modifier, still: Boolean = false) {
@@ -66,13 +69,16 @@ fun DayBoard(game: ClassicGame?, modifier: Modifier = Modifier, still: Boolean =
     )
 
     val images = PieceImages.load()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    // The iPhone's own clay pieces, drawn from its 3D board, when the art is in the app.
+    val clay = remember { BoardArt.load(context) && BoardArt.has("clay") }
     val flipped = game?.flipped == true
 
     Canvas(modifier) {
         val position = frames[index.coerceIn(0, frames.lastIndex)]
         // The move under way slides its piece from where it stood.
         val move: Move? = if (moving >= 0 && moving + 1 == index) diff(frames[moving], position) else null
-        drawBoard(position, move, slide.value, images, yawDeg = 28f + 9f * sway * if (still) 0f else 1f, flipped = flipped)
+        drawBoard(position, move, slide.value, images, yawDeg = 28f + 9f * sway * if (still) 0f else 1f, flipped = flipped, clay = clay)
     }
 }
 
@@ -97,25 +103,28 @@ private fun diff(before: Position, after: Position): Move? {
 private class Projector(val w: Float, val h: Float, yawDeg: Float) {
     private val yaw = Math.toRadians(yawDeg.toDouble())
     private val cy = cos(yaw).toFloat(); private val sy = sin(yaw).toFloat()
-    private val pitch = Math.toRadians(50.0)
+    // Lower and nearer, as the iPhone's Home camera (about 40 degrees up): the board fills the
+    // width, its far corners swinging just past the edges as it turns.
+    private val pitch = Math.toRadians(40.0)
     private val cp = cos(pitch).toFloat(); private val sp = sin(pitch).toFloat()
-    private val distance = 17f
-    private val focal = w * 1.15f
-    private val centerY = h * 0.52f
+    private val distance = 15f
+    private val focal = w * 1.12f
+    private val centerX = w * 0.54f
+    private val centerY = h * 0.5f
 
     /** A point on the board's plane (x, z from -4 to 4, z toward you), lifted [y] above it. */
     fun at(x: Float, z: Float, y: Float = 0f): Triple<Float, Float, Float> {
         val xr = x * cy - z * sy
         val zr = x * sy + z * cy
         val depth = distance - zr * cp + y * sp
-        val sx = w / 2 + focal * xr / depth
+        val sx = centerX + focal * xr / depth
         val syy = centerY + focal * (zr * sp - y * cp) / depth
         return Triple(sx, syy, focal / depth)
     }
 }
 
 private fun DrawScope.drawBoard(
-    position: Position, move: Move?, t: Float, images: Map<Char, ImageBitmap>, yawDeg: Float, flipped: Boolean,
+    position: Position, move: Move?, t: Float, images: Map<Char, ImageBitmap>, yawDeg: Float, flipped: Boolean, clay: Boolean,
 ) {
     val p = Projector(size.width, size.height, yawDeg + if (flipped) 180f else 0f)
     fun quad(x0: Float, z0: Float, x1: Float, z1: Float, y: Float = 0f): Path {
@@ -154,8 +163,20 @@ private fun DrawScope.drawBoard(
     }
     stands.sortBy { p.at(it.x, it.z).second }
     for (s in stands) {
-        val image = images[s.piece] ?: continue
         val (bx, by, scale) = p.at(s.x, s.z)
+        if (clay) {
+            // The clay piece with its own soft shadow, its foot on the square, sized to it.
+            val sprite = BoardArt.sprite("clay", s.piece, flipped)
+            val k = scale / BoardArt.homeWidth
+            drawImage(
+                sprite.image,
+                dstOffset = IntOffset((bx - sprite.foot.x * k).roundToInt(), (by - sprite.foot.y * k).roundToInt()),
+                dstSize = IntSize((sprite.image.width * k).roundToInt(), (sprite.image.height * k).roundToInt()),
+                filterQuality = FilterQuality.High,
+            )
+            continue
+        }
+        val image = images[s.piece] ?: continue
         val height = scale * 1.12f
         val width = height * image.width / image.height
         // A small shadow at its foot.
