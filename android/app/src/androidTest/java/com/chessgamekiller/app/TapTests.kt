@@ -146,10 +146,70 @@ class TapTests {
         tap("game-more")
         tap("resign")
         tap("resign-confirm")
+        // The scoreboard, as on the iPhone: the score, how it ended, Rematch, Home and Review game.
         rule.onNodeWithTag("end-play-again").assertIsDisplayed()
+        rule.onNode(hasTestTag("end-score") and hasText("0 – 1"), useUnmergedTree = true).assertIsDisplayed()
+        rule.onNodeWithTag("end-home", useUnmergedTree = true).assertIsDisplayed()
         snap("12-game-resigned")
+        // Review game steps through the moves on the same board, then comes back to the scoreboard.
+        tap("end-review")
+        waitForTag("review-prev")
+        rule.onNode(hasTestTag("review-move") and hasText("2 of 2", substring = true), useUnmergedTree = true).assertIsDisplayed()
+        tap("review-prev")
+        rule.onNode(hasTestTag("review-move") and hasText("1. d4", substring = true), useUnmergedTree = true).assertIsDisplayed()
+        snap("12b-game-review")
+        press("review-done")
+        waitForTag("end-sheet")
         tap("end-play-again")
         rule.onNodeWithTag("game-status").assertIsDisplayed()
+    }
+
+    /**
+     * Blunder peek and the practice pill, with an engine that calls 1. a3 a blunder: the grade shows
+     * under your line, a tap steps the board back to show the move you missed, and the scoreboard
+     * counts it and offers it for practice.
+     */
+    @Test fun aBlunderCanBePeekedAndPracticed() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val real = com.chessgamekiller.app.engine.Engines.get(context)
+        val start = com.chessgamekiller.chess.Position.start().fen
+        com.chessgamekiller.app.engine.Engines.install(object : com.chessgamekiller.app.engine.ChessEngine {
+            override val isReal = false
+            override suspend fun analyze(fen: String, depth: Int, lines: Int, maxTimeMs: Int) = listOf(
+                if (fen == start) com.chessgamekiller.app.engine.EngineLine(listOf("e2e4", "e7e5"), com.chessgamekiller.app.engine.Eval(cp = 30), 12)
+                else com.chessgamekiller.app.engine.EngineLine(listOf("e7e5"), com.chessgamekiller.app.engine.Eval(cp = 400), 12),
+            )
+            override suspend fun chooseMove(fen: String, skill: Int, depth: Int?, thinkTimeMs: Int): String? = "e7e5"
+        })
+        try {
+            tap("play-cub")
+            face()
+            Thread.sleep(600)
+            tap("square-a2"); tap("square-a3")
+            rule.waitUntil(15_000) {
+                rule.onAllNodes(hasText("Blunder", substring = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+            }
+            snap("14-game-blunder")
+            tap("verdict")
+            waitForTag("peek-caption")
+            rule.onNode(hasTestTag("peek-caption") and hasText("Before a3"), useUnmergedTree = true).assertIsDisplayed()
+            snap("15-game-blunder-peek")
+            rule.waitUntil(15_000) {
+                rule.onAllNodes(hasTestTag("game-status") and hasText("Your move")).fetchSemanticsNodes().isNotEmpty()
+            }
+            tap("game-more")
+            tap("resign")
+            tap("resign-confirm")
+            waitForTag("end-practice")
+            rule.onNode(hasText("1 position to practice"), useUnmergedTree = true).assertIsDisplayed()
+            snap("16-game-scoreboard-practice")
+            tap("end-practice")
+            waitForTag("drill-prompt")
+            waitForText("find a better move than a3")
+            snap("16b-practice-your-blunder")
+        } finally {
+            com.chessgamekiller.app.engine.Engines.install(real)
+        }
     }
 
     @Test fun optionsPicksASideAndPlays() {
@@ -267,6 +327,27 @@ class TapTests {
         waitForEnabled("drill-show")
     }
 
+    /** Blunder Shield: two cards, the ring, a pick, Leo's word on it, and the next position. */
+    @Test fun blunderShieldTakesAPick() {
+        tap("tab-learn")
+        press("door-puzzles")
+        waitForTag("puzzles-page")
+        press("puzzles-shield")
+        waitForTag("shield")
+        waitForTag("shield-move-0", 30_000)
+        rule.onNodeWithTag("shield-ring", useUnmergedTree = true).assertIsDisplayed()
+        snap("26b-blunder-shield")
+        tap("shield-move-0")
+        waitForTag("shield-next", 15_000)
+        rule.onNode(hasTestTag("shield-count") and hasText("Best", substring = true), useUnmergedTree = true).assertExists()
+        snap("26c-blunder-shield-picked")
+        press("shield-next")
+        rule.waitUntil(30_000) {
+            rule.onAllNodesWithTag("shield-next", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() &&
+                rule.onAllNodesWithTag("shield-move-0", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
     @Test fun todaysMoveVineAndChessDna() {
         press("tile-daily")
         waitForTag("daily")
@@ -305,6 +386,11 @@ class TapTests {
         val friend = runBlocking { PlayServer.join(code, "Test friend", friendKey) }
         waitForText("Your move", 20_000)
         tap("square-e2"); tap("square-e4")
+        // Confirm moves: the move waits in your hand until the gold Play bar is pressed.
+        waitForTag("confirm-play")
+        rule.onNode(hasText("Play e4"), useUnmergedTree = true).assertIsDisplayed()
+        snap("32b-confirm-move")
+        tap("confirm-play")
         waitForText("Their move", 20_000)
         runBlocking { PlayServer.move(code, "e7e5", 1, friend.token) }
         rule.waitUntil(20_000) {

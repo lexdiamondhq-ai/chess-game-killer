@@ -15,6 +15,8 @@ import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.ViewInAr
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material3.DropdownMenu
@@ -96,13 +98,17 @@ import com.chessgamekiller.app.ui.Type
 import com.chessgamekiller.chess.Game
 import com.chessgamekiller.chess.GameStatus
 import com.chessgamekiller.chess.Move
+import com.chessgamekiller.chess.Position
+import com.chessgamekiller.app.engine.EngineLine
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** A game against one rival: you, the board, the rival's moves from Stockfish, and Leo to talk it through. */
 @Composable
-fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: (String) -> Unit) {
+fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: (String) -> Unit, onPractice: () -> Unit = {}) {
     val context = LocalContext.current
     val engine = remember { Engines.get(context) }
     val sounds = remember { Sounds(context) }
@@ -122,6 +128,22 @@ fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: 
     /** The result is counted once per game, for your rating and the rivals you've beaten. */
     var recorded by remember { mutableStateOf(false) }
 
+    // Your moves as the engine reads them (the iPhone's verdicts): each one's grade, shown for a
+    // few seconds under your line; the game's numbers on the scoreboard come from them.
+    var verdicts by remember { mutableStateOf<List<Verdict>>(emptyList()) }
+    var shownVerdict by remember { mutableStateOf<Verdict?>(null) }
+    /** A tap on a Blunder, Mistake or Inaccuracy: the board steps back and shows the move you missed. */
+    var peek by remember { mutableStateOf<Verdict?>(null) }
+    /** How many of your moves are still being read. */
+    var reading by remember { mutableIntStateOf(0) }
+    /** The engine's line for the position you are looking at, started as your turn begins. */
+    val ahead = remember { arrayOfNulls<Pair<String, Deferred<EngineLine?>>>(1) }
+    val judging = remember { mutableListOf<Job>() }
+    /** Review game: how many moves of the finished game the board shows; null while playing. */
+    var review by remember { mutableStateOf<Int?>(null) }
+    /** The rival had not been beaten when this game began: a win is the first. */
+    var firstWin by remember { mutableStateOf(rival.name !in Progress.beaten) }
+
     /** Which game this is, so the rival's lines start somewhere new and its theme from the top. */
     var gameNumber by remember { mutableIntStateOf((System.currentTimeMillis() / 1000 % 997).toInt()) }
 
@@ -130,6 +152,46 @@ fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: 
     val position = game.position
     val playerToMove = position.whiteToMove == playWhite
     val over = game.isOver || resigned
+
+    /** Has the engine look at your position while you think, so your move is graded the moment it lands. */
+    fun lookAhead() {
+        if (game.isOver || resigned || game.position.whiteToMove != playWhite) return
+        val fen = game.position.fen
+        if (ahead[0]?.first == fen) return
+        // The line before it is left to finish: the move just played may still be waiting on it.
+        ahead[0] = fen to scope.async { engine.analyze(fen, Judge.DEPTH, 1, Judge.TIME_MS).firstOrNull() }
+    }
+
+    fun stopJudging() {
+        judging.forEach { it.cancel() }; judging.clear()
+        reading = 0; shownVerdict = null; peek = null
+    }
+
+    /** Reads the move you just played, from the position it was played in. */
+    fun judge(before: Position, move: Move, ply: Int, token: Game) {
+        val line = ahead[0]?.takeIf { it.first == before.fen }?.second
+        reading += 1
+        judging += scope.launch {
+            try {
+                val verdict = Judge.read(engine, ply, before, move, line?.await()) ?: return@launch
+                // A take-back or a new game since: the move is no longer there to grade.
+                if (game !== token || game.moves.getOrNull(ply)?.move?.uci != verdict.playedUci) return@launch
+                verdicts = verdicts.filter { it.ply != ply } + verdict
+                shownVerdict = verdict
+                launch { delay(4000); if (shownVerdict == verdict && peek == null) shownVerdict = null }
+            } finally {
+                reading = (reading - 1).coerceAtLeast(0)
+            }
+        }
+    }
+
+    /** The slips of this game, ready to practice the moment it ends. */
+    fun keepSlips() {
+        com.chessgamekiller.app.learn.Dna.noteFresh(
+            verdicts.filter { (it.grade == Grade.MISTAKE || it.grade == Grade.BLUNDER) && it.bestUci != null }
+                .map { com.chessgamekiller.app.learn.Slip(it.fenBefore, it.playedUci, it.bestUci!!, "mistake", 0) },
+        )
+    }
 
     fun finished() {
         if (game.isOver) {
@@ -163,12 +225,16 @@ fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: 
             }
             thinking = false
             finished()
+            lookAhead()
         }
     }
 
     fun play(move: Move) {
         if (!playerToMove || thinking || over) return
+        val before = game.position
+        val ply = game.moves.size
         val played = runCatching { game.play(move) }.getOrNull() ?: return
+        judge(before, played.move, ply, game)
         sounds.playMove(played.san)
         if (played.san.endsWith("+")) com.chessgamekiller.app.show.RivalTheme.stepBack()
         leoReply = null
@@ -181,22 +247,34 @@ fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: 
         rivalJob?.cancel(); thinking = false
         // Back to the player's own turn: one or two moves.
         if (game.moves.isEmpty()) return
+        stopJudging()
         game.undo()
         if (game.position.whiteToMove != playWhite && game.moves.isNotEmpty()) game.undo()
-        if (game.position.whiteToMove != playWhite) rivalMove()
+        verdicts = verdicts.filter { it.ply < game.moves.size }
+        if (game.position.whiteToMove != playWhite) rivalMove() else lookAhead()
         leoReply = null
         version++
     }
 
     fun newGame() {
         rivalJob?.cancel(); thinking = false
+        stopJudging()
+        firstWin = rival.name !in Progress.beaten
         game = Game(); resigned = false; showEnd = false; leoReply = null; recorded = false
+        verdicts = emptyList(); review = null
         gameNumber += 1
         version++
-        if (!playWhite) rivalMove()
+        if (!playWhite) rivalMove() else lookAhead()
     }
 
-    LaunchedEffect(Unit) { if (!playWhite) rivalMove() }
+    LaunchedEffect(Unit) { if (!playWhite) rivalMove() else lookAhead() }
+    // The board steps back for three seconds, then returns to the game.
+    LaunchedEffect(peek) {
+        val shown = peek ?: return@LaunchedEffect
+        delay(3000)
+        if (peek == shown) { peek = null; if (!over) shownVerdict = null }
+    }
+    LaunchedEffect(over, reading) { if (over && reading == 0) keepSlips() }
     // The rival's theme under the game, quiet, until the game ends or leaves the screen.
     val themeOn = Progress.themesOn
     LaunchedEffect(over, gameNumber, themeOn) {
@@ -273,13 +351,26 @@ fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: 
                     active = thinking,
                     modifier = Modifier.padding(horizontal = 16.dp),
                 )
+                // The board shows the game; or, for a moment, the position before a move you
+                // missed with the better move in gold; or the move Review game has stepped to.
+                val peeked = peek?.let { v -> Position.fromFen(v.fenBefore)?.let { it to v } }
+                val shownPly = review?.coerceIn(0, game.moves.size)
+                val boardPosition = peeked?.first ?: shownPly?.let { if (it == 0) game.start else game.moves[it - 1].after } ?: position
                 com.chessgamekiller.app.ui.GameBoard(
-                    position = position,
+                    position = boardPosition,
                     flipped = flipped,
-                    lastMove = game.lastMove,
-                    arrows = leoReply?.arrows ?: emptyList(),
-                    highlights = leoReply?.squares ?: emptySet(),
-                    interactive = playerToMove && !thinking && !over,
+                    lastMove = when {
+                        peeked != null -> null
+                        shownPly != null -> game.moves.getOrNull(shownPly - 1)?.move
+                        else -> game.lastMove
+                    },
+                    arrows = when {
+                        peeked != null -> listOfNotNull(peeked.second.bestUci?.let { Move.fromUci(it) }?.let { com.chessgamekiller.app.ui.BoardArrow(it.from, it.to, com.chessgamekiller.app.ui.BoardArrow.Tone.BEST) })
+                        shownPly != null -> emptyList()
+                        else -> leoReply?.arrows ?: emptyList()
+                    },
+                    highlights = if (peeked != null || shownPly != null) emptySet() else leoReply?.squares ?: emptySet(),
+                    interactive = playerToMove && !thinking && !over && peeked == null,
                     onMove = ::play,
                 )
                 Row(
@@ -287,12 +378,36 @@ fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: 
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(Modifier.weight(1f).fillMaxHeight().glass(CircleShape).padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
-                        MoveRibbon(game.moves.map { it.san })
+                    val stepped = review
+                    if (stepped != null) {
+                        // Review game: step through it, one move at a time.
+                        BarButton(Modifier.testTag("review-prev"), onClick = { peek = null; review = (stepped - 1).coerceAtLeast(0) }) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Move back", tint = Palette.ink, modifier = Modifier.size(20.dp))
+                        }
+                        Box(Modifier.weight(1f).fillMaxHeight().glass(CircleShape).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+                            val san = game.moves.getOrNull(stepped - 1)?.san
+                            Text(
+                                if (san == null) "The start" else "${(stepped + 1) / 2}${if (stepped % 2 == 1) "." else "..."} $san   ·   $stepped of ${game.moves.size}",
+                                style = Type.small.copy(color = Palette.ink, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
+                                maxLines = 1,
+                                modifier = Modifier.testTag("review-move"),
+                            )
+                        }
+                        BarButton(Modifier.testTag("review-next"), onClick = { peek = null; review = (stepped + 1).coerceAtMost(game.moves.size) }) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Move forward", tint = Palette.ink, modifier = Modifier.size(20.dp))
+                        }
+                    } else {
+                        Box(Modifier.weight(1f).fillMaxHeight().glass(CircleShape).padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
+                            val seen = peek
+                            if (seen != null) Text("Before ${seen.played}", style = Type.small.copy(color = Palette.gold, fontWeight = FontWeight.SemiBold), maxLines = 1, modifier = Modifier.testTag("peek-caption"))
+                            else MoveRibbon(game.moves.map { it.san })
+                        }
+                        TiltSwitch()
                     }
-                    TiltSwitch()
                 }
-                if (over) {
+                if (over && review != null) {
+                    com.chessgamekiller.app.ui.QuietButton("Done reviewing", modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("review-done")) { review = null; peek = null; showEnd = true }
+                } else if (over) {
                     GoldButton("Play again", modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("play-again")) { newGame() }
                 }
             }
@@ -348,7 +463,11 @@ fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: 
                             maxLines = 2,
                             modifier = Modifier.testTag("game-status"),
                         )
-                        Taken(takenBy(position, rivalWhite = playWhite), lead = -lead)
+                        // The grade of the move in view: your last one for a few seconds, or the
+                        // one Review game has stepped to. A slip can be tapped to see what was missed.
+                        val graded = review?.let { r -> verdicts.firstOrNull { it.ply == r - 1 } } ?: shownVerdict
+                        if (graded != null) VerdictLine(graded, peeking = peek == graded) { peek = if (peek == graded) null else graded }
+                        else Taken(takenBy(position, rivalWhite = playWhite), lead = -lead)
                     }
                     CoachOrb(
                         rival = rival,
@@ -366,6 +485,20 @@ fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: 
                     }
                 }
             }
+        }
+        if (showEnd && over) {
+            GameEndSheet(
+                rival = rival,
+                playWhite = playWhite,
+                result = GameResult.of(rival, playWhite, game.status, resigned, game.whiteWon, game.moves.lastOrNull()?.san, firstWin),
+                verdicts = verdicts,
+                reading = reading > 0,
+                onRematch = { newGame() },
+                onHome = { rivalJob?.cancel(); onExit() },
+                onReview = { showEnd = false; review = game.moves.size },
+                onPractice = { keepSlips(); onPractice() },
+                onDismiss = { showEnd = false },
+            )
         }
     }
 
@@ -392,16 +525,44 @@ fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: 
         )
     }
 
-    if (showEnd) {
-        val text = statusText(game.status, resigned, playWhite, game.whiteWon)
-        AlertDialog(
-            onDismissRequest = { showEnd = false },
-            containerColor = Palette.card,
-            title = { Text(text, style = Type.title.copy(fontSize = 24.sp)) },
-            text = { Text(game.pgnMoves().takeLast(120), style = Type.small) },
-            confirmButton = { GoldButton("Play again", modifier = Modifier.testTag("end-play-again")) { newGame() } },
-            dismissButton = { QuietButton("Look at the board") { showEnd = false } },
+}
+
+/** Each grade's color: gold and green for the good ones, amber to red as they cost more. */
+fun gradeColor(grade: Grade): Color = when (grade) {
+    Grade.CHECKMATE, Grade.BEST -> Palette.gold
+    Grade.EXCELLENT, Grade.GOOD -> Palette.good
+    Grade.INACCURACY -> Color(0xFFE0B84A)
+    Grade.MISTAKE -> Color(0xFFE39A4A)
+    Grade.BLUNDER -> Palette.bad
+}
+
+/**
+ * A move's grade under your line, as the iPhone's dock words it: "Blunder · Rxe6 was the move."
+ * A slip carries a small eye and can be tapped: the board steps back and shows the better move.
+ */
+@Composable
+private fun VerdictLine(verdict: Verdict, peeking: Boolean, onPeek: () -> Unit) {
+    val canPeek = verdict.grade.isSlip && verdict.bestUci != null
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .then(if (canPeek) Modifier.clickable(onClickLabel = "See the move you missed", onClick = onPeek) else Modifier)
+            .testTag("verdict"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            buildAnnotatedString {
+                withStyle(SpanStyle(color = gradeColor(verdict.grade), fontWeight = FontWeight.Bold)) { append(verdict.grade.title) }
+                withStyle(SpanStyle(color = Palette.inkSoft)) { append(" · " + verdict.line) }
+            },
+            style = Type.small.copy(fontSize = 12.sp),
+            maxLines = 2,
+            modifier = Modifier.weight(1f, fill = false),
         )
+        if (canPeek) {
+            Spacer(Modifier.width(5.dp))
+            Icon(Icons.Filled.Visibility, contentDescription = null, tint = if (peeking) Palette.gold else Palette.inkFaint, modifier = Modifier.size(14.dp))
+        }
     }
 }
 

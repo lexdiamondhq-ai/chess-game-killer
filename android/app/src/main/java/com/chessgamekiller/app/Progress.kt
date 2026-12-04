@@ -35,6 +35,9 @@ object Progress {
     /** Each rival's theme under the game, as the iPhone's Settings > Sound & feel > Rival themes. */
     var themesOn by mutableStateOf(true)
         private set
+    /** Asks before a move is sent in games against people (the iPhone's Settings > Board > Confirm moves). */
+    var confirmMoves by mutableStateOf(true)
+        private set
     /** The tilted 3D board (the iPhone's default), or the flat one. */
     var tilted by mutableStateOf(true)
         private set
@@ -56,6 +59,9 @@ object Progress {
     var streak by mutableIntStateOf(0)
         private set
     var beaten by mutableStateOf<Set<String>>(emptySet()); private set
+    /** Blunder Shield: the most safe picks in a row, ever. */
+    var shieldBest by mutableIntStateOf(0)
+        private set
 
     fun load(context: Context) {
         if (::prefs.isInitialized) return
@@ -66,6 +72,7 @@ object Progress {
         side = runCatching { SideChoice.valueOf(prefs.getString("side", null)!!) }.getOrDefault(SideChoice.WHITE)
         themesOn = prefs.getBoolean("rivalThemes", true)
         tilted = prefs.getBoolean("tilted", true)
+        confirmMoves = prefs.getBoolean("confirmMoves", true)
         pieceSet = runCatching { com.chessgamekiller.app.ui.PieceSet.valueOf(prefs.getString("pieceSet", null)!!) }.getOrDefault(com.chessgamekiller.app.ui.PieceSet.STONE)
         introSeen = prefs.getBoolean("introSeen", false)
         roomFilmsSeen = prefs.getStringSet("roomFilms", emptySet())!!.toSet()
@@ -73,7 +80,14 @@ object Progress {
         games = prefs.getInt("games", 0)
         wins = prefs.getInt("wins", 0)
         beaten = prefs.getStringSet("beaten", emptySet())!!.toSet()
+        shieldBest = prefs.getInt("shieldBest", 0)
         streak = liveStreak()
+    }
+
+    fun noteShield(run: Int) {
+        if (run <= shieldBest) return
+        shieldBest = run
+        if (::prefs.isInitialized) prefs.edit().putInt("shieldBest", run).apply()
     }
 
     fun chooseAppearance(value: Appearance) { appearance = value; prefs.edit().putString("appearance", value.name).apply() }
@@ -81,6 +95,7 @@ object Progress {
     fun chooseMusic(on: Boolean) { musicOn = on; prefs.edit().putBoolean("music", on).apply() }
     fun chooseSide(value: SideChoice) { side = value; prefs.edit().putString("side", value.name).apply() }
     fun chooseThemes(on: Boolean) { themesOn = on; prefs.edit().putBoolean("rivalThemes", on).apply() }
+    fun chooseConfirmMoves(on: Boolean) { confirmMoves = on; prefs.edit().putBoolean("confirmMoves", on).apply() }
     fun chooseTilted(on: Boolean) { tilted = on; prefs.edit().putBoolean("tilted", on).apply() }
     fun choosePieceSet(value: com.chessgamekiller.app.ui.PieceSet) { pieceSet = value; prefs.edit().putString("pieceSet", value.name).apply() }
     fun markIntroSeen() { introSeen = true; prefs.edit().putBoolean("introSeen", true).apply() }

@@ -156,6 +156,7 @@ fun App() {
                 playWhite = playWhite,
                 onExit = { screen = "home" },
                 onAnalyze = { fen -> analyze(AnalyzeStart.POSITION, fen, "game") },
+                onPractice = { learnRoute = "fix:ALL"; screen = "learn" },
             )
         }
         if (screen == "replay" || (screen == "analyze" && analyzeFrom == "replay")) {

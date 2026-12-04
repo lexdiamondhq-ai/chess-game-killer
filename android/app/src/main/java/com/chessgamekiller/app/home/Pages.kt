@@ -176,6 +176,9 @@ fun YouPage() {
         }
         SectionTitle("Board")
         Choices(listOf("Tilted", "Flat"), if (Progress.tilted) 0 else 1, "board") { Progress.chooseTilted(it == 0) }
+        Column(Modifier.padding(horizontal = 16.dp).padding(top = 10.dp).fillMaxWidth().card(padding = 4.dp)) {
+            Toggle("Confirm moves", "Asks before your move is sent, in games against people. Not in Blitz or Bullet.", Progress.confirmMoves, "toggle-confirm") { Progress.chooseConfirmMoves(it) }
+        }
         SectionTitle("Pieces", note = Progress.pieceSet.title)
         PieceSets()
         SectionTitle("Sound")
@@ -193,6 +196,16 @@ fun YouPage() {
             Text("Premium is free while you test. Every rival is open.", style = Type.small)
             Text("Rivals play with Stockfish 17 (GPL v3), on your phone.", style = Type.small.copy(color = Palette.inkFaint))
         }
+        // The pages the store asks every app to show: how your data is handled, and where to get help.
+        val links = androidx.compose.ui.platform.LocalUriHandler.current
+        Column(Modifier.padding(horizontal = 16.dp).padding(top = 10.dp).fillMaxWidth().card(padding = 4.dp)) {
+            LinkRow("Privacy Policy", "link-privacy") { runCatching { links.openUri("https://play.chess-game-killer.workers.dev/privacy/") } }
+            Box(Modifier.padding(horizontal = 14.dp).fillMaxWidth().height(0.7.dp).background(Palette.line))
+            LinkRow("Help and support", "link-support") { runCatching { links.openUri("https://play.chess-game-killer.workers.dev/support/") } }
+            Box(Modifier.padding(horizontal = 14.dp).fillMaxWidth().height(0.7.dp).background(Palette.line))
+            LinkRow("Licenses: Stockfish source code", "link-licenses") { runCatching { links.openUri("https://github.com/official-stockfish/Stockfish") } }
+        }
+        Spacer(Modifier.height(24.dp))
     }
 }
 
@@ -223,6 +236,17 @@ private fun Choices(labels: List<String>, selected: Int, tag: String, onPick: (I
                 Text(label, style = Type.button.copy(fontSize = 14.sp, color = if (on) Palette.onMetal else Palette.inkSoft))
             }
         }
+    }
+}
+
+@Composable
+private fun LinkRow(title: String, tag: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 14.dp).testTag(tag),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, style = Type.body.copy(fontWeight = FontWeight.SemiBold), modifier = Modifier.weight(1f))
+        Text("›", style = Type.body.copy(color = Palette.gold, fontSize = 18.sp))
     }
 }
 
