@@ -147,7 +147,8 @@ class TapTests {
         tap("resign")
         tap("resign-confirm")
         // The scoreboard, as on the iPhone: the score, how it ended, Rematch, Home and Review game.
-        rule.onNodeWithTag("end-play-again").assertIsDisplayed()
+        waitForTag("end-sheet")
+        rule.onNodeWithTag("end-play-again", useUnmergedTree = true).assertIsDisplayed()
         rule.onNode(hasTestTag("end-score") and hasText("0 – 1"), useUnmergedTree = true).assertIsDisplayed()
         rule.onNodeWithTag("end-home", useUnmergedTree = true).assertIsDisplayed()
         snap("12-game-resigned")
