@@ -242,6 +242,12 @@ struct BustHall: View {
     /// The rival in front: the strongest one beaten, or the Cub before any.
     @State private var focus: Int?
 
+    init(rivals: [TrophyHallRecords.RivalTrophy]) {
+        self.rivals = rivals
+        let initial = rivals.last { $0.beaten }?.id ?? rivals.first?.id ?? 0
+        _focus = State(initialValue: initial)
+    }
+
     /// How tall the whole hall stands, arch and stone.
     static let height: CGFloat = 372
     /// How much of the next arch shows at each side.
@@ -271,10 +277,12 @@ struct BustHall: View {
             .safeAreaPadding(.horizontal, Self.peek + 10)
             .scrollIndicators(.hidden)
             .frame(height: Self.height)
+            .onAppear {
+                if focus == nil { focus = front }
+            }
             .task {
-                guard focus == nil else { return }
                 let target = front
-                focus = target
+                guard target != rivals.first?.id else { return }
                 await Task.yield()
                 focus = target
             }

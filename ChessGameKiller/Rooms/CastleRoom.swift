@@ -76,18 +76,17 @@ struct CastleRoomScreen: View {
     var body: some View {
         ZStack {
             CastleBackdrop(room: room)
-            VStack(spacing: 0) {
-                header
-                content
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            }
-            .opacity(filmPlaying ? 0 : 1)
-            .allowsHitTesting(!filmPlaying)
-            .accessibilityHidden(filmPlaying)
             if filmPlaying {
                 RoomFilm(room: room) {
                     room.markFilmSeen()
                     withAnimation(.easeOut(duration: 0.5)) { filmPlaying = false }
+                }
+                .transition(.opacity)
+            } else {
+                VStack(spacing: 0) {
+                    header
+                    content
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 }
                 .transition(.opacity)
             }
