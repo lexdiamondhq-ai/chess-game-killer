@@ -7,7 +7,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -83,10 +84,9 @@ fun PremiumOffer() {
     var plan by remember { mutableStateOf(PremiumPlan.YEARLY) }
     LaunchedEffect(Unit) { PlayStore.problem = null; PlayStore.justBought = false; PlayStore.start(context) }
     BackHandler { Premium.closeOffer() }
-    val quiet = remember { MutableInteractionSource() }
 
     Column(
-        Modifier.fillMaxSize().background(Palette.night).clickable(quiet, null) {}.statusBarsPadding().navigationBarsPadding().testTag("premium-offer"),
+        Modifier.fillMaxSize().background(Palette.night).pointerInput(Unit) { detectTapGestures { } }.statusBarsPadding().navigationBarsPadding().testTag("premium-offer"),
     ) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp), horizontalArrangement = Arrangement.End) {
             Box(
