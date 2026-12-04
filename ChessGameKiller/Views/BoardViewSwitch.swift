@@ -6,6 +6,9 @@ import SwiftUI
 struct BoardViewSwitch: View {
     /// The board in play: the player's look, or a rival's board.
     let theme: BoardTheme
+    /// Drawn for a dark desk (the Writing Desk in a game against a person, Alex's pick L2):
+    /// a dark capsule with a fine gold edge, the chosen side filled with gold.
+    var gilded = false
     @AppStorage("sculpted3D") private var sculpted3D = true
     @AppStorage(BoardTilt.storageKey) private var tilt = BoardTilt.tilted
     @AppStorage("boardTheme") private var themeID: BoardTheme.ID = .gilded
@@ -29,7 +32,13 @@ struct BoardViewSwitch: View {
             }
             .padding(3)
             .frame(maxHeight: 32)
-            .glassPane(Capsule())
+            .background {
+                if gilded {
+                    Capsule().fill(Color.black.opacity(0.28))
+                        .overlay { Capsule().strokeBorder(Polish.goldBase(dark: true).opacity(0.5), lineWidth: 0.8) }
+                }
+            }
+            .modifier(SwitchGlass(on: !gilded))
             .fixedSize(horizontal: true, vertical: false)
             .dynamicTypeSize(...DynamicTypeSize.xLarge)
             .accessibilityElement(children: .contain)
@@ -48,12 +57,17 @@ struct BoardViewSwitch: View {
                 Text(choice.title)
             }
             .font(.app(.footnote, weight: .semibold))
-            .foregroundStyle(isOn ? Color.primary : Color.secondary)
+            .foregroundStyle(segmentInk(isOn))
             .lineLimit(1)
             .padding(.horizontal, 10)
             .frame(maxHeight: .infinity)
             .background {
-                if isOn {
+                if isOn && gilded {
+                    Capsule()
+                        .fill(LinearGradient(colors: [Color(hex: 0xEDCB82), Color(hex: 0xC49543)],
+                                             startPoint: .top, endPoint: .bottom))
+                        .matchedGeometryEffect(id: "on", in: marker)
+                } else if isOn {
                     Capsule()
                         .fill(accent.opacity(0.22))
                         .overlay { Capsule().strokeBorder(accent.opacity(0.5), lineWidth: 0.75) }
@@ -64,6 +78,11 @@ struct BoardViewSwitch: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+
+    private func segmentInk(_ isOn: Bool) -> Color {
+        if gilded { return isOn ? Color(hex: 0x2A1C08) : Color(hex: 0xD9C7A4) }
+        return isOn ? Color.primary : Color.secondary
     }
 
     private func pick(_ choice: BoardTilt) {
@@ -97,6 +116,19 @@ struct BoardViewSwitch: View {
         change.leavesRivalBoard = theme.id != chosen.id
         if chosen.sculptedLook == nil { change.look = .gilded }
         return change
+    }
+}
+
+/// The switch's usual glass, left off on the gilded desk version.
+private struct SwitchGlass: ViewModifier {
+    let on: Bool
+
+    func body(content: Content) -> some View {
+        if on {
+            content.glassPane(Capsule())
+        } else {
+            content
+        }
     }
 }
 

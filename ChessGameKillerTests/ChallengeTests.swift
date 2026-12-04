@@ -471,6 +471,27 @@ final class ChallengeTests: XCTestCase {
         XCTAssertTrue(sounds.played.isEmpty)
     }
 
+    /// Last move on the Writing Desk (Alex's pick L2, 2026-12-03): the board steps one move back
+    /// and the last move plays again with its sound, then the board is as it was.
+    func testLastMovePlaysTheLastMoveAgainWithItsSound() async {
+        let sounds = SilentSounds()
+        let api = FakeChallengeAPI()
+        let state = FriendGameState.sample(moves: ["e2e4", "d7d5", "e4d5"])
+        api.games[state.code] = state
+        let game = OnlineGame(record: .sample(state, seat: .white), api: api, sounds: sounds, seen: defaults,
+                              initial: state)
+        XCTAssertEqual(game.boardMoves.count, 3)
+        XCTAssertTrue(game.canReplayLastMove)
+        game.activate()
+        game.replayLastMove()
+        XCTAssertEqual(game.boardMoves.count, 2, "the board steps back first")
+        await waitUntil("the last move has played again") { game.boardMoves.count == 3 }
+        XCTAssertEqual(game.match.game.lastPlayed?.uci, "e4d5")
+        XCTAssertEqual(placement(game.match.game.fen), placement(state.fen))
+        XCTAssertEqual(sounds.played.last, .capture, "a take is heard as a take")
+        game.deactivate()
+    }
+
     /// Mated while away: the mating move plays out first, then the ending is told and heard.
     func testAMateMadeWhileAwayPlaysOutWithItsEnding() async {
         let sounds = SilentSounds()
