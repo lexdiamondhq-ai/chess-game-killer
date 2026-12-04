@@ -40,6 +40,7 @@ struct CandidateMovesView: View {
         .tint(theme.trainingAccent)
         .task {
             await puzzles.load()
+            guard !Task.isCancelled else { return }
             start()
         }
         .onDisappear { session?.cancel() }

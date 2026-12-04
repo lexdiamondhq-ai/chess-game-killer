@@ -125,7 +125,10 @@ final class GameModel {
     /// The position as FEN, without the castling rights ChessKit keeps for a rook
     /// that was captured on its home square.
     var fen: String {
-        let raw = board.position.fen
+        Self.fen(from: board.position.fen, lostCastling: lostCastling)
+    }
+
+    private static func fen(from raw: String, lostCastling: Set<Character>) -> String {
         guard !lostCastling.isEmpty else { return raw }
         var fields = raw.split(separator: " ").map(String.init)
         guard fields.count == 6 else { return raw }
@@ -184,7 +187,9 @@ final class GameModel {
 
     /// Every position of the game as FEN, the start first and the current one last,
     /// so the player can look back through the game.
-    var positionFENs: [String] { history.map(\.board.position.fen) + [fen] }
+    var positionFENs: [String] {
+        history.map { Self.fen(from: $0.board.position.fen, lostCastling: $0.lostCastling) } + [fen]
+    }
 
     /// Number of moves played (by both sides) that can be taken back.
     var plyCount: Int { history.count }

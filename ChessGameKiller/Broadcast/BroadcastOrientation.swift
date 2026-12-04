@@ -38,12 +38,28 @@ final class AppOrientation: NSObject, UIApplicationDelegate {
         let allowed = gameAllows && covers.isEmpty
         guard allowsLandscape != allowed else { return }
         allowsLandscape = allowed
+        requestUpdate(allowed: allowed, retry: true)
+    }
+
+    @MainActor
+    private static func requestUpdate(allowed: Bool, retry: Bool) {
         for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
             for window in scene.windows {
-                window.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
+                var vc = window.rootViewController
+                while let current = vc {
+                    current.setNeedsUpdateOfSupportedInterfaceOrientations()
+                    vc = current.presentedViewController
+                }
             }
             if !allowed {
-                scene.requestGeometryUpdate(.iOS(interfaceOrientations: .portrait)) { _ in }
+                scene.requestGeometryUpdate(.iOS(interfaceOrientations: .portrait)) { _ in
+                    guard retry else { return }
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .milliseconds(250))
+                        guard !Self.allowsLandscape else { return }
+                        Self.requestUpdate(allowed: false, retry: false)
+                    }
+                }
             }
         }
     }

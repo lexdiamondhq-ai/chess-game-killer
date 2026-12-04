@@ -91,8 +91,8 @@ final class ChessClock {
 
     private var stored: [Piece.Color: Duration]
     private var startedAt: ContinuousClock.Instant?
-    private var flagTask: Task<Void, Never>?
-    private var lowTask: Task<Void, Never>?
+    @ObservationIgnored private var flagTask: Task<Void, Never>?
+    @ObservationIgnored private var lowTask: Task<Void, Never>?
     private var warned: Set<Piece.Color> = []
 
     init(initial: Duration, increment: Duration = .zero) {
@@ -103,6 +103,11 @@ final class ChessClock {
 
     convenience init(control: TimeControl) {
         self.init(initial: control.initial, increment: control.increment)
+    }
+
+    deinit {
+        flagTask?.cancel()
+        lowTask?.cancel()
     }
 
     /// Time left for a side at a moment, never below zero.
@@ -119,8 +124,8 @@ final class ChessClock {
         stop(at: now)
         running = color
         startedAt = now
-        scheduleFlag(for: color)
-        scheduleLow(for: color)
+        scheduleFlag(for: color, at: now)
+        scheduleLow(for: color, at: now)
     }
 
     /// The side that just moved stops its clock, gets its increment, and the other side starts.
@@ -181,8 +186,8 @@ final class ChessClock {
         startedAt = nil
     }
 
-    private func scheduleFlag(for color: Piece.Color) {
-        let left = remaining(for: color)
+    private func scheduleFlag(for color: Piece.Color, at now: ContinuousClock.Instant) {
+        let left = remaining(for: color, at: now)
         flagTask = Task { [weak self] in
             try? await Task.sleep(for: left)
             guard !Task.isCancelled else { return }
@@ -190,8 +195,8 @@ final class ChessClock {
         }
     }
 
-    private func scheduleLow(for color: Piece.Color) {
-        let left = remaining(for: color)
+    private func scheduleLow(for color: Piece.Color, at now: ContinuousClock.Instant) {
+        let left = remaining(for: color, at: now)
         if left > Self.low * 2 { warned.remove(color) }
         // Started inside its last ten seconds: there is no crossing to mark.
         guard left > Self.low, !warned.contains(color) else { return }

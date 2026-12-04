@@ -441,6 +441,7 @@ final class MatchController {
         gradeLog = [:]
         reelLog = [:]
         isFlippedByHand = false
+        heldSquare = nil
         evaluation = nil
         engineFailed = false
         startClock()

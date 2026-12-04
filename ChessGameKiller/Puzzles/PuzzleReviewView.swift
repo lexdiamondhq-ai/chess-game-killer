@@ -50,6 +50,7 @@ struct PuzzleReviewView: View {
         .animation(.snappy, value: runner == nil)
         .task {
             await store.load()
+            guard !Task.isCancelled else { return }
             begin()
         }
         .onChange(of: runner?.outcome) { _, outcome in

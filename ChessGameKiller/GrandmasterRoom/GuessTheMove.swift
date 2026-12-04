@@ -150,6 +150,7 @@ final class GuessRunner {
             MoveSound.play(in: self.board)
             self.index += 1
             try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled else { return }
             self.arrows = []
             self.advance()
         }
@@ -162,8 +163,10 @@ final class GuessRunner {
               let afterMine = TrainingChess.fen(after: [mine], from: fen),
               let afterGM = TrainingChess.fen(after: [gm], from: fen) else { return nil }
         let mineLines = await engine.analyze(fen: afterMine, depth: 14, lines: 1, maxTimeMs: 700)
+        guard !Task.isCancelled else { return nil }
         let gmLines = await engine.analyze(fen: afterGM, depth: 14, lines: 1, maxTimeMs: 700)
-        guard let m = mineLines.first?.evaluation.flipped.winningChances,
+        guard !Task.isCancelled,
+              let m = mineLines.first?.evaluation.flipped.winningChances,
               let g = gmLines.first?.evaluation.flipped.winningChances else { return nil }
         let loss = g - m
         switch loss {

@@ -16,9 +16,12 @@ final class LiveGameKeeper {
     static let shared = LiveGameKeeper()
 
     private var activity: Activity<LiveGameAttributes>?
+    private var stateWatchTask: Task<Void, Never>?
     /// The game on the Lock Screen now.
     private var gameID: UUID?
     private var shown: LiveGameAttributes.ContentState?
+    /// Last move (`gameID:plyCount`) that triggered a Lock Screen alert, preventing phantom re-alerts on backgrounding.
+    private var lastAlertedKey: String?
     /// The game has ended and says so; it leaves the Lock Screen on its own a little later.
     private var finished = false
     /// The opening the game reached, kept once it leaves the book.
@@ -67,10 +70,13 @@ final class LiveGameKeeper {
         }
         if let activity {
             let content = ActivityContent(state: state, staleDate: nil)
-            // The rival's move landed while you're away: the screen lights and the island opens.
-            // Every other change updates quietly.
+            let moveKey = "\(match.gameID.uuidString):\(match.game.plyCount)"
+            // The rival's move landed while you're away: alert only once per new rival move,
+            // never again when backgrounding later with an updated clock.
             if UIApplication.shared.applicationState != .active,
+               moveKey != lastAlertedKey,
                let title = state.alertTitle(rival: activity.attributes.rival) {
+                lastAlertedKey = moveKey
                 let alert = AlertConfiguration(title: LocalizedStringResource(stringLiteral: title),
                                                body: "Your move", sound: .default)
                 Task { await activity.update(content, alertConfiguration: alert) }
@@ -84,12 +90,15 @@ final class LiveGameKeeper {
 
     /// Takes the game off the Lock Screen at once.
     func clear() {
+        stateWatchTask?.cancel()
+        stateWatchTask = nil
         if let activity {
             Task { await activity.end(nil, dismissalPolicy: .immediate) }
         }
         activity = nil
         gameID = nil
         shown = nil
+        lastAlertedKey = nil
         finished = false
         opening = nil
     }
@@ -99,11 +108,28 @@ final class LiveGameKeeper {
         // One at a time: the game takes the Lock Screen from Today's Move.
         DailyActivityKeeper.shared.end()
         do {
-            activity = try Activity.request(attributes: Self.attributes(of: match),
-                                            content: ActivityContent(state: state, staleDate: nil),
-                                            pushType: nil)
+            let started = try Activity.request(attributes: Self.attributes(of: match),
+                                               content: ActivityContent(state: state, staleDate: nil),
+                                               pushType: nil)
+            activity = started
+            watchState(of: started)
         } catch {
             NSLog("The game's Live Activity did not start: %@", error.localizedDescription)
+        }
+    }
+
+    private func watchState(of started: Activity<LiveGameAttributes>) {
+        stateWatchTask?.cancel()
+        let id = started.id
+        stateWatchTask = Task { [weak self] in
+            for await state in started.activityStateUpdates {
+                if state == .dismissed || state == .ended {
+                    guard let self, self.activity?.id == id else { return }
+                    self.activity = nil
+                    self.stateWatchTask = nil
+                    return
+                }
+            }
         }
     }
 
@@ -118,9 +144,8 @@ final class LiveGameKeeper {
 
     func state(of match: MatchController) -> LiveGameAttributes.ContentState {
         let game = match.game
-        if openingsReady, game.plyCount <= OpeningIndex.maxPlies,
-           let line = OpeningIndex.shared.opening(of: game.positionFENs) {
-            opening = line.family
+        if openingsReady, game.plyCount <= OpeningIndex.maxPlies {
+            opening = OpeningIndex.shared.opening(of: game.positionFENs)?.family
         }
         return Self.state(of: match, opening: opening)
     }
@@ -162,9 +187,12 @@ final class LiveGameKeeper {
 extension LiveGameLink {
     /// Posted when the Lock Screen's game is tapped, for the game screen to come forward.
     static let notification = Notification.Name("ChessGameKiller.openLiveGame")
+    /// Asked for before the game screen was mounted (cold start): consumed once it appears.
+    @MainActor static var pending = false
 
     @MainActor
     static func open() {
+        pending = true
         NotificationCenter.default.post(name: notification, object: nil)
     }
 }

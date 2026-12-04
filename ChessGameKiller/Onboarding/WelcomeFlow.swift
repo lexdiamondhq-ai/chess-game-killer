@@ -50,12 +50,22 @@ struct WelcomeFlow: View {
                 .animation(.easeInOut(duration: 0.4), value: choice.look)
             VStack(spacing: 0) {
                 topBar
-                Spacer(minLength: 12)
-                current
-                    .id(page)
-                    .transition(pageTransition)
-                Spacer(minLength: 12)
+                GeometryReader { geo in
+                    ScrollView {
+                        VStack(spacing: 0) {
+                            Spacer(minLength: 12)
+                            current
+                                .id(page)
+                                .transition(pageTransition)
+                            Spacer(minLength: 12)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: geo.size.height)
+                    }
+                    .scrollIndicators(.hidden)
+                    .scrollBounceBehavior(.basedOnSize)
+                }
                 dots
+                    .padding(.top, 8)
                     .padding(.bottom, 18)
                 buttons
             }
@@ -87,7 +97,8 @@ struct WelcomeFlow: View {
                 } label: {
                     Image(systemName: "chevron.left")
                         .font(.app(.body, weight: .semibold))
-                        .frame(width: 36, height: 36)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .accessibilityLabel("Back")
             }
@@ -95,6 +106,8 @@ struct WelcomeFlow: View {
             if page < Self.pages - 1 {
                 Button("Skip") { done(play: false) }
                     .font(.app(.body, weight: .semibold))
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
         }
         .foregroundStyle(.secondary)

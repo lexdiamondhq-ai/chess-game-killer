@@ -157,8 +157,18 @@ final class CoordinatesDrill {
     func play(at now: Date = .now) {
         round.start(at: now)
         phase = .playing
+        syncClock(at: .now)
+    }
+
+    /// Re-syncs the round timer with wall-clock time after returning from the background.
+    func syncClock(at now: Date = .now) {
+        guard phase == .playing else { return }
         clock?.cancel()
-        let left = round.timeLeft(at: .now)
+        let left = round.timeLeft(at: now)
+        if left <= 0 {
+            finish()
+            return
+        }
         clock = Task { [weak self] in
             try? await Task.sleep(for: .seconds(left))
             guard !Task.isCancelled else { return }
@@ -167,7 +177,11 @@ final class CoordinatesDrill {
     }
 
     func tap(_ square: Square, at now: Date = .now) {
-        guard phase == .playing, let result = round.tap(square, at: now) else { return }
+        guard phase == .playing else { return }
+        guard let result = round.tap(square, at: now) else {
+            if !round.isRunning(at: now) { finish() }
+            return
+        }
         nextFlashID += 1
         let flash = Flash(id: nextFlashID, square: square, right: result == .right)
         flashes.append(flash)

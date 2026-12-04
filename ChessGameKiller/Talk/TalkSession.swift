@@ -294,10 +294,20 @@ final class TalkSession: Identifiable {
         isSpeaking = false
     }
 
+    /// Request ID whose `.talk` credit was spent and hasn't delivered verdicts yet.
+    private var creditedRequestID: Int?
+
+    private func refundCredit(for id: Int? = nil) {
+        guard let credited = creditedRequestID, id == nil || id == credited else { return }
+        creditedRequestID = nil
+        Premium.shared.giveBack(.talk)
+    }
+
     /// The panel closed: stop listening, speaking, the engine and the request.
     func close() {
         guard !isClosed else { return }
         isClosed = true
+        refundCredit()
         buttonDown = false
         acceptsLateWords = false
         listenID += 1
@@ -447,6 +457,7 @@ final class TalkSession: Identifiable {
     // MARK: Asking Leo
 
     private func send(typed: Bool) {
+        refundCredit()
         // Out of talks: say so before anything counts as help in the game.
         guard Premium.shared.canUse(.talk) else {
             listener.cancel()
@@ -494,6 +505,7 @@ final class TalkSession: Identifiable {
             phase = .failed
             return
         }
+        creditedRequestID = id
         outOfTalks = false
         let wantsVoice = !CoachVoice.shared.isMuted
         speaksAloud = wantsVoice
@@ -506,11 +518,15 @@ final class TalkSession: Identifiable {
         do {
             // Done, or an error line, ends the answer, whether or not the stream stays open.
             streaming: for try await event in api.talk(request) {
-                guard isCurrent(id) else { return }
+                guard isCurrent(id) else {
+                    refundCredit(for: id)
+                    return
+                }
                 switch event {
                 case .checked(let value):
                     // The verdicts are the help: a talk that fails before they come isn't
                     // counted for the game.
+                    if creditedRequestID == id { creditedRequestID = nil }
                     if check == nil { onSend?() }
                     check = value
                     focus = nil
@@ -534,8 +550,11 @@ final class TalkSession: Identifiable {
         } catch {
             failure = error
         }
-        guard isCurrent(id) else { return }
-        conclude(serverError: serverError, failure: failure)
+        guard isCurrent(id) else {
+            refundCredit(for: id)
+            return
+        }
+        conclude(id: id, serverError: serverError, failure: failure)
     }
 
     /// Stockfish's numbers, when they aren't ready yet, get a few seconds more (then the request
@@ -563,9 +582,10 @@ final class TalkSession: Identifiable {
     }
 
     /// The stream ended. Leo's verdicts stand once they're in, even when the rest didn't come.
-    private func conclude(serverError: String?, failure: Error?) {
+    private func conclude(id: Int, serverError: String?, failure: Error?) {
         requestTask = nil
         if let check {
+            if creditedRequestID == id { creditedRequestID = nil }
             if answer == nil { answer = Self.fallbackAnswer(for: check) }
             phase = .answered
             // No voice line came: the words are on screen.
@@ -573,7 +593,7 @@ final class TalkSession: Identifiable {
             return
         }
         // No verdicts: nothing to show, so nothing of Leo's either, and the talk isn't counted.
-        Premium.shared.giveBack(.talk)
+        refundCredit(for: id)
         if isSpeaking { stopSpeaking() }
         answer = nil
         if let serverError {

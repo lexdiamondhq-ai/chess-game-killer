@@ -75,6 +75,11 @@ final class BroadcastFilmView: UIView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
+    deinit {
+        if let endWatch { NotificationCenter.default.removeObserver(endWatch) }
+        if let watch { watch.player.removeTimeObserver(watch.token) }
+    }
+
     private static func maskLayer(_ image: UIImage) -> CALayer {
         let layer = CALayer()
         layer.contents = image.cgImage

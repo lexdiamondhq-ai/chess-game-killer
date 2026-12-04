@@ -140,6 +140,11 @@ struct RewindView: View {
         .onChange(of: explorer == nil && deep == nil) { _, free in
             if !free { stopReplay() }
         }
+        .onChange(of: vault.game(game.id)) { _, updated in
+            if let updated, updated != game {
+                game = updated
+            }
+        }
         .onAppear {
             // Opened on the better line: only when today's full Rewind allows it, without asking.
             if opensLine, explorer == nil, Premium.shared.use(.fullRewind, key: game.id.uuidString) {

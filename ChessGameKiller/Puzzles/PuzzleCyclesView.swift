@@ -47,6 +47,7 @@ struct PuzzleCyclesView: View {
         .animation(.snappy, value: runner?.isDone)
         .task {
             await store.load()
+            guard !Task.isCancelled else { return }
             resume()
         }
         .onChange(of: runner?.phase) { _, _ in updateClock() }
@@ -200,7 +201,8 @@ struct PuzzleCyclesView: View {
         advancing?.cancel()
         runner?.cancel()
         stopwatch = CycleStopwatch()
-        guard let library = store.library, let id = store.cycleSet?.currentRun?.nextPuzzleID else {
+        guard let library = store.library, !library.puzzles.isEmpty,
+              let id = store.cycleSet?.currentRun?.nextPuzzleID else {
             runner = nil
             puzzle = nil
             return
