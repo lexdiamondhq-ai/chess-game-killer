@@ -27,6 +27,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
@@ -107,9 +109,12 @@ fun GameEndSheet(
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .clip(shape)
-                .background(Palette.sheet)
+                // Solid, so the dock under it doesn't show through the numbers.
+                .background(Palette.sheet.copy(alpha = 1f))
                 .polishedEdge(shape, Edge.GLASS)
-                .clickable(quiet, null) {}
+                // Taps on the sheet stop here (they don't reach the scrim), without turning the
+                // whole sheet into one button for TalkBack.
+                .pointerInput(Unit) { detectTapGestures { } }
                 .navigationBarsPadding()
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 14.dp)

@@ -141,6 +141,7 @@ jobs:
           script: |
             ./gradlew --no-daemon :app:connectedDebugAndroidTest -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true || touch ../tests-failed
             adb pull /sdcard/Android/data/com.chessgamekiller.app/files/screens ../screens || true
+            if [ -f ../tests-failed ]; then grep -h -B2 -A14 "<failure" app/build/outputs/androidTest-results/connected/debug/*.xml | cut -c1-400 || true; fi
             test ! -f ../tests-failed
 
       - name: Keep the pictures on the draft release
