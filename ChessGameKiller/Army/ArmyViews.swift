@@ -86,6 +86,7 @@ private struct ScarMark: View {
             var stitches = Path()
             let dx = to.x - from.x, dy = to.y - from.y
             let length = (dx * dx + dy * dy).squareRoot()
+            guard length > 0 else { return }
             let normal = CGPoint(x: -dy / length * s * 0.05, y: dx / length * s * 0.05)
             for t in [0.25, 0.5, 0.75] {
                 let p = CGPoint(x: from.x + dx * t, y: from.y + dy * t)
