@@ -536,7 +536,10 @@ struct ContentView: View {
     private var observed: some View {
         screens
             // Switching between Neon and the executive look updates font design without destroying view identity.
-            .fontDesign(theme.glows ? .rounded : .default)
+            // Only Neon sets a design: .default here is not "leave it", it turns every font below it
+            // (Geist, the serif headings, the Cinzel carving) into SF Pro (Alex's Home, 2026-12-05,
+            // "Beauty of CHess"). nil leaves each view's own font alone.
+            .fontDesign(theme.glows ? .rounded : nil)
             .tint(theme.accent)
             .preferredColorScheme(windowScheme)
             .environment(training)
