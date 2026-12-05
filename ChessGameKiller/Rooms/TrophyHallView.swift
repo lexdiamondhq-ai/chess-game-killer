@@ -251,7 +251,7 @@ struct BustHall: View {
     /// How tall the whole hall stands, arch and stone.
     static let height: CGFloat = 372
     /// How much of the next arch shows at each side.
-    static let peek: CGFloat = 46
+    static let peek: CGFloat = 36
     /// The stone stand under each bust, and the most its carved name may take.
     static let standWidth: CGFloat = 214
     static let nameSize: CGFloat = 19
@@ -263,10 +263,10 @@ struct BustHall: View {
     var body: some View {
         VStack(spacing: 12) {
             ScrollView(.horizontal) {
-                HStack(spacing: 10) {
+                HStack(spacing: 12) {
                     ForEach(rivals) { entry in
                         arch(entry)
-                            .containerRelativeFrame(.horizontal) { width, _ in width - Self.peek * 2 - 20 }
+                            .containerRelativeFrame(.horizontal)
                             .id(entry.id)
                     }
                 }
@@ -274,7 +274,7 @@ struct BustHall: View {
             }
             .scrollTargetBehavior(.viewAligned)
             .scrollPosition(id: $focus)
-            .safeAreaPadding(.horizontal, Self.peek + 10)
+            .safeAreaPadding(.horizontal, Self.peek + 12)
             .scrollIndicators(.hidden)
             .frame(height: Self.height)
             .onAppear {
@@ -365,12 +365,12 @@ struct BustHall: View {
                     .shadow(color: Color.black.opacity(0.55), radius: 22, y: 12)
 
                 VStack(spacing: 6) {
-                    Spacer(minLength: 28)
+                    Spacer(minLength: 18)
                     Image(rival.bustName)
                         .resizable()
                         .interpolation(.high)
                         .scaledToFit()
-                        .frame(height: geo.size.height * 0.56, alignment: .bottom)
+                        .frame(height: geo.size.height * 0.61, alignment: .bottom)
                         // Unbeaten busts stay sculpted and clearly legible in veiled dark basalt
                         // under the vitrine's overhead spotlight rather than crushed flat black.
                         .saturation(entry.beaten ? 1 : 0.22)
@@ -419,15 +419,15 @@ struct BustHall: View {
             Text(rival.name)
                 .textCase(.uppercase)
                 .font(.custom(CastleStyle.titleFont, fixedSize: Self.nameSize - 1))
-                .tracking(2.2)
+                .tracking(1.8)
                 .foregroundStyle(CastleStyle.ink)
                 .lineLimit(1)
-                .minimumScaleFactor(0.6)
+                .minimumScaleFactor(0.65)
             Text(entry.beaten ? Self.carving(entry) : "Unclaimed · Defeat to unveil")
                 .font(.app(.caption2, weight: .semibold))
-                .foregroundStyle(entry.beaten ? CastleStyle.gold : CastleStyle.gold.opacity(0.82))
+                .foregroundStyle(entry.beaten ? CastleStyle.gold : CastleStyle.gold.opacity(0.84))
                 .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                .minimumScaleFactor(0.75)
                 .dynamicTypeSize(...DynamicTypeSize.xLarge)
         }
         .padding(.horizontal, 14)
