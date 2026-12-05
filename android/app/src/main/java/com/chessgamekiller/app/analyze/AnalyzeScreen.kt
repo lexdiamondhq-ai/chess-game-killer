@@ -135,11 +135,21 @@ fun AnalyzeScreen(start: AnalyzeStart, startFen: String?, onExit: () -> Unit) {
     }
 
     fun scan(uri: Uri) {
+        // Three photo scans a week are free; setting up by hand always is.
+        val premium = com.chessgamekiller.app.premium.Premium
+        val feature = com.chessgamekiller.app.premium.PremiumFeature.SCAN
+        if (!premium.use(feature)) {
+            scanNote = premium.limitLine(feature)
+            if (!premium.isPremium) premium.offer(feature)
+            return
+        }
         scanning = true; scanNote = null
         scope.launch {
             try {
                 applyReading(scanner.read(uri))
             } catch (e: ScanException) {
+                // A scan that never came back costs nothing.
+                premium.giveBack(feature)
                 scanNote = e.message
             }
             scanning = false

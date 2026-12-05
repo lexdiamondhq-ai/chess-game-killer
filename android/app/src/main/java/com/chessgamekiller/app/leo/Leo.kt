@@ -85,6 +85,30 @@ class LeoClient(
         lastMove: String?,
         voice: Boolean,
         update: (LeoReply) -> Unit,
+    ) {
+        // Three talks a week are free; Premium talks every day (each one costs real money to answer).
+        val premium = com.chessgamekiller.app.premium.Premium
+        val feature = com.chessgamekiller.app.premium.PremiumFeature.TALK
+        if (!premium.use(feature)) {
+            update(LeoReply(error = premium.limitLine(feature)))
+            if (!premium.isPremium) premium.offer(feature)
+            return
+        }
+        var last: LeoReply? = null
+        send(fen, said, typed, reveal, talkContext, lastMove, voice) { last = it; update(it) }
+        // A talk that never got an answer costs nothing.
+        if (last?.answer == null && last?.error != null) premium.giveBack(feature)
+    }
+
+    private suspend fun send(
+        fen: String,
+        said: String,
+        typed: Boolean,
+        reveal: Boolean,
+        talkContext: TalkContext,
+        lastMove: String?,
+        voice: Boolean,
+        update: (LeoReply) -> Unit,
     ) = withContext(Dispatchers.IO) {
         var reply = LeoReply()
         fun emit(r: LeoReply) { reply = r; update(r) }

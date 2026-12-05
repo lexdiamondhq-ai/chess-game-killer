@@ -46,6 +46,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Progress.load(this)
+        com.chessgamekiller.app.premium.Premium.load(this)
+        com.chessgamekiller.app.premium.PlayStore.start(this)
         com.chessgamekiller.app.learn.Training.load(this)
         com.chessgamekiller.app.learn.Dna.load(this)
         com.chessgamekiller.app.online.Online.load(this)
@@ -68,6 +70,12 @@ class MainActivity : ComponentActivity() {
             }
             BeautyTheme { App() }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Back from Google Play, or from days away: ask whether Premium is on.
+        com.chessgamekiller.app.premium.PlayStore.refresh()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -134,6 +142,11 @@ fun App() {
     val context = androidx.compose.ui.platform.LocalContext.current
 
     fun play(rival: Rival) {
+        // Free players climb the rivals in order; Premium opens all five.
+        if (!com.chessgamekiller.app.premium.Premium.rivalOpen(rival)) {
+            com.chessgamekiller.app.premium.Premium.offer(com.chessgamekiller.app.premium.PremiumFeature.RIVALS)
+            return
+        }
         rivalName = rival.name
         playWhite = when (Progress.side) {
             SideChoice.WHITE -> true
@@ -221,6 +234,8 @@ fun App() {
                 ),
             )
         }
+        // The Premium page, over whatever asked for it.
+        com.chessgamekiller.app.premium.PremiumOffer()
         // Learn's, Chess DNA's and the rooms' films, the first time; then the opening over everything.
         com.chessgamekiller.app.show.ShowFilm()
         if (!opened) {

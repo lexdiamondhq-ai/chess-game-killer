@@ -189,11 +189,29 @@ fun YouPage() {
             Box(Modifier.padding(horizontal = 14.dp).fillMaxWidth().height(0.7.dp).background(Palette.line))
             Toggle("Rival themes", "Each rival's music under the game", Progress.themesOn, "toggle-themes") { Progress.chooseThemes(it) }
         }
+        SectionTitle("Premium")
+        run {
+            val premium = com.chessgamekiller.app.premium.Premium
+            Row(
+                Modifier.padding(horizontal = 16.dp).fillMaxWidth().card(padding = 16.dp, glow = Palette.gold).clickable { premium.offer() }.testTag("you-premium"),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("♛", style = Type.title.copy(fontSize = 26.sp, color = Palette.gold))
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(if (premium.isPremium) "Premium is on" else "Premium", style = Type.heading.copy(fontSize = 17.sp))
+                    Text(
+                        if (premium.isPremium) "Everything is open. Tap to manage your plan." else "Every rival and lesson, unlimited puzzles, and Leo every day.",
+                        style = Type.small.copy(fontSize = 12.sp),
+                    )
+                }
+                Text("›", style = Type.body.copy(color = Palette.gold, fontSize = 18.sp))
+            }
+        }
         SectionTitle("About")
         Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().card(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Beauty of Chess for Android", style = Type.heading.copy(fontSize = 17.sp))
             Text("Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · test build", style = Type.small)
-            Text("Premium is free while you test. Every rival is open.", style = Type.small)
             Text("Rivals play with Stockfish 17 (GPL v3), on your phone.", style = Type.small.copy(color = Palette.inkFaint))
         }
         // The pages the store asks every app to show: how your data is handled, and where to get help.
