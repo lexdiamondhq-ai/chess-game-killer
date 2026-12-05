@@ -112,6 +112,32 @@ final class TourSnapshotTests: XCTestCase {
         UserDefaults.standard.set(BoardTilt.tilted.rawValue, forKey: BoardTilt.storageKey)
     }
 
+    /// A player whose look is flat only (Classic) still gets the 3D walnut board and the 3D | 2D
+    /// switch in a friend game, as on Alex's phone, 2026-12-05.
+    func testAFriendGameOnAFlatOnlyLookStillPlaysIn3D() throws {
+        let classic = BoardTheme.named(.classic)
+        XCTAssertNil(classic.sculptedLook)
+        XCTAssertEqual(ChallengeGameView.board(for: classic).id, .gilded)
+        XCTAssertEqual(ChallengeGameView.board(for: .named(.portoro)).id, .portoro)
+        UserDefaults.standard.set(BoardTilt.tilted.rawValue, forKey: BoardTilt.storageKey)
+        var state = FriendGameState.sample(moves: ["e2e4", "e7e5", "f2f4", "d7d5"], clock: nil, white: "Alex", black: "Player")
+        state.knowsChat = true
+        let api = FakeChallengeAPI()
+        api.games[state.code] = state
+        let game = OnlineGame(record: .sample(state, seat: .white), api: api, sounds: nil, initial: state)
+        let center = ChallengeCenter(api: api, store: ChallengeStore(), sounds: nil)
+        let view = ZStack {
+            TrainingBackdrop(theme: classic)
+            ChallengeGameView(game: game, theme: classic)
+        }
+        .tint(classic.challengeAccent)
+        .screenScheme(classic)
+        .environment(center)
+        let window = try show(view, wait: 4)
+        try save(window, "tour-friend-mockup-classic-look")
+        window.isHidden = true
+    }
+
     func testSettingsFromTopToFoot() throws {
         let window = try show(SettingsSheet(), wait: 3)
         try save(window, "tour-settings-1")

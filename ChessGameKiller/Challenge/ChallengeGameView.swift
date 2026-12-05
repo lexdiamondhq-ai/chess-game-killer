@@ -35,7 +35,6 @@ struct ChallengeGameView: View {
     private static let ribbonHeight: CGFloat = 34
     /// As on the game screen: the board stops growing here, and so does the column around it.
     private static let maxBoardSide: CGFloat = 680
-    private static let boardInset: CGFloat = 22
 
     /// Keep the locked-in warm honed-travertine light presentation on all non-Neon boards even
     /// when the app's chrome defaults to Dark Obsidian.
@@ -111,16 +110,24 @@ struct ChallengeGameView: View {
 
     // MARK: Layout
 
+    /// The board a friend game plays on: the player's look when it has a 3D board, else Gilded, so
+    /// Playing a Friend always shows the 3D walnut board and its 3D | 2D switch (Alex's mockup,
+    /// 2026-12-05; a flat-only look such as Classic hid both). Settings keeps the player's look.
+    static func board(for theme: BoardTheme) -> BoardTheme {
+        theme.sculptedLook == nil ? .named(.gilded) : theme
+    }
+
+    private var boardTheme: BoardTheme { Self.board(for: theme) }
+
     /// Which side sits at the top of the board: Black from White's side, and the other way round.
     private var topSeat: FriendSeat { game.match.isBoardFlipped ? .white : .black }
 
     private func layout(in size: CGSize) -> some View {
-        let aspect = BoardView.aspect(theme, setting: sculpted3D, framing: tilt.framing)
-        let tallest = BoardView.tallestAspect(theme, setting: sculpted3D, framing: tilt.framing)
+        let aspect = BoardView.aspect(boardTheme, setting: sculpted3D, framing: tilt.framing)
+        let tallest = BoardView.tallestAspect(boardTheme, setting: sculpted3D, framing: tilt.framing)
         let fixed = Self.plateHeight * 2 + Self.ribbonHeight + Self.spacing * 4
         let spare = max(0, size.height - fixed)
-        // The board sits inside the player cards' edges, with marble showing on both sides (mockup).
-        let width = max(0, min(size.width - Self.boardInset * 2, spare * aspect, Self.maxBoardSide))
+        let width = max(0, min(size.width, spare * aspect, Self.maxBoardSide))
         // Let a 3D walnut board use its full tall framing cleanly so the board is the centerpiece
         // without leaving a dead marble gap above the floating dock.
         let naturalHeight = width / max(aspect, 0.01)
@@ -131,7 +138,7 @@ struct ChallengeGameView: View {
             Color.clear.frame(height: left * 0.28)
             FriendPlate(game: game, seat: topSeat, theme: theme)
                 .frame(height: Self.plateHeight)
-            BoardView(match: game.match, theme: theme, framing: tilt.framing,
+            BoardView(match: game.match, theme: boardTheme, framing: tilt.framing,
                       walnutSlab: !theme.glows, frameLabel: theme.frameLabel(on: boardScheme))
                 .frame(width: width, height: boardHeight)
             bottomPlate
@@ -153,7 +160,7 @@ struct ChallengeGameView: View {
                 .padding(.horizontal, 14)
                 .frame(maxHeight: .infinity)
                 .background { FriendPorcelainSurface(shape: Capsule()) }
-            BoardViewSwitch(theme: theme, gilded: false, short: true)
+            BoardViewSwitch(theme: boardTheme, gilded: false, short: true)
         }
     }
 
