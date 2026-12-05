@@ -68,12 +68,6 @@ final class OnlineGame {
     /// The action under way, for its button.
     private(set) var sending: ChallengeAction? = nil
     private(set) var isSwitching = false
-    /// The player is back in a timed game after leaving the app: the banner says what leaving costs.
-    private(set) var cameBack = false
-    /// The friend has been away past the grace period: the player may claim the win.
-    private(set) var claimReady = false
-    /// The friend's absence the player chose to wait out instead of claiming, by when it began.
-    private(set) var waitedOutAway: Double? = nil
     /// The fair-play rules were put away on this game's first screen.
     private(set) var fairPlaySeen = false
     /// What the player has reported about the friend in this game.
@@ -122,13 +116,9 @@ final class OnlineGame {
     @ObservationIgnored private var moveTask: Task<Void, Never>?
     @ObservationIgnored private var pollTask: Task<Void, Never>?
     @ObservationIgnored private var deadlineTask: Task<Void, Never>?
-    @ObservationIgnored private var claimTask: Task<Void, Never>?
     @ObservationIgnored private var toastTask: Task<Void, Never>?
-    @ObservationIgnored private var cameBackTask: Task<Void, Never>?
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
     @ObservationIgnored private(set) var isActive = false
-    /// When the player left the app in a timed game.
-    @ObservationIgnored private var leftAt: Date?
     /// When the app last went to the background, in any game.
     @ObservationIgnored private var backgroundedAt: Date?
     /// The start of the player's own absence already answered with `back`, so it is said once.
@@ -227,13 +217,8 @@ final class OnlineGame {
         return max(0, deadline - serverNow(at: instant))
     }
 
-    /// Leaving counts: a timed friend game, under way, both sides have moved. Away past the grace period,
-    /// the other side may claim the win. Online games have no leave rule.
-    var leaveRuleApplies: Bool { state.map(FriendClockMath.leaveRuleApplies) ?? false }
     /// A timed game: closing it is leaving it.
     var isTimed: Bool { clock != nil }
-    /// A timed friend game: away for a while, the other side may claim the win.
-    var hasLeaveRule: Bool { isTimed && !(state?.online ?? false) }
     /// An online game with no clock (and no days per move) is just for fun: either side may end it with no result at any time.
     var endsAnyTime: Bool { !isTimed && days == nil && (state?.online ?? false) }
     /// Before both sides have moved, giving up aborts the game instead. A move still on its way counts.
@@ -283,11 +268,6 @@ final class OnlineGame {
     func isClockRunning(for seat: FriendSeat) -> Bool {
         guard phase == .playing, state?.clocks?.running == seat else { return false }
         return !(seat == self.seat && pending != nil && !isSendingSlowly)
-    }
-
-    /// Whole seconds before the other side may claim the win from `seat`; nil when it isn't away.
-    func awaySecondsLeft(for seat: FriendSeat, at instant: ContinuousClock.Instant = .now) -> Int? {
-        state.flatMap { FriendClockMath.awaySecondsLeft($0, seat: seat, serverNow: serverNow(at: instant)) }
     }
 
     /// "Sam resigned. You win".
@@ -373,14 +353,10 @@ final class OnlineGame {
         moveTask = nil
         deadlineTask?.cancel()
         deadlineTask = nil
-        claimTask?.cancel()
-        claimTask = nil
         toastTask?.cancel()
         toastTask = nil
         for task in bubbleTasks.values { task.cancel() }
         bubbleTasks = [:]
-        cameBackTask?.cancel()
-        cameBack = false
         // Closed before the friend's move played out: it plays the next time the game opens.
         replayTask?.cancel()
         replayTask = nil
@@ -407,10 +383,6 @@ final class OnlineGame {
         say(text, symbol: symbol)
     }
 
-    func dismissCameBack() {
-        cameBack = false
-    }
-
     /// The fair-play rules show on the first screen of a game under way, until both sides have moved.
     var showsFairPlay: Bool {
         phase == .playing && !fairPlaySeen && (state?.moves.count ?? 0) < 2
@@ -418,24 +390,6 @@ final class OnlineGame {
 
     func dismissFairPlay() {
         fairPlaySeen = true
-    }
-
-    /// The claim is on offer: the friend left a while ago and the player hasn't chosen to wait.
-    var offersClaim: Bool {
-        claimReady && waitedOutAway != state?[opponentSeat].away
-    }
-
-    /// Keeps waiting for the friend instead of claiming the win. The friend's line still offers it.
-    func keepWaiting() {
-        waitedOutAway = state?[opponentSeat].away
-    }
-
-    /// "Away for over a minute".
-    var graceWords: String {
-        let seconds = Int(((state?.leaveGraceMs ?? 60_000) / 1000).rounded())
-        if seconds == 60 { return "a minute" }
-        if seconds % 60 == 0 { return "\(seconds / 60) minutes" }
-        return "\(seconds) seconds"
     }
 
     // MARK: Actions
@@ -449,9 +403,6 @@ final class OnlineGame {
     /// the server refuses instead of counting it as a resignation.
     func abort() async { await act(.abort) }
     func cancelChallenge() async { await act(.cancel) }
-
-    /// The friend left and stayed away past the grace period: the player takes the win.
-    func claimWin() async { await act(.claimWin) }
 
     /// Reports the friend's name (hidden at once) or cheating. Each counts once.
     func reportOpponent(_ action: ChallengeAction) async {
@@ -643,7 +594,7 @@ final class OnlineGame {
 
     /// The server can think the player left while they're looking right at the board: the live connection
     /// dropped and polling doesn't count as being there, or the report of leaving arrived after the one of
-    /// coming back. In a timed game the friend could soon claim the win, so the app says it's here, once per absence.
+    /// coming back. The friend would see them as away, so the app says it's here, once per absence.
     private func reclaimPresence(_ new: FriendGameState) {
         guard isActive, connection != .elsewhere, new.status == .active,
               let away = new[seat].away, away != reclaimedAway,
@@ -733,13 +684,9 @@ final class OnlineGame {
             say("\(opponentName) took a screenshot", symbol: "camera.viewfinder", warning: true)
         } else if them.recordings > toldRecordings {
             say("\(opponentName) is recording the screen", symbol: "record.circle", warning: true)
-        } else if before.away == nil, them.away != nil, FriendClockMath.leaveRuleApplies(new) {
-            say("\(opponentName) left the game", symbol: "figure.walk.departure")
         } else if before.away == nil, them.away != nil, previous.status == .over, new.status == .over {
             // After the game: a rematch asked of someone who has gone would wait for good.
             say("\(opponentName) has left", symbol: "figure.walk.departure")
-        } else if before.away != nil, them.away == nil, new.status == .active {
-            say("\(opponentName) is back", symbol: "figure.walk.arrival")
         } else if previous.drawOffer == seat, new.drawOffer == nil, new.status == .active,
                   new.moves.count == previous.moves.count {
             say("\(opponentName) declined the draw", symbol: "equal.circle")
@@ -1180,12 +1127,10 @@ final class OnlineGame {
     // MARK: Deadlines
 
     /// When a clock runs out, the server ends the game. Look again just after, so the end shows at once
-    /// even when the live connection is quiet. Leaving never ends a game: once the friend has been away
-    /// past the grace period, the claim is offered instead.
+    /// even when the live connection is quiet. Leaving never ends a game: the clock just keeps running.
     private func scheduleDeadline() {
         deadlineTask?.cancel()
         deadlineTask = nil
-        scheduleClaim()
         guard isActive, let state, state.status == .active else { return }
         var deadlines: [Double] = []
         if let clocks = state.clocks, let running = clocks.running, let since = clocks.since {
@@ -1203,27 +1148,6 @@ final class OnlineGame {
             try? await Task.sleep(for: .seconds(wait))
             guard !Task.isCancelled else { return }
             await self?.refresh()
-        }
-    }
-
-    /// Offers the claim the moment the friend's grace period runs out, and takes it back when they return.
-    private func scheduleClaim() {
-        claimTask?.cancel()
-        claimTask = nil
-        guard phase == .playing, let state, let at = FriendClockMath.awayDeadline(state, seat: opponentSeat) else {
-            claimReady = false
-            return
-        }
-        let wait = (at - serverNow()) / 1000
-        if wait <= 0 {
-            claimReady = true
-            return
-        }
-        claimReady = false
-        claimTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(wait + 0.05))
-            guard !Task.isCancelled, let self, self.phase == .playing else { return }
-            self.claimReady = true
         }
     }
 
@@ -1348,7 +1272,6 @@ final class OnlineGame {
     /// The app went to the background: the server hears it at once, with a little time granted to say so.
     private func wentToBackground() {
         guard phase == .playing else { return }
-        if leaveRuleApplies { leftAt = .now }
         let app = UIApplication.shared
         var backgroundTask: UIBackgroundTaskIdentifier = .invalid
         let finishBackground: @MainActor () -> Void = {
@@ -1371,29 +1294,17 @@ final class OnlineGame {
     private func cameToForeground() {
         // A connection that sat through a while in the background may look live and be dead.
         let wasAwayAWhile = backgroundedAt.map { Date.now.timeIntervalSince($0) >= Self.staleAfterBackground } ?? false
-        defer {
-            leftAt = nil
-            backgroundedAt = nil
-        }
+        defer { backgroundedAt = nil }
         guard isActive, phase == .playing || phase == .waiting else { return }
         if phase == .playing {
             report(.back)
-            if leftAt != nil, leaveRuleApplies {
-                cameBack = true
-                cameBackTask?.cancel()
-                cameBackTask = Task { [weak self] in
-                    try? await Task.sleep(for: .seconds(6))
-                    guard !Task.isCancelled else { return }
-                    self?.cameBack = false
-                }
-            }
         }
         // A game taken up somewhere newer stays there until the player says otherwise.
         if connection != .elsewhere, connection != .live || wasAwayAWhile { connect() }
         Task { [weak self] in await self?.refresh() }
     }
 
-    /// The screen stays awake in a timed game under way: locking it would be leaving.
+    /// The screen stays awake in a timed game under way: the clock keeps running while it's locked.
     /// The game screen says it again as it appears, after whatever was on screen before let go.
     func refreshIdleTimer() {
         guard isActive else { return }

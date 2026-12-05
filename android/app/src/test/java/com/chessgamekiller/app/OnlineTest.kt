@@ -29,7 +29,6 @@ class OnlineTest {
         assertEquals("7KQ2XM", s.code)
         assertEquals(listOf("e2e4", "e7e5"), s.moves)
         assertEquals("Sam", s.black.name)
-        assertEquals(70000L, s.black.claimableAt)
         assertEquals("gg", s.black.reaction)
         assertEquals("black", s.drawOffer)
         assertEquals("hi", s.chat.single().text)

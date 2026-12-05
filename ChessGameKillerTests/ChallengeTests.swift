@@ -114,7 +114,6 @@ final class ChallengeTests: XCTestCase {
         XCTAssertNil(game.drawOffer)
         XCTAssertNil(game.rematch)
         XCTAssertNil(game.result)
-        XCTAssertEqual(game.leaveGraceMs, 20_000)
         XCTAssertEqual(game.now, 1_761_187_200_123)
     }
 
@@ -134,7 +133,6 @@ final class ChallengeTests: XCTestCase {
         XCTAssertNil(game.clocks)
         XCTAssertEqual(game.turn, .black, "with no turn given, it follows from the moves")
         XCTAssertEqual(game.fen, Position.standard.fen)
-        XCTAssertEqual(game.leaveGraceMs, 60_000)
         XCTAssertEqual(game.white.screenshots, 0)
         XCTAssertEqual(game.result?.reason, .other("meteor_strike"))
         XCTAssertTrue(game.result?.reason.wasPlayed ?? false)
@@ -323,35 +321,6 @@ final class ChallengeTests: XCTestCase {
         XCTAssertEqual(FriendClockMath.label(295_500), "4:56")
         XCTAssertEqual(FriendClockMath.label(9_400), "0:09.4")
         XCTAssertEqual(FriendClockMath.label(-5), "0:00.0")
-    }
-
-    func testLeavingCountsOnlyInATimedGameUnderWay() {
-        var game = FriendGameState.sample(moves: ["e2e4", "e7e5", "g1f3"])
-        game.black.away = game.now - 6_000
-        XCTAssertTrue(FriendClockMath.leaveRuleApplies(game))
-        XCTAssertEqual(FriendClockMath.awayDeadline(game, seat: .black), game.now + 54_000)
-        XCTAssertEqual(FriendClockMath.awaySecondsLeft(game, seat: .black, serverNow: game.now), 54)
-        XCTAssertEqual(FriendClockMath.awaySecondsLeft(game, seat: .black, serverNow: game.now + 53_100), 1)
-        XCTAssertEqual(FriendClockMath.awaySecondsLeft(game, seat: .black, serverNow: game.now + 70_000), 0)
-        // The server's own claim time wins over the app's reckoning.
-        var told = game
-        told.black.claimableAt = game.now + 40_000
-        XCTAssertEqual(FriendClockMath.awayDeadline(told, seat: .black), game.now + 40_000)
-        XCTAssertNil(FriendClockMath.awaySecondsLeft(game, seat: .white, serverNow: game.now))
-
-        // An absence that began before both sides had moved counts from when they had.
-        var early = FriendGameState.sample(moves: ["e2e4", "e7e5"])
-        early.white.away = early.now - 90_000
-        early.clocks?.since = early.now - 5_000
-        XCTAssertEqual(FriendClockMath.awayDeadline(early, seat: .white), early.now + 55_000)
-
-        var untimed = game
-        untimed.clock = nil
-        XCTAssertFalse(FriendClockMath.leaveRuleApplies(untimed))
-        XCTAssertNil(FriendClockMath.awayDeadline(untimed, seat: .black))
-        var opening = FriendGameState.sample(moves: ["e2e4"])
-        opening.black.away = opening.now
-        XCTAssertNil(FriendClockMath.awayDeadline(opening, seat: .black), "not before both sides have moved")
     }
 
     // MARK: The connection
@@ -971,21 +940,21 @@ final class ChallengeTests: XCTestCase {
         game.apply(state)
         XCTAssertEqual(game.toast?.text, "Sam is recording the screen")
 
+        // Stepping away from a game under way is fine: nobody is told, and the game goes on.
+        let shown = game.toast?.id
         state.black.away = state.now - 6_000
         state.black.online = false
         state.now += 1
         game.apply(state)
-        XCTAssertEqual(game.toast?.text, "Sam left the game")
-        XCTAssertEqual(game.awaySecondsLeft(for: .black), 54)
-        XCTAssertFalse(game.claimReady, "not before the grace period is over")
+        XCTAssertEqual(game.toast?.id, shown, "leaving the app isn't announced")
         XCTAssertFalse(game.isOnline(.black))
+        XCTAssertEqual(game.phase, .playing)
 
         state.black.away = nil
         state.black.online = true
         state.now += 1_000
         game.apply(state)
-        XCTAssertEqual(game.toast?.text, "Sam is back")
-        XCTAssertNil(game.awaySecondsLeft(for: .black))
+        XCTAssertEqual(game.toast?.id, shown, "nor is coming back")
 
         state.drawOffer = .white
         state.now += 1_000
@@ -1000,39 +969,6 @@ final class ChallengeTests: XCTestCase {
         state.now += 1_000
         game.apply(state)
         XCTAssertTrue(game.drawOfferedToMe)
-    }
-
-    func testAFriendAwayPastTheGraceCanBeClaimedOrWaitedFor() async {
-        let api = FakeChallengeAPI()
-        var state = FriendGameState.sample(moves: ["e2e4", "e7e5", "g1f3"])
-        api.games[state.code] = state
-        let game = OnlineGame(record: .sample(state, seat: .white), api: api, sounds: nil, initial: state)
-        XCTAssertFalse(game.offersClaim)
-
-        state.black.away = state.now - 70_000
-        state.black.claimableAt = state.now - 10_000
-        state.black.online = false
-        state.now += 1
-        game.apply(state)
-        XCTAssertTrue(game.claimReady)
-        XCTAssertTrue(game.offersClaim)
-        XCTAssertEqual(game.awaySecondsLeft(for: .black), 0)
-        XCTAssertEqual(game.phase, .playing, "leaving never ends the game by itself")
-
-        game.keepWaiting()
-        XCTAssertFalse(game.offersClaim, "waiting puts the offer away for this absence")
-        XCTAssertTrue(game.claimReady, "the friend's line still offers it")
-
-        var over = state
-        over.status = .over
-        over.result = FriendGameState.Result(winner: .white, reason: .left)
-        over.now += 1_000
-        api.actionReply = { _ in over }
-        await game.claimWin()
-        XCTAssertEqual(api.playerActions, [.claimWin])
-        XCTAssertEqual(game.phase, .over)
-        XCTAssertFalse(game.claimReady)
-        XCTAssertEqual(game.resultHeadline, "Sam left the game. You win")
     }
 
     func testReportingTheFriendCountsOnceAndThanksThePlayer() async {
@@ -1059,7 +995,6 @@ final class ChallengeTests: XCTestCase {
         let state = FriendGameState.sample()
         let game = OnlineGame(record: .sample(state, seat: .white), api: FakeChallengeAPI(), sounds: nil, initial: state)
         XCTAssertTrue(game.showsFairPlay)
-        XCTAssertEqual(game.graceWords, "a minute")
         game.dismissFairPlay()
         XCTAssertFalse(game.showsFairPlay)
 

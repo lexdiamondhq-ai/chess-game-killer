@@ -745,7 +745,6 @@ h1, h2, h3, p { margin: 0; }
   background: var(--ok);
 }
 .presence.away { color: var(--warn); font-variant-numeric: tabular-nums; }
-.presence.away.urgent { color: #ff8a8f; }
 .presence.mine { color: var(--accent); font-weight: 600; }
 
 .caps { display: flex; align-items: center; height: 17px; min-width: 0; overflow: hidden; }

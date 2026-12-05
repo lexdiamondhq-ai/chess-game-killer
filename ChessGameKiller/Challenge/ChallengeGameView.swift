@@ -343,14 +343,7 @@ struct ChallengeGameView: View {
 
     private var notices: some View {
         VStack(spacing: 8) {
-            if game.cameBack {
-                banner(symbol: "exclamationmark.triangle.fill",
-                       text: "You left the game. Away for over \(game.graceWords), \(game.opponentName) can claim the win.",
-                       urgent: true) {
-                    game.dismissCameBack()
-                }
-                .transition(.move(edge: .top).combined(with: .opacity))
-            } else if game.showsFairPlay {
+            if game.showsFairPlay {
                 banner(symbol: "checkmark.shield.fill", text: fairPlayLine, urgent: false) {
                     game.dismissFairPlay()
                 }
@@ -387,7 +380,6 @@ struct ChallengeGameView: View {
         .padding(.top, 4)
         .frame(maxWidth: 560)
         .animation(.spring(response: 0.4, dampingFraction: 0.86), value: game.toast?.id)
-        .animation(.spring(response: 0.4, dampingFraction: 0.86), value: game.cameBack)
         .animation(.spring(response: 0.4, dampingFraction: 0.86), value: game.showsFairPlay)
         .animation(.spring(response: 0.4, dampingFraction: 0.86), value: game.connection)
     }
@@ -395,9 +387,7 @@ struct ChallengeGameView: View {
     /// The fair-play rules, on the first screen of a game.
     private var fairPlayLine: String {
         var line = "Fair play: no hints or analysis."
-        if game.hasLeaveRule {
-            line += " Leave for over \(game.graceWords) and \(game.opponentName) can claim the win."
-        } else if game.isTimed {
+        if game.isTimed {
             line += " If you leave, your clock keeps running."
         } else if let days = game.days {
             line += " You have \(DailyDays.label(days)) for each move: close the app between moves."
@@ -438,12 +428,7 @@ struct ChallengeGameView: View {
             // Room for the end card's second row, so it never stands over the moves or your plate.
             .padding(.top, canReview || (game.phase == .over && canSave) ? Self.reviewRow : 0)
             .overlay(alignment: .top) {
-                if game.phase == .playing, game.offersClaim {
-                    claimBanner
-                        .fixedSize(horizontal: false, vertical: true)
-                        .alignmentGuide(.top) { $0[.bottom] + 10 }
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                } else if game.drawOfferedToMe {
+                if game.drawOfferedToMe {
                     drawBanner
                         .fixedSize(horizontal: false, vertical: true)
                         .alignmentGuide(.top) { $0[.bottom] + 10 }
@@ -462,7 +447,6 @@ struct ChallengeGameView: View {
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
             .animation(.spring(response: 0.42, dampingFraction: 0.86), value: game.drawOfferedToMe)
-            .animation(.spring(response: 0.42, dampingFraction: 0.86), value: game.offersClaim)
             .animation(.spring(response: 0.42, dampingFraction: 0.86), value: game.phase)
     }
 
@@ -519,39 +503,6 @@ struct ChallengeGameView: View {
             .fixedSize()
             Button("Accept") {
                 Task { await game.acceptDraw() }
-            }
-            .buttonStyle(ChallengeButtonStyle(kind: .primary, theme: theme, height: 38))
-            .fixedSize()
-        }
-        .disabled(game.sending != nil)
-        .padding(.leading, 12)
-        .padding(.trailing, 10)
-        .padding(.vertical, 10)
-        .challengeGlass(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .frame(maxWidth: 520)
-        .padding(.horizontal, 16)
-    }
-
-    /// The friend left and stayed away: claim the win, or keep waiting.
-    private var claimBanner: some View {
-        HStack(spacing: 12) {
-            ChallengeAvatar(name: game.opponentName, theme: theme, size: 32, online: false)
-            // Two lines, as the draw offer has. Beside the two buttons there is room for about
-            // ten letters a line: on one line this read "Sam left the…", over "Away for over…",
-            // which the friend's line above the board already says in red.
-            Text("\(game.opponentName) left the game")
-                .font(theme.challengeFont(15, .semibold))
-                .lineLimit(2)
-                .minimumScaleFactor(0.85)
-                .accessibilityLabel("\(game.opponentName) left the game, away for over \(game.graceWords)")
-            Spacer(minLength: 6)
-            Button("Wait") {
-                game.keepWaiting()
-            }
-            .buttonStyle(ChallengeButtonStyle(kind: .glass, theme: theme, height: 38))
-            .fixedSize()
-            Button("Claim win") {
-                Task { await game.claimWin() }
             }
             .buttonStyle(ChallengeButtonStyle(kind: .primary, theme: theme, height: 38))
             .fixedSize()
@@ -829,8 +780,7 @@ struct ChallengeGameView: View {
     // MARK: Leaving, resigning, cancelling
 
     private func close() {
-        // Closing a timed game under way is leaving it: the clock runs on (and in a friend game, away
-        // long enough, the friend can claim the win).
+        // Closing a timed game under way is leaving it: the clock runs on.
         if game.phase == .playing, game.isTimed {
             confirming = .leave
         } else {
@@ -862,9 +812,7 @@ struct ChallengeGameView: View {
                 ? "This game has no clock, so it ends with no result. Nobody wins or loses."
                 : "Neither of you has moved yet, so nobody wins or loses."
         case .leave:
-            return game.hasLeaveRule
-                ? "Your clock keeps running. Away for over \(game.graceWords), \(game.opponentName) can claim the win."
-                : "Your clock keeps running while you're away."
+            return "Your clock keeps running while you're away."
         case .cancelChallenge: return "The link stops working, and your friend can't join."
         case .reportName: return "Their name is hidden from now on, and we'll take a look."
         case .reportCheating: return "We'll take a look at this game."
@@ -1075,27 +1023,6 @@ struct FriendPlate: View {
             Text(isMe ? "You play \(seat.name)" : "Not here yet")
                 .font(theme.challengeFont(12.5))
                 .foregroundStyle(.secondary)
-        } else if !isMe, game.phase == .playing, game.awaySecondsLeft(for: seat) != nil {
-            TimelineView(.periodic(from: .now, by: 0.25)) { _ in
-                let left = game.awaySecondsLeft(for: seat) ?? 0
-                HStack(spacing: 5) {
-                    Image(systemName: "figure.walk.departure")
-                        .font(.system(size: 11, weight: .semibold))
-                    Text(left > 0 ? "Away · \(left)s" : "Left the game")
-                        .font(theme.challengeFont(12.5, .semibold).monospacedDigit())
-                        .contentTransition(.numericText(countsDown: true))
-                    if left == 0, !game.offersClaim {
-                        Button("Claim win") {
-                            Task { await game.claimWin() }
-                        }
-                        .font(theme.challengeFont(12.5, .bold))
-                        .foregroundStyle(theme.challengeAccent)
-                        .disabled(game.sending != nil)
-                    }
-                }
-                .foregroundStyle(ChallengeColors.danger)
-                .accessibilityLabel(left > 0 ? "Away. You can claim the win in \(left) seconds" : "Left the game. You can claim the win")
-            }
         } else {
             HStack(spacing: 6) {
                 if inCheck {

@@ -104,7 +104,6 @@ const MESSAGES = {
   not_found: "This challenge isn’t here anymore.",
   seat_taken: 'Someone else accepted this challenge first.',
   game_over: 'This game has already ended.',
-  cannot_claim: 'Your friend came back, so the game goes on.',
   rate_limited: 'That was a lot of tries at once. Wait a moment, then try again.',
   unauthorized: "This browser doesn’t hold a seat in this game.",
   illegal_move: "That move isn’t allowed here.",
@@ -314,8 +313,6 @@ const S = {
   disp: null,
   confirm: null,
   busy: null,
-  waitedFor: null, // the absence the player chose to wait out instead of claiming the win
-  claimShown: false,
   ws: null,
   wsOpen: false,
   wsAttempts: 0,
@@ -548,7 +545,7 @@ function stopPolling() {
   S.pollTimer = null;
 }
 
-/** Tells the server this seat left the page or came back. Leaving forfeits a timed game after the grace. */
+/** Tells the server this seat left the page or came back. Leaving costs nothing: the clock just keeps running. */
 function reportPresence(type) {
   if (!S.token || !S.game || S.game.status !== 'active') return;
   const url = `/api/games/${S.code}/action`;
@@ -577,8 +574,6 @@ function onNotice(n) {
   switch (n.kind) {
     case 'screenshot': toast(`${name} took a screenshot`, 'camera'); break;
     case 'recording': toast(`${name} started recording the screen`, 'record'); break;
-    case 'away': toast(leaveRuleApplies() ? `${name} left the page` : `${name} stepped away`, 'leave'); break;
-    case 'back': toast(`${name} is back`, 'person'); break;
     case 'draw_offer': if (!S.seat) toast(`${name} offers a draw`, 'draw'); break;
     case 'draw_declined': toast(`${name} declined the draw`, 'draw'); break;
     case 'rematch_offer': toast(`${name} wants a rematch`, 'rematch'); break;
@@ -608,36 +603,9 @@ function inviterOf(g) {
   const name = g?.[g?.creator]?.name;
   return name && name !== 'Player' ? name : 'A friend';
 }
-const GRACE_MS = 60000;
-/** "a minute", or "45 seconds" when the server says otherwise. */
-function graceWords(g = S.game) {
-  const seconds = Math.max(1, Math.round((g?.leaveGraceMs || GRACE_MS) / 1000));
-  if (seconds === 60) return 'a minute';
-  if (seconds % 60 === 0) return plural(seconds / 60, 'minute');
-  return plural(seconds, 'second');
-}
 /** The fair-play rules, said before a game and on its first screen. */
-function fairWords(g = S.game) {
-  return `Fair play: no hints or engines. In a timed game, if you leave for over ${graceWords(g)}, your friend can claim the win. Screenshots in the app are shown to your friend.`;
-}
-/** When the other side may claim the win because `side` left, in server ms; null if they can't. */
-function claimableAt(side, g = S.game) {
-  const seat = g?.[side];
-  if (!seat || seat.away == null || !leaveRuleApplies(g)) return null;
-  if (seat.claimableAt != null) return seat.claimableAt;
-  return seat.away + (g.leaveGraceMs || GRACE_MS);
-}
-/** I can claim the win right now: my friend has been away past the grace period. */
-function canClaim(g = S.game) {
-  if (!S.seat || !g || g.status !== 'active') return false;
-  const at = claimableAt(other(S.seat), g);
-  return at != null && serverNow() >= at;
-}
-function claimOffered(g = S.game) {
-  return canClaim(g) && S.waitedFor !== g[other(S.seat)].away;
-}
-function leaveRuleApplies(g = S.game) {
-  return !!(g && g.clock && g.status === 'active' && g.moves.length >= 2);
+function fairWords() {
+  return 'Fair play: no hints or engines. Screenshots in the app are shown to your friend.';
 }
 
 function kingSquare(fen, color) {
@@ -738,7 +706,7 @@ function resultWords() {
     case 'checkmate': return [title, 'By checkmate'];
     case 'resign': return [title, `${L} resigned`];
     case 'timeout': return [title, `${L} ran out of time`];
-    case 'left': return [title, loser === me ? `You were away for over ${graceWords()}` : `${L} left the game`];
+    case 'left': return [title, loser === me ? 'You were away too long' : `${L} left the game`];
     case 'stalemate': return [title, 'By stalemate'];
     case 'repetition': return [title, 'The same position, three times'];
     case 'fifty_moves': return [title, 'By the fifty-move rule'];
@@ -1151,20 +1119,8 @@ function updatePresence(p) {
     else if (g.status === 'active' && g.clocks && S.disp.turn === side && !S.pending) { text = 'Your move'; cls += ' mine'; }
   } else if (seat.seated) {
     if (seat.away != null && g.status === 'active') {
-      const at = claimableAt(side);
-      if (at != null) {
-        const left = at - serverNow();
-        if (left > 0) {
-          text = `left · ${Math.ceil(left / 1000)}s`;
-          cls += left < 6000 ? ' away urgent' : ' away';
-        } else {
-          text = 'left';
-          cls += ' away urgent';
-        }
-      } else {
-        text = 'away';
-        cls += ' away';
-      }
+      text = 'away';
+      cls += ' away';
     } else if (seat.online) {
       text = 'Online';
       cls += ' on';
@@ -1242,7 +1198,6 @@ function updateBar() {
   else if (!me) key = 'watch';
   else if (S.elsewhere) key = 'elsewhere';
   else if (S.confirm === 'resign') key = `confirm:${early}:${S.busy}`;
-  else if (claimOffered()) key = `claim:${S.busy}`;
   else if (g.drawOffer === opp) key = `offer:${S.busy}`;
   else key = `play:${g.drawOffer === me}:${early}:${S.busy}`;
   if (key === ui.barKey) return;
@@ -1283,12 +1238,6 @@ function updateBar() {
       h('div', { class: 'bar-text' }, h('strong', {}, early ? 'Abort the game?' : 'Resign?'), h('small', {}, early ? 'Nobody wins or loses' : `${nameOf(opp)} wins the game`)),
       h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => { S.confirm = null; updateBar(); } }, 'Cancel'),
       h('button', { class: 'btn btn-secondary btn-danger', type: 'button', disabled: S.busy === 'resign', onclick: () => act('resign') }, early ? 'Abort' : 'Resign'),
-    );
-  } else if (key.startsWith('claim:')) {
-    bar.append(
-      h('div', { class: 'bar-text' }, h('strong', {}, `${nameOf(opp)} left the game`), h('small', {}, `Away for over ${graceWords()}`)),
-      h('button', { class: 'btn btn-secondary', type: 'button', disabled: !!S.busy, onclick: () => { S.waitedFor = g[opp].away; updateBar(); } }, 'Wait'),
-      h('button', { class: 'btn btn-primary', type: 'button', disabled: !!S.busy, onclick: () => act('claim_win') }, 'Claim win'),
     );
   } else if (g.drawOffer === opp) {
     bar.append(
@@ -1488,12 +1437,6 @@ function tick() {
   if (g.status === 'active' && g.clocks?.running && clockMs(g.clocks.running) <= 0 && Date.now() - S.flagRefreshAt > 1500) {
     S.flagRefreshAt = Date.now();
     setTimeout(refresh, 400);
-  }
-  // An absence passed the grace period: offer the claim (leaving never ends the game by itself).
-  const offered = claimOffered();
-  if (offered !== S.claimShown) {
-    S.claimShown = offered;
-    updateBar();
   }
 }
 

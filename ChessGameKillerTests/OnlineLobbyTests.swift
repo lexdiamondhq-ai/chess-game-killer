@@ -84,18 +84,6 @@ final class OnlineLobbyTests: XCTestCase {
         XCTAssertTrue(older.online)
     }
 
-    func testOnlineGamesHaveNoLeaveRule() {
-        var state = rated()
-        state.status = .active
-        state.moves = ["e2e4", "e7e5"]
-        state.white.away = 1000
-        state.online = true
-        XCTAssertFalse(FriendClockMath.leaveRuleApplies(state))
-        XCTAssertNil(FriendClockMath.awayDeadline(state, seat: .white))
-        state.online = false
-        XCTAssertTrue(FriendClockMath.leaveRuleApplies(state), "friend games keep it")
-    }
-
     func testFindingAGameWithNoClockAsksForNone() async throws {
         let api = FakeChallengeAPI()
         let free = LobbyPlayer(id: "111111111111", name: "Lee", rating: 1500, clock: nil)

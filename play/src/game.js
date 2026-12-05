@@ -1,6 +1,7 @@
 // The rules of a friend game, with nothing Cloudflare-specific in them:
-// creating and joining a game, moves, clocks, draw offers, presence and the
-// leave rule (claiming a win from someone who left), reports, results, expiry and rematches.
+// creating and joining a game, moves, clocks, draw offers, presence, reports,
+// results, expiry and rematches. Leaving never costs anything: in a timed game
+// the clock just keeps running.
 //
 // A game is a plain object, the "record", which the game room (room.js)
 // saves as it is. The functions here change the record in place and report
@@ -32,7 +33,7 @@ export const ACTIONS = [
   "back",
   "screenshot",
   "recording",
-  "claim_win",
+  "claim_win", // retired: leaving no longer loses a game; older apps get cannot_claim
   "report_name",
   "report_cheating",
   "react_nice",
@@ -51,8 +52,6 @@ export const CHAT_GAP_MS = 700;
 /** The newest chat lines a game keeps. */
 export const CHAT_KEEP = 60;
 
-/** How long a player in a timed game may be away before the other side may claim the win. */
-export const DEFAULT_LEAVE_GRACE_MS = 60000;
 /** The reports a player can make about the other side, by action type. */
 export const REPORTS = { report_name: "name", report_cheating: "cheating" };
 
@@ -171,7 +170,7 @@ function newSeat(name, tokenHash, player = null) {
  * A new game with its creator seated. A "random" side is settled here, once,
  * so the creator knows their color from the start. pickSide is for tests.
  */
-export function createGame({ code, name, side = "random", clock = null, days = null, look = null, tokenHash, playerHash = null, now, leaveGraceMs = DEFAULT_LEAVE_GRACE_MS, pickSide = randomSide }) {
+export function createGame({ code, name, side = "random", clock = null, days = null, look = null, tokenHash, playerHash = null, now, pickSide = randomSide }) {
   const seat = side === "white" || side === "black" ? side : pickSide();
   const game = {
     v: 1,
@@ -183,7 +182,6 @@ export function createGame({ code, name, side = "random", clock = null, days = n
     days: clock ? null : days ?? null,
     creator: seat,
     look: cleanLook(look),
-    leaveGraceMs,
     white: null,
     black: null,
     moves: [],
@@ -200,7 +198,6 @@ export function createGame({ code, name, side = "random", clock = null, days = n
     result: null,
     joinedAt: null, // when the second player sat down
     lastMoveAt: null, // the last move, or the join; a game idle for 30 days expires
-    timedFrom: null, // when the clocks started (both sides had moved)
     endedAt: null,
   };
   game[seat] = newSeat(name, tokenHash, playerHash);
@@ -212,10 +209,10 @@ export function createGame({ code, name, side = "random", clock = null, days = n
  * start, so it is active at once. `rated` holds each side's player (by the
  * hash of their key) and rating as the game began; the room reports the result
  * to the lobby, which keeps the ratings. A game with no clock isn't rated.
- * Online games have no leave rule. White counts as the creator.
+ * White counts as the creator.
  */
-export function createPairedGame({ code, white, black, clock, days = null, look = null, rated, now, leaveGraceMs = DEFAULT_LEAVE_GRACE_MS }) {
-  const game = createGame({ code, name: white.name, side: "white", clock, days, look, tokenHash: white.tokenHash, playerHash: white.player ?? null, now, leaveGraceMs });
+export function createPairedGame({ code, white, black, clock, days = null, look = null, rated, now }) {
+  const game = createGame({ code, name: white.name, side: "white", clock, days, look, tokenHash: white.tokenHash, playerHash: white.player ?? null, now });
   game.black = newSeat(black.name, black.tokenHash, black.player ?? null);
   game.joinedAt = now;
   game.lastMoveAt = now;
@@ -262,7 +259,7 @@ export function setRatingsAfter(game, after, now) {
  * swapped, both already seated, and each player's token (by its hash) now
  * holding their new seat. The original creator stays the creator.
  */
-export function rematchRecord(game, code, now, leaveGraceMs = game.leaveGraceMs) {
+export function rematchRecord(game, code, now) {
   const next = createGame({
     code,
     name: game.black.name,
@@ -273,7 +270,6 @@ export function rematchRecord(game, code, now, leaveGraceMs = game.leaveGraceMs)
     tokenHash: game.black.tokenHash,
     playerHash: game.black.player ?? null,
     now,
-    leaveGraceMs,
   });
   next.black = newSeat(game.white.name, game.white.tokenHash, game.white.player ?? null);
   next.creator = other(game.creator);
@@ -330,12 +326,11 @@ const GAME_OVER = "This game is over.";
 const NOT_JOINED = "Your friend hasn't joined yet.";
 
 // ---------------------------------------------------------------------------
-// Time: flags, the leave rule and expiry
+// Time: flags and expiry
 //
-// Leaving never ends a game by itself. Once a player in a timed friend game has been
-// away for the grace period (60 s), the other side may claim the win
-// (claim_win) or keep waiting. Their clock still runs meanwhile, so a game
-// nobody claims still ends when that flag falls.
+// Leaving never ends a game and never lets the other side claim it: a player
+// who leaves a timed game just spends their own clock, which ends the game
+// when their flag falls.
 
 /** Applies whatever has happened by `now`. Used by every request and by the room's alarm. */
 export function tick(game, now) {
@@ -348,26 +343,6 @@ function catchUp(game, now, out) {
     finish(game, event.winner, event.reason, event.at);
     touch(game, out, now);
   }
-}
-
-/**
- * True once the leave rule is in force: a timed friend game in progress where both sides have moved.
- * Online games have none: a player who leaves just spends their own clock.
- */
-export function leaveRuleApplies(game) {
-  return game.clock !== null && !isOnline(game) && statusOf(game) === "active" && game.moves.length >= 2;
-}
-
-/**
- * When the other side may claim the win because `seat` left, in ms; null while
- * `seat` is here or the leave rule doesn't apply. An absence counts from when
- * it began, but never from before the clocks started.
- */
-export function claimableAt(game, seat) {
-  if (!leaveRuleApplies(game)) return null;
-  const away = game[seat] ? game[seat].away : null;
-  if (away === null || away === undefined) return null;
-  return Math.max(away, game.timedFrom ?? 0) + game.leaveGraceMs;
 }
 
 /**
@@ -615,7 +590,6 @@ export function move(game, seat, { uci, ply } = {}, now) {
   if (ending) {
     finish(game, ending.winner, ending.reason, now);
   } else if (game.clock && game.moves.length >= 2) {
-    if (game.moves.length === 2) game.timedFrom = now;
     game.running = other(seat);
     game.since = now;
   }
@@ -668,7 +642,7 @@ export function act(game, seat, type, now, extra = {}) {
     case "rematch":
       return askForRematch(game, seat, now, out);
     case "claim_win":
-      return claimWin(game, seat, now, out);
+      return fail(out, "cannot_claim", "Leaving doesn't end a game. Your friend's clock keeps running.");
     case "report_name":
     case "report_cheating":
       return report(game, seat, REPORTS[type], now, out);
@@ -771,21 +745,6 @@ function chat(game, seat, input, now, out) {
   return out;
 }
 
-/** The other side has been away past the grace period: `seat` takes the win. */
-function claimWin(game, seat, now, out) {
-  if (game.result) return fail(out, "game_over", GAME_OVER);
-  if (statusOf(game) === "waiting") return fail(out, "bad_request", NOT_JOINED);
-  if (!leaveRuleApplies(game)) {
-    return fail(out, "cannot_claim", "You can claim a win only in a timed game, once both sides have moved.");
-  }
-  const at = claimableAt(game, other(seat));
-  if (at === null) return fail(out, "cannot_claim", "Your friend is back.");
-  if (now < at) return fail(out, "cannot_claim", `Your friend has ${Math.ceil((at - now) / 1000)} seconds left to come back.`);
-  finish(game, seat, "left", now);
-  touch(game, out, now);
-  return out;
-}
-
 /**
  * `seat` reports the other player. A name report hides that name at once, in
  * this game and its rematches. Each kind of report counts once per player;
@@ -825,13 +784,12 @@ function askForRematch(game, seat, now, out) {
 
 function seatView(game, seat, connected) {
   const player = game[seat];
-  if (!player) return { name: null, seated: false, online: false, away: null, claimableAt: null, screenshots: 0, recordings: 0, reaction: null };
+  if (!player) return { name: null, seated: false, online: false, away: null, screenshots: 0, recordings: 0, reaction: null };
   return {
     name: player.name,
     seated: true,
     online: Boolean(connected) && player.away === null,
     away: player.away,
-    claimableAt: claimableAt(game, seat),
     screenshots: player.screenshots,
     recordings: player.recordings,
     reaction: player.reaction ? { kind: player.reaction.kind, at: player.reaction.at } : null,
@@ -866,7 +824,6 @@ export function view(game, now, connected = {}) {
     chat: (game.chat ?? []).map((line) => ({ seat: line.seat, text: line.text, at: line.at })),
     rematch: game.rematch ? { by: game.rematch.by, code: game.rematch.code } : null,
     result: game.result ? { winner: game.result.winner, reason: game.result.reason } : null,
-    leaveGraceMs: game.leaveGraceMs,
     online: isOnline(game),
     rated: Boolean(game.rated),
     ratings: game.rated ? { white: ratingView(game.rated, "white"), black: ratingView(game.rated, "black") } : null,

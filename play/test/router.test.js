@@ -51,7 +51,6 @@ function fakeEnv({ rooms = {}, limits = {}, vars = {} } = {}) {
     CREATE_LIMITER: limiter("create"),
     JOIN_LIMITER: limiter("join"),
     MOVE_LIMITER: limiter("move"),
-    LEAVE_GRACE_MS: "20000",
     MIN_CLOCK_SECONDS: "60",
     ...vars,
   };

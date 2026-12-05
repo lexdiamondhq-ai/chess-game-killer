@@ -32,7 +32,6 @@ data class SeatState(
     val name: String?,
     val seated: Boolean,
     val online: Boolean,
-    val claimableAt: Long?,
     val reaction: String?,
     val reactionAt: Long,
 ) {
@@ -41,7 +40,6 @@ data class SeatState(
             name = o?.optStringOrNull("name"),
             seated = o?.optBoolean("seated") ?: false,
             online = o?.optBoolean("online") ?: false,
-            claimableAt = o?.optLongOrNull("claimableAt"),
             reaction = o?.optJSONObject("reaction")?.optStringOrNull("kind"),
             reactionAt = o?.optJSONObject("reaction")?.optLong("at") ?: 0,
         )
@@ -80,7 +78,6 @@ data class GameState(
     val online: Boolean,
     val rated: Boolean,
     val ratings: Map<String, SeatRating>,
-    val leaveGraceMs: Long,
     /** The server's clock when this was sent, and ours when it arrived: for the clocks. */
     val now: Long,
     val receivedAt: Long,
@@ -137,7 +134,6 @@ data class GameState(
                         }
                     }
                 },
-                leaveGraceMs = o.optLong("leaveGraceMs", 60_000),
                 now = o.optLong("now", System.currentTimeMillis()),
                 receivedAt = System.currentTimeMillis(),
             )
