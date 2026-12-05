@@ -4,6 +4,8 @@ import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,6 +29,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -89,6 +93,8 @@ fun FriendGameScreen(code: String, onExit: () -> Unit, onOpen: (String) -> Unit,
     var state by remember(code) { mutableStateOf<GameState?>(null) }
     /** A move shown at once while the server checks it. */
     var pending by remember(code) { mutableStateOf<Move?>(null) }
+    /** A move set down but not sent yet: the gold Play bar asks first (You > Confirm moves). */
+    var held by remember(code) { mutableStateOf<Move?>(null) }
     var connected by remember(code) { mutableStateOf(false) }
     var ended by remember(code) { mutableStateOf<String?>(null) }
     var note by remember(code) { mutableStateOf<String?>(null) }
@@ -108,6 +114,8 @@ fun FriendGameScreen(code: String, onExit: () -> Unit, onOpen: (String) -> Unit,
         if (before != null && !before.over && next.over) {
             sounds.playEnd(if (next.winner == null) null else next.winner == seat)
         }
+        // The game moved on under a move still in the hand: put it back.
+        if (before == null || next.moves.size != before.moves.size || next.over) held = null
         state = next
         pending = null
         Online.update(next)
@@ -185,21 +193,20 @@ fun FriendGameScreen(code: String, onExit: () -> Unit, onOpen: (String) -> Unit,
     }
 
     val s = state
-    val shownFen = remember(s?.fen, pending) {
+    val inHand = pending ?: held
+    val shownFen = remember(s?.fen, inHand) {
         val base = s?.let { Position.fromFen(it.fen) }
-        if (base != null && pending != null) runCatching { base.play(pending!!).fen }.getOrNull() ?: base.fen else base?.fen
+        if (base != null && inHand != null) runCatching { base.play(inHand).fen }.getOrNull() ?: base.fen else base?.fen
     }
     val position = shownFen?.let { Position.fromFen(it) } ?: Position.start()
     val myTurn = s != null && s.status == "active" && s.turn == seat && pending == null
-    val lastMove = pending ?: s?.moves?.lastOrNull()?.let { Move.fromUci(it) }
+    val lastMove = inHand ?: s?.moves?.lastOrNull()?.let { Move.fromUci(it) }
+    /** "Nf3", for the Play bar. */
+    val heldSan = held?.let { m -> s?.let { Position.fromFen(it.fen) }?.let { runCatching { it.san(m) }.getOrNull() } }
 
-    fun play(move: Move) {
+    fun send(legal: Move) {
         val now = state ?: return
-        if (!myTurn) return
-        val base = Position.fromFen(now.fen) ?: return
-        val legal = base.normalize(move)
-        if (!base.isLegal(legal)) return
-        sounds.playMove(base.san(legal))
+        held = null
         pending = legal
         error = null
         scope.launch {
@@ -212,6 +219,17 @@ fun FriendGameScreen(code: String, onExit: () -> Unit, onOpen: (String) -> Unit,
                     if (pe?.code != "stale") error = e.message
                 }
         }
+    }
+
+    fun play(move: Move) {
+        val now = state ?: return
+        if (!myTurn || held != null) return
+        val base = Position.fromFen(now.fen) ?: return
+        val legal = base.normalize(move)
+        if (!base.isLegal(legal)) return
+        sounds.playMove(base.san(legal))
+        // Confirm moves, as on the iPhone: asked in games against people, never in Blitz or Bullet.
+        if (com.chessgamekiller.app.Progress.confirmMoves && !isQuickGame(now.clock)) held = legal else send(legal)
     }
 
     BackHandler { onExit() }
@@ -240,15 +258,22 @@ fun FriendGameScreen(code: String, onExit: () -> Unit, onOpen: (String) -> Unit,
             }
 
             Plate(s, them, tick, seat = seat)
-            ChessBoard(
-                position = position,
-                flipped = seat == "black",
-                lastMove = lastMove,
-                interactive = myTurn,
-                onMove = ::play,
-                modifier = Modifier.padding(horizontal = 6.dp),
-            )
-            Plate(s, seat, tick, seat = seat)
+            Box {
+                com.chessgamekiller.app.ui.GameBoard(
+                    position = position,
+                    flipped = seat == "black",
+                    lastMove = lastMove,
+                    interactive = myTurn && held == null,
+                    onMove = ::play,
+                    modifier = Modifier.padding(horizontal = 6.dp),
+                )
+                // A tap on the board takes the move in your hand back.
+                if (held != null) Box(Modifier.matchParentSize().clickable(remember { MutableInteractionSource() }, null) { held = null }.testTag("confirm-board"))
+            }
+            Box {
+                Plate(s, seat, tick, seat = seat)
+                if (held != null) PlayMoveBar(heldSan ?: "this move", onPlay = { held?.let(::send) }, onTakeBack = { held = null }, modifier = Modifier.matchParentSize())
+            }
 
             Text(
                 s?.san?.chunked(2)?.mapIndexed { i, pair -> "${i + 1}. ${pair.joinToString(" ")}" }?.joinToString("  ")?.ifEmpty { null }
@@ -341,6 +366,41 @@ private fun statusLine(s: GameState?, seat: String, sending: Boolean, ended: Str
 }
 
 /** A player's line by the board: name, rating in online games, here or not, and the clock. */
+/** Blitz and Bullet go without the Play bar: there is no time to press twice (iPhone, 2026-11-28). */
+fun isQuickGame(clock: Clock?): Boolean = clock != null && clock.initial + 40 * clock.increment < 480
+
+/**
+ * The gold bar over your plate while a move is in your hand, as on the iPhone (PlayMoveBar):
+ * ✕ takes it back, "Play Nf3" ✓ sends it.
+ */
+@Composable
+private fun PlayMoveBar(san: String, onPlay: () -> Unit, onTakeBack: () -> Unit, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(50)
+    Row(
+        modifier.background(Palette.night).padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(
+            Modifier.size(46.dp).clip(CircleShape).border(1.dp, Palette.gold.copy(alpha = 0.55f), CircleShape).clickable(onClickLabel = "Take it back", onClick = onTakeBack).testTag("confirm-cancel"),
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Filled.Close, contentDescription = "Take it back", tint = Palette.ink, modifier = Modifier.size(20.dp)) }
+        Row(
+            Modifier.weight(1f).height(46.dp).clip(shape)
+                .background(Brush.verticalGradient(listOf(Palette.goldTop, Palette.goldFoot)))
+                .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.6f), Palette.goldRim)), shape)
+                .clickable(onClick = onPlay)
+                .testTag("confirm-play"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            Text("Play $san", style = Type.button.copy(color = Palette.onMetal))
+            Spacer(Modifier.width(8.dp))
+            Icon(Icons.Filled.Check, contentDescription = null, tint = Palette.onMetal, modifier = Modifier.size(20.dp))
+        }
+    }
+}
+
 @Composable
 private fun Plate(s: GameState?, side: String, tick: Long, seat: String) {
     val you = side == seat

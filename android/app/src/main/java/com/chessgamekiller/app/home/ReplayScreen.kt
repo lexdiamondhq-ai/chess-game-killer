@@ -50,6 +50,8 @@ fun ReplayScreen(gameId: String, onExit: () -> Unit, onAnalyze: (String) -> Unit
     val context = LocalContext.current
     val game = remember(gameId) { Classics.all(context).firstOrNull { it.id == gameId } }
     BackHandler { onExit() }
+    // The Famous Games room's film, the first time you walk in.
+    androidx.compose.runtime.LaunchedEffect(Unit) { com.chessgamekiller.app.show.Show.once(context, "room-famous-games-film") }
     if (game == null) { LaunchedEffect(Unit) { onExit() }; return }
     val sounds = remember { Sounds(context) }
     val frames = game.frames

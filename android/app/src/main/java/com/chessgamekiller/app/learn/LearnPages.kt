@@ -410,6 +410,19 @@ fun PuzzlesPage(library: Library, onBack: () -> Unit, open: (String) -> Unit) {
             Text(if (seen == 0) "Ten puzzles find your level." else "$clean of $seen solved first try.", style = Type.small)
             GoldButton("Start puzzles", modifier = Modifier.fillMaxWidth().padding(top = 4.dp).testTag("puzzles-start")) { open("mixed") }
         }
+        SectionTitle("More ways to play")
+        Row(
+            Modifier.padding(horizontal = 16.dp).fillMaxWidth().card(padding = 14.dp, radius = 18.dp).clickable { open("shield") }.testTag("puzzles-shield"),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Blunder Shield", style = Type.heading.copy(fontSize = 17.sp))
+                Text("Two moves, and one is a trap. Pick the safe one before the ring runs out. Your own game mistakes come first.",
+                    style = Type.small.copy(fontSize = 12.sp), maxLines = 3)
+            }
+            Spacer(Modifier.width(10.dp))
+            Text(if (Progress.shieldBest > 0) "Best ${Progress.shieldBest}" else "›", style = Type.small.copy(color = Palette.gold, fontWeight = FontWeight.SemiBold))
+        }
         SectionTitle("By skill", note = "${library.drills.size} puzzles")
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             for (skill in library.course.skills) {
@@ -443,6 +456,9 @@ private fun Bar(score: Int?) {
 
 @Composable
 fun DnaPage(onBack: () -> Unit, open: (String) -> Unit, onPlay: () -> Unit) {
+    // "The Forge" fades in once, the first time Chess DNA opens.
+    val filmContext = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.runtime.LaunchedEffect(Unit) { com.chessgamekiller.app.show.Show.once(filmContext, "dna-film") }
     val context = LocalContext.current
     LaunchedEffect(Unit) { Dna.gradePending(context) }
     val readings = Dna.readings()

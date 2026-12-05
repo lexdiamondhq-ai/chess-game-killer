@@ -83,6 +83,7 @@ fun LearnHost(start: String, onExit: () -> Unit, onPlay: (Rival) -> Unit, onAskL
             route == "dna" -> DnaPage(onBack = ::pop, open = ::push, onPlay = { onPlay(com.chessgamekiller.app.Progress.upNext) })
             route == "vine" -> VinePage(library, onBack = ::pop)
             route == "daily" -> DailyScreen(library, onExit = ::pop)
+            route == "shield" -> BlunderShieldScreen(library, onExit = ::pop)
             else -> {
                 val plan = remember(route) { planFor(route, library) }
                 SessionScreen(plan, library, onExit = ::pop)

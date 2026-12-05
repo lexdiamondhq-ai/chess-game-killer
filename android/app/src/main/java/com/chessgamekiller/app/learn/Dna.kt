@@ -104,6 +104,10 @@ object Dna {
     var grading by mutableStateOf(false); private set
 
     val graded: List<GameRecord> get() = games.filter { it.grade != null }
+
+    /** The slips of the game just played, read while it was played, so practice is ready the moment it ends. */
+    var fresh by mutableStateOf<List<Slip>>(emptyList()); private set
+    fun noteFresh(slips: List<Slip>) { fresh = slips.takeLast(6) }
     const val gamesToName = 3
 
     fun load(context: Context) {
@@ -113,7 +117,7 @@ object Dna {
         games = runCatching { readGames(JSONArray(p.getString("games", "[]") ?: "[]")) }.getOrDefault(emptyList())
     }
 
-    fun resetForTests() { prefs = null; games = emptyList() }
+    fun resetForTests() { prefs = null; games = emptyList(); fresh = emptyList() }
 
     /** A finished game: kept, then graded in the background. Games under five moves aren't worth reading. */
     fun recordGame(context: Context, rival: String, white: Boolean, moves: List<String>, score: Double) {
@@ -273,7 +277,8 @@ object Dna {
             null -> null
             else -> setOf("mistake")
         }
-        return graded.reversed().flatMap { it.grade!!.slips }.filter { kinds == null || it.kind in kinds }
+        val kept = graded.reversed().flatMap { it.grade!!.slips }.filter { kinds == null || it.kind in kinds }
+        return if (kinds == null) (fresh + kept).distinctBy { it.fen } else kept
     }
 
     // MARK: Storing

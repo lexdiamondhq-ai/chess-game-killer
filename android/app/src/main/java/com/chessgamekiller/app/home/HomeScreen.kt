@@ -1,6 +1,23 @@
 package com.chessgamekiller.app.home
 
 import android.media.MediaPlayer
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -122,22 +139,117 @@ private fun TodayPage(actions: HomeActions) {
     val context = LocalContext.current
     val day = remember { Classics.today(context) }
     HomeMusic()
+    // Pulled down past the top, the page slides off the slab and "Beauty of Chess" shows, cut
+    // into the marble under the board, as on the iPhone.
+    val pull = remember { PullToCarving() }
+    val density = LocalDensity.current
+    val reveal = with(density) { (pull.pulled / 70.dp.toPx()).coerceIn(0f, 1f) }
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Column(Modifier.fillMaxSize().nestedScroll(pull).verticalScroll(rememberScrollState())) {
             // The board of the day on marble, under the header.
             Box(Modifier.fillMaxWidth().height(400.dp)) {
-                Image(
-                    painterResource(if (Palette.dark) R.drawable.marble_dark else R.drawable.marble_light),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .wrapContentHeight(Alignment.Top, unbounded = true)
+                        .height(540.dp)
+                        // The slab fades out at its foot, under the page.
+                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                        .drawWithContent {
+                            drawContent()
+                            drawRect(
+                                Brush.verticalGradient(0f to Color.Black, 0.84f to Color.Black, 1f to Color.Transparent),
+                                blendMode = BlendMode.DstIn,
+                            )
+                        },
+                ) {
+                    Image(
+                        painterResource(if (Palette.dark) R.drawable.marble_dark else R.drawable.marble_light),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    if (reveal > 0f) Carving(reveal, Modifier.align(Alignment.TopCenter).padding(top = 386.dp))
+                }
                 DayBoard(day, Modifier.fillMaxWidth().height(330.dp).align(Alignment.BottomCenter).offset(y = 8.dp).testTag("day-board"))
             }
-            TodaySheet(day, actions, Modifier.offset(y = (-26).dp))
+            TodaySheet(day, actions, Modifier.offset(y = (-26).dp).graphicsLayer { translationY = pull.pulled })
         }
         // The header, over the top of the board: the room's light behind it.
         Header(Modifier.align(Alignment.TopCenter))
+    }
+}
+
+/**
+ * Takes the pull past the top of Home's page: the page follows the finger at half speed, then
+ * springs back on release. Scrolling up while pulled gives the pull back first.
+ */
+private class PullToCarving : NestedScrollConnection {
+    var pulled by mutableFloatStateOf(0f)
+        private set
+
+    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        if (pulled <= 0f || available.y >= 0f) return Offset.Zero
+        val take = maxOf(available.y, -pulled * 2f)
+        pulled = (pulled + take / 2f).coerceAtLeast(0f)
+        return Offset(0f, take)
+    }
+
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+        if (available.y <= 0f || source != NestedScrollSource.UserInput) return Offset.Zero
+        pulled = (pulled + available.y / 2f).coerceAtMost(400f)
+        return Offset(0f, available.y)
+    }
+
+    override suspend fun onPreFling(available: Velocity): Velocity {
+        if (pulled <= 0f) return Velocity.Zero
+        animate(pulled, 0f, animationSpec = spring(dampingRatio = 0.85f, stiffness = 260f)) { value, _ -> pulled = value }
+        return available
+    }
+}
+
+/**
+ * "Beauty of Chess" cut into the marble under the board in Cinzel Decorative Bold (iPhone:
+ * HomeAuroraCarving). Each groove darkens the stone under it (multiply) on light marble, or is
+ * filled with pale limestone (screen) on dark marble, so the slab's veins run on through the
+ * letters; a lit lower lip and a shadowed upper wall give the cut its depth. "of" is gold leaf;
+ * the H is plain Cinzel's, as Cinzel Decorative's swash h read as broken.
+ */
+@Composable
+private fun Carving(reveal: Float, modifier: Modifier = Modifier) {
+    val dark = Palette.dark
+    val stone = if (dark) Color(0xFFC9C0B2) else Color(0xFFDCD2C2)
+    val gold = if (dark) Color(0xFFD9A856) else Color(0xFFD9A24A)
+    fun words(body: Color, of: Color = body) = buildAnnotatedString {
+        withStyle(SpanStyle(color = body)) { append("Beauty ") }
+        withStyle(SpanStyle(color = of)) { append("of") }
+        withStyle(SpanStyle(color = body)) { append(" C") }
+        withStyle(SpanStyle(color = body, fontFamily = Fonts.carved)) { append("H") }
+        withStyle(SpanStyle(color = body)) { append("ess") }
+    }
+    val style = TextStyle(fontFamily = Fonts.decorative, fontWeight = FontWeight.Bold, fontSize = 31.sp, letterSpacing = 1.5.sp)
+    @Composable
+    fun layer(text: androidx.compose.ui.text.AnnotatedString, dy: Float, blend: BlendMode?, alpha: Float) {
+        Text(
+            text, style = style, maxLines = 1, softWrap = false,
+            modifier = Modifier
+                .offset(y = dy.dp)
+                .drawWithContent {
+                    if (blend == null) { drawContent(); return@drawWithContent }
+                    drawIntoCanvas { it.saveLayer(androidx.compose.ui.geometry.Rect(Offset.Zero, size), Paint().apply { blendMode = blend; this.alpha = alpha }) }
+                    drawContent()
+                    drawIntoCanvas { it.restore() }
+                }
+                .alpha(if (blend == null) alpha else 1f),
+        )
+    }
+    Box(modifier.padding(horizontal = 20.dp), contentAlignment = Alignment.Center) {
+        // The lit lower lip of each cut.
+        layer(words(Color.White.copy(alpha = if (dark) 0.16f else 0.9f)), 1.2f, null, reveal)
+        // The shadowed upper wall, just above.
+        layer(words(Color(0xFF3C2D19).copy(alpha = if (dark) 0.35f else 0.18f)), -0.7f, BlendMode.Multiply, reveal)
+        // The floor of the cut: it tints the marble, veins and all.
+        layer(words(stone, gold), 0f, if (dark) BlendMode.Screen else BlendMode.Multiply, reveal)
     }
 }
 
@@ -163,13 +275,17 @@ private fun Header(modifier: Modifier = Modifier) {
                     withStyle(SpanStyle(fontStyle = FontStyle.Italic, color = Palette.gold)) { append("of") }
                     append(" Chess")
                 },
-                style = Type.title.copy(fontSize = 24.sp, fontWeight = FontWeight.Medium),
+                style = Type.title.copy(fontSize = 22.sp, fontWeight = FontWeight.Medium),
                 maxLines = 1,
                 modifier = Modifier.weight(1f).testTag("home-title"),
             )
-            HeaderNumber(Progress.rating?.toString() ?: "New", "Rating")
+            // As on the iPhone: Rating, your training rank (Pawn 1 to King 6), and Streak.
+            val context = LocalContext.current
+            val library = remember { com.chessgamekiller.app.learn.Library.get(context) }
+            val rank = library.course.ranks.indexOf(library.rank(com.chessgamekiller.app.learn.Training.xp)) + 1
+            HeaderNumber(Progress.rating?.let { "%,d".format(it) } ?: "New", "Rating")
             Hairline()
-            HeaderNumber("${Progress.wins}", "Wins")
+            HeaderNumber("${rank.coerceAtLeast(1)}", "Rank")
             Hairline()
             HeaderNumber("${Progress.streak}", "Streak")
         }
@@ -183,8 +299,8 @@ private fun Header(modifier: Modifier = Modifier) {
 @Composable
 private fun HeaderNumber(value: String, label: String) {
     Column(Modifier.width(52.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, style = Type.title.copy(fontSize = 18.sp, fontWeight = FontWeight.Normal), maxLines = 1)
-        Text(label.uppercase(), style = Type.small.copy(fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, color = Palette.gold))
+        Text(value, style = Type.title.copy(fontSize = 17.sp, fontWeight = FontWeight.Normal, fontFeatureSettings = "tnum"), maxLines = 1)
+        Text(label.uppercase(), style = Type.small.copy(fontSize = 7.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, color = Palette.gold))
     }
 }
 
@@ -424,7 +540,8 @@ private fun Tile(
 private fun HomeMusic() {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val on = Progress.musicOn
+    // It waits while the opening or a film covers the app.
+    val on = Progress.musicOn && !com.chessgamekiller.app.show.Show.covering
     DisposableEffect(on) {
         if (!on) return@DisposableEffect onDispose { }
         val player = runCatching { MediaPlayer.create(context, R.raw.music_home) }.getOrNull()
@@ -461,7 +578,7 @@ private fun BottomBar(tab: TabKind, onTab: (TabKind) -> Unit, analyze: () -> Uni
                 .shadow(16.dp, bar, ambientColor = Color.Black.copy(alpha = 0.4f), spotColor = Color.Black.copy(alpha = 0.4f))
                 .clip(bar)
                 .background(Palette.bar)
-                .border(0.8.dp, Brush.verticalGradient(listOf(Palette.gold.copy(alpha = 0.55f), Palette.gold.copy(alpha = 0.15f))), bar)
+                .border(com.chessgamekiller.app.ui.Polish.width(com.chessgamekiller.app.ui.Edge.GLASS), com.chessgamekiller.app.ui.Polish.edge(com.chessgamekiller.app.ui.Edge.GLASS), bar)
                 .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -487,7 +604,7 @@ private fun BottomBar(tab: TabKind, onTab: (TabKind) -> Unit, analyze: () -> Uni
                 .shadow(12.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.4f), spotColor = Color.Black.copy(alpha = 0.4f))
                 .clip(CircleShape)
                 .background(Palette.bar)
-                .border(1.dp, Brush.verticalGradient(listOf(Palette.gold.copy(alpha = 0.8f), Palette.gold.copy(alpha = 0.25f))), CircleShape)
+                .border(com.chessgamekiller.app.ui.Polish.width(com.chessgamekiller.app.ui.Edge.GLASS), com.chessgamekiller.app.ui.Polish.edge(com.chessgamekiller.app.ui.Edge.GLASS), CircleShape)
                 .clickable(onClick = analyze)
                 .testTag("bar-analyze"),
             horizontalAlignment = Alignment.CenterHorizontally,
