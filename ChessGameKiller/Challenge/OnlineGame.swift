@@ -971,11 +971,35 @@ final class OnlineGame {
         return true
     }
 
+    /// The Last move button on the desk (Alex's pick L2, 2026-12-03): the board steps one move
+    /// back and the last move plays again, with its sound, either side's.
+    var canReplayLastMove: Bool {
+        guard phase == .playing || phase == .over, let state, !state.moves.isEmpty else { return false }
+        return pending == nil && held == nil && boardMoves == state.moves
+    }
+
+    func replayLastMove() {
+        guard isActive, replayMoves == nil, canReplayLastMove, let target = state?.moves else { return }
+        let scratch = GameModel()
+        guard target.dropLast().allSatisfy({ scratch.playEngineMove($0) }),
+              let before = Position(fen: scratch.fen) else { return }
+        let game = match.game
+        if game.pendingPromotion != nil { game.undo() }
+        game.newGame(from: before)
+        boardMoves = Array(target.dropLast())
+        boardBase = boardMoves.count
+        replayMoves = target
+        startReplay(after: Self.lastMovePause)
+    }
+
+    /// How long the board rests one move back before the Last move plays again.
+    static let lastMovePause: Duration = .milliseconds(350)
+
     /// Plays the friend's move out once the game is on screen and the board has had a moment.
-    private func startReplay() {
+    private func startReplay(after pause: Duration = OnlineGame.replayPause) {
         guard isActive, replayTask == nil, replayMoves != nil else { return }
         replayTask = Task { [weak self] in
-            try? await Task.sleep(for: Self.replayPause)
+            try? await Task.sleep(for: pause)
             guard !Task.isCancelled else { return }
             self?.playReplay()
         }

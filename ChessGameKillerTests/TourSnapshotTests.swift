@@ -14,7 +14,7 @@ import XCTest
 final class TourSnapshotTests: XCTestCase {
     private let theme = BoardTheme.named(.gilded)
     /// Leo stays quiet while the lesson is pictured.
-    private static let keys = ["coachVoiceMuted", PieceSet.storageKey, "boardTheme"]
+    private static let keys = ["coachVoiceMuted", PieceSet.storageKey, "boardTheme", BoardTilt.storageKey]
     private var saved: [Any?] = []
 
     override func setUp() async throws {
@@ -32,10 +32,11 @@ final class TourSnapshotTests: XCTestCase {
         try await super.tearDown()
     }
 
-    /// A game against a friend in the Rich finish (Alex's pick B, 2026-11-27): marble, gilded player
-    /// cards with a glow on the side to move, gold crests, a gold rim on the flat board, the moves
-    /// on glass and the dock's gold coins with Chat; then a message from the friend popping over
-    /// their line with the dot on Chat, and the chat panel.
+    /// A game against a friend on the Writing Desk (Alex's pick L2 "Seals and Gold", 2026-12-03):
+    /// the friend on the marble above the board with the gold quill on their move, and below it the
+    /// leather desk with the letter, you, the Tilted / Flat switch, the moves with Last move and the
+    /// four keys; then a new letter from the friend under a red wax seal, the seal broken open with
+    /// the quick answers, the same desk with the board flat, and the chat panel.
     func testAFriendGame() throws {
         var state = FriendGameState.sample(moves: ["d2d4", "d7d5", "e2e4"], clock: nil, white: "Alex", black: "Chris")
         state.knowsChat = true
@@ -63,12 +64,21 @@ final class TourSnapshotTests: XCTestCase {
         RunLoop.main.run(until: Date().addingTimeInterval(1))
         XCTAssertEqual(game.bubbles[.black]?.text, "Ooh, a gambit?")
         XCTAssertEqual(game.unreadChat, 1)
-        try save(window, "tour-friend-game-2-chat-bubble")
+        try save(window, "tour-friend-game-2-sealed-letter")
+        // A tap on the seal opens the letter: the words and three quick answers.
+        game.markChatRead()
+        RunLoop.main.run(until: Date().addingTimeInterval(1))
+        XCTAssertEqual(game.unreadChat, 0)
+        try save(window, "tour-friend-game-3-open-letter")
+        // The same desk with the board seen from straight above.
+        UserDefaults.standard.set(BoardTilt.flat.rawValue, forKey: BoardTilt.storageKey)
+        RunLoop.main.run(until: Date().addingTimeInterval(2))
+        try save(window, "tour-friend-game-4-flat")
         window.isHidden = true
 
         // The panel the coin opens.
         let panel = try show(FriendChatSheet(game: game, theme: theme).screenScheme(theme), wait: 2)
-        try save(panel, "tour-friend-game-3-chat-panel")
+        try save(panel, "tour-friend-game-5-chat-panel")
         panel.isHidden = true
     }
 

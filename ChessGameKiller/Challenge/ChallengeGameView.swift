@@ -2,8 +2,9 @@ import ChessKit
 import SwiftUI
 import UIKit
 
-/// A friend game: the friend above the board and you below it, as in the app's executive look,
-/// under a slim glass bar and over a glass dock (Offer draw, Resign, Flip). Before the friend joins
+/// A friend game, laid out as the Writing Desk (Alex's pick L2 "Seals and Gold", 2026-12-03): the
+/// friend on the marble above the board, and below it a dark leather desk with the friend's
+/// letter, you, the moves, the Tilted / Flat switch and four keys (Draw, Resign, Chat, Flip). Before the friend joins
 /// it is the lobby, waiting with the code; once over, the end card with Rematch.
 /// No hints, no coach, no analysis and no undo: a fair game.
 struct ChallengeGameView: View {
@@ -28,9 +29,13 @@ struct ChallengeGameView: View {
         var id: Self { self }
     }
 
-    private static let spacing: CGFloat = 12
-    private static let plateHeight: CGFloat = 58
-    private static let ribbonHeight: CGFloat = 32
+    private static let spacing: CGFloat = 10
+    private static let plateHeight: CGFloat = 50
+    private static let ribbonHeight: CGFloat = 30
+    /// The friend's letter on the desk.
+    private static let letterHeight: CGFloat = 84
+    /// From the board's foot to the first thing on the desk: the desk's edge sits in between.
+    private static let deskRoom: CGFloat = 22
     /// As on the game screen: the board stops growing here, and so does the column around it.
     private static let maxBoardSide: CGFloat = 680
 
@@ -72,16 +77,36 @@ struct ChallengeGameView: View {
         .overlay(alignment: .top) {
             notices
         }
-        .background {
-            FriendMarble(theme: theme)
-        }
         .safeAreaInset(edge: .top, spacing: 8) {
             topBar
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             foot
         }
+        .backgroundPreferenceValue(FriendDeskTop.self) { anchor in
+            // The leather desk, from just above the letter down past the keys to the screen's foot.
+            GeometryReader { geo in
+                if let anchor, game.phase != .loading {
+                    FriendDeskPanel(turn: deskTurn)
+                        .padding(.top, max(0, geo[anchor].minY - Self.deskRoom * 0.7))
+                        .transition(.opacity)
+                }
+            }
+            .ignoresSafeArea(edges: .bottom)
+        }
+        .background {
+            FriendMarble(theme: theme)
+        }
     }
+
+    /// Whose move it is, seen from the desk (the side at the bottom of the board).
+    private var deskTurn: FriendDeskTurn {
+        guard game.phase == .playing, let turn = game.state?.turn else { return .none }
+        return turn == topSeat.opposite ? .mine : .theirs
+    }
+
+    /// The letter shows once chat is on offer: the friend has sat down and the server keeps chat.
+    private var showsLetter: Bool { game.canChat }
 
     /// A warning buzz with a notice that matters, such as a screenshot.
     private func warningBuzz(_ old: Int?, _ new: Int?) -> Bool {
@@ -107,7 +132,8 @@ struct ChallengeGameView: View {
 
     private func layout(in size: CGSize) -> some View {
         let aspect = BoardView.aspect(theme, setting: sculpted3D, framing: tilt.framing)
-        let spare = size.height - Self.plateHeight * 2 - Self.ribbonHeight - Self.spacing * 5
+        let letter = showsLetter ? Self.letterHeight + Self.spacing : 0
+        let spare = size.height - Self.plateHeight * 2 - Self.ribbonHeight - letter - Self.deskRoom - Self.spacing * 4
         let width = max(0, min(size.width, spare * aspect, Self.maxBoardSide))
         // The block sits high, under the bar, rather than floating in the middle with a gap
         // above it: a quarter of what is left goes above it, the rest below (Alex's pick B Rich,
@@ -128,42 +154,75 @@ struct ChallengeGameView: View {
                         FriendBoardRim()
                     }
                 }
-            FriendPlate(game: game, seat: topSeat.opposite, theme: theme)
-                .frame(height: Self.plateHeight)
-                // Confirm moves: while a move waits, the gold Play bar stands in the plate's place.
-                .opacity(game.held == nil ? 1 : 0)
-                .accessibilityHidden(game.held != nil)
-                .overlay {
-                    if let held = game.held, game.phase == .playing {
-                        // Your clock still runs while the move waits, so it stays in sight beside
-                        // the bar (Alex's pick 7A, screen review 2026-11-19).
-                        HStack(spacing: 10) {
-                            PlayMoveBar(san: held.san, theme: theme,
-                                        play: { game.playHeld() }, takeBack: { game.takeBackHeld() })
-                            if game.clock != nil {
-                                FriendClockBox(game: game, seat: game.seat, theme: theme)
-                                    .fixedSize()
-                            }
-                        }
-                        .padding(.horizontal, 4)
-                        .transition(.opacity.combined(with: .scale(scale: 0.96)))
-                    }
-                }
-                .animation(.snappy(duration: 0.25), value: game.held)
-            HStack(spacing: 8) {
-                // The moves on their own glass, as in a rival game.
-                MoveRibbon(moves: game.ribbon, theme: theme)
-                    .padding(.horizontal, 14)
-                    .frame(maxHeight: .infinity)
-                    .glassPane(Capsule())
-                BoardViewSwitch(theme: theme)
-            }
-            .frame(height: Self.ribbonHeight)
+            desk
+                .anchorPreference(key: FriendDeskTop.self, value: .bounds) { $0 }
+                .padding(.top, Self.deskRoom)
             Spacer(minLength: 0)
         }
         .frame(maxWidth: Self.maxBoardSide)
         .frame(maxWidth: .infinity)
         .animation(.snappy(duration: 0.45), value: topSeat)
+        .animation(.snappy(duration: 0.35), value: showsLetter)
+    }
+
+    /// What lies on the desk above the keys: the friend's letter, you (with the Tilted / Flat
+    /// switch), and the moves with Last move. Always drawn for the dark leather.
+    private var desk: some View {
+        VStack(spacing: Self.spacing) {
+            if showsLetter {
+                FriendLetter(game: game, theme: theme) { chatting = true }
+                    .frame(height: Self.letterHeight)
+                    .padding(.horizontal, 4)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+            HStack(spacing: 8) {
+                bottomPlate
+                // A game with a clock keeps its time box on this line, so the switch moves down
+                // to the moves.
+                if game.clock == nil {
+                    BoardViewSwitch(theme: theme, gilded: true)
+                }
+            }
+            .frame(height: Self.plateHeight)
+            HStack(spacing: 8) {
+                MoveRibbon(moves: game.ribbon, theme: theme)
+                    .padding(.leading, 6)
+                    .frame(maxHeight: .infinity)
+                FriendLastMoveButton(enabled: game.canReplayLastMove) {
+                    game.replayLastMove()
+                }
+                if game.clock != nil {
+                    BoardViewSwitch(theme: theme, gilded: true)
+                }
+            }
+            .frame(height: Self.ribbonHeight)
+        }
+        .padding(.horizontal, 6)
+        .environment(\.colorScheme, .dark)
+    }
+
+    private var bottomPlate: some View {
+        FriendPlate(game: game, seat: topSeat.opposite, theme: theme)
+            // Confirm moves: while a move waits, the gold Play bar stands in the plate's place.
+            .opacity(game.held == nil ? 1 : 0)
+            .accessibilityHidden(game.held != nil)
+            .overlay {
+                if let held = game.held, game.phase == .playing {
+                    // Your clock still runs while the move waits, so it stays in sight beside
+                    // the bar (Alex's pick 7A, screen review 2026-11-19).
+                    HStack(spacing: 10) {
+                        PlayMoveBar(san: held.san, theme: theme,
+                                    play: { game.playHeld() }, takeBack: { game.takeBackHeld() })
+                        if game.clock != nil {
+                            FriendClockBox(game: game, seat: game.seat, theme: theme)
+                                .fixedSize()
+                        }
+                    }
+                    .padding(.horizontal, 4)
+                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                }
+            }
+            .animation(.snappy(duration: 0.25), value: game.held)
     }
 
     private var loading: some View {
@@ -213,7 +272,7 @@ struct ChallengeGameView: View {
     // MARK: The bar across the top
 
     private var topBar: some View {
-        ChallengeTopBar(title: game.title, detail: connectionDetail, theme: theme, close: close) {
+        FriendTopBar(pace: game.paceLabel, title: game.title, detail: connectionDetail, close: close) {
             // The invite links only while the friend hasn't come, and no Flip: it is in the dock,
             // as in a rival game (Alex's pick 11A, screen review 2026-11-19).
             if game.phase == .waiting || game.canReport || canSave {
@@ -407,8 +466,9 @@ struct ChallengeGameView: View {
             .animation(.spring(response: 0.42, dampingFraction: 0.86), value: game.phase)
     }
 
+    /// The four keys at the foot of the desk.
     private var dock: some View {
-        HStack(spacing: 0) {
+        HStack(spacing: 8) {
             FriendDockButton(title: drawTitle, symbol: "equal", isOn: game.drawOfferedByMe, theme: theme) {
                 Task {
                     if game.drawOfferedToMe { await game.acceptDraw() } else { await game.offerDraw() }
@@ -421,29 +481,27 @@ struct ChallengeGameView: View {
             .disabled(game.sending != nil)
             // Chat took React's place (Alex's pick, 2026-11-27). The dot means new words from the friend.
             if game.canChat {
-                FriendDockButton(title: "Chat", symbol: "bubble.left.and.text.bubble.right", isOn: chatting,
+                FriendDockButton(title: "Chat", symbol: "envelope", isOn: chatting,
                                  dot: game.unreadChat > 0, theme: theme) {
                     chatting = true
                 }
                 .accessibilityValue(game.unreadChat > 0 ? "\(game.unreadChat) new" : "")
             }
-            FriendDockButton(title: "Flip", symbol: "arrow.triangle.2.circlepath", theme: theme) {
+            FriendDockButton(title: "Flip", symbol: "arrow.up.arrow.down", theme: theme) {
                 withAnimation(.snappy) { game.match.flipBoard() }
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .challengeGlass(Capsule(style: .continuous))
-        .frame(maxWidth: 520)
-        .padding(.horizontal, 16)
-        .padding(.top, 6)
+        .frame(maxWidth: Self.maxBoardSide)
+        .padding(.horizontal, 18)
+        .padding(.top, 8)
         .padding(.bottom, 6)
+        .environment(\.colorScheme, .dark)
     }
 
     private var drawTitle: String {
-        if game.drawOfferedByMe { return "Draw offered" }
-        if game.drawOfferedToMe { return "Accept the draw" }
-        return "Offer a draw"
+        if game.drawOfferedByMe { return "Offered" }
+        if game.drawOfferedToMe { return "Accept draw" }
+        return "Draw"
     }
 
     private var drawBanner: some View {
@@ -911,6 +969,8 @@ struct FriendPlate: View {
     let seat: FriendSeat
     let theme: BoardTheme
 
+    @Environment(\.colorScheme) private var scheme
+
     private var isMe: Bool { seat == game.seat }
     private var color: Piece.Color { seat.color }
     private var accent: Color { theme.challengeAccent }
@@ -918,42 +978,52 @@ struct FriendPlate: View {
     var body: some View {
         HStack(spacing: 12) {
             avatar
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                .overlay {
+                    // The side to move: a fine gold ring round its coin.
+                    if isActive {
+                        Circle()
+                            .strokeBorder(Polish.goldCatch(dark: true), lineWidth: 1.5)
+                            .padding(-3)
+                            .shadow(color: Polish.goldBase(dark: true).opacity(0.8), radius: 6)
+                            .transition(.opacity)
+                    }
+                }
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 7) {
                     Text(name)
-                        .font(theme.challengeFont(16, .semibold))
+                        .font(.custom("Cinzel-Bold", size: 17, relativeTo: .headline))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                     if let rating {
                         Text(rating)
                             .font(theme.challengeFont(13, .medium).monospacedDigit())
                             .foregroundStyle(.secondary)
                             .accessibilityLabel("rated \(rating)")
                     }
+                    // The pieces this side has won, like small trophies beside the name.
+                    FriendCaptures(game: game, theme: theme, by: color)
                 }
                 status
             }
-            Spacer(minLength: 8)
+            Spacer(minLength: 6)
+            // The gold quill lies beside whoever has to move (Alex's pick L2, 2026-12-03).
+            if isActive {
+                FriendQuill()
+                    .transition(.scale(scale: 0.5, anchor: .bottomLeading).combined(with: .opacity))
+            }
             if game.clock != nil, game.phase != .waiting || isMe {
                 FriendClockBox(game: game, seat: seat, theme: theme)
             } else if game.days != nil, game.phase == .playing, game.state?.turn == seat {
                 FriendDaysBox(game: game, seat: seat, theme: theme)
             }
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 6)
         .frame(maxHeight: .infinity)
-        // Each player on a gilded card, as in a rival game; the side to move glows
-        // (Alex's pick B Rich, 2026-11-27).
-        .glassPane(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay {
-            if isActive {
-                PolishedEdge(shape: RoundedRectangle(cornerRadius: 18, style: .continuous), edge: .lit)
-                    .transition(.opacity)
-            }
-        }
         .overlay(alignment: .topTrailing) {
-            // A new chat message (or an older friend's quick bubble), popping up over its line.
-            if let bubble = game.bubbles[seat] {
+            // An older server's quick bubble over its line. With chat, the friend's words arrive
+            // as the letter on the desk instead.
+            if !game.canChat, let bubble = game.bubbles[seat] {
                 FriendBubbleLabel(text: bubble.text, emoji: bubble.reaction?.emoji, theme: theme)
                     .id(bubble.id)
                     .offset(x: -14, y: -18)
@@ -1033,20 +1103,14 @@ struct FriendPlate: View {
                         .transition(.scale.combined(with: .opacity))
                 }
                 if isActive && !inCheck {
-                    // Whose move it is, on a small gold pill.
+                    // Whose move it is, written in a fine italic hand.
                     Text(statusText)
-                        .font(theme.challengeFont(11.5, .semibold))
-                        .foregroundStyle(Color(hex: 0x2A1C08))
+                        .font(.custom("CormorantGaramond-MediumItalic", size: 16, relativeTo: .subheadline))
+                        .foregroundStyle(Polish.goldInk(dark: scheme == .dark))
                         .lineLimit(1)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 3)
-                        .background {
-                            Capsule().fill(LinearGradient(colors: [Color(hex: 0xEDCB82), Color(hex: 0xC49543)],
-                                                          startPoint: .top, endPoint: .bottom))
-                        }
-                        .shadow(color: Color(hex: 0xD9AE5A).opacity(0.45), radius: 5)
+                        .minimumScaleFactor(0.85)
                         .layoutPriority(1)
-                        .transition(.scale.combined(with: .opacity))
+                        .transition(.opacity)
                 } else {
                     Text(statusText)
                         .font(theme.challengeFont(12.5, .regular))
@@ -1055,7 +1119,6 @@ struct FriendPlate: View {
                         .minimumScaleFactor(0.85)
                         .layoutPriority(1)
                 }
-                FriendCaptures(game: game, theme: theme, by: color)
             }
         }
     }
@@ -1068,7 +1131,7 @@ struct FriendPlate: View {
         }
         if isMe, game.phase == .playing, game.isSendingSlowly { return "Sending your move…" }
         if inCheck { return isMe ? "Your king is in check" : "King in check" }
-        if isActive { return isMe ? "Your move" : "To move" }
+        if isActive { return isMe ? "Your move" : "is thinking of a move…" }
         if !isMe, game.phase == .playing, !game.isOnline(seat) { return "Offline" }
         return seat.name
     }
@@ -1306,19 +1369,12 @@ private struct FriendDockButton: View {
                 taps += 1
                 action()
             } label: {
-                VStack(spacing: 4) {
-                    FriendCoin(symbol: symbol, lit: isOn == true)
-                        .overlay(alignment: .topTrailing) { if dot { FriendDot().offset(x: 3, y: -2) } }
-                        .animation(.spring(response: 0.3, dampingFraction: 0.6), value: dot)
-                    Text(title)
-                        .font(.app(.caption2, weight: .medium))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                        .foregroundStyle(Color.primary.opacity(0.8))
-                }
-                .opacity(isEnabled ? 1 : 0.5)
-                .frame(maxWidth: .infinity, minHeight: 48)
-                .contentShape(Rectangle())
+                // A key on the Writing Desk (Alex's pick L2, 2026-12-03).
+                FriendDeskKey(title: title, symbol: symbol, lit: isOn == true)
+                    .overlay(alignment: .topTrailing) { if dot { FriendDot().offset(x: 4, y: -4) } }
+                    .animation(.spring(response: 0.3, dampingFraction: 0.6), value: dot)
+                    .opacity(isEnabled ? 1 : 0.5)
+                    .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
             .buttonStyle(ChallengePressStyle())
             .sensoryFeedback(.impact(weight: .light), trigger: taps) { _, _ in hapticsOn }
@@ -1327,35 +1383,6 @@ private struct FriendDockButton: View {
             .accessibilityAddTraits(isOn == nil ? [] : .isToggle)
             .accessibilityShowsLargeContentViewer()
         }
-    }
-}
-
-/// The coin a dock icon sits in: dark espresso, a gold rim, the icon in gold. Lit, it fills with gold.
-private struct FriendCoin: View {
-    let symbol: String
-    var lit = false
-
-    private static let size: CGFloat = 34
-
-    var body: some View {
-        let rim = LinearGradient(colors: [Polish.goldCatch(dark: false), Polish.goldBase(dark: false), Polish.goldDeep(dark: false)],
-                                 startPoint: .topLeading, endPoint: .bottomTrailing)
-        Image(systemName: symbol)
-            .font(.system(size: 14.5, weight: .semibold))
-            .foregroundStyle(lit ? Color(hex: 0x2A1C08) : Polish.goldBase(dark: true))
-            .frame(width: Self.size, height: Self.size)
-            .background {
-                if lit {
-                    Circle().fill(LinearGradient(colors: [Color(hex: 0xEDCB82), Color(hex: 0xC49543)],
-                                                 startPoint: .top, endPoint: .bottom))
-                } else {
-                    Circle().fill(RadialGradient(colors: [Color(hex: 0x3A2A18), Color(hex: 0x120C06)],
-                                                 center: UnitPoint(x: 0.35, y: 0.3), startRadius: 0, endRadius: Self.size * 0.7))
-                }
-            }
-            .overlay { Circle().strokeBorder(rim, lineWidth: 1.25) }
-            .shadow(color: .black.opacity(0.2), radius: 3, y: 2)
-            .animation(.snappy(duration: 0.25), value: lit)
     }
 }
 
