@@ -1,5 +1,6 @@
 import ChessKit
 import SwiftUI
+import UIKit
 
 /// The Aurora home (Alex's pick, 2026-11-07: "Spotlight" with "Bento" tiles). Your game is the
 /// hero: a clean flat board (the Gilded board with the app's cut-out pieces) under one serif
@@ -1461,12 +1462,22 @@ struct HomeAuroraCarving: View {
     private var gold: Color { palette.dark ? Color(hex: 0xD9A856) : Color(hex: 0xD9A24A) }
     private var floorBlend: BlendMode { palette.dark ? .screen : .multiply }
 
+    /// Whether both Cinzels are there to draw with. When iOS can't hand them over (Alex's phone,
+    /// 2026-12-05: every custom face fell back to the system's sans), the plain-Cinzel capital H
+    /// becomes a full-height sans H and the name reads "Beauty of CHess", so then it's spelled plainly.
+    static var cinzelLoaded: Bool {
+        UIFont(name: fontName, size: 12) != nil && UIFont(name: plainFontName, size: 12) != nil
+    }
+
     private func words(_ body: AnyShapeStyle, of: AnyShapeStyle) -> Text {
-        Text("Beauty ").font(font).foregroundStyle(body)
+        let chess: Text = Self.cinzelLoaded
+            ? Text(" C").font(font).foregroundStyle(body)
+                + Text("H").font(plain).foregroundStyle(body)
+                + Text("ess").font(font).foregroundStyle(body)
+            : Text(" Chess").font(font).foregroundStyle(body)
+        return Text("Beauty ").font(font).foregroundStyle(body)
             + Text("of").font(font).foregroundStyle(of)
-            + Text(" C").font(font).foregroundStyle(body)
-            + Text("H").font(plain).foregroundStyle(body)
-            + Text("ess").font(font).foregroundStyle(body)
+            + chess
     }
 
     private func words(_ style: some ShapeStyle) -> Text {
