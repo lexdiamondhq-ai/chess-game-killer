@@ -143,14 +143,18 @@ struct ChallengeGameView: View {
         .animation(.snappy(duration: 0.45), value: topSeat)
     }
 
-    /// Move ribbon and the 3D / 2D view switch on clean porcelain capsules. The round replay
-    /// button that sat between them is gone (Alex, 2026-12-05).
+    /// Move ribbon, Last Move replay, and the 3D / 2D view switch on clean porcelain capsules.
     private var moveStrip: some View {
         HStack(spacing: 8) {
             MoveRibbon(moves: game.ribbon, theme: theme)
                 .padding(.horizontal, 14)
                 .frame(maxHeight: .infinity)
                 .background { FriendPorcelainSurface(shape: Capsule()) }
+            if game.canReplayLastMove {
+                FriendLastMoveButton(enabled: true) {
+                    game.replayLastMove()
+                }
+            }
             BoardViewSwitch(theme: theme, gilded: false)
         }
     }
