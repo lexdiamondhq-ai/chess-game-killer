@@ -1,10 +1,10 @@
 import ChessKit
 import SwiftUI
 
-/// A different famous game each day, its finish playing itself out on a small board on
-/// Today: the Opera Game's queen sacrifice, the Immortal Game's mate, Fischer's Game of the
-/// Century. A tap opens the Famous Games player, which plays it from move 1 while Leo tells
-/// its story; from there it can go to Analyze.
+/// A different famous game each day, its finish playing itself out on Home: the Opera Game's
+/// queen sacrifice, the Immortal Game's mate, Fischer's Game of the Century. A tap opens the
+/// Famous Games player, which plays it from move 1 while Leo tells its story; from there it
+/// can go to Analyze.
 struct HomeMasterpiece: Equatable {
     let game: ClassicGame
     /// The position the finish starts from, then the one after each move of it.
@@ -102,108 +102,5 @@ struct HomeMasterpiece: Equatable {
     private static func surname(_ name: String) -> String {
         if name.contains("&") || name.contains("Deep Blue") { return name }
         return name.split(separator: " ").last.map(String.init) ?? name
-    }
-}
-
-/// Today's masterpiece as a tile: the finish plays on a small board, a move every beat, then
-/// holds on the final position and begins again.
-struct HomeMasterpieceTile: View {
-    let masterpiece: HomeMasterpiece
-    let tone: HomeTone
-    let pieceTheme: BoardTheme
-    let open: (String) -> Void
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @ScaledMetric(relativeTo: .body) private var boardSize: CGFloat = 112
-    /// Which frame is on the board.
-    @State private var frame = 0
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: HomeMetrics.tileRadius, style: .continuous)
-        Button { open(masterpiece.frames[0]) } label: {
-            HStack(alignment: .center, spacing: 14) {
-                board
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Masterpiece of the day")
-                        .font(.app(.caption, weight: .semibold))
-                        .foregroundStyle(tone.metal)
-                    Text(masterpiece.title)
-                        .font(.app(.headline))
-                        .foregroundStyle(tone.ink)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.85)
-                    Text(masterpiece.players)
-                        .font(.app(.footnote))
-                        .foregroundStyle(tone.ink2)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                    Text(masterpiece.story)
-                        .font(.app(.footnote))
-                        .foregroundStyle(tone.ink2)
-                        .lineLimit(3)
-                        .fixedSize(horizontal: false, vertical: true)
-                    HStack(spacing: 4) {
-                        Text("Play it through")
-                        Image(systemName: "chevron.forward")
-                            .font(.app(.caption2, weight: .bold))
-                    }
-                    .font(.app(.footnote, weight: .semibold))
-                    .foregroundStyle(tone.metal)
-                    .padding(.top, 2)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .padding(14)
-            .background(alignment: .topLeading) {
-                HomeTileGlow(color: tone.metal, strength: 0.28)
-                    .offset(x: -50, y: -60)
-            }
-            .clipShape(shape)
-            .homePane(shape, tone: tone)
-            .contentShape(shape)
-        }
-        .buttonStyle(HomeLiftStyle(tone: tone))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Masterpiece of the day: \(masterpiece.title)")
-        .accessibilityValue("\(masterpiece.players). \(masterpiece.story)")
-        .accessibilityHint("Opens its finish in Analyze, to play through")
-        .accessibilityAddTraits(.isButton)
-        .task(id: masterpiece.game.id) { await play() }
-    }
-
-    private var board: some View {
-        let size: CGFloat = min(boardSize, 140)
-        let shown: Int = min(frame, masterpiece.frames.count - 1)
-        var marked: Set<Square> = []
-        if shown > 0, let squares = Notation.squares(of: masterpiece.moves[shown - 1]) {
-            marked = [squares.from, squares.to]
-        }
-        return HomeMiniBoard(fen: masterpiece.frames[shown], flipped: masterpiece.flipped, theme: pieceTheme,
-                             tone: tone, lit: true, marked: marked)
-            .frame(width: size, height: size)
-            .shadow(color: .black.opacity(0.3), radius: 10, y: 5)
-            .animation(.easeInOut(duration: 0.3), value: shown)
-    }
-
-    /// Plays the finish, holds the final position, and begins again; with reduced motion it
-    /// shows the final position and stays.
-    private func play() async {
-        let last: Int = masterpiece.frames.count - 1
-        guard !reduceMotion else {
-            frame = last
-            return
-        }
-        frame = 0
-        while !Task.isCancelled {
-            try? await Task.sleep(for: .seconds(frame == 0 ? 1.6 : 1.1))
-            if Task.isCancelled { return }
-            if frame >= last {
-                try? await Task.sleep(for: .seconds(2.4))
-                if Task.isCancelled { return }
-                frame = 0
-            } else {
-                frame += 1
-            }
-        }
     }
 }

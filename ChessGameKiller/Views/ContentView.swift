@@ -375,8 +375,8 @@ struct ContentView: View {
         router.cover?.coversMusic == true
             || router.sheet == .analyze
             || coach.presentedLesson != nil || coach.presentedSession != nil
-            // Opening film, welcome, and intro film: Home's strings rest under their audio.
-            || router.launchFilmActive || showingWelcome || showingIntroFilm
+            // Opening film, welcome, intro film, and rival-to-game curtain: Home's strings rest.
+            || router.launchFilmActive || showingWelcome || showingIntroFilm || filmCurtain
             // A game with a friend, a daily game or an online one has no music of its own:
             // neither Home's strings nor a rival's theme play on under it.
             || challenges?.isPresenting == true
@@ -535,8 +535,8 @@ struct ContentView: View {
     /// The game screen, watching the match for the coach and the clock.
     private var observed: some View {
         screens
-            // Switching between Neon and the executive look redraws everything in the new type.
-            .id(theme.glows)
+            // Switching between Neon and the executive look updates font design without destroying view identity.
+            .fontDesign(theme.glows ? .rounded : .default)
             .tint(theme.accent)
             .preferredColorScheme(windowScheme)
             .environment(training)

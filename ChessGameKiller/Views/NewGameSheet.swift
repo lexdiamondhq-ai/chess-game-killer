@@ -59,6 +59,7 @@ struct NewGameSheet: View {
     /// The army, for On the line. Absent in tests that draw the sheet without one.
     @Environment(ArmyStore.self) private var army: ArmyStore?
     @State private var scrolledLevel: MatchController.Level?
+    @State private var carouselReady = false
     @State private var openRow: MatchRow?
     @State private var confirmingForfeit = false
     /// The chosen rival's own page is open over the sheet.
@@ -527,7 +528,15 @@ struct NewGameSheet: View {
         .scrollClipDisabled()
         .safeAreaPadding(.horizontal, 20)
         .padding(.horizontal, -20)
+        .task {
+            let target = draftLevel
+            scrolledLevel = target
+            await Task.yield()
+            scrolledLevel = target
+            carouselReady = true
+        }
         .onChange(of: scrolledLevel) { _, scrolled in
+            guard carouselReady else { return }
             if let scrolled, scrolled != draftLevel {
                 withAnimation(.snappy) {
                     draftLevel = scrolled

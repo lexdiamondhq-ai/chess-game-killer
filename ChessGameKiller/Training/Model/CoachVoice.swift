@@ -130,16 +130,23 @@ final class CoachVoice: NSObject {
         let session = AVAudioSession.sharedInstance()
         try? session.setActive(false, options: .notifyOthersOnDeactivation)
         try? session.setCategory(.ambient, options: [.mixWithOthers])
+        let wasQuiet = SoundBoss.shared.score == .quiet
         SoundBoss.shared.voice(false)
-        Self.pickUpMusic()
+        if !wasQuiet || SoundBoss.shared.score == .quiet {
+            Self.pickUpMusic()
+        }
     }
+
+    private static var pickUpTask: Task<Void, Never>?
 
     /// Handing the sound back can stop the app's own music (a rival's theme, Home's strings)
     /// though its screen is still up: a moment later, whichever should be playing starts again
     /// (the sound boss knows which, and waits if the microphone has the sound by then).
     static func pickUpMusic() {
-        Task { @MainActor in
+        pickUpTask?.cancel()
+        pickUpTask = Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled else { return }
             SoundBoss.shared.pickUp()
         }
     }

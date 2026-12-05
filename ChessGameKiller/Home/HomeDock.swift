@@ -1,136 +1,7 @@
 import ChessKit
 import SwiftUI
 
-/// The glass dock at the foot of the home: four doors into the app, the same every day, and in
-/// the middle the jewel, a gold knight (HomeJewel). A tap on the jewel plays the game the board
-/// window shows, or resumes it; holding it opens the shortcuts above it (HomeShortcutsPanel).
-/// The doors never light up: they are doors, not tabs. Once the board window has scrolled away,
-/// the doors fold to their icons and the jewel opens into a gold bar with the game on it.
-struct HomeDock: View {
-    let tone: HomeTone
-    let upNext: HomeUpNext
-    /// The board window has scrolled out of sight.
-    let compact: Bool
-    /// The shortcuts are open: the jewel is drawn over the veil instead, wearing a cross.
-    let open: Bool
-    let actions: HomeActions
-    let openYou: () -> Void
-    let primary: () -> Void
-    let hold: () -> Void
-    /// Where the bar is, in the home's space, so the shortcuts rise from the jewel.
-    let placed: (CGRect) -> Void
-
-    @ScaledMetric(relativeTo: .body) private var icon: CGFloat = 25
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// The bar's width, for the jewel's share of it once the doors fold.
-    @State private var barWidth: CGFloat = 0
-
-    /// How far the jewel stands above the bar's middle at rest.
-    static let raise: CGFloat = 16
-    /// The bar's inset around the doors.
-    private static let inset: CGFloat = 6
-    /// A folded door: its icon alone, still a finger wide.
-    private static let foldedDoor: CGFloat = 44
-
-    private struct Door: Identifiable {
-        let title: String
-        let glyph: String
-        let hint: String
-        let action: () -> Void
-        var id: String { title }
-    }
-
-    /// Train wears the coach's capped pawn: the knight is the jewel's.
-    private var doors: [Door] {
-        [
-            Door(title: "Train", glyph: Glyphs.coach, hint: "Lessons with \(Coach.current.title) and the Grandmaster Room", action: actions.train),
-            Door(title: "Puzzles", glyph: Glyphs.puzzles, hint: "Rated puzzles and Puzzle Rush", action: actions.puzzles),
-            Door(title: "Analyze", glyph: Glyphs.analyze, hint: "Find the best move in any position", action: actions.analyze),
-            Door(title: "You", glyph: Glyphs.king, hint: "Your army, your games and Settings", action: openYou),
-        ]
-    }
-
-    /// The jewel's place between the doors: room for the round jewel at rest, and all the
-    /// folded doors leave once they fold.
-    private var slot: CGFloat {
-        guard compact else { return HomeJewel.size + 14 }
-        let left: CGFloat = barWidth - 2 * Self.inset - 4 * Self.foldedDoor
-        return max(left, HomeJewel.size)
-    }
-
-    var body: some View {
-        let doors = self.doors
-        let slot = self.slot
-        let lift: CGFloat = compact ? 0 : -Self.raise
-        HStack(spacing: 0) {
-            button(doors[0])
-            button(doors[1])
-            // The jewel's place: as wide as its slot and no taller than nothing, so the bar
-            // keeps the doors' height.
-            Color.clear
-                .frame(width: slot, height: 0)
-                .accessibilityHidden(true)
-            button(doors[2])
-            button(doors[3])
-        }
-        .padding(.horizontal, Self.inset)
-        .padding(.vertical, 4)
-        .frame(maxWidth: 500)
-        .onGeometryChange(for: CGRect.self) { proxy in
-            proxy.frame(in: .named(HomeView.root))
-        } action: { frame in
-            barWidth = frame.width
-            placed(frame)
-        }
-        .homePane(Capsule(), tone: tone, weight: .bar)
-        // Over the glass rather than in it, so the jewel stands proud of the bar, crisp.
-        .overlay {
-            HomeJewel(tone: tone, upNext: upNext, face: compact ? .folded : .rest,
-                      foldedWidth: slot - 8, tap: primary, hold: hold)
-                .offset(y: lift)
-                .opacity(open ? 0 : 1)
-                // Read first: it is the way to play.
-                .accessibilitySortPriority(1)
-        }
-        .accessibilityElement(children: .contain)
-        .padding(.top, Self.raise)
-        .padding(.horizontal, 16)
-        .padding(.bottom, 6)
-        .frame(maxWidth: .infinity)
-        .animation(reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.42, dampingFraction: 0.86), value: compact)
-        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-    }
-
-    private func button(_ door: Door) -> some View {
-        Button(action: door.action) {
-            VStack(spacing: 3) {
-                Glyph(name: door.glyph, size: icon)
-                if !compact {
-                    Text(door.title)
-                        .font(.app(.caption2, weight: .medium))
-                        .lineLimit(1)
-                        .fixedSize()
-                }
-            }
-            .foregroundStyle(tone.ink)
-            .frame(minWidth: Self.foldedDoor, maxWidth: compact ? Self.foldedDoor : .infinity, minHeight: compact ? 48 : 56)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(HomePressStyle())
-        .accessibilityLabel(door.title)
-        .accessibilityHint(door.hint)
-        .accessibilityShowsLargeContentViewer {
-            Glyph(name: door.glyph, size: icon)
-            Text(door.title)
-        }
-    }
-}
-
-/// The jewel in the middle of the dock: a gold knight. A tap plays the game the board window
-/// shows, or resumes the one under way; held, it opens the shortcuts. At rest it is round and
-/// stands proud of the bar. Once the window has scrolled away it opens into a gold bar with the
-/// game on it ("Resume", "Your move · 4:12"), so the way to play rides along down the page.
-/// With the shortcuts open it wears a cross and closes them.
+/// The jewel in the middle of the dock: a gold knight.
 struct HomeJewel: View {
     enum Face: Equatable {
         case rest, folded, open
@@ -487,7 +358,7 @@ struct HomeShortcutsPanel: View {
     var armyNote: String? = nil
 
     @AccessibilityFocusState private var titleFocused: Bool
-    @State private var drag: CGFloat = 0
+    @GestureState private var drag: CGFloat = 0
     @ScaledMetric(relativeTo: .caption2) private var orb: CGFloat = 46
 
     var body: some View {
@@ -536,14 +407,15 @@ struct HomeShortcutsPanel: View {
         .padding(.bottom, 12)
         .homePane(RoundedRectangle(cornerRadius: HomeMetrics.cardRadius, style: .continuous), tone: tone)
         .offset(y: drag)
+        .animation(.spring(response: 0.3, dampingFraction: 0.85), value: drag == 0)
         .gesture(DragGesture(minimumDistance: 8)
-            .onChanged { value in if asRooms { drag = max(0, value.translation.height) } }
+            .updating($drag) { value, state, _ in
+                if asRooms { state = max(0, value.translation.height) }
+            }
             .onEnded { value in
                 guard asRooms else { return }
                 if value.translation.height > 70 || value.predictedEndTranslation.height > 160 {
                     close()
-                } else {
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { drag = 0 }
                 }
             })
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
@@ -707,7 +579,7 @@ struct HomeYouPanel: View {
     var friendsLine = ""
 
     @AccessibilityFocusState private var titleFocused: Bool
-    @State private var drag: CGFloat = 0
+    @GestureState private var drag: CGFloat = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -751,13 +623,15 @@ struct HomeYouPanel: View {
         .padding(.bottom, 4)
         .homePane(RoundedRectangle(cornerRadius: HomeMetrics.cardRadius, style: .continuous), tone: tone)
         .offset(y: fromTop ? min(drag, 0) : max(drag, 0))
+        .animation(.spring(response: 0.3, dampingFraction: 0.85), value: drag == 0)
         .gesture(
             DragGesture(minimumDistance: 12)
-                .onChanged { drag = $0.translation.height }
+                .updating($drag) { value, state, _ in
+                    state = value.translation.height
+                }
                 .onEnded { value in
                     let away = fromTop ? value.predictedEndTranslation.height < -60 : value.predictedEndTranslation.height > 60
                     if away { close() }
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { drag = 0 }
                 }
         )
         .accessibilityElement(children: .contain)
@@ -770,98 +644,5 @@ struct HomeYouPanel: View {
     private func go(_ action: @escaping () -> Void) {
         close()
         action()
-    }
-}
-
-/// While the board is pulled down: a small glass tab under the status bar, a king in a ring
-/// that fills, and the word "You". Let go once the ring is full and the You panel opens.
-struct HomePullCue: View {
-    let scroll: HomeScroll
-    let tone: HomeTone
-    let threshold: CGFloat
-    let armed: Bool
-
-    var body: some View {
-        let pull = min(max(-scroll.y / threshold, 0), 1)
-        let full = pull >= 1 || armed
-        HStack(spacing: 7) {
-            ZStack {
-                Circle()
-                    .stroke(tone.ink.opacity(0.22), lineWidth: 1.5)
-                Circle()
-                    .trim(from: 0, to: pull)
-                    .stroke(tone.metal, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                Glyph(name: Glyphs.king, size: 14)
-                    .foregroundStyle(full ? tone.metal : tone.ink)
-            }
-            .frame(width: 26, height: 26)
-            Text("You")
-                .font(.app(.footnote, weight: .semibold))
-                .foregroundStyle(full ? tone.metal : tone.ink)
-        }
-        .padding(.leading, 5)
-        .padding(.trailing, 12)
-        .padding(.vertical, 4)
-        .homePane(Capsule(), tone: tone, weight: .bar)
-        .scaleEffect(0.8 + 0.2 * pull)
-        .opacity(Double(min(pull * 1.6, 1)))
-        .frame(maxWidth: .infinity)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-}
-
-/// Under the status bar once the page scrolls beneath it: the page dissolves into a soft
-/// frost, so text never runs under the clock.
-struct HomeTopEdge: View {
-    let scroll: HomeScroll
-    let tone: HomeTone
-    /// How far the page scrolls before cards reach the status bar.
-    let start: CGFloat
-    let height: CGFloat
-
-    var body: some View {
-        let shown = min(max((scroll.y - start) / 60, 0), 1)
-        ZStack {
-            Rectangle().fill(.ultraThinMaterial)
-            tone.canvas.opacity(0.74)
-        }
-        .mask {
-            LinearGradient(stops: [
-                .init(color: .black, location: 0),
-                .init(color: .black, location: 0.62),
-                .init(color: .clear, location: 1),
-            ], startPoint: .top, endPoint: .bottom)
-        }
-        .frame(height: height)
-        .frame(maxWidth: .infinity)
-        .opacity(Double(shown))
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-}
-
-/// Under the dock, and a little above it: the page dissolves into a soft frost before it
-/// reaches the dock, so no card is ever seen cut by the dock or carrying on beneath it.
-struct HomeBottomEdge: View {
-    let tone: HomeTone
-    /// How far above the dock the page starts to fade.
-    let fade: CGFloat
-
-    var body: some View {
-        ZStack {
-            Rectangle().fill(.ultraThinMaterial)
-            tone.canvas.opacity(0.8)
-        }
-        .mask {
-            VStack(spacing: 0) {
-                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
-                    .frame(height: fade)
-                Color.black
-            }
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 }

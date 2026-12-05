@@ -53,6 +53,8 @@ struct HomeTone {
     var ink: Color = HomeTone.warmWhite
     /// The scheme the home is drawn in, so the glass and the system's parts match.
     var scheme: ColorScheme = .dark
+    /// Which appearance mode produced this tone (Light, Middle stone, or Dark).
+    var mode: HomeToneMode = .dark
 
     static let warmWhite = Color(red: 0.965, green: 0.945, blue: 0.91)
 
@@ -106,13 +108,13 @@ struct HomeTone {
     private static func light(_ look: SculptedLook) -> HomeTone {
         switch look.name {
         case "Midnight":
-            return lit(canvas: 0xEEF3FA, smoke: 0xE2E9F3, metal: 0xA87A2E, ink: 0x14203D)
+            return lit(canvas: 0xEEF3FA, smoke: 0xE2E9F3, metal: 0xA87A2E, ink: 0x14203D, mode: .light)
         case "Bordeaux":
-            return lit(canvas: 0xFBF0EA, smoke: 0xF1E2DA, metal: 0xA8732A, ink: 0x2A1714)
+            return lit(canvas: 0xFBF0EA, smoke: 0xF1E2DA, metal: 0xA8732A, ink: 0x2A1714, mode: .light)
         case "Sculpted":
-            return lit(canvas: 0xF3F3F1, smoke: 0xE7E7E4, metal: 0x6E7078, ink: 0x16181C)
+            return lit(canvas: 0xF3F3F1, smoke: 0xE7E7E4, metal: 0x6E7078, ink: 0x16181C, mode: .light)
         default:
-            return lit(canvas: 0xFBF6EC, smoke: 0xF0E8DA, metal: 0xA87A2E, ink: 0x1B1A22)
+            return lit(canvas: 0xFBF6EC, smoke: 0xF0E8DA, metal: 0xA87A2E, ink: 0x1B1A22, mode: .light)
         }
     }
 
@@ -121,23 +123,23 @@ struct HomeTone {
     private static func middle(_ look: SculptedLook) -> HomeTone {
         switch look.name {
         case "Midnight":
-            return lit(canvas: 0xC9CFDD, smoke: 0xBCC3D3, metal: 0x8A6420, ink: 0x161D33, pool: 0xE3E7F0)
+            return lit(canvas: 0xC9CFDD, smoke: 0xBCC3D3, metal: 0x8A6420, ink: 0x161D33, pool: 0xE3E7F0, mode: .middle)
         case "Bordeaux":
-            return lit(canvas: 0xD8C8C2, smoke: 0xCDBBB4, metal: 0x8A5A22, ink: 0x2A1714, pool: 0xECE1DC)
+            return lit(canvas: 0xD8C8C2, smoke: 0xCDBBB4, metal: 0x8A5A22, ink: 0x2A1714, pool: 0xECE1DC, mode: .middle)
         case "Sculpted":
-            return lit(canvas: 0xCFD0CF, smoke: 0xC3C5C4, metal: 0x5E6068, ink: 0x16181C, pool: 0xE6E7E6)
+            return lit(canvas: 0xCFD0CF, smoke: 0xC3C5C4, metal: 0x5E6068, ink: 0x16181C, pool: 0xE6E7E6, mode: .middle)
         default:
-            return lit(canvas: 0xD9D0C2, smoke: 0xCEC4B4, metal: 0x8C6224, ink: 0x22201C, pool: 0xEEE7DB)
+            return lit(canvas: 0xD9D0C2, smoke: 0xCEC4B4, metal: 0x8C6224, ink: 0x22201C, pool: 0xEEE7DB, mode: .middle)
         }
     }
 
     /// A light room: the set's dark for the ink and the one solid button, the room's own
     /// color on that button.
     private static func lit(canvas: UInt32, smoke: UInt32, metal: UInt32, ink: UInt32,
-                            pool: UInt32 = 0xFFFFFF) -> HomeTone {
+                            pool: UInt32 = 0xFFFFFF, mode: HomeToneMode) -> HomeTone {
         HomeTone(canvas: Color(hex: canvas), smoke: Color(hex: smoke), pool: Color(hex: pool),
                  metal: Color(hex: metal), ivory: Color(hex: ink), onIvory: Color(hex: canvas),
-                 ink: Color(hex: ink), scheme: .light)
+                 ink: Color(hex: ink), scheme: .light, mode: mode)
     }
 }
 

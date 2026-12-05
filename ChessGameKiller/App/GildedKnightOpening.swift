@@ -73,6 +73,7 @@ struct GildedKnightOpening: View {
         .ignoresSafeArea()
         .opacity(cover)
         .contentShape(Rectangle())
+        .allowsHitTesting(!done)
         .onTapGesture { finish(after: Beat.skipLength) }
         .accessibilityHidden(true)
         .task { await play() }

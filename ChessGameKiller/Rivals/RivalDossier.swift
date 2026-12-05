@@ -84,12 +84,13 @@ struct GateShine: View {
     var still = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.weatherRests) private var rests
 
     /// One sweep in each stretch this long, in seconds.
     static let every: Double = 3.6
 
     var body: some View {
-        let paused = still || reduceMotion || scenePhase != .active
+        let paused = still || rests || reduceMotion || scenePhase != .active
         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: paused)) { timeline in
             let t = timeline.date.timeIntervalSinceReferenceDate
             let phase = paused ? 0.45 : (t.truncatingRemainder(dividingBy: Self.every)) / 1.6

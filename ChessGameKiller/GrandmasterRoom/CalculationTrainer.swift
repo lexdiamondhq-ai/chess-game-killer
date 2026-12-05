@@ -80,15 +80,32 @@ final class CalcRunner {
     func next() {
         from = nil
         let needed = depth + 1
+        let previousID = puzzle?.id
         var generator = SystemRandomNumberGenerator()
-        for window in [150, 300, 600, 3000] {
-            let pool = library.puzzles.filter {
-                $0.length >= needed && abs($0.rating - rating) <= window && !seen.contains($0.id)
+        func pick(avoiding excluded: Set<String>) -> LichessPuzzle? {
+            for window in [150, 300, 600, 3000] {
+                let pool = library.puzzles.filter {
+                    $0.length >= needed && abs($0.rating - rating) <= window && !excluded.contains($0.id)
+                }
+                if let picked = pool.randomElement(using: &generator) {
+                    return picked
+                }
             }
-            if let pick = pool.randomElement(using: &generator) {
-                puzzle = pick
-                seen.insert(pick.id)
-                break
+            return nil
+        }
+        if let found = pick(avoiding: seen) {
+            puzzle = found
+            seen.insert(found.id)
+        } else {
+            // Exhausted all unseen puzzles at this depth: recycle the deck without repeating
+            // the puzzle that was just solved (prevents infinite XP farming on one position).
+            seen.removeAll()
+            let avoid = previousID.map { Set([$0]) } ?? []
+            if let recycled = pick(avoiding: avoid) {
+                puzzle = recycled
+                seen.insert(recycled.id)
+            } else {
+                puzzle = nil
             }
         }
         phase = blindfold ? .memorize : .solving

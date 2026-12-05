@@ -266,27 +266,34 @@ struct FamousGameTheater: View {
     var body: some View {
         GeometryReader { geo in
             let side = max(200, min(geo.size.width - TrainingBoardView.sideRoom, geo.size.height - 330))
-            VStack(spacing: 12) {
+            VStack(spacing: 0) {
                 RoomHeader(title: game.title, subtitle: game.playedAt) { dismiss() }
-                TrainerBoard(game: player.board, theme: theme, side: side, flipped: game.hero == .black)
-                RoomMessage(text: player.story, tone: .coach, theme: theme)
-                    .padding(.horizontal, 16)
-                controls
-                    .padding(.horizontal, 16)
-                Text(player.index == 0 ? "Start" : "Move \((player.index + 1) / 2) of \((game.moves.count + 1) / 2)")
-                    .font(.app(.caption).monospacedDigit())
-                    .foregroundStyle(.secondary)
-                if let explore {
-                    Button {
-                        player.pause()
-                        explore(player.board.fen)
-                    } label: {
-                        Label("Explore in Analyze", systemImage: "magnifyingglass").frame(maxWidth: .infinity)
+                ScrollView {
+                    VStack(spacing: 12) {
+                        TrainerBoard(game: player.board, theme: theme, side: side, flipped: game.hero == .black)
+                        RoomMessage(text: player.story, tone: .coach, theme: theme)
+                            .padding(.horizontal, 16)
+                        controls
+                            .padding(.horizontal, 16)
+                        Text(player.index == 0 ? "Start" : "Move \((player.index + 1) / 2) of \((game.moves.count + 1) / 2)")
+                            .font(.app(.caption).monospacedDigit())
+                            .foregroundStyle(.secondary)
+                        if let explore {
+                            Button {
+                                player.pause()
+                                explore(player.board.fen)
+                            } label: {
+                                Label("Explore in Analyze", systemImage: "magnifyingglass").frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(TrainingButtonStyle(theme: theme, prominent: false))
+                            .padding(.horizontal, 16)
+                        }
                     }
-                    .buttonStyle(TrainingButtonStyle(theme: theme, prominent: false))
-                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+                    .padding(.bottom, 16)
+                    .frame(maxWidth: .infinity)
                 }
-                Spacer(minLength: 0)
+                .scrollBounceBehavior(.basedOnSize)
             }
             .frame(width: geo.size.width)
         }
