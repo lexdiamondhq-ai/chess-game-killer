@@ -47,8 +47,13 @@ struct HomeAuroraTodayCard: View {
             }
             .padding(14)
             .frame(maxWidth: .infinity)
-            // A warm gold light from the frame's corner.
-            .auroraCard(shape, palette: palette, lit: lit, glow: palette.gold)
+            .background {
+                if palette.dark {
+                    ObsidianHeroSurface(shape: shape, spotlight: palette.gold)
+                }
+            }
+            .auroraCard(shape, palette: palette, lit: lit && !palette.dark,
+                        glow: palette.dark ? nil : palette.gold, fill: palette.dark ? 0 : 1)
             .contentShape(shape)
         }
         .buttonStyle(HomeStagePress())
@@ -57,19 +62,20 @@ struct HomeAuroraTodayCard: View {
     }
 
     private func frame(side: CGFloat) -> some View {
-        let pad: CGFloat = side * 0.055
+        let pad: CGFloat = side * 0.04
         return HomeAuroraBoard(fen: fen, flipped: flipped, lit: lit)
             .frame(width: side - 2 * pad, height: side - 2 * pad)
             .padding(pad)
             .background(
-                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .fill(LinearGradient(stops: [.init(color: Color(hex: 0xF3D99A), location: 0),
-                                                 .init(color: Color(hex: 0x9C6B2C), location: 0.45),
-                                                 .init(color: Color(hex: 0xE9C47C), location: 0.7),
-                                                 .init(color: Color(hex: 0x7E5520), location: 1)],
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(LinearGradient(colors: [Color(hex: 0x3D2B1D), Color(hex: 0x1E150E)],
                                          startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(lit ? palette.gold.opacity(0.65) : Color.white.opacity(0.16), lineWidth: 0.8)
+                    }
             )
-            .shadow(color: .black.opacity(0.45), radius: 12, y: 8)
+            .shadow(color: .black.opacity(palette.dark ? 0.52 : 0.22), radius: 14, y: 8)
             .accessibilityHidden(true)
     }
 
