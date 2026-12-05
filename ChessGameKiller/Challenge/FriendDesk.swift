@@ -390,36 +390,6 @@ private struct WaxBlob: Shape {
 
 // MARK: - Small desk pieces
 
-/// The Last move replay button on the move strip: plays the last move again, with its sound.
-struct FriendLastMoveButton: View {
-    let enabled: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: "arrow.counterclockwise")
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(Color(hex: 0x3A3127))
-                .frame(width: 34, height: 34)
-                .background(Circle().fill(Color(hex: 0xFAF8F4).opacity(0.92)))
-                .overlay {
-                    Circle().strokeBorder(
-                        LinearGradient(colors: [Color.white.opacity(0.92), Color(hex: 0x3A2A12).opacity(0.11)],
-                                       startPoint: .topLeading, endPoint: .bottomTrailing),
-                        lineWidth: 0.75
-                    )
-                }
-                .shadow(color: Color(hex: 0x3A2812).opacity(0.08), radius: 8, y: 3)
-                .contentShape(Circle())
-        }
-        .buttonStyle(ChallengePressStyle())
-        .disabled(!enabled)
-        .opacity(enabled ? 1 : 0.4)
-        .fixedSize()
-        .accessibilityLabel("Replay the last move")
-    }
-}
-
 /// A key on the desk: its icon over its name on a dark tile with a fine gold edge. Lit, the tile
 /// fills with gold.
 struct FriendDeskKey: View {
