@@ -67,11 +67,16 @@ class TapTests {
         rule.onNodeWithTag("home-title").assertIsDisplayed()
         rule.onNodeWithTag("day-board").assertIsDisplayed()
         rule.onNodeWithTag("bar-play").assertIsDisplayed()
-        rule.onNodeWithTag("rival-cub").assertIsDisplayed()
+        rule.onNodeWithTag("rival-cub").assertExists()
+        rule.onNodeWithTag("home-dna").assertExists()
         Thread.sleep(2500) // the board of the day plays its first move
         snap("01-home-today")
+        rule.onNodeWithTag("home-dna").performScrollTo()
+        snap("01b-home-dna")
         rule.onNodeWithTag("game-of-the-day").performScrollTo()
         snap("02-home-for-today")
+        rule.onNodeWithTag("door-new-game").performScrollTo()
+        snap("02b-home-rooms")
         tap("tab-rooms")
         rule.onNodeWithTag("page-rooms").assertIsDisplayed()
         snap("03-rooms")
@@ -86,15 +91,22 @@ class TapTests {
         tap("tab-today")
         rule.onNodeWithTag("home-title").assertIsDisplayed()
         snap("07-home-today-dark")
+        rule.onNodeWithTag("home-dna").performScrollTo()
+        snap("07b-home-dna-dark")
         rule.onNodeWithTag("game-of-the-day").performScrollTo()
         snap("08-home-for-today-dark")
+        rule.onNodeWithTag("door-new-game").performScrollTo()
+        snap("08b-home-rooms-dark")
         tap("tab-rooms")
         snap("09-rooms-dark")
         // A game by night: the Berserker's storm behind his card.
-        press("face-berserker")
+        challenge("berserker", snapHall = "09b-rivals-hall")
         face()
         rule.onNodeWithTag("rival-card").assertIsDisplayed()
         snap("18-game-dark")
+        tap("game-hints")
+        Thread.sleep(1200)
+        snap("18b-game-hints")
         tap("game-back")
         tap("tab-you")
         rule.onNodeWithTag("appearance-automatic").performScrollTo().performClick()
@@ -242,8 +254,8 @@ class TapTests {
     }
 
     @Test fun replayTheGameOfTheDay() {
-        // Past it, so the card sits clear of the bottom bar.
-        rule.onNodeWithTag("tile-leo").performScrollTo()
+        // Past it, so the tile sits clear of the bottom bar.
+        rule.onNodeWithTag("door-new-game").performScrollTo()
         tap("game-of-the-day")
         rule.onNodeWithTag("replay").assertIsDisplayed()
         tap("replay-next")
@@ -253,8 +265,7 @@ class TapTests {
     }
 
     @Test fun leoIsInTheGame() {
-        tap("tab-rooms")
-        rule.onNodeWithTag("face-hunter").performScrollTo().performClick()
+        challenge("hunter")
         face()
         tap("coach-orb")
         rule.onNodeWithTag("leo-input").assertIsDisplayed()
@@ -269,6 +280,37 @@ class TapTests {
         // A card answers the click itself; a gold button's tag sits on the frame around its button.
         if (SemanticsActions.OnClick in node.fetchSemanticsNode().config) node.performSemanticsAction(SemanticsActions.OnClick)
         else node.performClick()
+    }
+
+    /** Rooms, the rivals' hall, that rival's poster, then its gold Face button: the rival's welcome opens. */
+    private fun challenge(rival: String, snapHall: String? = null) {
+        tap("tab-rooms")
+        press("rooms-hall")
+        waitForTag("rivals-hall")
+        tap("hall-tick-$rival")
+        rule.waitForIdle()
+        waitForTag("face-$rival")
+        if (snapHall != null) { Thread.sleep(400); snap(snapHall) }
+        press("face-$rival")
+    }
+
+    /** The picture doors on Home open the rivals' hall and Famous Games, and each closes back to Home. */
+    @Test fun theDoorsOpenTheirRooms() {
+        press("door-famous-games")
+        waitForTag("famous-page")
+        snap("03b-famous-games")
+        tap("famous-close")
+        rule.onNodeWithTag("home-title").assertIsDisplayed()
+        press("door-new-game")
+        waitForTag("rivals-hall")
+        Thread.sleep(400)
+        snap("03c-rivals-hall")
+        tap("hall-tick-ashen_king")
+        rule.waitForIdle()
+        waitForTag("face-ashen_king")
+        snap("03d-rivals-hall-king")
+        tap("hall-close")
+        rule.onNodeWithTag("home-title").assertIsDisplayed()
     }
 
     private fun waitForTag(tag: String, ms: Long = 8000) =
@@ -486,7 +528,7 @@ class TapTests {
             // Whatever screen a part stopped on, come back to Today.
             repeat(4) {
                 if (rule.onAllNodesWithTag("home-title").fetchSemanticsNodes().isNotEmpty()) return
-                for (back in listOf("rival-not-today", "game-back", "friend-back", "people-back", "learn-back", "premium-close")) {
+                for (back in listOf("rival-not-today", "game-back", "friend-back", "people-back", "learn-back", "premium-close", "hall-close", "famous-close")) {
                     if (rule.onAllNodesWithTag(back, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()) { runCatching { tap(back) }; rule.waitForIdle(); break }
                 }
                 runCatching { tap("tab-today") }
@@ -507,14 +549,23 @@ class TapTests {
                 part("hall-$p") {
                     home(); tap("tab-rooms")
                     rule.onNodeWithTag("page-rooms").assertIsDisplayed()
-                    rule.onNodeWithTag("hall-lionheart").performScrollTo()
+                    press("rooms-hall")
+                    waitForTag("rivals-hall")
+                    tap("hall-tick-lionheart")
+                    rule.waitForIdle()
+                    waitForTag("face-lionheart")
+                    Thread.sleep(400)
                     snap("${p}1-hall")
-                    rule.onNodeWithTag("hall-ashen_king").performScrollTo()
+                    tap("hall-tick-ashen_king")
+                    rule.waitForIdle()
+                    waitForTag("face-ashen_king")
+                    Thread.sleep(400)
                     snap("${p}1b-hall-king")
+                    tap("hall-close")
                 }
                 if (!night) for (rival in listOf("cub", "hunter", "berserker", "lionheart", "ashen_king")) part("welcome-$rival") {
-                    home(); tap("tab-rooms")
-                    press("face-$rival")
+                    home()
+                    challenge(rival)
                     waitForTag("rival-welcome-name")
                     Thread.sleep(700)
                     snap("52-welcome-$rival")
@@ -522,8 +573,8 @@ class TapTests {
                     rule.waitForIdle()
                 }
                 part("fight-$p") {
-                    home(); tap("tab-rooms")
-                    press("face-berserker")
+                    home()
+                    challenge("berserker")
                     face()
                     rule.onNodeWithTag("board").assertIsDisplayed()
                     Thread.sleep(700)

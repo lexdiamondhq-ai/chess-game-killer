@@ -37,9 +37,10 @@ import androidx.compose.ui.unit.sp
 import com.chessgamekiller.app.R
 
 /**
- * The iPhone app's palette (HomeAuroraPalette and Design.swift): warm espresso by night, cream by
- * day, warm ivory ink, and one gold for the thing to do. It follows the phone's light or dark
- * setting, or the one picked in You > Appearance.
+ * The iPhone app's palette (HomeTone and Design.swift, the obsidian look of 2026-12-05): deep
+ * obsidian and smoked glass by night with champagne gold highlights, warm alabaster by day, warm
+ * ivory ink, and one gold for the thing to do. It follows the phone's light or dark setting, or
+ * the one picked in You > Appearance.
  */
 object Palette {
     /** Dark or light: set once per frame from the phone and the Appearance setting. */
@@ -48,21 +49,23 @@ object Palette {
     private fun pick(night: Long, day: Long) = Color(if (dark) night else day)
 
     /** The page. */
-    val night get() = pick(0xFF100B08, 0xFFF6F3EE)
-    val bgLow get() = pick(0xFF140F0C, 0xFFEFEAE2)
-    /** A card's body: a shade off the page. */
-    val card get() = pick(0xFF221B16, 0xFFFFFFFF)
-    val cardHigh get() = pick(0xFF2A221C, 0xFFFFFFFF)
+    val night get() = pick(0xFF0D0E11, 0xFFF5F2EC)
+    val bgLow get() = pick(0xFF0B0C0F, 0xFFEAE4D9)
+    /** A card's body: smoked glass a shade off the page. */
+    val card get() = pick(0xFF18191E, 0xFFFFFFFF)
+    val cardHigh get() = pick(0xFF1F2026, 0xFFFFFFFF)
     /** The page that slides up over Home's board. */
-    val sheet get() = if (dark) Color(0xF7110C09) else Color(0xFAF8F5F0)
-    val ink get() = pick(0xFFF2EEE6, 0xFF1C1813)
+    val sheet get() = if (dark) Color(0xF70E0F13) else Color(0xFAF7F4EF)
+    val ink get() = pick(0xFFF5F0E6, 0xFF1C1813)
     val inkSoft get() = ink.copy(alpha = if (dark) 0.74f else 0.72f)
     val inkFaint get() = ink.copy(alpha = if (dark) 0.5f else 0.52f)
     val line get() = if (dark) Color.White.copy(alpha = 0.12f) else Color(0x1F1C1813)
-    val glassHi get() = if (dark) Color.White.copy(alpha = 0.12f) else Color.White
-    val bar get() = if (dark) Color(0xD914161E) else Color(0xEBFFFFFF)
-    /** The warm gold of Home: full by night, deeper by day so it reads on cream. */
-    val gold get() = pick(0xFFF0C76E, 0xFFAE761C)
+    val glassHi get() = if (dark) Color.White.copy(alpha = 0.1f) else Color.White
+    val bar get() = if (dark) Color(0xE615161B) else Color(0xEBFFFFFF)
+    /** The pane of smoked glass: a bar, a dock, a card over a picture. */
+    val glass get() = if (dark) Color(0xD916171C) else Color(0xE6FFFFFF)
+    /** Champagne gold: full by night, deeper by day so it reads on alabaster. */
+    val gold get() = pick(0xFFE8C27A, 0xFFA87A2E)
     val rose get() = pick(0xFFFF6688, 0xFFD9335E)
     val violet get() = pick(0xFF9B7CFF, 0xFF603CEA)
     val teal get() = pick(0xFF2FE2C2, 0xFF089F84)
@@ -179,80 +182,143 @@ fun QuietButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = 
     TextButton(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.border(Polish.width(Edge.PILL), if (enabled) Polish.edge(Edge.PILL) else Brush.linearGradient(listOf(Palette.gold.copy(alpha = 0.2f), Palette.gold.copy(alpha = 0.2f))), shape).defaultMinSize(minHeight = 44.dp),
+        modifier = modifier.border(0.9.dp, if (enabled) Polish.outline() else Brush.linearGradient(listOf(Palette.ink.copy(alpha = 0.12f), Palette.ink.copy(alpha = 0.12f))), shape).defaultMinSize(minHeight = 44.dp),
         shape = shape,
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
         colors = ButtonDefaults.textButtonColors(contentColor = Palette.ink, disabledContentColor = Palette.inkFaint),
     ) { Text(text, style = Type.button.copy(fontSize = 14.sp)) }
 }
 
-/** What a gilded edge is for (Views/Polish.swift, the Rich finish Alex picked). */
-enum class Edge(val scale: Float) {
+/** What an edge is for (Views/Polish.swift). */
+enum class Edge {
     /** A card or a row at rest. */
-    CARD(1f),
+    CARD,
     /** A pane of the app's glass: a bar, the dock. */
-    GLASS(0.8f),
-    /** The one thing to look at: your move, a selected choice. It glows. */
-    LIT(1.25f),
+    GLASS,
+    /** The one thing to look at: your move, a selected choice. It is gold and it glows. */
+    LIT,
     /** A small pill or chip. */
-    PILL(0.9f),
+    PILL,
     /** A well or a choice set into a card. */
-    WELL(0.55f),
+    WELL,
 }
 
 /**
- * The app's finish, as on the iPhone: one gilded edge every card, bar and pane wears. Light
- * falls from the top left, so the line is brightest there, thins through the middle, and catches
- * again at the far corner.
+ * The app's finish, as on the iPhone since the obsidian look: resting cards and glass wear a
+ * whisper-thin optical rim (white by night, a warm line by day), so gold stays precious for the
+ * lit edge, the main buttons and what is in progress. Light falls from the top left, so the line
+ * is brightest there, thins through the middle, and catches again at the far corner.
  */
 object Polish {
     fun catchLight(dark: Boolean = Palette.dark) = Color(if (dark) 0xFFFBE6B0 else 0xFFD9A94E)
     fun base(dark: Boolean = Palette.dark) = Color(if (dark) 0xFFE8C27A else 0xFFB7832E)
     fun deep(dark: Boolean = Palette.dark) = Color(if (dark) 0xFFA8793A else 0xFF8A5F1E)
 
+    /** How strong the line is where the light catches it, through the middle, and at the far corner. */
+    private fun strength(edge: Edge, dark: Boolean): Triple<Float, Float, Float> = when (edge) {
+        Edge.LIT -> (if (dark) 1f else 1.05f).let { room -> Triple(minOf(1f, 0.92f * room), minOf(1f, 0.42f * room), minOf(1f, 0.62f * room)) }
+        Edge.CARD, Edge.GLASS -> if (dark) Triple(0.24f, 0.06f, 0.13f) else Triple(0.85f, 0.08f, 0.12f)
+        Edge.PILL -> if (dark) Triple(0.20f, 0.05f, 0.11f) else Triple(0.78f, 0.07f, 0.10f)
+        Edge.WELL -> if (dark) Triple(0.14f, 0.04f, 0.08f) else Triple(0.55f, 0.05f, 0.08f)
+    }
+
     fun edge(edge: Edge, dark: Boolean = Palette.dark): Brush {
-        val room = if (dark) 1f else 1.12f
-        val c = minOf(1f, 0.95f * edge.scale * room)
-        val m = minOf(1f, 0.32f * edge.scale * room)
-        val f = minOf(1f, 0.62f * edge.scale * room)
-        return Brush.linearGradient(
+        val (c, m, f) = strength(edge, dark)
+        val start = androidx.compose.ui.geometry.Offset.Zero
+        val end = androidx.compose.ui.geometry.Offset.Infinite
+        if (edge == Edge.LIT) return Brush.linearGradient(
             0f to catchLight(dark).copy(alpha = c), 0.38f to base(dark).copy(alpha = m),
-            0.66f to deep(dark).copy(alpha = m), 1f to base(dark).copy(alpha = f),
-            start = androidx.compose.ui.geometry.Offset.Zero, end = androidx.compose.ui.geometry.Offset.Infinite,
+            0.66f to deep(dark).copy(alpha = m), 1f to base(dark).copy(alpha = f), start = start, end = end,
+        )
+        if (dark) return Brush.linearGradient(
+            0f to Color.White.copy(alpha = c), 0.42f to Color.White.copy(alpha = m),
+            0.72f to Color.White.copy(alpha = m * 0.6f), 1f to Color.White.copy(alpha = f), start = start, end = end,
+        )
+        val warm = Color(0xFF3A2A12)
+        return Brush.linearGradient(
+            0f to Color.White.copy(alpha = c), 0.45f to warm.copy(alpha = m), 1f to warm.copy(alpha = f), start = start, end = end,
         )
     }
 
-    fun width(edge: Edge) = if (edge == Edge.LIT) 1.25.dp else 1.dp
+    fun width(edge: Edge) = when (edge) {
+        Edge.LIT -> 1.15.dp
+        Edge.CARD, Edge.GLASS -> 0.75.dp
+        Edge.PILL, Edge.WELL -> 0.6.dp
+    }
+
+    /** The outline of a quiet button or pill: a line firm enough to read as something to press. */
+    fun outline(dark: Boolean = Palette.dark): Brush =
+        if (dark) Brush.linearGradient(listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.16f)))
+        else Brush.linearGradient(listOf(Color(0xFF3A2A12).copy(alpha = 0.3f), Color(0xFF3A2A12).copy(alpha = 0.2f)))
+
+    /** The body of a card: smoked glass, a touch lighter where the light falls on it. */
+    fun body(dark: Boolean = Palette.dark): Brush =
+        if (dark) Brush.linearGradient(listOf(Color(0xFF1F2026), Color(0xFF17181D), Color(0xFF15161A)))
+        else Brush.linearGradient(listOf(Color.White, Color(0xFFFDFCFA)))
+
+    /** A hero card (ObsidianHeroSurface): an obsidian monolith under a champagne spotlight from above. */
+    fun hero(dark: Boolean = Palette.dark): Brush =
+        if (dark) Brush.linearGradient(listOf(Color(0xFF1F1C18), Color(0xFF131316), Color(0xFF0E0F12)))
+        else Brush.linearGradient(listOf(Color.White, Color(0xFFFBF7F0)))
 }
 
-/** Lays the gilded edge on, in [shape]; a lit edge also glows. */
+/** Lays the edge on, in [shape]; a lit edge also glows. */
 fun Modifier.polishedEdge(shape: androidx.compose.ui.graphics.Shape, edge: Edge = Edge.CARD): Modifier =
     (if (edge == Edge.LIT) this.shadow(10.dp, shape, ambientColor = Polish.base(), spotColor = Polish.base()) else this)
         .border(Polish.width(edge), Polish.edge(edge), shape)
 
-/** A Home card: its body a shade off the page, a gilded hairline edge, a soft lift by day. */
-fun Modifier.card(padding: androidx.compose.ui.unit.Dp = 16.dp, radius: androidx.compose.ui.unit.Dp = 24.dp, glow: Color? = null): Modifier {
+/**
+ * A card: smoked glass with a whisper-thin rim by night, white on alabaster by day, lifted off the
+ * page by a soft shadow. [glow] tints its top left corner; [hero] makes it the page's one obsidian
+ * monolith under a gold spotlight.
+ */
+fun Modifier.card(padding: androidx.compose.ui.unit.Dp = 16.dp, radius: androidx.compose.ui.unit.Dp = 24.dp, glow: Color? = null, hero: Boolean = false): Modifier {
     val shape = RoundedCornerShape(radius)
+    val dark = Palette.dark
     return this
-        .shadow(if (Palette.dark) 0.dp else 6.dp, shape, ambientColor = Color(0x22000000), spotColor = Color(0x22000000))
+        .shadow(if (dark) 10.dp else 6.dp, shape, ambientColor = Color.Black.copy(alpha = if (dark) 0.5f else 0.13f), spotColor = Color.Black.copy(alpha = if (dark) 0.5f else 0.13f))
         .clip(shape)
-        .background(Palette.card)
-        .then(if (glow != null) Modifier.background(Brush.radialGradient(listOf(glow.copy(alpha = if (Palette.dark) 0.16f else 0.11f), Color.Transparent), center = androidx.compose.ui.geometry.Offset.Zero, radius = 700f)) else Modifier)
+        .background(if (hero) Polish.hero() else Polish.body())
+        .then(
+            if (hero) Modifier.background(Brush.radialGradient(listOf(Color(0xFFE8C27A).copy(alpha = if (dark) 0.2f else 0.12f), Color.Transparent), center = androidx.compose.ui.geometry.Offset(420f, -40f), radius = 640f))
+            else if (glow != null) Modifier.background(Brush.radialGradient(listOf(glow.copy(alpha = if (dark) 0.1f else 0.08f), Color.Transparent), center = androidx.compose.ui.geometry.Offset.Zero, radius = 700f))
+            else Modifier,
+        )
         .border(Polish.width(Edge.CARD), Polish.edge(Edge.CARD), shape)
         .padding(padding)
 }
 
-/** A Home section's heading: "Next game" in the serif, a short gold rule under it, a note at the right. */
+/** A section's heading, as on the iPhone: "Next game" in the serif, a short gold rule under it, a note at the right. */
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier, note: String? = null) {
     androidx.compose.foundation.layout.Column(modifier.padding(start = 20.dp, end = 20.dp, top = 26.dp, bottom = 14.dp)) {
         androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.Bottom) {
-            Text(text, style = Type.title.copy(fontSize = 27.sp, fontWeight = FontWeight.Normal), modifier = Modifier.weight(1f))
-            if (note != null) Text(note, style = Type.small.copy(fontSize = 14.sp))
+            Text(text, style = Type.title.copy(fontSize = 25.sp, fontWeight = FontWeight.Normal), modifier = Modifier.weight(1f))
+            if (note != null) Text(note, style = Type.small.copy(fontSize = 13.sp))
         }
         Box(
-            Modifier.padding(top = 6.dp).size(androidx.compose.ui.unit.DpSize(56.dp, 1.5.dp))
+            Modifier.padding(top = 6.dp).size(androidx.compose.ui.unit.DpSize(44.dp, 1.2.dp))
                 .background(Brush.horizontalGradient(listOf(Palette.gold, Palette.gold.copy(alpha = 0f)))),
+        )
+    }
+}
+
+/**
+ * The room's light at the top of a page (AuroraWash): a warm champagne pool from overhead and a
+ * breath of slate at the right, so smoked glass cards sit in a room and not on a flat page.
+ */
+@Composable
+fun RoomLight(modifier: Modifier = Modifier) {
+    val dark = Palette.dark
+    androidx.compose.foundation.Canvas(modifier) {
+        val w = size.width
+        drawCircle(
+            Brush.radialGradient(listOf(Color(0xFFE6C078).copy(alpha = if (dark) 0.15f else 0.14f), Color.Transparent), center = androidx.compose.ui.geometry.Offset(w * 0.5f, -12f), radius = w * 0.62f),
+            radius = w * 0.62f, center = androidx.compose.ui.geometry.Offset(w * 0.5f, -12f),
+        )
+        drawCircle(
+            Brush.radialGradient(listOf(Color(0xFF7E92B4).copy(alpha = if (dark) 0.075f else 0.06f), Color.Transparent), center = androidx.compose.ui.geometry.Offset(w * 0.92f, w * 0.3f), radius = w * 0.45f),
+            radius = w * 0.45f, center = androidx.compose.ui.geometry.Offset(w * 0.92f, w * 0.3f),
         )
     }
 }
@@ -267,12 +333,12 @@ fun Pill(text: String, modifier: Modifier = Modifier, main: Boolean = false, ico
         .then(
             if (main) Modifier.background(Brush.verticalGradient(listOf(Palette.goldTop, Palette.goldFoot)), shape)
                 .border(0.75.dp, Color.White.copy(alpha = 0.35f), shape)
-            else Modifier.border(Polish.width(Edge.PILL), Polish.edge(Edge.PILL), shape),
+            else Modifier.border(0.9.dp, Polish.outline(), shape),
         )
         .clickable(onClick = onClick)
         .padding(horizontal = if (main) 16.dp else 14.dp, vertical = 7.dp)
     androidx.compose.foundation.layout.Row(base, verticalAlignment = Alignment.CenterVertically) {
-        if (icon != null) Text(icon + " ", style = Type.button.copy(fontSize = 12.sp, color = if (main) Palette.onMetal else Palette.gold))
-        Text(text, style = Type.button.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (main) Palette.onMetal else Palette.gold))
+        if (icon != null) Text(icon + " ", style = Type.button.copy(fontSize = 12.sp, color = if (main) Palette.onMetal else Palette.ink))
+        Text(text, style = Type.button.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (main) Palette.onMetal else Palette.ink))
     }
 }

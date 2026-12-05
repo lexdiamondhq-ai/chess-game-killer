@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,12 +29,14 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DragHandle
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -49,12 +52,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -62,12 +69,15 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.chessgamekiller.app.Sounds
 import com.chessgamekiller.app.ui.ChessBoard
+import com.chessgamekiller.app.ui.Edge
 import com.chessgamekiller.app.ui.GoldButton
 import com.chessgamekiller.app.ui.KnightGlyph
 import com.chessgamekiller.app.ui.Palette
 import com.chessgamekiller.app.ui.QuietButton
+import com.chessgamekiller.app.ui.RoomLight
 import com.chessgamekiller.app.ui.Type
 import com.chessgamekiller.app.ui.card
+import com.chessgamekiller.app.ui.polishedEdge
 import com.chessgamekiller.chess.Move
 import com.chessgamekiller.chess.Position
 import kotlinx.coroutines.delay
@@ -234,63 +244,99 @@ fun FriendGameScreen(code: String, onExit: () -> Unit, onOpen: (String) -> Unit,
 
     BackHandler { onExit() }
 
+    val unread = s?.chat?.count { it.seat == them && it.at > lastSeenChat } ?: 0
+    /** Flip turns the board round for a look from the other side. */
+    var turned by remember(code) { mutableStateOf(false) }
+
     Box(Modifier.fillMaxSize().background(Palette.night).testTag("friend-game")) {
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState())) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onExit, modifier = Modifier.testTag("friend-back")) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Palette.ink)
+        RoomLight(Modifier.fillMaxWidth().height(300.dp))
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+            // The top bar, as on the iPhone: a round glass cross, "vs Chris", and the clock in words.
+            Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Box(
+                    Modifier.size(40.dp).glass(CircleShape).clickable(onClickLabel = "Back", onClick = onExit).testTag("friend-back"),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Filled.Close, contentDescription = "Back", tint = Palette.ink, modifier = Modifier.size(18.dp)) }
+                Column(Modifier.align(Alignment.Center).padding(horizontal = 56.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        when {
+                            s == null || s.waiting -> if (s?.online == true) "Online game" else "Friend game"
+                            else -> "vs ${s?.seat(them)?.name ?: "your friend"}"
+                        },
+                        style = Type.heading.copy(fontSize = 19.sp), maxLines = 1,
+                    )
+                    Text(
+                        if (!connected && s?.over == false) "Reconnecting" else s?.let { describeClock(it) } ?: "",
+                        style = Type.small.copy(fontSize = 12.sp, color = Palette.inkFaint), maxLines = 1,
+                    )
                 }
-                Column(Modifier.weight(1f)) {
-                    Text((if (s?.online == true) "ONLINE GAME" else "FRIEND GAME") + (s?.let { " · " + describeClock(it).uppercase() } ?: ""),
-                        style = Type.small.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, color = Palette.gold))
-                    Text(statusLine(s, seat, pending != null, ended), style = Type.heading.copy(fontSize = 19.sp), modifier = Modifier.testTag("friend-status"))
-                }
-                if (!connected && s?.over == false) Text("Reconnecting", style = Type.small.copy(fontSize = 11.sp, color = Palette.inkFaint))
             }
 
-            if (s != null && s.waiting) {
-                WaitingCard(s, onShare = {
-                    val link = "$PLAY_SERVER/c/${s.code}"
-                    val send = Intent(Intent.ACTION_SEND).setType("text/plain")
-                        .putExtra(Intent.EXTRA_TEXT, "Play me at chess in Beauty of Chess: $link")
-                    context.startActivity(Intent.createChooser(send, "Send your challenge"))
-                }, onCancel = { act("cancel") })
-            }
-
-            Plate(s, them, tick, seat = seat)
-            Box {
-                com.chessgamekiller.app.ui.GameBoard(
-                    position = position,
-                    flipped = seat == "black",
-                    lastMove = lastMove,
-                    interactive = myTurn && held == null,
-                    onMove = ::play,
-                    modifier = Modifier.padding(horizontal = 6.dp),
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                Text(
+                    statusLine(s, seat, pending != null, ended),
+                    style = Type.heading.copy(fontSize = 16.sp, color = if (myTurn || s?.over == true) Palette.gold else Palette.inkSoft, textAlign = TextAlign.Center),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 4.dp).testTag("friend-status"),
                 )
-                // A tap on the board takes the move in your hand back.
-                if (held != null) Box(Modifier.matchParentSize().clickable(remember { MutableInteractionSource() }, null) { held = null }.testTag("confirm-board"))
-            }
-            Box {
-                Plate(s, seat, tick, seat = seat)
-                if (held != null) PlayMoveBar(heldSan ?: "this move", onPlay = { held?.let(::send) }, onTakeBack = { held = null }, modifier = Modifier.matchParentSize())
+
+                if (s != null && s.waiting) {
+                    WaitingCard(s, onShare = {
+                        val link = "$PLAY_SERVER/c/${s.code}"
+                        val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+                            .putExtra(Intent.EXTRA_TEXT, "Play me at chess in Beauty of Chess: $link")
+                        context.startActivity(Intent.createChooser(send, "Send your challenge"))
+                    }, onCancel = { act("cancel") })
+                }
+
+                Plate(s, them, tick, seat = seat)
+                Box {
+                    com.chessgamekiller.app.ui.GameBoard(
+                        position = position,
+                        flipped = (seat == "black") != turned,
+                        lastMove = lastMove,
+                        interactive = myTurn && held == null,
+                        onMove = ::play,
+                        modifier = Modifier.padding(horizontal = 6.dp),
+                    )
+                    // A tap on the board takes the move in your hand back.
+                    if (held != null) Box(Modifier.matchParentSize().clickable(remember { MutableInteractionSource() }, null) { held = null }.testTag("confirm-board"))
+                }
+                Box {
+                    Plate(s, seat, tick, seat = seat)
+                    if (held != null) PlayMoveBar(heldSan ?: "this move", onPlay = { held?.let(::send) }, onTakeBack = { held = null }, modifier = Modifier.matchParentSize())
+                }
+
+                // The moves in a glass pill, beside the Tilted / Flat switch.
+                val pill = RoundedCornerShape(50)
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Box(Modifier.weight(1f).height(38.dp).glass(pill, Edge.PILL), contentAlignment = Alignment.CenterStart) {
+                        Text(
+                            s?.san?.chunked(2)?.mapIndexed { i, pair -> "${i + 1}. ${pair.joinToString(" ")}" }?.joinToString("  ")?.ifEmpty { null }
+                                ?: if (seat == "white") "You have White. Tap a piece, then its square." else "You have Black.",
+                            style = Type.small.copy(fontSize = 13.sp), maxLines = 1,
+                            modifier = Modifier.horizontalScroll(rememberScrollState(), reverseScrolling = true)
+                                .padding(horizontal = 14.dp).testTag("friend-moves"),
+                        )
+                    }
+                    Row(Modifier.height(38.dp).glass(pill, Edge.PILL).padding(3.dp)) {
+                        Segment("Tilted", com.chessgamekiller.app.Progress.tilted, "friend-tilted") { com.chessgamekiller.app.Progress.chooseTilted(true) }
+                        Segment("Flat", !com.chessgamekiller.app.Progress.tilted, "friend-flat") { com.chessgamekiller.app.Progress.chooseTilted(false) }
+                    }
+                }
+
+                (error ?: note)?.let {
+                    Text(it, style = Type.small.copy(color = if (error != null) Palette.bad else Palette.gold),
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp).testTag("friend-note"))
+                }
+                Spacer(Modifier.height(8.dp))
             }
 
-            Text(
-                s?.san?.chunked(2)?.mapIndexed { i, pair -> "${i + 1}. ${pair.joinToString(" ")}" }?.joinToString("  ")?.ifEmpty { null }
-                    ?: if (seat == "white") "You have White. Tap a piece, then its square." else "You have Black.",
-                style = Type.small, maxLines = 1,
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState(), reverseScrolling = true)
-                    .padding(horizontal = 16.dp, vertical = 8.dp).testTag("friend-moves"),
-            )
-
-            (error ?: note)?.let {
-                Text(it, style = Type.small.copy(color = if (error != null) Palette.bad else Palette.gold),
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).testTag("friend-note"))
-            }
-
-            val unread = s?.chat?.count { it.seat == them && it.at > lastSeenChat } ?: 0
+            // The foot of the screen stays put: the end of the game, or the glass bar.
             if (s != null && s.over) {
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val asked = s.rematchBy
                     GoldButton(
                         when (asked) { null -> "Rematch"; seat -> "Waiting for them…"; else -> "Accept the rematch" },
@@ -306,23 +352,32 @@ fun FriendGameScreen(code: String, onExit: () -> Unit, onOpen: (String) -> Unit,
                 }
             } else if (s != null && !s.waiting) {
                 val offered = s.drawOffer
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (offered == them) {
+                if (offered == them) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         GoldButton("Accept draw", modifier = Modifier.weight(1f).testTag("friend-accept-draw")) { act("accept_draw") }
                         QuietButton("No", modifier = Modifier.weight(0.6f).testTag("friend-decline-draw")) { act("decline_draw") }
-                    } else {
-                        QuietButton(if (offered == seat) "Draw offered" else "Offer draw", enabled = offered == null && s.moves.size >= 2,
-                            modifier = Modifier.weight(1f).testTag("friend-draw")) { act("offer_draw") }
-                    }
-                    QuietButton(if (unread > 0) "Chat ($unread)" else "Chat", modifier = Modifier.weight(1f).testTag("friend-chat")) {
-                        chatOpen = true; lastSeenChat = System.currentTimeMillis()
-                    }
-                    QuietButton(if (s.moves.size < 2) "Abort" else "Resign", modifier = Modifier.weight(1f).testTag("friend-resign")) {
-                        if (s.moves.size < 2) act("abort") else confirmResign = true
                     }
                 }
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp).glass(RoundedCornerShape(24.dp)).padding(horizontal = 6.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    BarItem(
+                        if (offered == seat) "Offered" else "Draw", Icons.Filled.DragHandle, "friend-draw", Modifier.weight(1f),
+                        enabled = offered == null && s.moves.size >= 2,
+                    ) { act("offer_draw") }
+                    BarItem(if (s.moves.size < 2) "Abort" else "Resign", Icons.Outlined.Flag, "friend-resign", Modifier.weight(1f)) {
+                        if (s.moves.size < 2) act("abort") else confirmResign = true
+                    }
+                    BarItem("Chat", Icons.Outlined.ChatBubbleOutline, "friend-chat", Modifier.weight(1f), dot = unread > 0) {
+                        chatOpen = true; lastSeenChat = System.currentTimeMillis()
+                    }
+                    BarItem("Flip", Icons.Filled.Repeat, "friend-flip", Modifier.weight(1f)) { turned = !turned }
+                }
             }
-            Spacer(Modifier.height(24.dp))
         }
     }
 
@@ -389,21 +444,69 @@ private fun PlayMoveBar(san: String, onPlay: () -> Unit, onTakeBack: () -> Unit,
     }
 }
 
+/** The pane of smoked glass every part of this screen sits on. */
+private fun Modifier.glass(shape: Shape, edge: Edge = Edge.GLASS): Modifier =
+    this
+        .shadow(10.dp, shape, ambientColor = Color.Black.copy(alpha = if (Palette.dark) 0.5f else 0.12f), spotColor = Color.Black.copy(alpha = if (Palette.dark) 0.5f else 0.12f))
+        .clip(shape)
+        .background(Palette.glass)
+        .polishedEdge(shape, edge)
+
+/** One side of the Tilted / Flat switch. */
+@Composable
+private fun Segment(text: String, on: Boolean, tag: String, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(50)
+    Box(
+        Modifier.fillMaxHeight().clip(shape)
+            .background(if (on) Palette.gold.copy(alpha = 0.2f) else Color.Transparent)
+            .border(0.6.dp, if (on) Palette.gold.copy(alpha = 0.55f) else Color.Transparent, shape)
+            .clickable(onClick = onClick).padding(horizontal = 12.dp).testTag(tag),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, style = Type.small.copy(fontSize = 12.5.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, color = if (on) Palette.ink else Palette.inkFaint))
+    }
+}
+
+/** A button in the glass bar at the foot: a line drawing over one word. */
+@Composable
+private fun BarItem(title: String, icon: ImageVector, tag: String, modifier: Modifier = Modifier, enabled: Boolean = true, dot: Boolean = false, onClick: () -> Unit) {
+    val ink = if (enabled) Palette.ink else Palette.ink.copy(alpha = 0.3f)
+    Column(
+        modifier.clip(RoundedCornerShape(16.dp)).clickable(enabled = enabled, onClick = onClick).padding(vertical = 8.dp).testTag(tag),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box {
+            Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(22.dp))
+            if (dot) Box(Modifier.align(Alignment.TopEnd).size(8.dp).clip(CircleShape).background(Palette.gold))
+        }
+        Text(title, style = Type.small.copy(fontSize = 11.5.sp, fontWeight = FontWeight.Medium, color = ink), maxLines = 1, modifier = Modifier.padding(top = 3.dp))
+    }
+}
+
+/** A player's glass card by the board: a seal, the name, a gold "To move" chip on the side to move, and the clock. */
 @Composable
 private fun Plate(s: GameState?, side: String, tick: Long, seat: String) {
     val you = side == seat
     val info = s?.seat(side)
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    val toMove = s != null && s.status == "active" && s.turn == side
+    val shape = RoundedCornerShape(20.dp)
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp).glass(shape).padding(horizontal = 12.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // The seal: dark wax in a double gold ring, with the player's letter pressed in.
         Box(
-            Modifier.size(34.dp).clip(CircleShape)
-                .background(if (you) Brush.radialGradient(listOf(Palette.goldTop, Palette.goldFoot)) else Brush.radialGradient(listOf(Palette.cardHigh, Palette.card)))
-                .border(1.dp, Palette.gold.copy(alpha = 0.5f), CircleShape),
+            Modifier.size(40.dp).clip(CircleShape)
+                .background(Brush.radialGradient(listOf(Color(0xFF2B2219), Color(0xFF0D0B09))))
+                .border(1.3.dp, Brush.verticalGradient(listOf(Palette.goldTop, Palette.goldFoot)), CircleShape)
+                .padding(3.5.dp)
+                .border(0.6.dp, Color(0xFFE8C27A).copy(alpha = 0.5f), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            if (you) KnightGlyph(Modifier.size(16.dp, 20.dp))
-            else Text((info?.name ?: "?").take(1).uppercase(), style = Type.heading.copy(fontSize = 16.sp))
+            if (you && info?.name == null) KnightGlyph(Modifier.size(14.dp, 18.dp), ink = Color(0xFFE8C27A), detail = Color(0xFF2B2219))
+            else Text((info?.name ?: "?").take(1).uppercase(), style = Type.heading.copy(fontSize = 16.sp, color = Color(0xFFE8C27A)))
         }
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(11.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(if (you) "You" else info?.name ?: "Your friend", style = Type.heading.copy(fontSize = 17.sp), maxLines = 1)
@@ -413,13 +516,23 @@ private fun Plate(s: GameState?, side: String, tick: Long, seat: String) {
                 }
             }
             val rating = s?.ratings?.get(side)
-            Text(
-                listOfNotNull(
-                    side.replaceFirstChar { it.uppercase() },
-                    rating?.let { r -> "Rating ${r.after ?: r.rating}" + (r.change?.let { c -> if (c >= 0) " (+$c)" else " ($c)" } ?: "") },
-                ).joinToString(" · "),
-                style = Type.small.copy(fontSize = 12.sp),
-            )
+            val ratingWords = rating?.let { r -> "Rating ${r.after ?: r.rating}" + (r.change?.let { c -> if (c >= 0) " (+$c)" else " ($c)" } ?: "") }
+            Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (toMove) {
+                    Text(
+                        "To move",
+                        style = Type.small.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Palette.onMetal),
+                        modifier = Modifier.clip(RoundedCornerShape(50))
+                            .background(Brush.verticalGradient(listOf(Palette.goldTop, Palette.goldFoot)))
+                            .padding(horizontal = 9.dp, vertical = 2.5.dp),
+                    )
+                    if (ratingWords != null) Spacer(Modifier.width(8.dp))
+                }
+                Text(
+                    listOfNotNull(if (toMove) null else side.replaceFirstChar { it.uppercase() }, ratingWords).joinToString(" · "),
+                    style = Type.small.copy(fontSize = 12.sp), maxLines = 1,
+                )
+            }
         }
         val left = s?.timeLeft(side, tick)
         if (left != null) {
@@ -427,8 +540,8 @@ private fun Plate(s: GameState?, side: String, tick: Long, seat: String) {
             Text(
                 clockText(left),
                 style = Type.button.copy(fontSize = 20.sp, color = if (running) Palette.onMetal else Palette.ink),
-                modifier = Modifier.clip(RoundedCornerShape(10.dp))
-                    .background(if (running) Brush.verticalGradient(listOf(Palette.goldTop, Palette.goldFoot)) else Brush.verticalGradient(listOf(Palette.card, Palette.card)))
+                modifier = Modifier.clip(RoundedCornerShape(12.dp))
+                    .background(if (running) Brush.verticalGradient(listOf(Palette.goldTop, Palette.goldFoot)) else Brush.verticalGradient(listOf(Palette.ink.copy(alpha = 0.08f), Palette.ink.copy(alpha = 0.08f))))
                     .padding(horizontal = 12.dp, vertical = 6.dp)
                     .testTag(if (you) "clock-you" else "clock-them"),
             )

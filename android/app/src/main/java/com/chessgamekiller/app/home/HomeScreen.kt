@@ -6,7 +6,9 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import kotlin.math.pow
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Paint
@@ -107,6 +109,10 @@ class HomeActions(
     val people: (String) -> Unit = {},
     /** Opens a game against a person by its code. */
     val openGame: (String) -> Unit = {},
+    /** Opens the rivals' hall: the five rivals as tall posters. */
+    val hall: () -> Unit = {},
+    /** Opens the famous games. */
+    val famous: () -> Unit = {},
 )
 
 /**
@@ -144,6 +150,7 @@ private fun TodayPage(actions: HomeActions) {
     val pull = remember { PullToCarving() }
     val density = LocalDensity.current
     val reveal = with(density) { (pull.pulled / 70.dp.toPx()).coerceIn(0f, 1f) }
+    val dark = Palette.dark
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().nestedScroll(pull).verticalScroll(rememberScrollState())) {
             // The board of the day on marble, under the header.
@@ -157,6 +164,8 @@ private fun TodayPage(actions: HomeActions) {
                         .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                         .drawWithContent {
                             drawContent()
+                            // The obsidian room darkens the slab a little by night, so the board is what shines.
+                            if (dark) drawRect(Color(0xFF0D0E11).copy(alpha = 0.3f))
                             drawRect(
                                 Brush.verticalGradient(0f to Color.Black, 0.84f to Color.Black, 1f to Color.Transparent),
                                 blendMode = BlendMode.DstIn,
@@ -253,20 +262,33 @@ private fun Carving(reveal: Float, modifier: Modifier = Modifier) {
     }
 }
 
+/**
+ * Home's header on its strip of sky, as on the iPhone: the sky keeps time (peach at dawn, gold at
+ * noon, violet and rose at dusk, deep blue at night), and at night a few still stars show.
+ */
 @Composable
 private fun Header(modifier: Modifier = Modifier) {
+    val sky = remember { SkyLight.now() }
+    val dark = Palette.dark
     Box(
         modifier
             .fillMaxWidth()
-            .background(
-                Brush.horizontalGradient(
-                    if (Palette.dark) listOf(Color(0xFF2B1F4A), Color(0xFF1A1218), Color(0xFF3A1A22))
-                    else listOf(Color(0xFFE9E1F6), Color(0xFFF4ECEE), Color(0xFFF8E2E4)),
-                ),
-            ),
+            .background(sky.strip())
+            .drawBehind {
+                if (!dark || sky.stars <= 0f) return@drawBehind
+                // Scattered the same way every time, never twinkling.
+                val random = kotlin.random.Random(0x5EED57A2)
+                repeat(16) {
+                    val x = random.nextFloat() * size.width
+                    val y = 10.dp.toPx() + random.nextFloat().pow(1.3f) * (size.height - 16.dp.toPx())
+                    val r = (0.6f + random.nextFloat() * 0.9f).dp.toPx()
+                    val glow = 0.35f + random.nextFloat() * 0.5f
+                    drawCircle(Color.White.copy(alpha = glow * sky.stars), r, Offset(x, y))
+                }
+            },
     ) {
         Row(
-            Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 12.dp, top = 6.dp, bottom = 10.dp),
+            Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -289,10 +311,6 @@ private fun Header(modifier: Modifier = Modifier) {
             Hairline()
             HeaderNumber("${Progress.streak}", "Streak")
         }
-        Box(
-            Modifier.align(Alignment.BottomCenter).padding(horizontal = 20.dp).fillMaxWidth().height(1.dp)
-                .background(Brush.horizontalGradient(listOf(Palette.gold.copy(alpha = 0f), Palette.gold.copy(alpha = 0.8f), Palette.gold.copy(alpha = 0f)))),
-        )
     }
 }
 
@@ -312,10 +330,12 @@ private fun Hairline() {
     )
 }
 
-/** The page that sits over the board: Next game, then For today. */
+/**
+ * The page that sits over the board, as on the iPhone: playing people, Next game, your Chess DNA,
+ * For today (Today's Move, then four square tiles) and the rooms' doors.
+ */
 @Composable
 private fun TodaySheet(day: ClassicGame?, actions: HomeActions, modifier: Modifier = Modifier) {
-    val context = LocalContext.current
     val shape = RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp)
     Column(
         modifier
@@ -323,95 +343,59 @@ private fun TodaySheet(day: ClassicGame?, actions: HomeActions, modifier: Modifi
             .shadow(if (Palette.dark) 0.dp else 20.dp, shape)
             .clip(shape)
             .background(Palette.sheet)
-            .border(1.25.dp, Brush.verticalGradient(listOf(Palette.gold.copy(alpha = 0.9f), Palette.gold.copy(alpha = 0f)), endY = 160f), shape),
+            .border(1.dp, Brush.verticalGradient(listOf(Palette.gold.copy(alpha = 0.75f), Palette.gold.copy(alpha = 0f)), endY = 150f), shape),
     ) {
         Box(
             Modifier.align(Alignment.CenterHorizontally).padding(top = 10.dp).size(38.dp, 4.dp)
                 .clip(CircleShape).background(Palette.inkFaint),
         )
+        FriendRows(actions, Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp))
         SectionTitle("Next game")
         RivalPager(actions)
-        Spacer(Modifier.height(12.dp))
-        FriendRow(actions, Modifier.padding(horizontal = 16.dp))
+        val graded = com.chessgamekiller.app.learn.Dna.graded.size
+        SectionTitle("Your Chess DNA", note = if (graded > 0) "$graded ${if (graded == 1) "game" else "games"}" else null)
+        DnaHomeCard(actions, Modifier.padding(horizontal = 16.dp))
         SectionTitle("For today")
-        if (day != null) {
-            GameOfTheDay(day, Modifier.padding(horizontal = 16.dp)) { actions.replay(day) }
-            Spacer(Modifier.height(10.dp))
-        }
+        TodaysMoveHero(actions, Modifier.padding(horizontal = 16.dp))
+        Spacer(Modifier.height(10.dp))
         Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Tile(
                 eyebrow = "Coach Leo", title = "Talk it through", detail = "Ask about any position",
-                accent = Palette.teal, stone = Jewel.JADE, modifier = Modifier.weight(1f).testTag("tile-leo"),
-                icon = { TabIcon(TabKind.LEARN, JewelGold, Modifier.size(26.dp)) },
+                accent = Palette.teal, modifier = Modifier.weight(1f).testTag("tile-leo"),
+                badge = { JewelTile(Jewel.JADE) { TabIcon(TabKind.LEARN, JewelGold, Modifier.size(26.dp)) } },
                 onClick = actions.askLeo,
             )
             Tile(
-                eyebrow = "Analyze", title = "Snap a board", detail = "A photo to the best move",
-                accent = Palette.violet, stone = Jewel.AMETHYST, modifier = Modifier.weight(1f).testTag("home-scan"),
-                icon = { ScanGlyph(JewelGold, Modifier.size(26.dp)) },
-                onClick = actions.scanPhoto,
+                eyebrow = "Puzzles", title = "Sharpen your eye", detail = "Tactics at your level",
+                accent = Palette.violet, modifier = Modifier.weight(1f).testTag("tile-puzzles"),
+                badge = { JewelTile(Jewel.AMETHYST) { ScanGlyph(JewelGold, Modifier.size(26.dp)) } },
+                onClick = { actions.learn("puzzles") },
             )
         }
         Spacer(Modifier.height(10.dp))
-        // Today's Move and today's training, as the iPhone's For today square.
-        val library = remember { com.chessgamekiller.app.learn.Library.get(context) }
-        val puzzle = remember { library.dailyPuzzle() }
-        val played = com.chessgamekiller.app.learn.Training.playedDailyToday
         Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            val trained = com.chessgamekiller.app.learn.Training.trainedToday
             Tile(
-                eyebrow = "Today's Move", title = if (played) "Played today" else (puzzle?.difficulty ?: "Today"),
-                detail = if (played) "Next one tomorrow" else (puzzle?.headline ?: "One move a day"),
-                accent = Palette.rose, stone = Jewel.RUBY, modifier = Modifier.weight(1f).testTag("tile-daily"),
-                icon = { Text("♚", fontSize = 22.sp, color = JewelGold) },
-                onClick = { actions.learn("daily") },
-            )
-            Tile(
-                eyebrow = "Learn", title = if (com.chessgamekiller.app.learn.Training.trainedToday) "Trained today" else "Today's training",
-                detail = "Lessons and puzzles with Leo",
-                accent = Palette.gold, stone = Jewel.AMBER, modifier = Modifier.weight(1f).testTag("tile-train"),
-                icon = { TabIcon(TabKind.LEARN, JewelGold, Modifier.size(26.dp)) },
+                eyebrow = "Learn", title = "Today's training",
+                detail = if (trained) "Done today. Another round?" else "A lesson and puzzles with Leo",
+                accent = Palette.gold, modifier = Modifier.weight(1f).testTag("tile-train"),
+                badge = { JewelTile(Jewel.AMBER) { TabIcon(TabKind.LEARN, JewelGold, Modifier.size(26.dp)) } },
                 onClick = { actions.learn("today") },
             )
-        }
-        Spacer(Modifier.navigationBarsPadding().height(120.dp))
-    }
-}
-
-/** Play a friend, as on the iPhone's Home: whose move it is in your games, and challenges waiting for you. */
-@Composable
-private fun FriendRow(actions: HomeActions, modifier: Modifier = Modifier) {
-    val online = com.chessgamekiller.app.online.Online
-    LaunchedEffect(Unit) {
-        if (online.loaded) {
-            online.refresh()
-            runCatching { online.loadInbox() }
-        }
-    }
-    val yourMove = online.games.firstOrNull { it.yourTurn }
-    val invites = online.invites.size
-    Row(
-        modifier.fillMaxWidth().card(padding = 14.dp, glow = Palette.rose)
-            .clickable { if (yourMove != null) actions.openGame(yourMove.code) else actions.people("hub") }
-            .testTag("home-friends"),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        JewelTile(Jewel.RUBY) { Text("♞", fontSize = 22.sp, color = JewelGold) }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text("PLAY A FRIEND", style = Type.small.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, color = Palette.rose))
-            Text(
-                when {
-                    yourMove != null -> "Your move vs ${yourMove.opponent ?: "your friend"}"
-                    invites > 0 -> if (invites == 1) "1 challenge for you" else "$invites challenges for you"
-                    else -> "Friends and online"
+            if (day != null) Tile(
+                eyebrow = "Game of the day", title = day.title, detail = day.players,
+                accent = Palette.gold, modifier = Modifier.weight(1f).testTag("game-of-the-day"),
+                badge = {
+                    Box(Modifier.size(44.dp).clip(RoundedCornerShape(5.dp)).border(0.75.dp, JewelGold.copy(alpha = 0.6f), RoundedCornerShape(5.dp))) {
+                        ChessBoard(position = day.frames.last(), flipped = day.flipped, interactive = false, coordinates = false, tagged = false)
+                    }
                 },
-                style = Type.title.copy(fontSize = 19.sp, fontWeight = FontWeight.Normal), maxLines = 1,
-            )
-            Text(online.username?.let { "You're @$it · iPhone and Android" } ?: "Pick a @username and challenge anyone", style = Type.small.copy(fontSize = 12.sp), maxLines = 1)
+                onClick = { actions.replay(day) },
+            ) else Spacer(Modifier.weight(1f))
         }
-        Pill(if (yourMove != null) "Play" else "Open", main = yourMove != null || invites > 0) {
-            if (yourMove != null) actions.openGame(yourMove.code) else actions.people("hub")
-        }
+        SectionTitle("Rooms")
+        RoomDoors(actions, Modifier.padding(horizontal = 16.dp))
+        Spacer(Modifier.navigationBarsPadding().height(120.dp))
     }
 }
 
@@ -473,27 +457,6 @@ private fun NextRivalCard(rival: Rival, status: String, actions: HomeActions) {
     }
 }
 
-@Composable
-private fun GameOfTheDay(day: ClassicGame, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val last = day.frames.last()
-    Row(
-        modifier.fillMaxWidth().card(padding = 14.dp, glow = Palette.gold).clickable(onClick = onClick).testTag("game-of-the-day"),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.size(104.dp).clip(RoundedCornerShape(6.dp))) {
-            ChessBoard(position = last, flipped = day.flipped, interactive = false, coordinates = false, tagged = false)
-        }
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text("GAME OF THE DAY", style = Type.small.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, color = Palette.gold))
-            Text(day.title, style = Type.title.copy(fontSize = 21.sp, fontWeight = FontWeight.Normal), maxLines = 2)
-            Text(day.players, style = Type.small.copy(fontSize = 12.5.sp), maxLines = 1)
-            Text(day.story, style = Type.small.copy(fontSize = 12.5.sp, color = Palette.inkFaint), maxLines = 2, modifier = Modifier.padding(top = 2.dp))
-            Pill("Replay", main = true, icon = "▶", modifier = Modifier.padding(top = 8.dp)) { onClick() }
-        }
-    }
-}
-
 val JewelGold = Color(0xFFE8C27A)
 
 enum class Jewel(val colors: List<Color>) {
@@ -521,17 +484,18 @@ fun JewelTile(stone: Jewel, size: Dp = 44.dp, content: @Composable BoxScope.() -
     )
 }
 
+/** One of For today's four square tiles: its badge, a small coloured label, a serif title and a line under it. */
 @Composable
 private fun Tile(
-    eyebrow: String, title: String, detail: String, accent: Color, stone: Jewel,
-    modifier: Modifier = Modifier, icon: @Composable () -> Unit, onClick: () -> Unit,
+    eyebrow: String, title: String, detail: String, accent: Color,
+    modifier: Modifier = Modifier, badge: @Composable () -> Unit, onClick: () -> Unit,
 ) {
     Column(modifier.card(padding = 14.dp, glow = accent).clickable(onClick = onClick)) {
-        JewelTile(stone) { icon() }
-        Spacer(Modifier.height(12.dp))
-        Text(eyebrow.uppercase(), style = Type.small.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, color = accent), maxLines = 1)
-        Text(title, style = Type.title.copy(fontSize = 19.sp, fontWeight = FontWeight.Normal), maxLines = 1)
-        Text(detail, style = Type.small.copy(fontSize = 12.sp), maxLines = 2)
+        badge()
+        Spacer(Modifier.height(14.dp))
+        Text(eyebrow.uppercase(), style = Type.small.copy(fontSize = 9.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, color = accent), maxLines = 1)
+        Text(title, style = Type.title.copy(fontSize = 18.sp, fontWeight = FontWeight.Normal), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        Text(detail, style = Type.small.copy(fontSize = 11.5.sp), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }
 

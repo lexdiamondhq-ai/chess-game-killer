@@ -11,6 +11,7 @@ import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SwapVert
@@ -285,6 +286,21 @@ fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: 
     BackHandler { rivalJob?.cancel(); onExit() }
 
     var flipped by remember { mutableStateOf(!playWhite) }
+    // Hints, as the iPhone's dock has them: off until asked for; then the engine's first choice
+    // for your move is named under your line and its squares are marked on the board.
+    var hintsOn by remember { mutableStateOf(false) }
+    var hint by remember { mutableStateOf<Pair<String, Move>?>(null) }
+    LaunchedEffect(hintsOn, version, over) {
+        hint = null
+        if (!hintsOn || over || game.position.whiteToMove != playWhite) return@LaunchedEffect
+        lookAhead()
+        val fen = game.position.fen
+        val line = ahead[0]?.takeIf { it.first == fen }?.second?.await() ?: return@LaunchedEffect
+        val here = game.position
+        val move = line.moves.firstOrNull()?.let { Move.fromUci(it) }?.let { here.normalize(it) }?.takeIf { here.isLegal(it) } ?: return@LaunchedEffect
+        if (here.fen == fen) hint = fen to move
+    }
+    val hinted = hint?.takeIf { it.first == position.fen && playerToMove && !thinking && !over }?.second
     var coachOpen by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     val lead = rivalLead(position, playWhite)
@@ -293,6 +309,7 @@ fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: 
     // rival's card above a board that runs edge to edge; the moves on glass under it beside the
     // Tilted / Flat switch; and a floating glass dock with your line, Leo's orb and Undo and Flip.
     Box(Modifier.fillMaxSize().background(Palette.night)) {
+        com.chessgamekiller.app.ui.RoomLight(Modifier.fillMaxWidth().height(320.dp))
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             Row(
                 Modifier.fillMaxWidth().height(54.dp).padding(horizontal = 16.dp),
@@ -369,7 +386,7 @@ fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: 
                         shownPly != null -> emptyList()
                         else -> leoReply?.arrows ?: emptyList()
                     },
-                    highlights = if (peeked != null || shownPly != null) emptySet() else leoReply?.squares ?: emptySet(),
+                    highlights = if (peeked != null || shownPly != null) emptySet() else leoReply?.squares ?: hinted?.let { setOf(it.from, it.to) } ?: emptySet(),
                     interactive = playerToMove && !thinking && !over && peeked == null,
                     onMove = ::play,
                 )
@@ -467,6 +484,11 @@ fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: 
                         // one Review game has stepped to. A slip can be tapped to see what was missed.
                         val graded = review?.let { r -> verdicts.firstOrNull { it.ply == r - 1 } } ?: shownVerdict
                         if (graded != null) VerdictLine(graded, peeking = peek == graded) { peek = if (peek == graded) null else graded }
+                        else if (hinted != null) Text(
+                            "Hint · ${position.san(hinted)}",
+                            style = Type.small.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = Palette.gold), maxLines = 1,
+                            modifier = Modifier.testTag("game-hint"),
+                        )
                         else Taken(takenBy(position, rivalWhite = playWhite), lead = -lead)
                     }
                     CoachOrb(
@@ -481,6 +503,7 @@ fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: 
                     )
                     Row(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceEvenly) {
                         DockButton("Undo", Icons.AutoMirrored.Filled.Undo, enabled = game.moves.isNotEmpty() && !over, modifier = Modifier.testTag("take-back")) { takeBack() }
+                        DockButton("Hints", Icons.Filled.Lightbulb, enabled = !over, on = hintsOn, modifier = Modifier.testTag("game-hints")) { hintsOn = !hintsOn }
                         DockButton("Flip", Icons.Filled.SwapVert, modifier = Modifier.testTag("game-flip")) { flipped = !flipped }
                     }
                 }
@@ -708,12 +731,12 @@ private fun Taken(pieces: List<Char>, lead: Int, modifier: Modifier = Modifier) 
     }
 }
 
-/** The iPhone's glass pane: a frosted body and the gilded edge every pane wears. */
+/** The iPhone's glass pane: smoked obsidian by night, frosted porcelain by day, with the thin rim every pane wears. */
 private fun Modifier.glass(shape: androidx.compose.ui.graphics.Shape, edge: Edge = Edge.GLASS): Modifier =
     this
-        .shadow(if (Palette.dark) 0.dp else 10.dp, shape, ambientColor = Color.Black.copy(alpha = 0.12f), spotColor = Color.Black.copy(alpha = 0.12f))
+        .shadow(10.dp, shape, ambientColor = Color.Black.copy(alpha = if (Palette.dark) 0.5f else 0.12f), spotColor = Color.Black.copy(alpha = if (Palette.dark) 0.5f else 0.12f))
         .clip(shape)
-        .background(if (Palette.dark) Color(0xCC1C1612) else Color(0xE6FFFFFF))
+        .background(Palette.glass)
         .polishedEdge(shape, edge)
 
 /** A round glass button in the bar. */
@@ -761,22 +784,30 @@ private fun RivalCard(rival: Rival, line: String, taken: List<Char>, active: Boo
     }
 }
 
-/** A dock control: its icon with its name under it. */
+/** A dock control: its icon with its name under it. One that is switched on is gold, with a bead under it. */
 @Composable
-private fun DockButton(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
-    val ink = if (enabled) Palette.ink else Palette.inkFaint.copy(alpha = 0.35f)
+private fun DockButton(
+    title: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier = Modifier,
+    enabled: Boolean = true, on: Boolean = false, onClick: () -> Unit,
+) {
+    val ink = when {
+        !enabled -> Palette.inkFaint.copy(alpha = 0.35f)
+        on -> Palette.gold
+        else -> Palette.ink
+    }
     Column(
         modifier
             .clip(RoundedCornerShape(14.dp))
             .clickable(enabled = enabled, onClick = onClick)
-            .defaultMinSize(minWidth = 52.dp, minHeight = 56.dp)
-            .padding(horizontal = 4.dp, vertical = 6.dp),
+            .defaultMinSize(minWidth = 44.dp, minHeight = 56.dp)
+            .padding(horizontal = 2.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(24.dp))
+        Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(23.dp))
         Spacer(Modifier.height(4.dp))
-        Text(title, style = Type.small.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = ink), maxLines = 1)
+        Text(title, style = Type.small.copy(fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = ink), maxLines = 1)
+        Box(Modifier.padding(top = 2.dp).size(3.dp).clip(CircleShape).background(if (on && enabled) Palette.gold else Color.Transparent))
     }
 }
 

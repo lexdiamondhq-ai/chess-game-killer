@@ -57,17 +57,8 @@ import com.chessgamekiller.app.ui.card
 @Composable
 private fun Page(title: String, tag: String, content: @Composable ColumnScope.() -> Unit) {
     Box(Modifier.fillMaxSize()) {
-        // A breath of amethyst from the left and rose from the right, as on every iPhone screen.
-        Box(
-            Modifier.fillMaxWidth().height(260.dp).background(
-                Brush.verticalGradient(
-                    listOf(
-                        if (Palette.dark) Color(0x332B1F4A) else Color(0x22B8A4F0),
-                        Color.Transparent,
-                    ),
-                ),
-            ),
-        )
+        // The room's light, as on every iPhone screen: a champagne pool from overhead.
+        com.chessgamekiller.app.ui.RoomLight(Modifier.fillMaxWidth().height(320.dp))
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().testTag(tag),
         ) {
@@ -96,58 +87,37 @@ fun LearnPage(actions: HomeActions) {
 
 // MARK: - Rooms
 
+/**
+ * Rooms, as on the iPhone: the rooms as picture doors (the rivals' hall behind New game, and the
+ * famous games), then playing people.
+ */
 @Composable
 fun RoomsPage(actions: HomeActions) {
-    val context = LocalContext.current
-    val games = remember { Classics.all(context) }
     Page("Rooms", "page-rooms") {
+        RoomDoors(actions, Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp))
+        SectionTitle("The rivals' hall", note = "${Progress.beaten.size} of ${Rival.entries.size} beaten")
+        val next = Progress.upNext
+        Row(
+            Modifier.padding(horizontal = 16.dp).fillMaxWidth().card(padding = 14.dp, hero = true).clickable { actions.hall() }.testTag("rooms-hall"),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            RivalFrame(next, 76.dp)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text("UP NEXT", style = Type.small.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, color = Palette.gold))
+                Text(next.title, style = Type.title.copy(fontSize = 22.sp, fontWeight = FontWeight.Normal), maxLines = 1)
+                Text(next.lore, style = Type.small.copy(fontSize = 12.5.sp), maxLines = 2)
+            }
+            Pill("Enter", main = true, icon = "▶") { actions.hall() }
+        }
         SectionTitle("Play people", note = com.chessgamekiller.app.online.Online.username?.let { "@$it" })
-        Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().card(padding = 16.dp, glow = Palette.rose), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().card(padding = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Friends on iPhone or Android, or someone new online.", style = Type.small)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Pill("Challenge a friend", main = true, modifier = Modifier.testTag("rooms-challenge")) { actions.people("challenge") }
                 Pill("Play online", modifier = Modifier.testTag("rooms-online")) { actions.people("lobby") }
             }
             Pill("Your games and challenges", modifier = Modifier.testTag("rooms-people")) { actions.people("hub") }
-        }
-        SectionTitle("The rivals' hall", note = "${Progress.beaten.size} of ${Rival.entries.size} beaten")
-        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            for (rival in Rival.entries) {
-                Row(
-                    Modifier.fillMaxWidth().card(padding = 14.dp, glow = rival.hue).testTag("hall-${rival.name.lowercase()}"),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RivalFrame(rival, 92.dp)
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f)) {
-                        val numeral = listOf("I", "II", "III", "IV", "V")[rival.ordinal]
-                        val done = if (rival.name in Progress.beaten) " · BEATEN" else ""
-                        Text("$numeral · ${rival.film.uppercase()}$done", style = Type.small.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp, color = Palette.gold), maxLines = 1)
-                        Text(rival.title, style = Type.title.copy(fontSize = 22.sp, fontWeight = FontWeight.Normal), maxLines = 1)
-                        Text(rival.lore, style = Type.small.copy(fontSize = 12.5.sp), maxLines = 2)
-                        Pill(rival.faceLabel, main = true, icon = "▶", modifier = Modifier.padding(top = 8.dp).testTag("face-${rival.name.lowercase()}")) { actions.play(rival) }
-                    }
-                }
-            }
-        }
-        SectionTitle("Famous games", note = "${games.size} games")
-        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            for (game in games) {
-                Row(
-                    Modifier.fillMaxWidth().card(padding = 12.dp).clickable { actions.replay(game) },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(Modifier.size(64.dp).clip(RoundedCornerShape(5.dp))) {
-                        ChessBoard(position = game.frames.last(), flipped = game.flipped, interactive = false, coordinates = false, tagged = false)
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(game.title, style = Type.heading.copy(fontSize = 17.sp), maxLines = 1)
-                        Text(game.players, style = Type.small.copy(fontSize = 12.sp), maxLines = 1)
-                        Text(game.story, style = Type.small.copy(fontSize = 12.sp, color = Palette.inkFaint), maxLines = 2)
-                    }
-                }
-            }
         }
     }
 }
@@ -193,7 +163,7 @@ fun YouPage() {
         run {
             val premium = com.chessgamekiller.app.premium.Premium
             Row(
-                Modifier.padding(horizontal = 16.dp).fillMaxWidth().card(padding = 16.dp, glow = Palette.gold).clickable { premium.offer() }.testTag("you-premium"),
+                Modifier.padding(horizontal = 16.dp).fillMaxWidth().card(padding = 16.dp, hero = true).clickable { premium.offer() }.testTag("you-premium"),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("♛", style = Type.title.copy(fontSize = 26.sp, color = Palette.gold))
@@ -307,7 +277,7 @@ private fun PieceSets() {
                     val shape = RoundedCornerShape(18.dp)
                     Column(
                         Modifier.weight(1f).clip(shape).background(Palette.card)
-                            .border(if (on) 1.5.dp else 0.8.dp, if (on) Palette.gold else Palette.gold.copy(alpha = 0.3f), shape)
+                            .border(if (on) 1.5.dp else 0.75.dp, if (on) Palette.gold else Palette.ink.copy(alpha = 0.16f), shape)
                             .clickable { Progress.choosePieceSet(set) }
                             .padding(bottom = 10.dp)
                             .testTag("pieces-${set.id.lowercase()}"),
