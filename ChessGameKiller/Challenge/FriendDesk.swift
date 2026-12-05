@@ -390,30 +390,31 @@ private struct WaxBlob: Shape {
 
 // MARK: - Small desk pieces
 
-/// The Last move button on the desk: plays the last move again, with its sound.
+/// The Last move replay button on the move strip: plays the last move again, with its sound.
 struct FriendLastMoveButton: View {
     let enabled: Bool
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 5) {
-                Image(systemName: "arrow.counterclockwise")
-                    .font(.system(size: 11, weight: .bold))
-                Text("Last move")
-                    .font(.app(.caption, weight: .semibold))
-                    .lineLimit(1)
-            }
-            .foregroundStyle(Polish.goldBase(dark: true))
-            .padding(.horizontal, 11)
-            .frame(height: 28)
-            .background(Capsule().fill(Color.white.opacity(0.05)))
-            .overlay { Capsule().strokeBorder(Polish.goldBase(dark: true).opacity(0.5), lineWidth: 0.8) }
-            .contentShape(Capsule())
+            Image(systemName: "arrow.counterclockwise")
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(Color(hex: 0x3A3127))
+                .frame(width: 34, height: 34)
+                .background(Circle().fill(Color(hex: 0xFAF8F4).opacity(0.92)))
+                .overlay {
+                    Circle().strokeBorder(
+                        LinearGradient(colors: [Color.white.opacity(0.92), Color(hex: 0x3A2A12).opacity(0.11)],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing),
+                        lineWidth: 0.75
+                    )
+                }
+                .shadow(color: Color(hex: 0x3A2812).opacity(0.08), radius: 8, y: 3)
+                .contentShape(Circle())
         }
         .buttonStyle(ChallengePressStyle())
         .disabled(!enabled)
-        .opacity(enabled ? 1 : 0.45)
+        .opacity(enabled ? 1 : 0.4)
         .fixedSize()
         .accessibilityLabel("Replay the last move")
     }
@@ -466,9 +467,11 @@ struct FriendDeskTop: PreferenceKey {
     }
 }
 
-/// The top of a game against a person: Close, the pace engraved in small capitals ("NO CLOCK"),
-/// and one more button. No bar behind it: the friend's name sits on the marble below.
+/// Borderless editorial top bar for a friend game: soft circular Close, serif opponent title over
+/// quiet time control ("vs Sam" / "10+0"), and soft circular More menu.
 struct FriendTopBar<Trailing: View>: View {
+    /// "vs Sam" or "Play a friend".
+    var headline: String = ""
     /// "No clock", "10+0", "2 days a move".
     let pace: String
     /// "vs Sam · No clock", read out by VoiceOver.
@@ -477,31 +480,22 @@ struct FriendTopBar<Trailing: View>: View {
     let close: () -> Void
     @ViewBuilder var trailing: Trailing
 
-    @Environment(\.colorScheme) private var scheme
-
     var body: some View {
         ZStack {
-            VStack(spacing: 2) {
-                HStack(spacing: 8) {
-                    Image(systemName: "diamond.fill")
-                        .font(.system(size: 4))
-                    Text(pace.uppercased())
-                        .font(.custom("Cinzel-Bold", size: 13, relativeTo: .subheadline))
-                        .tracking(3)
-                        .monospacedDigit()
+            VStack(spacing: 1) {
+                if !headline.isEmpty {
+                    Text(headline)
+                        .font(.display(size: 21, weight: .semibold))
+                        .foregroundStyle(.primary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
-                    Image(systemName: "diamond.fill")
-                        .font(.system(size: 4))
                 }
-                .foregroundStyle(Polish.goldInk(dark: scheme == .dark))
-                if let detail {
-                    Text(detail)
-                        .font(.app(.caption2, weight: .medium))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .transition(.opacity)
-                }
+                Text(detail ?? pace)
+                    .font(.app(size: 13, weight: .medium).monospacedDigit())
+                    .foregroundStyle(Color(hex: 0x6D6357))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                    .transition(.opacity)
             }
             .padding(.horizontal, 52)
             .accessibilityElement(children: .ignore)
@@ -511,11 +505,11 @@ struct FriendTopBar<Trailing: View>: View {
                 ChallengeBarButton(symbol: "xmark", label: "Close", action: close)
                 Spacer(minLength: 0)
                 trailing
-                    .frame(width: 36, height: 36)
+                    .frame(width: 38, height: 38)
             }
         }
         .padding(.horizontal, 6)
-        .frame(height: 44)
+        .frame(height: 48)
         .animation(.snappy(duration: 0.25), value: detail)
     }
 }

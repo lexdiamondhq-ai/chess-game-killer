@@ -129,14 +129,24 @@ struct ChallengeBarButton: View {
 struct ChallengeBarIcon: View {
     let symbol: String
 
+    @Environment(\.colorScheme) private var scheme
+
     var body: some View {
+        let dark = scheme == .dark
         Image(systemName: symbol)
-            .font(.system(size: 15, weight: .semibold))
-            .foregroundStyle(.primary)
-            .frame(width: 36, height: 36)
-            // The screen's tint is the look's own metal (ChallengeHost sets it).
-            .background(AnyShapeStyle(.tint).opacity(0.12), in: Circle())
-            .overlay { Circle().strokeBorder(AnyShapeStyle(.tint).opacity(0.35), lineWidth: 0.75) }
+            .font(.system(size: 15, weight: .medium))
+            .foregroundStyle(dark ? Color(hex: 0xF4EFE6) : Color(hex: 0x3A3127))
+            .frame(width: 38, height: 38)
+            .background(
+                Circle().fill(dark ? Color.white.opacity(0.09) : Color(hex: 0xFAF8F4).opacity(0.86))
+            )
+            .overlay {
+                Circle().strokeBorder(
+                    dark ? Color.white.opacity(0.18) : Color(hex: 0x3A2A12).opacity(0.12),
+                    lineWidth: 0.75
+                )
+            }
+            .shadow(color: Color.black.opacity(dark ? 0.25 : 0.06), radius: 6, y: 2)
             .contentShape(Circle())
     }
 }
