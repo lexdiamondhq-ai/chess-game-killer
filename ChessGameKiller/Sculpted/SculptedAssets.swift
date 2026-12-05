@@ -1,4 +1,5 @@
 import ChessKit
+import Foundation
 import SceneKit
 import UIKit
 
@@ -135,6 +136,132 @@ final class SculptedAssets {
         material.diffuse.mipFilter = .linear
         material.diffuse.maxAnisotropy = 8
         return material
+    }
+
+    /// Hand-rubbed American walnut & warm sunlit ivory-maple inlaid wood squares for the
+    /// frameless architectural slab used in Playing a Friend.
+    func walnutSquaresMaterial() -> SCNMaterial {
+        let key = "walnut-slab-squares"
+        if let cached = materials[key] { return cached }
+        let material = Self.pbr(.white, roughness: 0.54, coat: 0.14, coatRoughness: 0.24)
+        material.diffuse.contents = Self.walnutSquaresImage()
+        material.diffuse.mipFilter = .linear
+        material.diffuse.maxAnisotropy = 8
+        materials[key] = material
+        return material
+    }
+
+    /// Solid oiled dark-walnut wood finish for the beveled side and front edge of the frameless slab.
+    func walnutEdgeMaterial() -> SCNMaterial {
+        let key = "walnut-slab-edge"
+        if let cached = materials[key] { return cached }
+        let material = Self.pbr(.white, roughness: 0.44, coat: 0.24, coatRoughness: 0.20)
+        material.diffuse.contents = Self.walnutEdgeImage()
+        material.diffuse.mipFilter = .linear
+        material.diffuse.maxAnisotropy = 8
+        materials[key] = material
+        return material
+    }
+
+    /// Procedural 1024×1024 inlaid American black walnut and warm ivory-maple wood-grain board.
+    static func walnutSquaresImage() -> UIImage {
+        let pixels: CGFloat = 1024
+        let sq: CGFloat = pixels / 8
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        return UIGraphicsImageRenderer(size: CGSize(width: pixels, height: pixels), format: format).image { renderer in
+            let ctx = renderer.cgContext
+            for row in 0..<8 {
+                for col in 0..<8 {
+                    let isLight = (row + col).isMultiple(of: 2)
+                    let rect = CGRect(x: CGFloat(col) * sq, y: CGFloat(row) * sq, width: sq, height: sq)
+                    ctx.saveGState()
+                    ctx.clip(to: rect)
+
+                    // Deterministic per-square wood variation so every inlaid block feels bespoke.
+                    let seed = Double((row * 17 + col * 31 + 13) % 97) / 97.0
+                    let shade = CGFloat((seed - 0.5) * 0.045)
+                    let colors: [CGColor] = isLight
+                        ? [
+                            UIColor(red: 0.91 + shade, green: 0.87 + shade, blue: 0.80 + shade, alpha: 1).cgColor,
+                            UIColor(red: 0.86 + shade, green: 0.81 + shade, blue: 0.72 + shade, alpha: 1).cgColor,
+                        ]
+                        : [
+                            UIColor(red: 0.48 + shade, green: 0.33 + shade, blue: 0.22 + shade, alpha: 1).cgColor,
+                            UIColor(red: 0.38 + shade, green: 0.25 + shade, blue: 0.16 + shade, alpha: 1).cgColor,
+                        ]
+                    if let grad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors as CFArray, locations: [0, 1]) {
+                        ctx.drawLinearGradient(grad, start: CGPoint(x: rect.minX, y: rect.minY),
+                                               end: CGPoint(x: rect.maxX, y: rect.maxY), options: [])
+                    }
+
+                    // Flowing wood-grain ribbons clipped cleanly to the inlaid square.
+                    let bands = isLight ? 24 : 30
+                    let freq = 0.025 + seed * 0.022
+                    let phase = seed * 6.2832
+                    for band in 0..<bands {
+                        let yBase = rect.minY + (CGFloat(band) + 0.5) * (sq / CGFloat(bands))
+                        let isDarkGrain = (band + row + col).isMultiple(of: 2)
+                        let strokeColor: UIColor = isLight
+                            ? (isDarkGrain ? UIColor(red: 0.76, green: 0.68, blue: 0.56, alpha: 0.18)
+                                           : UIColor(red: 0.97, green: 0.94, blue: 0.88, alpha: 0.16))
+                            : (isDarkGrain ? UIColor(red: 0.22, green: 0.13, blue: 0.07, alpha: 0.30)
+                                           : UIColor(red: 0.58, green: 0.42, blue: 0.28, alpha: 0.22))
+                        ctx.setStrokeColor(strokeColor.cgColor)
+                        ctx.setLineWidth(isLight ? 1.4 : (band % 5 == 0 ? 2.8 : 1.7))
+                        ctx.beginPath()
+                        let steps = 16
+                        for step in 0...steps {
+                            let t = CGFloat(step) / CGFloat(steps)
+                            let x = rect.minX + t * sq
+                            let wave = sin(Double(x) * freq + phase + Double(band) * 0.38) * (isLight ? 2.6 : 4.2)
+                            let y = yBase + CGFloat(wave)
+                            if step == 0 { ctx.move(to: CGPoint(x: x, y: y)) } else { ctx.addLine(to: CGPoint(x: x, y: y)) }
+                        }
+                        ctx.strokePath()
+                    }
+
+                    // Subtle marquetry joinery seam along each inlaid wood block.
+                    ctx.setStrokeColor(UIColor(red: 0.16, green: 0.09, blue: 0.04, alpha: 0.16).cgColor)
+                    ctx.setLineWidth(1)
+                    ctx.stroke(rect.insetBy(dx: 0.5, dy: 0.5))
+                    ctx.restoreGState()
+                }
+            }
+        }
+    }
+
+    /// Oiled dark-walnut grain texture for the solid wood slab edges.
+    private static func walnutEdgeImage() -> UIImage {
+        let size = CGSize(width: 512, height: 64)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        return UIGraphicsImageRenderer(size: size, format: format).image { renderer in
+            let ctx = renderer.cgContext
+            let colors = [
+                UIColor(red: 0.34, green: 0.22, blue: 0.14, alpha: 1).cgColor,
+                UIColor(red: 0.21, green: 0.13, blue: 0.08, alpha: 1).cgColor,
+            ]
+            if let grad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors as CFArray, locations: [0, 1]) {
+                ctx.drawLinearGradient(grad, start: .zero, end: CGPoint(x: 0, y: size.height), options: [])
+            }
+            for band in 0..<18 {
+                let yBase = (CGFloat(band) + 0.5) * (size.height / 18)
+                let dark = band.isMultiple(of: 2)
+                ctx.setStrokeColor((dark ? UIColor(red: 0.13, green: 0.07, blue: 0.04, alpha: 0.34)
+                                         : UIColor(red: 0.44, green: 0.30, blue: 0.19, alpha: 0.20)).cgColor)
+                ctx.setLineWidth(dark ? 1.8 : 1.2)
+                ctx.beginPath()
+                for step in 0...24 {
+                    let x = CGFloat(step) / 24.0 * size.width
+                    let y = yBase + CGFloat(sin(Double(x) * 0.02 + Double(band) * 0.6) * 2.0)
+                    if step == 0 { ctx.move(to: CGPoint(x: x, y: y)) } else { ctx.addLine(to: CGPoint(x: x, y: y)) }
+                }
+                ctx.strokePath()
+            }
+        }
     }
 
     /// The frame around the squares: glass on every look.

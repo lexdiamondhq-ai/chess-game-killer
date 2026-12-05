@@ -296,6 +296,22 @@ final class SculptedBoardTests: XCTestCase {
         XCTAssertTrue(scene.showsSurround)
     }
 
+    /// Playing a Friend uses a frameless solid-walnut slab (no black glass rails) and inlaid
+    /// walnut/maple wood squares with clear contrast between light and dark squares.
+    func testWalnutSlabReplacesGlassFrameWithFramelessWoodSlab() throws {
+        let scene = SculptedBoardScene()
+        var slab = SculptedBoardState(pieces: Self.startPieces)
+        slab.walnutSlab = true
+        scene.apply(slab, animated: false)
+        XCTAssertFalse(scene.showsSurround)
+        XCTAssertTrue(scene.showsWalnutSlab)
+
+        let image = SculptedAssets.walnutSquaresImage()
+        XCTAssertEqual(image.size, CGSize(width: 1024, height: 1024))
+        let averages = try XCTUnwrap(SculptedBoardScene.squareAverages(image))
+        XCTAssertGreaterThan(SculptedBoardScene.luminance(averages.light) - SculptedBoardScene.luminance(averages.dark), 0.35)
+    }
+
     func testTheFlatBoardFillsItsViewAndStaysInside() {
         let framing = SculptedCamera.Framing.seated
         for flipped in [false, true] {

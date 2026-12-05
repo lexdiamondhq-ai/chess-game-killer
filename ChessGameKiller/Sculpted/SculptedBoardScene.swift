@@ -110,6 +110,9 @@ struct SculptedBoardState: Equatable {
     /// The board hangs in the open with nothing under or around it (the King's hall): no glass
     /// frame, no line around the squares, and no shadow on whatever is behind the view.
     var floating = false
+    /// Frameless architectural solid-walnut slab: replaces the black glass rails with a beveled
+    /// oiled-walnut wood body, soft warm contact shadow, and inlaid walnut/maple wood squares.
+    var walnutSlab = false
     /// The pieces come without lasting ids (an earlier position of the game, a preview):
     /// the scene matches them to the pieces on the board so each one moves rather than fades.
     var matchesPieces = false
@@ -170,6 +173,10 @@ final class SculptedBoardScene {
     /// board's shadows on whatever is behind the view. A floating board has none of it.
     private let surroundNode = SCNNode()
     var showsSurround: Bool { !surroundNode.isHidden }
+    /// The frameless solid-walnut architectural slab and its warm contact shadow (Playing a Friend).
+    private let walnutSlabNode = SCNNode()
+    var showsWalnutSlab: Bool { !walnutSlabNode.isHidden }
+    private var squaresNode: SCNNode?
     /// Dust puffs and other passing effects.
     private let effectsNode = SCNNode()
     private var keyLight: SCNLight?
@@ -248,6 +255,8 @@ final class SculptedBoardScene {
         scene.lightingEnvironment.intensity = look.environment
 
         scene.rootNode.addChildNode(surroundNode)
+        walnutSlabNode.isHidden = true
+        scene.rootNode.addChildNode(walnutSlabNode)
         buildCamera()
         buildLights()
         buildBoard()
@@ -390,6 +399,7 @@ final class SculptedBoardScene {
         if new.matchesPieces {
             new.pieces = Self.carryIdentity(new.pieces.map(\.piece), from: state?.pieces ?? [], nextID: &nextLooseID)
         }
+        let isFirst = state == nil
         let animate = animated && state != nil
         let old = state ?? SculptedBoardState()
         guard state != new else { return }
@@ -405,7 +415,11 @@ final class SculptedBoardScene {
             endTruce(animated: animate)
         }
         labelsNode.isHidden = !new.showsCoordinates
-        surroundNode.isHidden = new.floating
+        surroundNode.isHidden = new.floating || new.walnutSlab
+        walnutSlabNode.isHidden = new.floating || !new.walnutSlab
+        if isFirst && new.walnutSlab || old.walnutSlab != new.walnutSlab {
+            applyWalnutSlab(new.walnutSlab)
+        }
         if old.framing != new.framing {
             reframe(new.framing, animated: animate && old.flipped == new.flipped)
         }
@@ -1212,9 +1226,11 @@ final class SculptedBoardScene {
         hush = level
         SCNTransaction.begin()
         SCNTransaction.animationDuration = duration
-        keyLight?.intensity = look.key * (1 - 0.5 * level)
+        let baseKey: CGFloat = state?.walnutSlab == true ? Self.walnutSlabKeyIntensity : look.key
+        let baseEnv: CGFloat = state?.walnutSlab == true ? max(look.environment, 0.85) : look.environment
+        keyLight?.intensity = baseKey * (1 - 0.5 * level)
         rimLight?.intensity = look.rim * (1 - 0.4 * level)
-        scene.lightingEnvironment.intensity = look.environment * (1 - 0.45 * level)
+        scene.lightingEnvironment.intensity = baseEnv * (1 - 0.45 * level)
         // The cut-out pieces light themselves, so this board's follow by hand.
         for node in nodes.values where node.flat { SculptedFlatSet.dim(node.model, to: level) }
         SCNTransaction.commit()
@@ -1997,12 +2013,37 @@ final class SculptedBoardScene {
 
     // MARK: The board
 
+    private static let walnutSlabKeyIntensity: CGFloat = 660
+
     private func buildBoard() {
         let board = SCNNode()
         let squares = SCNNode(geometry: SCNPlane(width: 8, height: 8))
         squares.geometry?.materials = [assets.squaresMaterial(look)]
         squares.simdOrientation = Self.flat
+        squaresNode = squares
         board.addChildNode(squares)
+
+        // Frameless solid oiled-walnut architectural slab + soft warm contact shadow (Playing a Friend).
+        let slabBox = SCNBox(width: 8.06, height: 0.20, length: 8.06, chamferRadius: 0.025)
+        slabBox.chamferSegmentCount = 4
+        slabBox.materials = [assets.walnutEdgeMaterial()]
+        let slab = SCNNode(geometry: slabBox)
+        slab.simdPosition = SIMD3(0, -0.101, 0)
+        walnutSlabNode.addChildNode(slab)
+
+        let slabShadow = SCNNode(
+            geometry: Self.mark(
+                size: 8.8,
+                color: UIColor(red: 0.16, green: 0.10, blue: 0.05, alpha: 1),
+                alpha: 0.34,
+                mask: MarkImages.walnutSlabShadow
+            )
+        )
+        slabShadow.simdOrientation = Self.flat
+        slabShadow.simdPosition = SIMD3(0, -0.202, 0.06)
+        slabShadow.castsShadow = false
+        slabShadow.renderingOrder = -5
+        walnutSlabNode.addChildNode(slabShadow)
 
         // Four glass rails with rounded edges that catch the light, standing a hair above the stone.
         let frame = assets.frameMaterial(look)
@@ -2044,6 +2085,34 @@ final class SculptedBoardScene {
             surroundNode.addChildNode(node)
         }
         scene.rootNode.addChildNode(board)
+    }
+
+    /// Switches between the standard glass-framed stone board and the frameless hand-rubbed
+    /// walnut & warm ivory-maple architectural slab with even studio daylight.
+    private func applyWalnutSlab(_ enabled: Bool) {
+        if enabled {
+            if look.squares == SculptedLook.gilded.squares {
+                squaresNode?.geometry?.materials = [assets.walnutSquaresMaterial()]
+            }
+            keyLight?.type = .directional
+            keyLight?.intensity = Self.walnutSlabKeyIntensity * (1 - 0.5 * hush)
+            keyLight?.color = UIColor(red: 1.0, green: 0.975, blue: 0.935, alpha: 1)
+            keyLight?.shadowColor = UIColor(red: 0.18, green: 0.12, blue: 0.07, alpha: 0.26)
+            scene.lightingEnvironment.intensity = max(look.environment, 0.85) * (1 - 0.45 * hush)
+        } else {
+            squaresNode?.geometry?.materials = [assets.squaresMaterial(look)]
+            if let spot = look.spot {
+                keyLight?.type = .spot
+                keyLight?.spotInnerAngle = spot.inner
+                keyLight?.spotOuterAngle = spot.outer
+            } else {
+                keyLight?.type = .directional
+            }
+            keyLight?.intensity = look.key * (1 - 0.5 * hush)
+            keyLight?.color = look.keyColor
+            keyLight?.shadowColor = UIColor(white: 0, alpha: look.shadowAlpha)
+            scene.lightingEnvironment.intensity = look.environment * (1 - 0.45 * hush)
+        }
     }
 
     /// The files and ranks in the corners of the edge squares, as most boards show them, upright
@@ -2297,6 +2366,13 @@ enum MarkImages {
     static let boardShadow = draw(256) { context, size in
         let inset = size * 0.05
         context.setShadow(offset: .zero, blur: size * 0.035, color: UIColor.white.cgColor)
+        context.fill(CGRect(x: inset, y: inset, width: size - inset * 2, height: size - inset * 2))
+    }
+
+    /// Soft architectural contact shadow under the frameless solid-walnut slab.
+    static let walnutSlabShadow = draw(256) { context, size in
+        let inset = size * 0.085
+        context.setShadow(offset: .zero, blur: size * 0.05, color: UIColor.white.cgColor)
         context.fill(CGRect(x: inset, y: inset, width: size - inset * 2, height: size - inset * 2))
     }
 
