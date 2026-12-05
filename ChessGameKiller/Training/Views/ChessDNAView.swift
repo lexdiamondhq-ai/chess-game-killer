@@ -2,8 +2,9 @@ import SwiftUI
 
 // MARK: The card on the Your games door
 
-/// Your Chess DNA in brief, at the top of the Your games door: the style, its four bars,
-/// the weapon and the leak. Opens the full profile.
+/// Your Chess DNA hero monolith: a volumetric obsidian glass card featuring the 6-axis
+/// horological Chess Constellation radar, calibration progress ticks, weapon/leak accent pills,
+/// and link to the full profile.
 struct ChessDNACard: View {
     let dna: ChessDNA
     let theme: BoardTheme
@@ -11,52 +12,121 @@ struct ChessDNACard: View {
     var opens = true
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .firstTextBaseline) {
+        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+        VStack(spacing: 12) {
+            HStack(alignment: .center) {
                 Text("YOUR CHESS DNA")
                     .eyebrow()
-                    .foregroundStyle(theme.trainingAccent)
+                    .foregroundStyle(Color(hex: 0xE2BE78))
                 Spacer()
-                Text(ChessDNAView.basis(dna))
+                Text(dna.hasStyle ? ChessDNAView.basis(dna)
+                                  : "Calibrating · \(min(dna.gamesRead, ChessDNA.gamesForStyle))/\(ChessDNA.gamesForStyle)")
+                    .font(.app(.caption2, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(Color(hex: 0xF2E8D6).opacity(0.76))
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4)
+                    .background(Capsule().fill(Color.white.opacity(0.07)))
+                    .overlay { Capsule().strokeBorder(Color(hex: 0xFFF0D2).opacity(0.16), lineWidth: 0.6) }
+            }
+
+            DNAConstellationRadar(dna: dna)
+
+            VStack(spacing: 4) {
+                Text(dna.style?.title ?? "Still reading you")
+                    .font(.display(.title3, weight: .semibold))
+                    .foregroundStyle(Color(hex: 0xF8F3E8))
+                Text(dna.style?.portrait ?? "\(dna.styleWait) and \(Coach.current.name) will name your style.")
                     .font(.app(.footnote))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color(hex: 0xE8DECE).opacity(0.68))
+                    .multilineTextAlignment(.center)
+                    .lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            DNAStyleHeader(dna: dna, theme: theme, compact: true)
-            if dna.hasStyle {
-                DNATraitBars(traits: dna.traits, theme: theme, compact: true)
+
+            if !dna.hasStyle {
+                calibrationTicks
             }
+
             if dna.weapon != nil || dna.leak != nil {
                 DNAChipPair {
                     if let weapon = dna.weapon {
-                        DNAChip(label: "WEAPON", title: weapon.title, symbol: weapon.symbol,
-                                tint: TrainingColor.green.color(on: theme), theme: theme)
+                        accentBadge(label: "WEAPON", title: weapon.title, dot: Color(hex: 0x6FCF97),
+                                    fill: Color(hex: 0x2F7A54).opacity(0.24), stroke: Color(hex: 0x6FCF97).opacity(0.36),
+                                    ink: Color(hex: 0xD6F5E3))
                     }
                     if let leak = dna.leak {
-                        DNAChip(label: "LEAK", title: leak.headline, symbol: leak.area.symbol,
-                                tint: TrainingColor.orange.color(on: theme), theme: theme)
+                        accentBadge(label: "PRIMARY LEAK", title: leak.headline, dot: Color(hex: 0xE8865C),
+                                    fill: Color(hex: 0xB65C38).opacity(0.24), stroke: Color(hex: 0xE8926C).opacity(0.38),
+                                    ink: Color(hex: 0xF7D8C8))
                     }
                 }
             }
+
             if opens {
                 HStack {
                     Text("See your Chess DNA")
-                        .font(.app(.subheadline, weight: .semibold))
-                        .foregroundStyle(theme.trainingAccent)
+                        .font(.app(.footnote, weight: .semibold))
+                        .foregroundStyle(Color(hex: 0xE8C47E))
                     Spacer()
                     Image(systemName: "chevron.right")
-                        .font(.app(.caption, weight: .bold))
-                        .foregroundStyle(.tertiary)
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(Color(hex: 0xE8C47E).opacity(0.75))
                         .accessibilityHidden(true)
                 }
+                .padding(.top, 4)
             }
         }
         .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .trainingCard(theme, tint: theme.trainingAccent)
-        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .frame(maxWidth: .infinity)
+        .obsidianHero(shape)
+        .environment(\.colorScheme, .dark)
+        .contentShape(shape)
         .accessibilityElement(children: .combine)
         // A button only when it opens something: a free player's card is the card alone.
         .accessibilityAddTraits(opens ? .isButton : [])
+    }
+
+    private var calibrationTicks: some View {
+        let filled = min(dna.gamesRead, ChessDNA.gamesForStyle)
+        return HStack(spacing: 5) {
+            ForEach(0..<ChessDNA.gamesForStyle, id: \.self) { index in
+                let lit = index < filled
+                Capsule()
+                    .fill(lit
+                          ? AnyShapeStyle(LinearGradient(colors: [Color(hex: 0xD2A24F), Color(hex: 0xF3D58E)],
+                                                         startPoint: .leading, endPoint: .trailing))
+                          : AnyShapeStyle(Color.white.opacity(0.14)))
+                    .frame(height: 3.5)
+                    .shadow(color: lit ? Color(hex: 0xE8C06E).opacity(0.45) : .clear, radius: 4)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 2)
+        .accessibilityHidden(true)
+    }
+
+    private func accentBadge(label: String, title: String, dot: Color, fill: Color, stroke: Color, ink: Color) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 15, style: .continuous)
+        return VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 5) {
+                Circle().fill(dot).frame(width: 6, height: 6)
+                    .shadow(color: dot.opacity(0.7), radius: 3)
+                Text(label)
+                    .font(.app(.caption2, weight: .semibold))
+                    .tracking(1.1)
+                    .foregroundStyle(dot)
+                    .lineLimit(1)
+            }
+            Text(title)
+                .font(.app(.footnote, weight: .semibold))
+                .foregroundStyle(ink)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(11)
+        .dnaChipFrame()
+        .background(shape.fill(fill))
+        .overlay { shape.strokeBorder(stroke, lineWidth: 0.75) }
     }
 }
 
