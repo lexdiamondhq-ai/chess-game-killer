@@ -89,7 +89,8 @@ final class TourSnapshotTests: XCTestCase {
                      "d4c6", "b7c6", "f1d3", "d7d5", "e4d5", "c6d5", "e1g1", "e8g8", "c1g5", "c7c6"]
         for (name, clock) in [("timed", FriendClock(initial: 600, increment: 0)), ("noclock", nil)] as [(String, FriendClock?)] {
             UserDefaults.standard.set(BoardTilt.tilted.rawValue, forKey: BoardTilt.storageKey)
-            let state = FriendGameState.sample(moves: moves, clock: clock, white: "Alex", black: "Sam")
+            var state = FriendGameState.sample(moves: moves, clock: clock, white: "Alex", black: "Sam")
+            state.knowsChat = true
             let api = FakeChallengeAPI()
             api.games[state.code] = state
             let game = OnlineGame(record: .sample(state, seat: .white), api: api, sounds: nil, initial: state)

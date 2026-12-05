@@ -35,6 +35,7 @@ struct ChallengeGameView: View {
     private static let ribbonHeight: CGFloat = 34
     /// As on the game screen: the board stops growing here, and so does the column around it.
     private static let maxBoardSide: CGFloat = 680
+    private static let boardInset: CGFloat = 22
 
     /// Keep the locked-in warm honed-travertine light presentation on all non-Neon boards even
     /// when the app's chrome defaults to Dark Obsidian.
@@ -118,7 +119,8 @@ struct ChallengeGameView: View {
         let tallest = BoardView.tallestAspect(theme, setting: sculpted3D, framing: tilt.framing)
         let fixed = Self.plateHeight * 2 + Self.ribbonHeight + Self.spacing * 4
         let spare = max(0, size.height - fixed)
-        let width = max(0, min(size.width, spare * aspect, Self.maxBoardSide))
+        // The board sits inside the player cards' edges, with marble showing on both sides (mockup).
+        let width = max(0, min(size.width - Self.boardInset * 2, spare * aspect, Self.maxBoardSide))
         // Let a 3D walnut board use its full tall framing cleanly so the board is the centerpiece
         // without leaving a dead marble gap above the floating dock.
         let naturalHeight = width / max(aspect, 0.01)
@@ -151,7 +153,7 @@ struct ChallengeGameView: View {
                 .padding(.horizontal, 14)
                 .frame(maxHeight: .infinity)
                 .background { FriendPorcelainSurface(shape: Capsule()) }
-            BoardViewSwitch(theme: theme, gilded: false)
+            BoardViewSwitch(theme: theme, gilded: false, short: true)
         }
     }
 
@@ -404,7 +406,7 @@ struct ChallengeGameView: View {
     /// Slender floating frosted-porcelain bottom dock with delicate thin-stroke icons.
     private var dock: some View {
         HStack(spacing: 4) {
-            FriendDockButton(title: drawTitle, symbol: "equal", isOn: game.drawOfferedByMe, theme: theme) {
+            FriendDockButton(title: drawTitle, symbol: "line.3.horizontal", isOn: game.drawOfferedByMe, theme: theme) {
                 Task {
                     if game.drawOfferedToMe { await game.acceptDraw() } else { await game.offerDraw() }
                 }
@@ -1232,13 +1234,14 @@ private struct FriendMarble: View {
     var body: some View {
         if !theme.glows {
             ZStack {
-                Color(hex: 0xE8E1D5)
+                Color(hex: 0xE2D4BF)
                 Image("home-marble")
                     .resizable()
                     .scaledToFill()
-                    .opacity(0.26)
+                    .opacity(0.5)
+                    .blendMode(.multiply)
                 RadialGradient(
-                    colors: [Color(hex: 0xFBF8F2).opacity(0.5), Color(hex: 0xDDD4C4).opacity(0.28)],
+                    colors: [Color(hex: 0xF6EEE1).opacity(0.38), Color(hex: 0xCDBBA0).opacity(0.3)],
                     center: .center, startRadius: 40, endRadius: 520
                 )
             }

@@ -2024,11 +2024,12 @@ final class SculptedBoardScene {
         board.addChildNode(squares)
 
         // Frameless solid oiled-walnut architectural slab + soft warm contact shadow (Playing a Friend).
-        let slabBox = SCNBox(width: 8.06, height: 0.20, length: 8.06, chamferRadius: 0.025)
+        // A thick oiled-walnut block with a thin rim round the squares (Alex's mockup, 2026-12-05).
+        let slabBox = SCNBox(width: 8.24, height: 0.40, length: 8.24, chamferRadius: 0.04)
         slabBox.chamferSegmentCount = 4
         slabBox.materials = [assets.walnutEdgeMaterial()]
         let slab = SCNNode(geometry: slabBox)
-        slab.simdPosition = SIMD3(0, -0.101, 0)
+        slab.simdPosition = SIMD3(0, -0.201, 0)
         walnutSlabNode.addChildNode(slab)
 
         let slabShadow = SCNNode(
@@ -2040,7 +2041,7 @@ final class SculptedBoardScene {
             )
         )
         slabShadow.simdOrientation = Self.flat
-        slabShadow.simdPosition = SIMD3(0, -0.202, 0.06)
+        slabShadow.simdPosition = SIMD3(0, -0.402, 0.10)
         slabShadow.castsShadow = false
         slabShadow.renderingOrder = -5
         walnutSlabNode.addChildNode(slabShadow)

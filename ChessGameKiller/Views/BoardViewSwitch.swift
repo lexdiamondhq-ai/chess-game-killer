@@ -9,6 +9,9 @@ struct BoardViewSwitch: View {
     /// Drawn for a dark desk (the Writing Desk in a game against a person, Alex's pick L2):
     /// a dark capsule with a fine gold edge, the chosen side filled with gold.
     var gilded = false
+    /// Short words, "3D | 2D", with a hairline between and no icons (Playing a Friend, matched to
+    /// Alex's Elegance Pass mockup, 2026-12-05). Tilted and Flat stay the spoken names.
+    var short = false
     @AppStorage("sculpted3D") private var sculpted3D = true
     @AppStorage(BoardTilt.storageKey) private var tilt = BoardTilt.tilted
     @AppStorage("boardTheme") private var themeID: BoardTheme.ID = .gilded
@@ -28,6 +31,13 @@ struct BoardViewSwitch: View {
         if current != nil {
             HStack(spacing: 0) {
                 segment(.tilted, symbol: "perspective")
+                if short {
+                    Text("|")
+                        .font(.app(.footnote, weight: .regular))
+                        .foregroundStyle(Color.secondary.opacity(0.6))
+                        .padding(.horizontal, 1)
+                        .accessibilityHidden(true)
+                }
                 segment(.flat, symbol: "square.grid.2x2")
             }
             .padding(3)
@@ -52,9 +62,13 @@ struct BoardViewSwitch: View {
             pick(choice)
         } label: {
             HStack(spacing: 4) {
-                Image(systemName: symbol)
-                    .imageScale(.small)
-                Text(choice.title)
+                if short {
+                    Text(choice == .tilted ? "3D" : "2D")
+                } else {
+                    Image(systemName: symbol)
+                        .imageScale(.small)
+                    Text(choice.title)
+                }
             }
             .font(.app(.footnote, weight: .semibold))
             .foregroundStyle(segmentInk(isOn))
@@ -77,6 +91,7 @@ struct BoardViewSwitch: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(choice.title)
         .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 
