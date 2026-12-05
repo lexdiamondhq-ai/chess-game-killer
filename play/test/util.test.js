@@ -111,19 +111,16 @@ test("the name filter catches slurs and disguises, not real names", () => {
 
 test("settings come from the vars, with safe defaults", () => {
   const DAY = 24 * 60 * 60 * 1000;
-  assert.deepEqual(readConfig({}), { leaveGraceMs: 60000, minClockSeconds: 60, keepFinishedMs: 30 * DAY });
-  assert.deepEqual(readConfig({ LEAVE_GRACE_MS: "1500", MIN_CLOCK_SECONDS: "1", KEEP_FINISHED_MS: "4000" }), {
-    leaveGraceMs: 1500,
+  assert.deepEqual(readConfig({}), { minClockSeconds: 60, keepFinishedMs: 30 * DAY });
+  assert.deepEqual(readConfig({ MIN_CLOCK_SECONDS: "1", KEEP_FINISHED_MS: "4000" }), {
     minClockSeconds: 1,
     keepFinishedMs: 4000,
   });
-  assert.deepEqual(readConfig({ LEAVE_GRACE_MS: "soon", MIN_CLOCK_SECONDS: "0", KEEP_FINISHED_MS: "" }), {
-    leaveGraceMs: 60000,
+  assert.deepEqual(readConfig({ MIN_CLOCK_SECONDS: "0", KEEP_FINISHED_MS: "" }), {
     minClockSeconds: 1,
     keepFinishedMs: 30 * DAY,
   });
-  assert.deepEqual(readConfig({ LEAVE_GRACE_MS: "-5", MIN_CLOCK_SECONDS: "99999", KEEP_FINISHED_MS: "1" }), {
-    leaveGraceMs: 0,
+  assert.deepEqual(readConfig({ MIN_CLOCK_SECONDS: "99999", KEEP_FINISHED_MS: "1" }), {
     minClockSeconds: 3600,
     keepFinishedMs: 1000,
   });

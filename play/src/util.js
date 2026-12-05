@@ -176,7 +176,7 @@ export function cleanChat(input) {
   return starred;
 }
 
-/** Reads a whole number from a setting such as LEAVE_GRACE_MS, kept within min and max. */
+/** Reads a whole number from a setting such as MIN_CLOCK_SECONDS, kept within min and max. */
 export function intSetting(value, fallback, min, max) {
   const number = Number.parseInt(String(value ?? ""), 10);
   if (!Number.isFinite(number)) return fallback;
@@ -191,7 +191,6 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  */
 export function readConfig(env = {}) {
   return {
-    leaveGraceMs: intSetting(env.LEAVE_GRACE_MS, 60000, 0, 10 * 60 * 1000),
     minClockSeconds: intSetting(env.MIN_CLOCK_SECONDS, 60, 1, 3600),
     keepFinishedMs: intSetting(env.KEEP_FINISHED_MS, 30 * DAY_MS, 1000, 365 * DAY_MS),
   };

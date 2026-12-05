@@ -35,16 +35,13 @@ link by text or email; the friend opens it in the app or plays right in the brow
 ## Fair play (friend games)
 
 - No hints, arrows, grades or analysis in the app during a friend game. (After the game it may be reviewed.)
-- **Leaving lets the other side claim the win.** Only in friend games (not online ones), when `clock != null`, the game is `active` and both sides have
-  moved (ply ≥ 2): a seat is *away* from the moment its client posts `away` or its last WebSocket closes. Once it has
-  been away `leaveGraceMs` (60000), the other side may post `claim_win` and win with reason `left`, or keep waiting.
-  Leaving never ends a game by itself: the absent side's clock keeps running, so an unclaimed game still ends on time.
-  Each seat's `claimableAt` says when a claim becomes possible (`null` while it is here or the rule doesn't apply).
-  Posting `back`, opening a WebSocket or making a move ends the absence. An absence that began before both sides had
-  moved counts from the moment they have.
+- **Leaving costs nothing.** A player may leave the app at any time. In a timed game their clock keeps running, so a
+  long absence can still lose on time, but the other side can never claim the win for it. (Until December 2026 friend
+  games had a one-minute leave rule; it is gone, and `claim_win` is always refused.) A seat is *away* from the moment
+  its client posts `away` or its last WebSocket closes; posting `back`, opening a WebSocket or making a move ends the
+  absence. Presence only drives `online`.
 - **Screenshots are reported.** The app posts `screenshot` when the player takes one (and `recording` when screen
   recording starts). The other side gets a notice; the counts are in the GameState.
-- Games with no clock have no leave rule: come and go as you like.
 - **Names are filtered.** A name that is a slur or plainly obscene (util.js `isOffensiveName`) becomes `"Player"`.
 - **Reports.** A player may post `report_name` or `report_cheating` about the other side, during or after the game.
   A name report replaces that name with `"Player"` at once (in rematches too). Each kind counts once per player and
@@ -65,8 +62,8 @@ Every REST reply carries `{ "game": GameState }`, and the WebSocket sends `{ "ty
   "deadline": null,
   "creator": "white",
   "look": "gilded",
-  "white": { "name": "Alex", "seated": true, "online": true, "away": null, "claimableAt": null, "screenshots": 0, "recordings": 0, "reaction": null },
-  "black": { "name": null, "seated": false, "online": false, "away": null, "claimableAt": null, "screenshots": 0, "recordings": 0, "reaction": null },
+  "white": { "name": "Alex", "seated": true, "online": true, "away": null, "screenshots": 0, "recordings": 0, "reaction": null },
+  "black": { "name": null, "seated": false, "online": false, "away": null, "screenshots": 0, "recordings": 0, "reaction": null },
   "moves": ["e2e4", "e7e5"],
   "san": ["e4", "e5"],
   "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
@@ -76,7 +73,6 @@ Every REST reply carries `{ "game": GameState }`, and the WebSocket sends `{ "ty
   "chat": [],
   "rematch": null,
   "result": null,
-  "leaveGraceMs": 60000,
   "now": 1761187200123
 }
 ```
@@ -99,7 +95,7 @@ Every REST reply carries `{ "game": GameState }`, and the WebSocket sends `{ "ty
   player's token from this game works for their seat in the new one**. Clients just switch to the new code.
 - `result`: `null` until over, then `{ "winner": "white" | "black" | null, "reason": REASON }`.
 
-Reasons: `checkmate`, `resign`, `timeout`, `left` (the other side claimed the win after this side left), `stalemate`, `repetition` (threefold),
+Reasons: `checkmate`, `resign`, `timeout`, `left` (only in games from before the leave rule was removed), `stalemate`, `repetition` (threefold),
 `fifty_moves`, `insufficient`, `agreement`, `timeout_insufficient` (draw), `aborted` (stopped before both sides moved),
 `cancelled` (the creator withdrew before anyone joined), `expired` (nobody joined within 7 days, or no move for 30 days).
 
@@ -131,7 +127,7 @@ instead of the Authorization header, so a browser can report `away` with `naviga
   - `rematch` (after the game is over; see `rematch` above; asking again is harmless),
   - `away`, `back` (presence, see Fair play),
   - `screenshot`, `recording` (reported to the other side; counted only while the game is `active`),
-  - `claim_win` (see Fair play; `cannot_claim` 409 when it's too early, the friend is back, or the rule doesn't apply),
+  - `claim_win` (retired: always `cannot_claim` 409, kept so older apps get a clear answer),
   - `report_name`, `report_cheating` (see Fair play; `bad_request` before anyone joined).
   - `react_nice`, `react_whoa`, `react_hmm`, `react_gg`: a quick bubble for the other side, during the game or after
     it (`bad_request` before anyone joined). The latest is the seat's `reaction` (`{ "kind": "nice", "at": ms }`, or
@@ -150,8 +146,8 @@ the server (try again). A move before the friend has joined is `not_your_turn`.
 Players with the app can also play someone online they don't know: they wait in the lobby with a clock, and
 anyone can take them on by name, or ask for a quick pairing. One Durable Object (class `Lobby`, binding
 `LOBBY`, named `"lobby"`) holds everyone waiting and the ratings. Games paired there are ordinary games
-(everything above applies, fair play included) that are also **rated** when they have a clock. Online games have
-no leave rule: a player who leaves just spends their own clock. A game with **no clock** is just for fun: not rated,
+(everything above applies, fair play included) that are also **rated** when they have a clock. As in every game,
+a player who leaves just spends their own clock. A game with **no clock** is just for fun: not rated,
 and either side may `abort` it at any time (no result).
 
 - **Player key**: 32 lowercase hex characters the app makes once and keeps. It is the app's private id for its
@@ -168,7 +164,7 @@ and either side may `abort` it at any time (no result).
   one live seek and one daily seek. The game has `days` and no clock, and is **rated**. GameState gains `days` (`null`
   otherwise) and `deadline`: while the game is under way, when the side to move runs out of days (ms; each move starts
   the days again). Running out loses on time (a draw without mating material, as with a clock); before both sides
-  have moved it aborts instead. A daily game has no leave rule and can't be aborted once both sides have moved.
+  have moved it aborts instead. A daily game can't be aborted once both sides have moved.
 - GameState gains `online` (true for games paired here), `rated` (true for those with a clock or days) and `ratings`: `null`, or for each side
   `{ "rating", "provisional", "after", "change" }` (`after` and `change` are `null` until the game is over and counted).
 

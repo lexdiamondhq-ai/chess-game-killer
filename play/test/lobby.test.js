@@ -182,12 +182,11 @@ test("an online game with no clock isn't rated, and either side can end it with 
   assert.equal(view(next, T0 + 2000).rated, false);
 });
 
-test("online games have no leave rule: leaving just spends your clock", () => {
+test("online games: leaving just spends your clock", () => {
   const game = pairedGame();
   game.moves = ["e2e4", "e7e5"];
-  game.timedFrom = T0;
   act(game, "white", "away", T0 + 1000);
-  assert.equal(view(game, T0 + 2 * 60 * 1000).white.claimableAt, null);
+  assert.equal(view(game, T0 + 2 * 60 * 1000).result, null);
   assert.equal(act(game, "black", "claim_win", T0 + 2 * 60 * 1000).error, "cannot_claim");
   // A timed online game can't be aborted once both sides have moved.
   assert.equal(act(game, "white", "abort", T0 + 2 * 60 * 1000).error, "bad_request");

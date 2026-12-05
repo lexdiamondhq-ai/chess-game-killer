@@ -48,11 +48,8 @@ tag = "v3"
 new_sqlite_classes = ["Directory"]
 
 [vars]
-# How long a player in a timed game may be away before the other side may
-# claim the win (they choose to; leaving never ends a game by itself).
-LEAVE_GRACE_MS = "60000"
-# The shortest clock a game may have, in seconds. Tests lower both of these
-# with `wrangler dev --var LEAVE_GRACE_MS:1500 --var MIN_CLOCK_SECONDS:1`.
+# The shortest clock a game may have, in seconds. Tests lower it
+# with `wrangler dev --var MIN_CLOCK_SECONDS:1`.
 MIN_CLOCK_SECONDS = "60"
 # Set APPLE_TEAM_ID (the 10-character Apple team ID) to serve
 # /.well-known/apple-app-site-association for universal links.

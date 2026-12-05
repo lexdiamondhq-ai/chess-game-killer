@@ -99,7 +99,7 @@ export class GameRoom extends DurableObject {
   async create({ code, name, side, clock, days = null, look, tokenHash, playerHash = null }) {
     if (this.game) return { inUse: true };
     const now = Date.now();
-    this.game = rules.createGame({ code, name, side, clock, days, look, tokenHash, playerHash, now, leaveGraceMs: this.config.leaveGraceMs });
+    this.game = rules.createGame({ code, name, side, clock, days, look, tokenHash, playerHash, now });
     await this.#settle({ changed: true, notices: [] });
     return { seat: this.game.creator, game: this.#view() };
   }
@@ -107,7 +107,7 @@ export class GameRoom extends DurableObject {
   /** Starts a game paired in the online lobby, both players seated. Returns { inUse: true } if the code already has one. */
   async createPaired({ code, white, black, clock, days = null, look, rated }) {
     if (this.game) return { inUse: true };
-    this.game = rules.createPairedGame({ code, white, black, clock, days, look, rated, now: Date.now(), leaveGraceMs: this.config.leaveGraceMs });
+    this.game = rules.createPairedGame({ code, white, black, clock, days, look, rated, now: Date.now() });
     await this.#settle({ changed: true, notices: [] });
     return { game: this.#view() };
   }
@@ -209,7 +209,7 @@ export class GameRoom extends DurableObject {
     for (let attempt = 0; attempt < 5; attempt += 1) {
       if (!this.game || (this.game.rematch && this.game.rematch.code)) return;
       const code = newCode();
-      const record = rules.rematchRecord(this.game, code, Date.now(), this.config.leaveGraceMs);
+      const record = rules.rematchRecord(this.game, code, Date.now());
       const room = this.env.GAMES.get(this.env.GAMES.idFromName(code));
       // While this waits, other events for this game may run (see the top).
       const made = await room.createRematch(record);

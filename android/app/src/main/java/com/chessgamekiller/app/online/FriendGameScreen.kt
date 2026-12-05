@@ -263,18 +263,6 @@ fun FriendGameScreen(code: String, onExit: () -> Unit, onOpen: (String) -> Unit,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).testTag("friend-note"))
             }
 
-            // The claim, once they've been gone long enough in a timed friend game.
-            val claimAt = s?.seat(them)?.claimableAt
-            if (s != null && !s.over && claimAt != null) {
-                val serverNow = tick + (s.now - s.receivedAt)
-                val left = ((claimAt - serverNow) / 1000).coerceAtLeast(0)
-                Column(Modifier.padding(16.dp).fillMaxWidth().card(padding = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Your friend left the game.", style = Type.body)
-                    if (left > 0) Text("You can take the win in ${left}s, or keep waiting.", style = Type.small)
-                    else GoldButton("Take the win", modifier = Modifier.fillMaxWidth().testTag("friend-claim")) { act("claim_win") }
-                }
-            }
-
             val unread = s?.chat?.count { it.seat == them && it.at > lastSeenChat } ?: 0
             if (s != null && s.over) {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

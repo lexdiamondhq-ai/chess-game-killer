@@ -1,7 +1,7 @@
 // Runs the game server with `wrangler dev` (Durable Objects, alarms, rate
 // limits and all, on this machine) and plays real games against it over HTTP
-// and WebSockets. Short settings make the timed parts quick: a 1.5-second
-// grace for leaving, clocks as short as 1 second, and finished games deleted
+// and WebSockets. Short settings make the timed parts quick: clocks as
+// short as 1 second, and finished games deleted
 // after 4 seconds instead of 30 days.
 //
 //   npm run test:integration
@@ -18,7 +18,6 @@ import { fileURLToPath } from "node:url";
 import { LiveSocket, api } from "./client.mjs";
 
 const ROOT = joinPath(dirname(fileURLToPath(import.meta.url)), "..");
-const GRACE_MS = 1500;
 const KEEP_FINISHED_MS = 4000;
 
 function freePort() {
@@ -57,7 +56,6 @@ async function startServer() {
       "--ip", "127.0.0.1",
       "--inspector-port", String(inspectorPort),
       "--persist-to", state,
-      "--var", `LEAVE_GRACE_MS:${GRACE_MS}`,
       "--var", "MIN_CLOCK_SECONDS:1",
       "--var", `KEEP_FINISHED_MS:${KEEP_FINISHED_MS}`,
       "--show-interactive-dev-session=false",
@@ -333,7 +331,7 @@ try {
     assert.equal(crowd.json.error, "seat_taken");
   });
 
-  await scenario("after the grace period, the one who stayed can claim the win", async () => {
+  await scenario("leaving a friend game never ends it and can't be claimed", async () => {
     const game = await newGame({ initial: 60, increment: 0 });
     const white = live(game.code, game.white);
     const black = live(game.code, game.black);
@@ -344,21 +342,13 @@ try {
     const claim = () => act(game.code, game.black, "claim_win");
     white.close();
     await black.notice("away", "white");
-    const away = await black.state((g) => g.white.claimableAt !== null, "the claim time");
-    assert.ok(away.white.claimableAt >= away.white.away + GRACE_MS);
-    const early = await claim();
-    assert.equal(early.status, 409, early.text);
-    assert.equal(early.json.error, "cannot_claim");
-
-    // Leaving never ends the game by itself.
-    await pause(GRACE_MS + 800);
+    await pause(2300);
     const still = await api(base, "GET", `/api/games/${game.code}`);
     assert.equal(still.json.game.result, null);
-    const claimed = await claim();
-    assert.equal(claimed.status, 200, claimed.text);
-    assert.deepEqual(claimed.json.game.result, { winner: "black", reason: "left" });
-    assert.equal(claimed.json.game.white.online, false);
-    assert.equal(claimed.json.game.clocks.running, null);
+    assert.equal(still.json.game.white.online, false);
+    const refused = await claim();
+    assert.equal(refused.status, 409, refused.text);
+    assert.equal(refused.json.error, "cannot_claim");
   });
 
   await scenario("reporting a name hides it", async () => {
