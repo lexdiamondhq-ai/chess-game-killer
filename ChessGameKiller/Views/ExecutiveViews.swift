@@ -438,7 +438,7 @@ private struct CapturedPieces: View {
     /// The "+3" after the pieces. A rival's card shows only the pieces (Alex, 2026-11-11).
     var showsLead = true
 
-    @ScaledMetric(relativeTo: .footnote) private var baseSize: CGFloat = 14
+    @ScaledMetric(relativeTo: .footnote) private var baseSize: CGFloat = 17
     private var size: CGFloat { baseSize * scale }
 
     var body: some View {
@@ -639,8 +639,8 @@ struct DockLabel: View {
 
     var body: some View {
         VStack(spacing: 4) {
-            Glyph(name: symbol, size: Glyph.isGlyph(symbol) ? 25 : 24, weight: .regular)
-                .frame(height: 25)
+            Glyph(name: symbol, size: Glyph.isGlyph(symbol) ? 23 : 21, weight: .light)
+                .frame(height: 23)
                 .contentTransition(.symbolEffect(.replace))
                 .shadow(color: theme.glows && lit ? accent.opacity(0.7) : .clear, radius: 6)
             Text(title)
