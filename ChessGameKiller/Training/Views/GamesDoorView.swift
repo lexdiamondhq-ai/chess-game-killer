@@ -110,13 +110,16 @@ struct GamesDoorView: View {
         DNAListTitle(text: "You are good at", note: Self.basis(dna.report),
                      tint: TrainingColor.green.color(on: theme))
         if dna.strengths.isEmpty {
+            let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
             Text("Nothing stands out yet. A few more games will show it.")
                 .font(.app(.subheadline))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(16)
+                .padding(.horizontal, 15)
+                .padding(.vertical, 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .trainingCard(theme)
+                .background(shape.fill(Color.primary.opacity(theme.screenIsDark ? 0.04 : 0.035)))
+                .overlay { shape.strokeBorder(Color.primary.opacity(theme.screenIsDark ? 0.1 : 0.09), lineWidth: 0.75) }
         } else {
             DNAStrengthList(strengths: dna.strengths, theme: theme) { strength in
                 start { strength.theme.flatMap { puzzlePlan(PuzzleTheme.named($0)) } }

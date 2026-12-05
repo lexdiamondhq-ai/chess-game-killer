@@ -239,28 +239,30 @@ struct DNAWeakSpotList: View {
     let waiting: (CoachReport.Leak) -> Int
     let practice: (CoachReport.Leak) -> Void
 
-    private var tint: Color { TrainingColor.orange.color(on: theme) }
-
-    /// The plate behind the mark on a light gold page: a peach enamel, since the carnelian's
-    /// own wash is a grey pink on cream. The mark and the rim stay carnelian.
-    private var lightPlate: Color? {
-        theme.screenTone != nil && !theme.glows ? Color(hex: 0xEE7A12).opacity(0.16) : nil
-    }
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: 10) {
             ForEach(Array(spots.enumerated()), id: \.element.id) { offset, spot in
-                DNAListRow(symbol: "exclamationmark", title: spot.headline, detail: spot.proof, tint: tint,
-                           lightPlate: lightPlate) {
+                HStack(spacing: 12) {
+                    TacticalMiniBoard(motif: .forArea(spot.area), size: 48)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(spot.headline)
+                            .font(.display(.callout, weight: .semibold))
+                            .foregroundStyle(.primary)
+                            .lineLimit(2)
+                        Text(spot.proof)
+                            .font(.app(.caption))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     action(spot)
                 }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 11)
+                .trainingCard(theme, tint: offset == 0 ? theme.trainingAccent.opacity(0.35) : nil, cornerRadius: 20)
                 .accessibilityElement(children: .contain)
-                if offset < spots.count - 1 {
-                    Divider().opacity(0.4).padding(.leading, 56)
-                }
             }
         }
-        .trainingCard(theme)
     }
 
     /// Their own positions when some wait. With none: puzzles or Leo's drills of that kind,

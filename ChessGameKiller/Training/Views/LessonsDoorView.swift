@@ -13,31 +13,47 @@ struct LessonsDoorView: View {
 
     var body: some View {
         TrainScreen(theme: theme, title: "Lessons",
-                    intro: "\(Coach.current.title)'s course, from your first moves to winning endgames. Watch a lesson, then practice it at your level.") {
+                    intro: "\(Coach.current.title)'s course, from your first moves to winning endgames.") {
             if let library = store.library {
+                let units = library.course.units
+                let completedUnits = units.filter { unit in
+                    !unit.lessons.isEmpty && unit.lessons.allSatisfy { store.isDone($0) }
+                }.count
                 HabitCard(library: library, theme: theme) { lesson = $0 }
-                TrainSectionTitle(text: "The course")
-                ForEach(library.course.units) { unit in
-                    UnitCard(unit: unit, library: library, theme: theme, isOpen: open.contains(unit.id)) {
-                        withAnimation(.snappy) {
-                            if open.contains(unit.id) { open.remove(unit.id) } else { open.insert(unit.id) }
+                HStack(alignment: .center) {
+                    SectionLabel(text: "The course", note: "\(completedUnits) of \(units.count)")
+                }
+                .padding(.horizontal, 4)
+                .padding(.top, 10)
+                .padding(.bottom, 2)
+
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(units.enumerated()), id: \.element.id) { index, unit in
+                        let isLast = index == units.count - 1
+                        let unitOpen = open.contains(unit.id)
+                        let isCurrent = currentUnit?.id == unit.id
+                        UnitCard(unit: unit, library: library, theme: theme, isOpen: unitOpen,
+                                 isCurrent: isCurrent, isFirst: index == 0, isLast: isLast) {
+                            withAnimation(.snappy) {
+                                if open.contains(unit.id) { open.remove(unit.id) } else { open.insert(unit.id) }
+                            }
+                        } watch: { lesson in
+                            // The first five lessons are free; Premium opens the rest.
+                            if Premium.shared.opens(.lessons) || library.isFreeLesson(lesson.id) {
+                                self.lesson = lesson
+                            } else {
+                                offer = .lessons
+                            }
+                        } practice: { skill in
+                            session = store.practicePlan(for: skill)
                         }
-                    } watch: { lesson in
-                        // The first five lessons are free; Premium opens the rest.
-                        if Premium.shared.opens(.lessons) || library.isFreeLesson(lesson.id) {
-                            self.lesson = lesson
-                        } else {
-                            offer = .lessons
-                        }
-                    } practice: { skill in
-                        session = store.practicePlan(for: skill)
                     }
                 }
                 Text("Every drill was checked by Stockfish.")
                     .font(.app(.footnote))
                     .foregroundStyle(Color.faintInk)
                     .frame(maxWidth: .infinity)
-                    .padding(.top, 6)
+                    .padding(.top, 8)
             }
         }
         .onAppear {
@@ -66,7 +82,8 @@ struct LessonsDoorView: View {
     }
 }
 
-/// The Traffic Light: three questions before every move.
+/// The Traffic Light: three questions before every move, presented in a volumetric smoked-obsidian
+/// hero monolith with a luminous fiber-optic light rail.
 struct HabitCard: View {
     let library: TrainingLibrary
     let theme: BoardTheme
@@ -75,24 +92,31 @@ struct HabitCard: View {
 
     var body: some View {
         let colors: [TrainingColor] = [.red, .yellow, .green]
+        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
         VStack(alignment: .leading, spacing: 12) {
             Button {
                 withAnimation(.snappy) { expanded.toggle() }
             } label: {
-                HStack(spacing: 10) {
-                    TrafficLightDots(theme: theme, size: 10)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("The Traffic Light")
-                            .font(.display(.headline, weight: .semibold))
-                        Text("Three questions before every move")
-                            .font(.app(.subheadline))
-                            .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 10) {
+                    fiberOpticBar
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("The Traffic Light")
+                                .font(.display(.title3, weight: .semibold))
+                                .foregroundStyle(Color(hex: 0xF7F1E5))
+                            Text("Three questions before every move")
+                                .font(.app(.subheadline))
+                                .foregroundStyle(Color(hex: 0xEAE0CE).opacity(0.7))
+                        }
+                        Spacer(minLength: 4)
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(Color(hex: 0xE8C684))
+                            .frame(width: 28, height: 28)
+                            .background(Circle().fill(Color.white.opacity(0.08)))
+                            .overlay { Circle().strokeBorder(Color(hex: 0xFFF0D2).opacity(0.18), lineWidth: 0.75) }
+                            .rotationEffect(.degrees(expanded ? 180 : 0))
                     }
-                    Spacer(minLength: 4)
-                    Image(systemName: "chevron.down")
-                        .font(.app(.caption, weight: .bold))
-                        .foregroundStyle(.tertiary)
-                        .rotationEffect(.degrees(expanded ? 180 : 0))
                 }
                 .contentShape(Rectangle())
             }
@@ -105,14 +129,16 @@ struct HabitCard: View {
                     HStack(alignment: .top, spacing: 12) {
                         Circle()
                             .fill(color)
-                            .frame(width: 12, height: 12)
-                            .padding(.top, 4)
+                            .frame(width: 10, height: 10)
+                            .shadow(color: color.opacity(0.55), radius: 5)
+                            .padding(.top, 5)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(light.question)
                                 .font(.app(.subheadline, weight: .semibold))
+                                .foregroundStyle(Color(hex: 0xF7F1E5))
                             Text(light.detail)
                                 .font(.app(.footnote))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color(hex: 0xEAE0CE).opacity(0.7))
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
@@ -128,18 +154,56 @@ struct HabitCard: View {
                 }
             }
         }
-        .padding(16)
-        .trainingCard(theme)
+        .padding(18)
+        .obsidianHero(shape)
+        .environment(\.colorScheme, .dark)
+    }
+
+    private var fiberOpticBar: some View {
+        HStack(spacing: 14) {
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(LinearGradient(
+                        colors: [Color(hex: 0xE54D5E).opacity(0.75), Color(hex: 0xF0B94B).opacity(0.85),
+                                 Color(hex: 0x3FC77E).opacity(0.8), Color(hex: 0xE8C684).opacity(0.12)],
+                        startPoint: .leading, endPoint: .trailing
+                    ))
+                    .frame(height: 1.3)
+                HStack(spacing: 24) {
+                    jewelNode(Color(hex: 0xE54D5E))
+                    jewelNode(Color(hex: 0xF0B94B))
+                    jewelNode(Color(hex: 0x3FC77E))
+                    Text("CORE HABIT")
+                        .font(.system(size: 9, weight: .bold))
+                        .tracking(1.6)
+                        .foregroundStyle(Color(hex: 0xE8C684).opacity(0.82))
+                        .padding(.horizontal, 8)
+                        .background(Color(hex: 0x181512))
+                }
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func jewelNode(_ color: Color) -> some View {
+        ZStack {
+            Circle().fill(color.opacity(0.32)).frame(width: 14, height: 14).blur(radius: 2.5)
+            Circle().fill(color).frame(width: 8.5, height: 8.5)
+            Circle().fill(Color.white.opacity(0.75)).frame(width: 2.4, height: 2.4).offset(x: -1.5, y: -1.5)
+        }
     }
 }
 
-/// One unit of the journey: its title and progress, and when open, its lessons to
-/// watch and skills to practice.
+/// One unit of the Master's Path: completed/upcoming units sit airily along the vertical golden
+/// timeline spine, while an open unit blooms into an elevated smoked Liquid Glass focus card.
 struct UnitCard: View {
     let unit: CourseUnit
     let library: TrainingLibrary
     let theme: BoardTheme
     let isOpen: Bool
+    var isCurrent = false
+    var isFirst = false
+    var isLast = false
     let toggle: () -> Void
     let watch: (Lesson) -> Void
     let practice: (Skill) -> Void
@@ -151,10 +215,99 @@ struct UnitCard: View {
         let skills = unit.skills.compactMap { library.skill($0) }
         let done = lessons.filter { store.isDone($0.id) }.count
         let complete = !lessons.isEmpty && done == lessons.count
-        VStack(alignment: .leading, spacing: 12) {
+        let nextLessonID = lessons.first { !store.isDone($0.id) }?.id
+
+        HStack(alignment: .top, spacing: 14) {
+            timelineSpine(complete: complete, active: isOpen || isCurrent, color: color)
+            if isOpen {
+                expandedCard(lessons: lessons, skills: skills, done: done, complete: complete,
+                             nextLessonID: nextLessonID, color: color)
+                    .padding(.vertical, 6)
+            } else {
+                compactRow(lessons: lessons, done: done, complete: complete, color: color)
+                    .padding(.vertical, 10)
+            }
+        }
+    }
+
+    private func timelineSpine(complete: Bool, active: Bool, color: Color) -> some View {
+        ZStack(alignment: .top) {
+            VStack(spacing: 0) {
+                Rectangle()
+                    .fill(isFirst ? Color.clear : color.opacity(complete || active ? 0.55 : 0.18))
+                    .frame(width: 1.5, height: isOpen ? 22 : 18)
+                Rectangle()
+                    .fill(isLast ? Color.clear : color.opacity(complete ? 0.55 : (active ? 0.4 : 0.16)))
+                    .frame(width: 1.5)
+                    .frame(maxHeight: .infinity)
+            }
+            Group {
+                if active && !complete {
+                    Circle()
+                        .fill(RadialGradient(colors: [Color(hex: 0xF9DF9F), Color(hex: 0xC9963D)],
+                                             center: .center, startRadius: 0, endRadius: 12))
+                        .frame(width: 23, height: 23)
+                        .overlay { Circle().fill(Color(hex: 0xFFFDF8)).frame(width: 7, height: 7) }
+                        .shadow(color: color.opacity(0.55), radius: 8)
+                } else if complete {
+                    Circle()
+                        .fill(theme.screenIsDark ? Color(hex: 0x1A1816) : Color(hex: 0xFAF6EE))
+                        .frame(width: 23, height: 23)
+                        .overlay { Circle().strokeBorder(color.opacity(0.65), lineWidth: 1.1) }
+                        .overlay {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundStyle(color)
+                        }
+                } else {
+                    Circle()
+                        .fill(theme.screenIsDark ? Color(hex: 0x121316) : Color(hex: 0xF5F2EC))
+                        .frame(width: 23, height: 23)
+                        .overlay { Circle().strokeBorder(Color.primary.opacity(0.22), lineWidth: 1) }
+                        .overlay { Circle().fill(Color.primary.opacity(0.28)).frame(width: 5.5, height: 5.5) }
+                }
+            }
+            .padding(.top, isOpen ? 16 : 12)
+        }
+        .frame(width: 24)
+        .accessibilityHidden(true)
+    }
+
+    private func compactRow(lessons: [Lesson], done: Int, complete: Bool, color: Color) -> some View {
+        Button(action: toggle) {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(unit.title)
+                        .font(.display(.headline, weight: .semibold))
+                        .foregroundStyle(complete || isCurrent ? .primary : .secondary)
+                    Text(unit.subtitle)
+                        .font(.app(.caption))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 4)
+                if !complete, !lessons.isEmpty {
+                    Text("\(done)/\(lessons.count)")
+                        .font(.app(.caption, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+                Image(systemName: "chevron.down")
+                    .font(.app(.caption2, weight: .bold))
+                    .foregroundStyle(.tertiary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Shows its lessons")
+    }
+
+    private func expandedCard(lessons: [Lesson], skills: [Skill], done: Int, complete: Bool,
+                              nextLessonID: String?, color: Color) -> some View {
+        let progress = lessons.isEmpty ? 0.0 : Double(done) / Double(lessons.count)
+        return VStack(alignment: .leading, spacing: 12) {
             Button(action: toggle) {
-                HStack(spacing: 12) {
-                    TrainIcon(symbol: unit.symbol, theme: theme, size: 40, tint: color)
+                HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(unit.title)
                             .font(.display(.headline, weight: .semibold))
@@ -164,67 +317,109 @@ struct UnitCard: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 4)
-                    if complete {
-                        Image(systemName: "checkmark.circle.fill")
+                    if !lessons.isEmpty {
+                        Text("\(done) / \(lessons.count)")
+                            .font(.app(.caption, weight: .bold).monospacedDigit())
                             .foregroundStyle(color)
-                    } else if !lessons.isEmpty {
-                        Text("\(done)/\(lessons.count)")
-                            .font(.app(.caption, weight: .semibold).monospacedDigit())
-                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 3)
+                            .background(Capsule().fill(color.opacity(0.14)))
+                            .overlay { Capsule().strokeBorder(color.opacity(0.28), lineWidth: 0.6) }
                     }
-                    Image(systemName: "chevron.down")
-                        .font(.app(.caption, weight: .bold))
+                    Image(systemName: "chevron.up")
+                        .font(.app(.caption2, weight: .bold))
                         .foregroundStyle(.tertiary)
-                        .rotationEffect(.degrees(isOpen ? 180 : 0))
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityElement(children: .combine)
-            .accessibilityHint(isOpen ? "Folds the unit" : "Shows its lessons")
+            .accessibilityHint("Folds the unit")
 
-            if isOpen {
-                Divider().opacity(0.5)
-                ForEach(lessons) { lesson in
-                    Button {
-                        watch(lesson)
-                    } label: {
-                        lessonRow(lesson, color: color)
+            if !lessons.isEmpty {
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Polish.track(dark: theme.screenIsDark))
+                        Capsule()
+                            .fill(LinearGradient(colors: [Polish.goldBase(dark: true), Polish.goldCatch(dark: true)],
+                                                 startPoint: .leading, endPoint: .trailing))
+                            .frame(width: max(progress > 0 ? 12 : 0, geo.size.width * progress))
                     }
-                    .buttonStyle(.plain)
                 }
-                ForEach(skills) { skill in
-                    skillRow(skill, color: color)
+                .frame(height: 4)
+            }
+
+            ForEach(lessons) { lesson in
+                Button {
+                    watch(lesson)
+                } label: {
+                    lessonRow(lesson, color: color, featured: lesson.id == nextLessonID)
                 }
+                .buttonStyle(.plain)
+            }
+            ForEach(skills) { skill in
+                skillRow(skill, color: color)
             }
         }
         .padding(16)
-        .trainingCard(theme)
+        .trainingCard(theme, tint: isCurrent ? color.opacity(0.45) : nil)
     }
 
-    private func lessonRow(_ lesson: Lesson, color: Color) -> some View {
+    private func lessonRow(_ lesson: Lesson, color: Color, featured: Bool) -> some View {
         let isDone = store.isDone(lesson.id)
         let locked: Bool = !Premium.shared.opens(.lessons) && !library.isFreeLesson(lesson.id)
-        let symbol: String = isDone ? "checkmark.circle.fill" : locked ? "crown.fill" : "play.circle.fill"
-        // On the light gold page a washed done disc reads as tan: one gold for the card's marks.
         let washedDone: Bool = isDone && (theme.screenIsDark || theme.screenTone == nil)
-        return HStack(spacing: 12) {
-            Image(systemName: symbol)
-                .font(.system(size: 26))
-                .foregroundStyle(washedDone ? color.opacity(0.7) : color)
-                .frame(width: 34)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(lesson.title)
-                    .font(.display(.callout, weight: .semibold))
-                Text(lesson.subtitle)
-                    .font(.app(.caption))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
+        return Group {
+            if featured && !isDone {
+                HStack(spacing: 11) {
+                    TacticalMiniBoard(motif: .backRank, size: 46)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(lesson.title)
+                            .font(.display(.callout, weight: .semibold))
+                            .foregroundStyle(.primary)
+                        Text(lesson.subtitle)
+                            .font(.app(.caption))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                    }
+                    Spacer(minLength: 4)
+                    Image(systemName: locked ? "crown.fill" : "play.fill")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(Polish.onMetal)
+                        .frame(width: 34, height: 34)
+                        .background { PolishedFill(shape: Circle()) }
+                }
+                .padding(10)
+                .background(
+                    RoundedRectangle(cornerRadius: 15, style: .continuous)
+                        .fill(Color.primary.opacity(theme.screenIsDark ? 0.055 : 0.04))
+                )
+                .overlay {
+                    RoundedRectangle(cornerRadius: 15, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(theme.screenIsDark ? 0.12 : 0.08), lineWidth: 0.75)
+                }
+            } else {
+                let symbol: String = isDone ? "checkmark.circle.fill" : locked ? "crown.fill" : "play.circle.fill"
+                HStack(spacing: 12) {
+                    Image(systemName: symbol)
+                        .font(.system(size: 22))
+                        .foregroundStyle(washedDone ? color.opacity(0.72) : color)
+                        .frame(width: 28)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(lesson.title)
+                            .font(.display(.callout, weight: .semibold))
+                        Text(lesson.subtitle)
+                            .font(.app(.caption))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                    }
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.right")
+                        .font(.app(.caption, weight: .bold))
+                        .foregroundStyle(.tertiary)
+                }
+                .padding(.vertical, 2)
             }
-            Spacer(minLength: 4)
-            Image(systemName: "chevron.right")
-                .font(.app(.caption, weight: .bold))
-                .foregroundStyle(.tertiary)
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
