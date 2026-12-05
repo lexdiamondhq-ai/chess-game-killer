@@ -187,8 +187,6 @@ struct HomeAuroraView: View {
     @State private var boardFrame: Int?
     /// The rival in front on the Up next card, as you swipe through them. Nil: the one up next.
     @State private var rivalShown: MatchController.Level?
-    /// The card in front under For today, as you swipe through your games and Today's Move.
-    @State private var todayShown: String?
     /// How far the bottom bar has folded in, 0 to 1: it squeezes in as you scroll down and
     /// opens back out as you scroll up (Alex picked C, 2026-11-26).
     @State private var barFolded: CGFloat = 0
@@ -498,27 +496,36 @@ struct HomeAuroraView: View {
                     .padding(.horizontal, 16)
                     .padding(.top, HomeAuroraQuickBar.mode(games: info.games) == nil ? 14 : 10)
             }
+            // Your games with people, a slim shelf of chips under Play a friend so they are in
+            // sight without scrolling (Alex, 2026-12-05: "make it easier for me to know and see my
+            // next games on the Home Screen"; picked A). Only while a game with a person is going.
+            if !HomeAuroraGamesShelf.shown(info.games).isEmpty {
+                HomeAuroraSection(title: "Your games", palette: palette,
+                                  note: HomeAuroraGamesShelf.note(info.games))
+                HomeAuroraGamesShelf(games: info.games, palette: palette, open: actions.open)
+            }
             // The Face a rival coins are gone: the rival you're on stands big in the Next game
             // card instead (Alex, 2026-11-08). No All rivals link in the corner (Alex,
             // 2026-11-10): the card swipes through them, and Rivals is in Rooms.
             HomeAuroraSection(title: "Next game", palette: palette)
             gameRow
-            // Your Chess DNA right under Next game (Alex, 2026-11-10: "Move your chess DNA under the
-            // next game"; 2026-11-09: "Chess DNA is a nice selling point").
+            // For today right under Next game, Your Chess DNA after it (Alex, 2026-12-05: "maybe
+            // swap for today and DNA section").
+            HomeAuroraSection(title: "For today", palette: palette)
+            VStack(spacing: 10) {
+                todayRows
+            }
+            .padding(.horizontal, 16)
+            // Chess DNA is still a selling point (Alex, 2026-11-09), so it stays on Home, last.
             if let dna = info.dna {
                 HomeAuroraSection(title: "Your Chess DNA", palette: palette,
                                   note: dna.gamesRead > 0 ? ChessDNAView.basis(dna) : nil)
                 HomeAuroraDNA(dna: dna, palette: palette, action: actions.chessDNA)
                     .padding(.horizontal, 16)
             }
-            HomeAuroraSection(title: "For today", palette: palette, note: gamesNote)
-            VStack(spacing: 10) {
-                todayRows
-            }
-            .padding(.horizontal, 16)
-            // The page ends on For today: no carved sign-off under it (Alex, 2026-11-27: "Let's
-            // delete these"), only as much room as the bottom bar and the fade above it need, so
-            // the last row of cards can be pulled clear of both.
+            // The page ends there: no carved sign-off under it (Alex, 2026-11-27: "Let's delete
+            // these"), only as much room as the bottom bar and the fade above it need, so the
+            // last card can be pulled clear of both.
         }
         // A part that arrives after the page (the first read of your games, a friend's move)
         // eases in and the rest makes room, instead of the page jumping.
@@ -537,12 +544,6 @@ struct HomeAuroraView: View {
                 .shadow(color: .black.opacity(palette.dark ? 0.5 : 0.1), radius: 30, y: -10)
                 .ignoresSafeArea(edges: .bottom)
         }
-    }
-
-    private var gamesNote: String? {
-        let yours: Int = info.games.filter(\.isYourMove).count
-        guard !info.games.isEmpty else { return nil }
-        return yours == 0 ? "Waiting on them" : (yours == 1 ? "1 needs you" : "\(yours) need you")
     }
 
     /// Your games as wide cards, the next one peeking in at the right.
@@ -782,8 +783,7 @@ struct HomeAuroraView: View {
         }
     }
 
-    /// Your games under way, then Today's Move, one large card each; gold dashes under them when
-    /// there is more than one.
+    /// Today's Move, the large card that leads For today.
     @ViewBuilder
     private var todayPager: some View {
         let today = HomeAuroraTodayCard(eyebrow: "Today's Move", fen: stage.todayFEN,
@@ -792,48 +792,9 @@ struct HomeAuroraView: View {
                                         symbol: stage.day.played ? "checkmark" : "play.fill",
                                         palette: palette, open: { markZoom(.daily); actions.stage.dailyMove() })
             .homeZoomSource(.daily)
-        let games: [HomeCurrentGame] = info.games.filter(\.isYourMove) + info.games.filter { !$0.isYourMove }
-        if games.isEmpty {
-            today
-        } else {
-            let ids: [String] = games.map(\.id) + ["today"]
-            // A game that left the list while its card was showing lights no dash: the first card does.
-            let shown: String = todayShown.flatMap { ids.contains($0) ? $0 : nil } ?? ids[0]
-            VStack(spacing: 12) {
-                ScrollView(.horizontal) {
-                    HStack(alignment: .top, spacing: 16) {
-                        ForEach(games) { game in
-                            let card = HomeAuroraGameCard(game)
-                            HomeAuroraTodayCard(eyebrow: card.eyebrow, fen: game.fen, flipped: game.flipped,
-                                                title: game.title, detail: card.tags.joined(separator: " · "),
-                                                button: game.isYourMove ? "Your move" : "See the game",
-                                                symbol: game.isYourMove ? "play.fill" : "eye",
-                                                lit: game.isYourMove, palette: palette) { actions.open(game) }
-                                .containerRelativeFrame(.horizontal)
-                                .id(game.id)
-                        }
-                        today
-                            .containerRelativeFrame(.horizontal)
-                            .id("today")
-                    }
-                    .scrollTargetLayout()
-                }
-                .scrollTargetBehavior(.viewAligned)
-                .scrollIndicators(.hidden)
-                .scrollClipDisabled()
-                .scrollPosition(id: $todayShown)
-                .sensoryFeedback(.selection, trigger: todayShown) { _, _ in hapticsOn }
-                HStack(spacing: 6) {
-                    ForEach(ids, id: \.self) { id in
-                        Capsule()
-                            .fill(id == shown ? palette.gold : palette.gold.opacity(0.3))
-                            .frame(width: id == shown ? 16 : 5, height: 5)
-                    }
-                }
-                .animation(.snappy, value: shown)
-                .accessibilityHidden(true)
-            }
-        }
+        // Your games with people moved up to the Your games shelf (Alex, 2026-12-05), so the
+        // large card here is Today's Move alone and no game shows twice.
+        today
     }
 
     private func openKnightMenu() {

@@ -280,6 +280,12 @@ final class HomeSnapshotTests: XCTestCase {
         let records = [FriendGame.sample(yourMove, seat: .white), FriendGame.sample(theirMove, seat: .white),
                        FriendGame.sample(online, seat: .black), FriendGame.sample(waiting, seat: .white)]
         let center = ChallengeCenter(api: api, store: ChallengeStore(games: records), sounds: nil)
+        // The Your games shelf, in sight before any scroll (Alex, 2026-12-05, picked A).
+        for (look, name) in [(BoardTheme.ID.gilded, "zz-home-games-shelf"), (.midnight, "zz-home-games-shelf-night")] {
+            let shelf = try show(HomeSample.home(theme: look).environment(center))
+            try save(shelf, name)
+            shelf.isHidden = true
+        }
         let window = try show(HomeSample.home().environment(center))
         scroll(window, to: 300)
         try save(window, "zz-home-8-friends")
@@ -399,6 +405,28 @@ final class HomeSnapshotTests: XCTestCase {
         try save(empty, "zz-home-friend-row-nobody")
         empty.isHidden = true
         defaults.removePersistentDomain(forName: suite)
+    }
+
+    /// The Your games shelf holds the games with people only, your move first; the game against
+    /// the computer stays in the Next game card (Alex, 2026-12-05).
+    func testTheGamesShelfListsPeopleYourMoveFirst() {
+        let now = Date().timeIntervalSince1970 * 1000
+        let start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+        let computerTurn = HomeUpNext(kind: .resume, level: .club, playerColor: .white, randomSide: false,
+                                      timeControl: .unlimited, yourTime: nil, theirTime: nil, yourMove: true,
+                                      moveNumber: 1, plies: 0)
+        let alone = HomeCurrentGame.list(computerTurn, fen: start, friends: [])
+        XCTAssertTrue(HomeAuroraGamesShelf.shown(alone).isEmpty, "No shelf for the game against the computer alone")
+        XCTAssertNil(HomeAuroraGamesShelf.note(alone))
+
+        let theirs = FriendGame.sample(.sample(code: "AAAAAA", moves: ["e2e4"], now: now), seat: .white)
+        let yours = FriendGame.sample(.sample(code: "CCCCCC", moves: ["e2e4"], now: now), seat: .black)
+        let alsoYours = FriendGame.sample(.sample(code: "EEEEEE", moves: ["e2e4"], now: now), seat: .black)
+        let all = HomeCurrentGame.list(computerTurn, fen: start, friends: [theirs, yours, alsoYours])
+        XCTAssertEqual(HomeAuroraGamesShelf.shown(all).map(\.id), ["CCCCCC", "EEEEEE", "AAAAAA"])
+        XCTAssertEqual(HomeAuroraGamesShelf.note(all), "2 waiting on you")
+        let onlyTheirs = HomeCurrentGame.list(computerTurn, fen: start, friends: [theirs])
+        XCTAssertEqual(HomeAuroraGamesShelf.note(onlyTheirs), "Their move")
     }
 
     /// The game against the computer is listed with the rest, so Your move shows even when it is
