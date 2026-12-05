@@ -308,7 +308,8 @@ final class SculptedBoardTests: XCTestCase {
 
         let image = SculptedAssets.walnutSquaresImage()
         XCTAssertEqual(image.size, CGSize(width: 1024, height: 1024))
-        let averages = try XCTUnwrap(SculptedBoardScene.squareAverages(image))
+        let cgImage = try XCTUnwrap(image.cgImage)
+        let averages = try XCTUnwrap(SculptedBoardScene.squareAverages(cgImage))
         XCTAssertGreaterThan(SculptedBoardScene.luminance(averages.light) - SculptedBoardScene.luminance(averages.dark), 0.35)
     }
 
