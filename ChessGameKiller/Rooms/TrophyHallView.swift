@@ -190,15 +190,15 @@ struct TrophyHallView: View {
     private func recordGrid(_ records: TrophyHallRecords) -> some View {
         let endgames = EndgameProgress.shared
         let tiles: [RecordTile] = [
-            RecordTile(symbol: "crown.fill", value: "\(records.wins)", label: records.wins == 1 ? "Win" : "Wins"),
-            RecordTile(symbol: "flame.fill", value: "\(records.longestRun)", label: "Wins in a row"),
+            RecordTile(symbol: "crown", value: "\(records.wins)", label: records.wins == 1 ? "Win" : "Wins"),
+            RecordTile(symbol: "flame", value: "\(records.longestRun)", label: "Wins in a row"),
             RecordTile(symbol: "scope", value: records.bestAccuracy.map { "\($0)%" } ?? "–", label: "Best accuracy"),
             // Before the first puzzle the rating is only where everyone starts, not a record.
-            RecordTile(symbol: "puzzlepiece.fill",
+            RecordTile(symbol: "puzzlepiece",
                        value: (puzzles?.progress.played ?? 0) == 0 ? "–" : "\(puzzles?.progress.highestRating ?? 0)",
                        label: "Best puzzle rating"),
             RecordTile(symbol: "flag.checkered", value: "\(endgames.records.count)", label: "Endgames learned"),
-            RecordTile(symbol: "lock.open.fill", value: "\(DungeonCells.escapedCount())", label: "Dungeon escapes"),
+            RecordTile(symbol: "lock.open", value: "\(DungeonCells.escapedCount())", label: "Dungeon escapes"),
         ]
         return LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10),
                                    GridItem(.flexible())], spacing: 10) {
@@ -208,12 +208,12 @@ struct TrophyHallView: View {
                 CastleCard(padding: 12) {
                     VStack(alignment: .leading, spacing: 6) {
                         Image(systemName: tile.symbol)
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.system(size: 16, weight: .light))
                             .foregroundStyle(CastleStyle.gold)
                             // Glyphs are not all one height (a crown is shorter than a flame).
                             .frame(height: 20, alignment: .leading)
                         Text(tile.value)
-                            .font(.app(.title3, weight: .bold).monospacedDigit())
+                            .font(.app(.title3, weight: .semibold).monospacedDigit())
                             .foregroundStyle(CastleStyle.ink)
                             .lineLimit(1)
                             .minimumScaleFactor(0.6)
@@ -306,41 +306,88 @@ struct BustHall: View {
         let rival = entry.level.rival
         return GeometryReader { geo in
             let width = geo.size.width
+            let vitrine = RoundedRectangle(cornerRadius: 28, style: .continuous)
             ZStack(alignment: .bottom) {
-                // The archway: dark stone, warm light falling from above, a thin gold edge.
-                UnevenRoundedRectangle(topLeadingRadius: width / 2, bottomLeadingRadius: 6,
-                                       bottomTrailingRadius: 6, topTrailingRadius: width / 2, style: .continuous)
-                    .fill(LinearGradient(colors: [Color(red: 0.14, green: 0.10, blue: 0.07), Color(red: 0.06, green: 0.045, blue: 0.035)],
-                                         startPoint: .top, endPoint: .bottom))
+                // Volumetric cylindrical Liquid Glass exhibition vitrine with overhead light halo.
+                vitrine
+                    .fill(LinearGradient(
+                        colors: [Color.white.opacity(0.075), Color(hex: 0x0E0F13).opacity(0.86), Color(hex: 0x08090C).opacity(0.95)],
+                        startPoint: .top, endPoint: .bottom
+                    ))
+                    .overlay(alignment: .top) {
+                        // Overhead volumetric golden spotlight cone & glowing light halo ring.
+                        ZStack(alignment: .top) {
+                            LinearGradient(
+                                colors: [
+                                    CastleStyle.gold.opacity(entry.beaten ? 0.30 : 0.18),
+                                    CastleStyle.gold.opacity(entry.beaten ? 0.09 : 0.05),
+                                    .clear,
+                                ],
+                                startPoint: .top, endPoint: .bottom
+                            )
+                            .frame(height: geo.size.height * 0.65)
+                            Ellipse()
+                                .strokeBorder(CastleStyle.gold.opacity(entry.beaten ? 0.85 : 0.58), lineWidth: 2.2)
+                                .frame(width: width * 0.52, height: 14)
+                                .blur(radius: 3)
+                                .padding(.top, 16)
+                            Ellipse()
+                                .strokeBorder(Color(hex: 0xFFF2CC).opacity(entry.beaten ? 0.7 : 0.45), lineWidth: 1)
+                                .frame(width: width * 0.50, height: 12)
+                                .padding(.top, 17)
+                        }
+                        .clipShape(vitrine)
+                    }
+                    // Cylindrical side specular glass reflections on left and right rims.
                     .overlay {
-                        UnevenRoundedRectangle(topLeadingRadius: width / 2, bottomLeadingRadius: 6,
-                                               bottomTrailingRadius: 6, topTrailingRadius: width / 2, style: .continuous)
-                            .fill(RadialGradient(colors: [Color(red: 1, green: 0.76, blue: 0.43).opacity(entry.beaten ? 0.32 : 0.07), .clear],
-                                                 center: UnitPoint(x: 0.5, y: 0.22), startRadius: 0, endRadius: width * 0.75))
+                        HStack(spacing: 0) {
+                            LinearGradient(colors: [Color.white.opacity(0.16), .clear], startPoint: .leading, endPoint: .trailing)
+                                .frame(width: 16)
+                            Spacer(minLength: 0)
+                            LinearGradient(colors: [.clear, Color.white.opacity(0.12)], startPoint: .leading, endPoint: .trailing)
+                                .frame(width: 14)
+                        }
+                        .clipShape(vitrine)
                     }
                     .overlay {
-                        UnevenRoundedRectangle(topLeadingRadius: width / 2, bottomLeadingRadius: 6,
-                                               bottomTrailingRadius: 6, topTrailingRadius: width / 2, style: .continuous)
-                            .strokeBorder(CastleStyle.gold.opacity(0.22), lineWidth: 1)
+                        vitrine.strokeBorder(
+                            LinearGradient(
+                                stops: [
+                                    .init(color: Color.white.opacity(0.32), location: 0),
+                                    .init(color: Color.white.opacity(0.09), location: 0.45),
+                                    .init(color: Color.white.opacity(0.22), location: 1),
+                                ],
+                                startPoint: .topLeading, endPoint: .bottomTrailing
+                            ),
+                            lineWidth: 0.9
+                        )
                     }
-                VStack(spacing: 0) {
+                    .shadow(color: Color.black.opacity(0.55), radius: 22, y: 12)
+
+                VStack(spacing: 6) {
+                    Spacer(minLength: 28)
                     Image(rival.bustName)
                         .resizable()
                         .interpolation(.high)
                         .scaledToFit()
-                        .frame(height: geo.size.height * 0.62, alignment: .bottom)
-                        // Not beaten yet: a dark shape waiting in the arch.
-                        .saturation(entry.beaten ? 1 : 0)
-                        .brightness(entry.beaten ? 0 : -0.72)
-                        .shadow(color: .black.opacity(0.6), radius: 12, y: 10)
+                        .frame(height: geo.size.height * 0.56, alignment: .bottom)
+                        // Unbeaten busts stay sculpted and clearly legible in veiled dark basalt
+                        // under the vitrine's overhead spotlight rather than crushed flat black.
+                        .saturation(entry.beaten ? 1 : 0.22)
+                        .contrast(entry.beaten ? 1.04 : 1.16)
+                        .brightness(entry.beaten ? 0.02 : -0.24)
+                        .shadow(color: CastleStyle.gold.opacity(entry.beaten ? 0.22 : 0.12), radius: 14, y: -4)
+                        .shadow(color: .black.opacity(0.65), radius: 14, y: 10)
                     stand(entry, rival: rival)
                 }
-                .padding(.bottom, 14)
+                .padding(.horizontal, 12)
+                .padding(.bottom, 12)
             }
             .scrollTransition(.interactive, axis: .horizontal) { content, phase in
                 content
                     .scaleEffect(phase.isIdentity ? 1 : 0.88)
                     .opacity(phase.isIdentity ? 1 : 0.55)
+                    .blur(radius: phase.isIdentity ? 0 : 2.2)
             }
         }
         // VoiceOver and the layout test read a still frame laid over the arch, so the scroll's
@@ -367,32 +414,38 @@ struct BustHall: View {
     }
 
     private func stand(_ entry: TrophyHallRecords.RivalTrophy, rival: Rival) -> some View {
-        VStack(spacing: 4) {
-            Text(rival.shortName)
+        let plinth = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        return VStack(spacing: 4) {
+            Text(rival.name)
                 .textCase(.uppercase)
-                .font(.custom(CastleStyle.titleFont, fixedSize: Self.nameSize))
+                .font(.custom(CastleStyle.titleFont, fixedSize: Self.nameSize - 1))
                 .tracking(2.2)
-                .foregroundStyle(Color(red: 0.16, green: 0.14, blue: 0.11))
-                .shadow(color: .white.opacity(0.35), radius: 0, y: 1)
+                .foregroundStyle(CastleStyle.ink)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
-            Text(Self.carving(entry))
+            Text(entry.beaten ? Self.carving(entry) : "Unclaimed · Defeat to unveil")
                 .font(.app(.caption2, weight: .semibold))
-                .foregroundStyle(Color(red: 0.15, green: 0.13, blue: 0.10))
+                .foregroundStyle(entry.beaten ? CastleStyle.gold : CastleStyle.gold.opacity(0.82))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .dynamicTypeSize(...DynamicTypeSize.xLarge)
         }
-        .padding(.horizontal, 12)
-        .frame(width: Self.standWidth, height: 70)
+        .padding(.horizontal, 14)
+        .frame(maxWidth: .infinity)
+        .frame(height: 66)
         .background {
-            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                .fill(LinearGradient(colors: [Color(red: 0.56, green: 0.53, blue: 0.48), Color(red: 0.43, green: 0.40, blue: 0.36),
-                                              Color(red: 0.30, green: 0.28, blue: 0.25)],
-                                     startPoint: .top, endPoint: .bottom))
-                .overlay(alignment: .top) { Rectangle().fill(.white.opacity(0.25)).frame(height: 1.5) }
-                .shadow(color: .black.opacity(0.6), radius: 14, y: 12)
+            plinth
+                .fill(LinearGradient(
+                    colors: [Color.white.opacity(0.11), Color.white.opacity(0.045)],
+                    startPoint: .top, endPoint: .bottom
+                ))
+                .overlay {
+                    plinth.strokeBorder(
+                        LinearGradient(colors: [Color.white.opacity(0.24), Color.white.opacity(0.06)],
+                                       startPoint: .top, endPoint: .bottom),
+                        lineWidth: 0.75
+                    )
+                }
         }
-        .brightness(entry.beaten ? 0 : -0.3)
     }
 }

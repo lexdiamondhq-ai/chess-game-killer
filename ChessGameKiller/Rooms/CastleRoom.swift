@@ -48,15 +48,14 @@ enum CastleRoom: String, Identifiable, CaseIterable {
     }
 }
 
-/// The castle's colors: torch gold on stone dark, the same in light and dark mode, as the
-/// rivals' hall is.
+/// The castle's colors: architectural dark obsidian, smoked Liquid Glass, and champagne gold.
 enum CastleStyle {
-    static let stone = Color(red: 0.07, green: 0.06, blue: 0.05)
-    static let panel = Color.white.opacity(0.07)
-    static let edge = Color(red: 0.86, green: 0.70, blue: 0.40).opacity(0.28)
-    static let gold = Color(red: 0.90, green: 0.75, blue: 0.45)
-    static let ink = Color(red: 0.96, green: 0.93, blue: 0.87)
-    static let ink2 = Color(red: 0.96, green: 0.93, blue: 0.87).opacity(0.72)
+    static let stone = Color(hex: 0x0B0C0F)
+    static let panel = Color.white.opacity(0.055)
+    static let edge = Color.white.opacity(0.14)
+    static let gold = Color(hex: 0xE8C47E)
+    static let ink = Color(hex: 0xF6F2EA)
+    static let ink2 = Color(hex: 0xF6F2EA).opacity(0.68)
     static let titleFont = "Cinzel-Bold"
 }
 
@@ -96,44 +95,57 @@ struct CastleRoomScreen: View {
     }
 
     private var header: some View {
-        HStack(spacing: 12) {
-            Button { dismiss() } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(CastleStyle.ink)
-                    .frame(width: 36, height: 36)
-                    .background(.ultraThinMaterial, in: Circle())
-                    .frame(width: 44, height: 44)
-                    .contentShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Close")
+        ZStack {
             Text(room.title.uppercased())
-                .font(.custom(CastleStyle.titleFont, size: 20, relativeTo: .headline))
-                .tracking(2)
+                .font(.custom(CastleStyle.titleFont, size: 17, relativeTo: .headline))
+                .tracking(2.4)
                 .foregroundStyle(CastleStyle.ink)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
+                .padding(.horizontal, room.filmURL != nil ? 116 : 52)
                 .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 0)
-            if room.filmURL != nil {
-                Button {
-                    withAnimation(.easeIn(duration: 0.3)) { filmPlaying = true }
-                } label: {
-                    Label("Watch again", systemImage: "play.fill")
+            HStack(spacing: 0) {
+                Button { dismiss() } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(CastleStyle.ink)
+                        .frame(width: 36, height: 36)
+                        .background(Circle().fill(Color.white.opacity(0.09)))
+                        .overlay { Circle().strokeBorder(Color.white.opacity(0.18), lineWidth: 0.75) }
+                        .frame(width: 44, height: 44)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Close")
+                Spacer(minLength: 0)
+                if room.filmURL != nil {
+                    Button {
+                        withAnimation(.easeIn(duration: 0.3)) { filmPlaying = true }
+                    } label: {
+                        HStack(spacing: 5) {
+                            Text("Watch again")
+                            Image(systemName: "play.fill")
+                                .font(.system(size: 9, weight: .bold))
+                        }
                         .font(.app(.caption, weight: .semibold))
                         .foregroundStyle(CastleStyle.ink)
                         .padding(.horizontal, 12)
                         .frame(height: 32)
-                        .background(.ultraThinMaterial, in: Capsule())
+                        .background(Capsule().fill(Color.white.opacity(0.09)))
+                        .overlay { Capsule().strokeBorder(Color.white.opacity(0.18), lineWidth: 0.75) }
                         .frame(height: 44)
                         .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, 6)
+        .frame(height: 52)
+        .glassPane(Capsule(style: .continuous))
+        .padding(.horizontal, 14)
         .padding(.top, 6)
+        .padding(.bottom, 4)
     }
 
     @ViewBuilder
@@ -248,7 +260,7 @@ struct RoomFilm: View {
     }
 }
 
-/// A rounded dark glass card with a fine gold edge, the rooms' one surface.
+/// A smoked Liquid Glass architectural plaque with subtle specular sheen and optical rim.
 struct CastleCard<Content: View>: View {
     var padding: CGFloat = 16
     @ViewBuilder let content: () -> Content
@@ -258,10 +270,17 @@ struct CastleCard<Content: View>: View {
         content()
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.ultraThinMaterial.opacity(0.6), in: shape)
-            .background(CastleStyle.panel, in: shape)
-            // The rooms are gold on every look, so their edge is the app's gold.
-            .overlay { PolishedEdge(shape: shape, edge: .card, dark: true).environment(\.polishMetal, nil) }
+            .background {
+                ZStack {
+                    shape.fill(.ultraThinMaterial.opacity(0.52))
+                    shape.fill(LinearGradient(
+                        colors: [Color.white.opacity(0.08), Color.white.opacity(0.025), Color.white.opacity(0.045)],
+                        startPoint: .topLeading, endPoint: .bottomTrailing
+                    ))
+                    PolishedEdge(shape: shape, edge: .card, dark: true).environment(\.polishMetal, nil)
+                }
+                .shadow(color: Color.black.opacity(0.36), radius: 12, y: 6)
+            }
     }
 }
 

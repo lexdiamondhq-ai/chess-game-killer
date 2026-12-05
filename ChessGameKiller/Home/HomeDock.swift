@@ -1,5 +1,6 @@
 import ChessKit
 import SwiftUI
+import UIKit
 
 /// The jewel in the middle of the dock: a gold knight.
 struct HomeJewel: View {
@@ -297,6 +298,22 @@ enum HomeShortcutKind: String, CaseIterable, Identifiable {
         }
     }
 
+    /// Bundled architectural portal artwork for Rooms doors (`portal-*.jpg` in `Rooms/Films`).
+    var portalResource: String? {
+        switch self {
+        case .newGame: return "portal-new-game"
+        case .trophies: return "portal-trophy-hall"
+        case .famous: return "portal-famous-games"
+        case .dungeon: return "portal-dungeon"
+        default: return nil
+        }
+    }
+
+    var portalImage: UIImage? {
+        guard let name = portalResource else { return nil }
+        return Bundle.main.path(forResource: name, ofType: "jpg").flatMap(UIImage.init(contentsOfFile:))
+    }
+
     var hint: String {
         switch self {
         case .online: return "Play someone at your level now"
@@ -336,7 +353,7 @@ struct HomeShortcutsPanel: View {
     private var columns: [GridItem] {
         let rooms: Int = shortcuts.count > 5 ? 3 : max(shortcuts.count, 1)
         let count: Int = asRooms ? rooms : Self.perRow
-        return Array(repeating: GridItem(.flexible(), spacing: 0, alignment: .top), count: count)
+        return Array(repeating: GridItem(.flexible(), spacing: asRooms ? 8 : 0, alignment: .top), count: count)
     }
 
     let tone: HomeTone
@@ -395,7 +412,11 @@ struct HomeShortcutsPanel: View {
             }
             LazyVGrid(columns: columns, spacing: 12) {
                 ForEach(shortcuts) { shortcut in
-                    shortcutButton(shortcut)
+                    if asRooms, let portal = shortcut.kind.portalImage {
+                        roomPortalButton(shortcut, image: portal)
+                    } else {
+                        shortcutButton(shortcut)
+                    }
                 }
             }
             if asRooms, let army {
@@ -478,6 +499,58 @@ struct HomeShortcutsPanel: View {
             card
         }
         .padding(.top, 8)
+    }
+
+    /// Tall vertical architectural portal door for Rooms (matching our Dark Obsidian blueprint).
+    private func roomPortalButton(_ shortcut: HomeShortcut, image: UIImage) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        let isFeatured = shortcut.kind == .trophies
+        return Button { pick(shortcut.action) } label: {
+            ZStack(alignment: .bottomLeading) {
+                Image(uiImage: image)
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFill()
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 144)
+                    .clipped()
+                LinearGradient(
+                    stops: [
+                        .init(color: .clear, location: 0.45),
+                        .init(color: Color.black.opacity(0.62), location: 0.8),
+                        .init(color: Color.black.opacity(0.88), location: 1),
+                    ],
+                    startPoint: .top, endPoint: .bottom
+                )
+                Text(shortcut.title)
+                    .font(.app(.caption, weight: .semibold))
+                    .foregroundStyle(Color(hex: 0xF5F0E6))
+                    .multilineTextAlignment(.leading)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
+                    .padding(.horizontal, 8)
+                    .padding(.bottom, 9)
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 144)
+            .clipShape(shape)
+            .overlay {
+                shape.strokeBorder(
+                    LinearGradient(
+                        colors: isFeatured
+                            ? [Color(hex: 0xE8C47E).opacity(0.55), Color.white.opacity(0.14)]
+                            : [Color.white.opacity(0.24), Color.white.opacity(0.08)],
+                        startPoint: .topLeading, endPoint: .bottomTrailing
+                    ),
+                    lineWidth: isFeatured ? 0.9 : 0.75
+                )
+            }
+            .shadow(color: Color.black.opacity(0.35), radius: 10, y: 5)
+            .contentShape(shape)
+        }
+        .buttonStyle(HomePressStyle())
+        .accessibilityLabel(shortcut.title)
+        .accessibilityHint(shortcut.hint)
     }
 
     private func shortcutButton(_ shortcut: HomeShortcut) -> some View {
