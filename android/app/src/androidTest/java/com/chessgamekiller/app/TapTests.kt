@@ -497,8 +497,8 @@ class TapTests {
             for (night in listOf(false, true)) {
                 val p = if (night) "6" else "5"
                 part("look-$p") {
-                    tap("tab-you")
-                    rule.onNodeWithTag(if (night) "appearance-dark" else "appearance-light").performScrollTo().performClick()
+                    home(); tap("tab-you")
+                    press(if (night) "appearance-dark" else "appearance-light")
                     tap("tab-today")
                     rule.onNodeWithTag("home-title").assertIsDisplayed()
                     Thread.sleep(2500)
@@ -583,6 +583,8 @@ class TapTests {
                     snap("${p}8-friend")
                     runBlocking { PlayServer.act(code, "resign", friend.token) }
                     waitForText("You won", 20_000)
+                    tap("friend-back")
+                    rule.waitForIdle()
                 }
             }
         } finally {
