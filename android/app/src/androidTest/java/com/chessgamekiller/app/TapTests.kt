@@ -434,4 +434,168 @@ class TapTests {
         waitForText("You won", 20_000)
         snap("34-friend-game-won")
     }
+
+    /**
+     * The Google Play pictures: the rivals' hall, each rival's welcome, a real fight on the tilted
+     * board, Leo in the game, Chess DNA with a few read games behind it, Learn and a friend game,
+     * by day (5x) and by night (6x). The games behind Chess DNA are example ones, set for the picture
+     * and taken away again.
+     */
+    @Test fun storePictures() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val dnaPrefs = context.getSharedPreferences("dna", android.content.Context.MODE_PRIVATE)
+        val dnaBefore = dnaPrefs.getString("games", null)
+        fun game(id: Int, rival: String, score: Double, o: List<Int>, c: List<Int>, slips: String) =
+            """{"id":$id,"rival":"$rival","white":true,"moves":["e2e4","e7e5","g1f3","b8c6","f1c4","f8c5","c2c3","g8f6","d2d4","e5d4"],"score":$score,"day":20000,""" +
+                """"grade":{"o":$o,"c":$c,"s":[$slips]}}"""
+        val slipA = """["r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4","b1c3","f3g5","mistake",70]"""
+        val slipB = """["r1bq1rk1/pppp1ppp/2n2n2/2b1p3/2B1P3/2NP1N2/PPP2PPP/R1BQK2R w KQ - 5 6","h2h3","c1g5","mistake",60]"""
+        val slipC = """["6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 30","g1f1","d1d8","missedMate",900]"""
+        dnaPrefs.edit().putString("games", "[" + listOf(
+            game(1, "CUB", 1.0, listOf(200, 10, 500, 22, 300, 6), listOf(0, 0, 0, 0, 14, 38), ""),
+            game(2, "CUB", 1.0, listOf(150, 10, 620, 25, 420, 8), listOf(0, 1, 0, 0, 17, 43), slipC),
+            game(3, "HUNTER", 1.0, listOf(220, 10, 700, 24, 380, 7), listOf(1, 0, 0, 0, 15, 41), slipA),
+            game(4, "HUNTER", 0.5, listOf(180, 10, 560, 26, 520, 9), listOf(0, 0, 0, 0, 16, 45), ""),
+            game(5, "BERSERKER", 0.0, listOf(260, 10, 900, 21, 400, 5), listOf(0, 0, 1, 0, 11, 36), slipB),
+            game(6, "BERSERKER", 1.0, listOf(190, 10, 640, 27, 380, 5), listOf(0, 0, 0, 0, 19, 42), ""),
+        ).joinToString(",") + "]").commit()
+        com.chessgamekiller.app.learn.Dna.resetForTests()
+        com.chessgamekiller.app.learn.Dna.load(context)
+
+        // An Italian game, move for move: the stand-in engine answers from the book and calls each of your moves the best one.
+        val mine = listOf("e2e4", "g1f3", "f1c4", "c2c3", "d2d4", "c3d4")
+        val theirs = listOf("e7e5", "b8c6", "f8c5", "g8f6", "e5d4", "c5b6")
+        val theirSan = listOf("e5", "Nc6", "Bc5", "Nf6", "exd4", "Bb6")
+        val real = com.chessgamekiller.app.engine.Engines.get(context)
+        com.chessgamekiller.app.engine.Engines.install(object : com.chessgamekiller.app.engine.ChessEngine {
+            override val isReal = false
+            private fun turn(fen: String) = (fen.trim().split(" ").last().toIntOrNull() ?: 1) - 1
+            private fun whiteToMove(fen: String) = fen.split(" ").getOrNull(1) == "w"
+            override suspend fun analyze(fen: String, depth: Int, lines: Int, maxTimeMs: Int) = listOf(
+                if (whiteToMove(fen)) com.chessgamekiller.app.engine.EngineLine(listOfNotNull(mine.getOrNull(turn(fen)) ?: "a2a3"), com.chessgamekiller.app.engine.Eval(cp = 45), 14)
+                else com.chessgamekiller.app.engine.EngineLine(listOfNotNull(theirs.getOrNull(turn(fen)) ?: "a7a6"), com.chessgamekiller.app.engine.Eval(cp = -45), 14),
+            )
+            override suspend fun chooseMove(fen: String, skill: Int, depth: Int?, thinkTimeMs: Int): String? = theirs.getOrNull(turn(fen))
+        })
+
+        val failed = mutableListOf<String>()
+        fun part(name: String, body: () -> Unit) {
+            runCatching(body).onFailure { failed += "$name: ${it.message?.take(200)}" }
+        }
+        fun home() {
+            // Whatever screen a part stopped on, come back to Today.
+            repeat(4) {
+                if (rule.onAllNodesWithTag("home-title").fetchSemanticsNodes().isNotEmpty()) return
+                for (back in listOf("rival-not-today", "game-back", "friend-back", "people-back", "learn-back", "premium-close")) {
+                    if (rule.onAllNodesWithTag(back, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()) { runCatching { tap(back) }; rule.waitForIdle(); break }
+                }
+                runCatching { tap("tab-today") }
+                rule.waitForIdle()
+            }
+        }
+        try {
+            for (night in listOf(false, true)) {
+                val p = if (night) "6" else "5"
+                part("look-$p") {
+                    tap("tab-you")
+                    rule.onNodeWithTag(if (night) "appearance-dark" else "appearance-light").performScrollTo().performClick()
+                    tap("tab-today")
+                    rule.onNodeWithTag("home-title").assertIsDisplayed()
+                    Thread.sleep(2500)
+                    snap("${p}0-home")
+                }
+                part("hall-$p") {
+                    home(); tap("tab-rooms")
+                    rule.onNodeWithTag("page-rooms").assertIsDisplayed()
+                    rule.onNodeWithTag("hall-lionheart").performScrollTo()
+                    snap("${p}1-hall")
+                    rule.onNodeWithTag("hall-ashen_king").performScrollTo()
+                    snap("${p}1b-hall-king")
+                }
+                if (!night) for (rival in listOf("cub", "hunter", "berserker", "lionheart", "ashen_king")) part("welcome-$rival") {
+                    home(); tap("tab-rooms")
+                    press("face-$rival")
+                    waitForTag("rival-welcome-name")
+                    Thread.sleep(700)
+                    snap("52-welcome-$rival")
+                    tap("rival-not-today")
+                    rule.waitForIdle()
+                }
+                part("fight-$p") {
+                    home(); tap("tab-rooms")
+                    press("face-berserker")
+                    face()
+                    rule.onNodeWithTag("board").assertIsDisplayed()
+                    Thread.sleep(700)
+                    for (i in mine.indices) {
+                        tap("square-${mine[i].substring(0, 2)}"); tap("square-${mine[i].substring(2, 4)}")
+                        waitForText(theirSan[i], 20_000)
+                        rule.waitUntil(15_000) {
+                            rule.onAllNodes(hasTestTag("game-status") and hasText("Your move")).fetchSemanticsNodes().isNotEmpty()
+                        }
+                        Thread.sleep(500)
+                    }
+                    Thread.sleep(1500)
+                    snap("${p}3-fight")
+                    tap("coach-orb")
+                    rule.onNodeWithTag("leo-input").assertIsDisplayed()
+                    Thread.sleep(500)
+                    snap("${p}4-fight-leo")
+                }
+                part("dna-$p") {
+                    home(); tap("tab-learn")
+                    rule.onNodeWithTag("learn-today").assertIsDisplayed()
+                    snap("${p}6-learn")
+                    press("door-dna")
+                    waitForTag("dna-page")
+                    Thread.sleep(600)
+                    snap("${p}5-dna")
+                    press("learn-back")
+                    press("learn-vine")
+                    waitForTag("vine-page")
+                    snap("${p}7-vine")
+                    press("learn-back")
+                }
+                part("friend-$p") {
+                    home()
+                    press("home-friends")
+                    waitForTag("people-hub")
+                    press("people-challenge")
+                    waitForTag("people-challenge-page")
+                    press("side-white")
+                    press("challenge-link")
+                    waitForTag("friend-code", 20_000)
+                    // The code on the screen, since older games are still in the list.
+                    val code = rule.onNodeWithTag("friend-code", useUnmergedTree = true).fetchSemanticsNode()
+                        .config[androidx.compose.ui.semantics.SemanticsProperties.Text].first().text
+                    val friend = runBlocking { PlayServer.join(code, "Maya", "e".repeat(30) + if (night) "62" else "52") }
+                    waitForText("Your move", 20_000)
+                    tap("square-e2"); tap("square-e4")
+                    waitForTag("confirm-play")
+                    tap("confirm-play")
+                    waitForText("Their move", 20_000)
+                    runBlocking { PlayServer.move(code, "e7e5", 1, friend.token) }
+                    rule.waitUntil(20_000) {
+                        rule.onAllNodes(hasText("e5", substring = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() &&
+                            rule.onAllNodes(hasText("Your move"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+                    }
+                    Thread.sleep(600)
+                    snap("${p}8-friend")
+                    runBlocking { PlayServer.act(code, "resign", friend.token) }
+                    waitForText("You won", 20_000)
+                }
+            }
+        } finally {
+            com.chessgamekiller.app.engine.Engines.install(real)
+            dnaPrefs.edit().apply { if (dnaBefore == null) remove("games") else putString("games", dnaBefore) }.commit()
+            com.chessgamekiller.app.learn.Dna.resetForTests()
+            com.chessgamekiller.app.learn.Dna.load(context)
+            runCatching {
+                home(); tap("tab-you")
+                rule.onNodeWithTag("appearance-automatic").performScrollTo().performClick()
+                tap("tab-today")
+            }
+        }
+        if (failed.isNotEmpty()) throw AssertionError("Store pictures not taken: " + failed.joinToString(" | "))
+    }
 }
