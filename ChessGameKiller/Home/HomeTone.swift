@@ -2,14 +2,13 @@ import SwiftUI
 import UIKit
 
 /// The board home's colors, as on the 1A pages: Light (bright and airy, daytime), Middle (soft
-/// stone, dusk and rose: calm, neither white nor black) or Dark (deep night, the pieces
-/// glowing). Light is the default (Alex's pick, 2026-11-03), as the 1A pages opened; Settings
-/// and the sheet's You tab change it.
+/// stone, dusk and rose: calm, neither white nor black) or Dark (deep obsidian and smoked glass,
+/// with champagne gold highlights). Dark is the default; Settings and the sheet's You tab change it.
 enum HomeToneMode: String, CaseIterable, Identifiable {
     case light, middle, dark
 
     static let key = "homeTone"
-    static let defaultMode: HomeToneMode = .light
+    static let defaultMode: HomeToneMode = .dark
 
     var id: String { rawValue }
 
@@ -25,7 +24,7 @@ enum HomeToneMode: String, CaseIterable, Identifiable {
         switch self {
         case .light: return "Bright and airy, like daytime."
         case .middle: return "Soft stone: calm, neither white nor black."
-        case .dark: return "Deep night, with the pieces glowing."
+        case .dark: return "Deep obsidian and smoked glass, with gold highlights."
         }
     }
 
@@ -33,9 +32,9 @@ enum HomeToneMode: String, CaseIterable, Identifiable {
 }
 
 /// The home's colors, taken from the board it stands on: the dark of the room, the stone's
-/// warmth, the pieces' metal and the ivory of the white set. Gilded gives espresso and
-/// satin gold, Midnight ink blue and gold, Bordeaux wine; so the page belongs to the board.
-/// In Light and Middle the room turns to cream or stone, the ink to the dark of the set, and
+/// warmth, the pieces' metal and the ivory of the white set. Gilded gives obsidian and
+/// satin champagne gold, Midnight ink blue and gold, Bordeaux wine; so the page belongs to the board.
+/// In Light and Middle the room turns to alabaster or stone, the ink to the dark of the set, and
 /// the one solid button goes dark.
 struct HomeTone {
     /// The room: the deepest color, behind everything (the palest, in Light).
@@ -69,7 +68,7 @@ struct HomeTone {
     var live: Color { scheme == .dark ? StoneInk.emerald.color(dark: true) : HomeTone.liveOnLight }
     static let liveOnLight = Color(hex: 0x258F55)
     /// How dark the shadow under the sheet and the cards falls.
-    var shadow: Double { scheme == .dark ? 0.35 : 0.12 }
+    var shadow: Double { scheme == .dark ? 0.42 : 0.1 }
 
     static func of(_ look: SculptedLook, mode: HomeToneMode = .dark) -> HomeTone {
         switch mode {
@@ -82,39 +81,39 @@ struct HomeTone {
     private static func dark(_ look: SculptedLook) -> HomeTone {
         switch look.name {
         case "Portoro":
-            return HomeTone(canvas: Color(hex: 0x0C0C0C), smoke: Color(hex: 0x171614), pool: Color(hex: 0x565554),
-                            metal: Color(hex: 0xE2B577), ivory: Color(hex: 0xF4EDDF), onIvory: Color(hex: 0x15110C))
+            return HomeTone(canvas: Color(hex: 0x0B0C0F), smoke: Color(hex: 0x15161B), pool: Color(hex: 0x524A3E),
+                            metal: Color(hex: 0xE6C17A), ivory: Color(hex: 0xF5F0E6), onIvory: Color(hex: 0x14100A))
         case "Noir":
-            return HomeTone(canvas: Color(hex: 0x0C0C0C), smoke: Color(hex: 0x171615), pool: Color(hex: 0x565553),
-                            metal: Color(hex: 0xCFBB92), ivory: Color(hex: 0xF4EDDF), onIvory: Color(hex: 0x15110C))
+            return HomeTone(canvas: Color(hex: 0x0B0C0F), smoke: Color(hex: 0x15161A), pool: Color(hex: 0x4E4D4A),
+                            metal: Color(hex: 0xD6C298), ivory: Color(hex: 0xF5F0E6), onIvory: Color(hex: 0x14100A))
         case "Bordeaux":
-            return HomeTone(canvas: Color(hex: 0x12090A), smoke: Color(hex: 0x211112), pool: Color(hex: 0x774548),
-                            metal: Color(hex: 0xE0B676), ivory: Color(hex: 0xF4EDDF), onIvory: Color(hex: 0x15110C))
+            return HomeTone(canvas: Color(hex: 0x120A0C), smoke: Color(hex: 0x1F1215), pool: Color(hex: 0x6E3F44),
+                            metal: Color(hex: 0xE4BA78), ivory: Color(hex: 0xF5F0E6), onIvory: Color(hex: 0x14100A))
         case "Midnight":
-            return HomeTone(canvas: Color(hex: 0x090C13), smoke: Color(hex: 0x111827), pool: Color(hex: 0x455478),
-                            metal: Color(hex: 0xDEB775), ivory: Color(hex: 0xF4EDDF), onIvory: Color(hex: 0x15110C))
+            return HomeTone(canvas: Color(hex: 0x090C13), smoke: Color(hex: 0x111724), pool: Color(hex: 0x445376),
+                            metal: Color(hex: 0xE4BD78), ivory: Color(hex: 0xF5F0E6), onIvory: Color(hex: 0x14100A))
         case "Sculpted":
-            return HomeTone(canvas: Color(hex: 0x0C0C0D), smoke: Color(hex: 0x16171A), pool: Color(hex: 0x545558),
-                            metal: Color(hex: 0xC9CACF), ivory: Color(hex: 0xF1F1EE), onIvory: Color(hex: 0x0E1217))
+            return HomeTone(canvas: Color(hex: 0x0C0D10), smoke: Color(hex: 0x16171C), pool: Color(hex: 0x50535A),
+                            metal: Color(hex: 0xCED0D6), ivory: Color(hex: 0xF2F2EF), onIvory: Color(hex: 0x0E1217))
         default:
-            // Gilded: espresso, brown marble and satin gold.
-            return HomeTone(canvas: Color(hex: 0x100B08), smoke: Color(hex: 0x1E150F), pool: Color(hex: 0x684F40),
-                            metal: Color(hex: 0xE2B577), ivory: Color(hex: 0xF4EDDF), onIvory: Color(hex: 0x15110C))
+            // Gilded: architectural dark obsidian, warm volumetric spotlight, and satin champagne gold.
+            return HomeTone(canvas: Color(hex: 0x0D0E11), smoke: Color(hex: 0x16171C), pool: Color(hex: 0x5C4B38),
+                            metal: Color(hex: 0xE8C27A), ivory: Color(hex: 0xF5F0E6), onIvory: Color(hex: 0x14100A))
         }
     }
 
-    /// Daylight: cream (porcelain sky for Midnight, peach for Bordeaux, chalk for Sculpted),
+    /// Daylight: warm pearl-alabaster (porcelain sky for Midnight, peach for Bordeaux, chalk for Sculpted),
     /// with a white pool for the board and a deeper gold that still reads on it.
     private static func light(_ look: SculptedLook) -> HomeTone {
         switch look.name {
         case "Midnight":
             return lit(canvas: 0xEEF3FA, smoke: 0xE2E9F3, metal: 0xA87A2E, ink: 0x14203D, mode: .light)
         case "Bordeaux":
-            return lit(canvas: 0xFBF0EA, smoke: 0xF1E2DA, metal: 0xA8732A, ink: 0x2A1714, mode: .light)
+            return lit(canvas: 0xFAF0EB, smoke: 0xEFE1DA, metal: 0xA8732A, ink: 0x2A1714, mode: .light)
         case "Sculpted":
             return lit(canvas: 0xF3F3F1, smoke: 0xE7E7E4, metal: 0x6E7078, ink: 0x16181C, mode: .light)
         default:
-            return lit(canvas: 0xFBF6EC, smoke: 0xF0E8DA, metal: 0xA87A2E, ink: 0x1B1A22, mode: .light)
+            return lit(canvas: 0xF5F2EC, smoke: 0xEAE4D9, metal: 0xA87A2E, ink: 0x1C1813, mode: .light)
         }
     }
 

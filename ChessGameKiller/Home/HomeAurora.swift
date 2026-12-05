@@ -68,56 +68,56 @@ struct HomeAuroraPalette {
         self.mode = dark ? .dark : .light
     }
 
-    // Dark is the warm espresso of the other dark screens (Alex, 2026-11-09); Middle is the
+    // Dark is architectural obsidian & smoked glass (matching Trophy Hall); Middle is the
     // soft warm stone of HomeTone.middle so Settings > Appearance > Middle visibly changes Home.
     var bg: Color {
         switch mode {
-        case .dark: return Color(hex: 0x100B08)
+        case .dark: return Color(hex: 0x0D0E11)
         case .middle: return Color(hex: 0xD9D0C2)
-        case .light: return Color(hex: 0xF6F3EE)
+        case .light: return Color(hex: 0xF5F2EC)
         }
     }
     var bgLow: Color {
         switch mode {
-        case .dark: return Color(hex: 0x140F0C)
+        case .dark: return Color(hex: 0x111216)
         case .middle: return Color(hex: 0xCEC4B4)
-        case .light: return Color(hex: 0xEFEAE2)
+        case .light: return Color(hex: 0xECE7DE)
         }
     }
     var ink: Color {
         switch mode {
-        case .dark: return Color(hex: 0xF2EEE6)
+        case .dark: return Color(hex: 0xF5F0E6)
         case .middle: return Color(hex: 0x22201C)
         case .light: return Color(hex: 0x1C1813)
         }
     }
     var ink2: Color { ink.opacity(dark ? 0.74 : 0.72) }
-    var ink3: Color { ink.opacity(dark ? 0.5 : 0.52) }
+    var ink3: Color { ink.opacity(dark ? 0.54 : 0.52) }
     var line: Color {
         switch mode {
-        case .dark: return Color.white.opacity(0.12)
-        case .middle: return Color(hex: 0x22201C).opacity(0.15)
-        case .light: return Color(hex: 0x1C1813).opacity(0.12)
+        case .dark: return Color.white.opacity(0.11)
+        case .middle: return Color(hex: 0x22201C).opacity(0.14)
+        case .light: return Color(hex: 0x1C1813).opacity(0.10)
         }
     }
     var glass: Color {
         switch mode {
-        case .dark: return Color.white.opacity(0.06)
+        case .dark: return Color.white.opacity(0.065)
         case .middle: return Color(hex: 0xECE5D9).opacity(0.78)
-        case .light: return Color.white.opacity(0.72)
+        case .light: return Color.white.opacity(0.76)
         }
     }
     var glassHi: Color {
         switch mode {
-        case .dark: return Color.white.opacity(0.12)
+        case .dark: return Color.white.opacity(0.15)
         case .middle: return Color(hex: 0xF5EFE4)
         case .light: return Color.white
         }
     }
-    /// A card's body: a shade off the page, so its gilded edge has something to stand on.
+    /// A card's body: smoked obsidian glass in dark mode, warm stone in middle, pure porcelain in light.
     var card: Color {
         switch mode {
-        case .dark: return Color(hex: 0x221B16)
+        case .dark: return Color(hex: 0x16171C)
         case .middle: return Color(hex: 0xE8E0D4)
         case .light: return Color.white
         }
@@ -125,16 +125,15 @@ struct HomeAuroraPalette {
     /// The page that slides up over the board.
     var sheet: Color {
         switch mode {
-        case .dark: return Color(hex: 0x110C09).opacity(0.97)
+        case .dark: return Color(hex: 0x0E0F13).opacity(0.97)
         case .middle: return Color(hex: 0xDED5C7).opacity(0.98)
-        case .light: return Color(hex: 0xF8F5F0).opacity(0.98)
+        case .light: return Color(hex: 0xF6F3ED).opacity(0.98)
         }
     }
-    /// The metal and the three jewels, run rich: a warm, full gold, a red ruby, a deep amethyst
-    /// and a green jade.
+    /// The metal and the three jewels, run rich: satin champagne gold, ruby, amethyst and jade.
     var gold: Color {
         switch mode {
-        case .dark: return Color(hex: 0xF0C76E)
+        case .dark: return Color(hex: 0xE8C27A)
         case .middle: return Color(hex: 0x8C6224)
         case .light: return Color(hex: 0xAE761C)
         }

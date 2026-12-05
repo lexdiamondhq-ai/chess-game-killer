@@ -69,11 +69,11 @@ struct GlassSurface<S: InsettableShape>: View {
         #endif
     }
 
-    /// What the frost is washed with: a little black over a dark room, a little white over a light one.
+    /// What the frost is washed with: deep smoked obsidian over a dark room, crisp porcelain over a light one.
     private var frost: Color {
         let clear: Bool = weight == .clear
-        if scheme == .light { return Color.white.opacity(clear ? 0.08 : 0.34) }
-        return Color.black.opacity(clear ? 0.05 : 0.2)
+        if scheme == .light { return Color.white.opacity(clear ? 0.14 : 0.62) }
+        return Color(hex: 0x0D0E11).opacity(clear ? 0.14 : 0.42)
     }
 
     #if compiler(>=6.2)
@@ -81,44 +81,76 @@ struct GlassSurface<S: InsettableShape>: View {
     static func liquidGlass(weight: GlassWeight, tint: Color?) -> Glass {
         let glass: Glass = weight == .clear ? .clear : .regular
         guard let tint else { return glass }
-        return glass.tint(tint.opacity(0.3))
+        return glass.tint(tint.opacity(0.28))
     }
     #endif
 
-    /// Before iOS 26: a frosted pane, a little darkened so light text stays crisp on it (a
-    /// little brightened, in a light room, for dark text), with light falling across it from
-    /// the top left and a polished edge.
+    /// Before iOS 26: a smoked Liquid Glass pane in dark obsidian (or crisp frosted porcelain on
+    /// light), with an optical top-leading sheen and a whisper-thin specular catchlight rim.
     private var fallback: some View {
-        ZStack {
+        let dark: Bool = scheme != .light
+        return ZStack {
             if weight == .regular {
-                // A soft shadow under the pane lifts it off the backdrop. It is drawn beside the
-                // frost, not around it, so the frost still sees the backdrop's light.
-                // Black in a dark room; a warm umber on cream, where black leaves a grey smudge.
-                shape.fill(Polish.cast(dark: scheme != .light))
-                    .blur(radius: 9)
-                    .offset(y: 4)
+                // Soft ambient shadow lifts the pane cleanly off obsidian or alabaster.
+                shape.fill(Polish.cast(dark: dark))
+                    .blur(radius: dark ? 14 : 11)
+                    .offset(y: dark ? 6 : 4)
             }
             shape.fill(weight == .clear ? AnyShapeStyle(Material.ultraThinMaterial.opacity(0.6))
                                         : AnyShapeStyle(Material.ultraThinMaterial))
             shape.fill(frost)
             if let tint {
-                shape.fill(tint.opacity(0.14))
+                shape.fill(tint.opacity(dark ? 0.16 : 0.12))
             }
             shape.fill(LinearGradient(
                 stops: [
-                    .init(color: .white.opacity(weight == .clear ? 0.16 : 0.1), location: 0),
-                    .init(color: .white.opacity(0.02), location: 0.45),
-                    .init(color: .white.opacity(0.05), location: 1),
+                    .init(color: .white.opacity(weight == .clear ? 0.16 : (dark ? 0.095 : 0.24)), location: 0),
+                    .init(color: .white.opacity(dark ? 0.02 : 0.04), location: 0.48),
+                    .init(color: .white.opacity(dark ? 0.045 : 0.08), location: 1),
                 ],
                 startPoint: .topLeading, endPoint: .bottomTrailing
             ))
-            // Brightest where the light falls.
             shape.strokeBorder(
-                LinearGradient(colors: [.white.opacity(0.4), .white.opacity(0.08), .white.opacity(0.2)],
-                               startPoint: .topLeading, endPoint: .bottomTrailing),
-                lineWidth: 0.9
+                LinearGradient(colors: [
+                    .white.opacity(dark ? 0.22 : 0.85),
+                    .white.opacity(dark ? 0.05 : 0.15),
+                    .white.opacity(dark ? 0.11 : 0.32),
+                ], startPoint: .topLeading, endPoint: .bottomTrailing),
+                lineWidth: 0.75
             )
         }
+    }
+}
+
+/// Architectural smoked-obsidian hero monolith with an overhead volumetric champagne spotlight
+/// and whisper-thin optical specular rim (used for signature hero anchors like Today's Move,
+/// The Traffic Light, and Chess DNA).
+struct ObsidianHeroSurface<S: InsettableShape>: View {
+    let shape: S
+    var spotlight: Color = Color(hex: 0xE8C27A)
+
+    var body: some View {
+        ZStack {
+            shape.fill(LinearGradient(
+                colors: [Color(hex: 0x1F1C18), Color(hex: 0x131316), Color(hex: 0x0E0F12)],
+                startPoint: .topLeading, endPoint: .bottomTrailing
+            ))
+            shape.fill(RadialGradient(
+                colors: [spotlight.opacity(0.22), spotlight.opacity(0.06), Color.clear],
+                center: UnitPoint(x: 0.5, y: -0.08), startRadius: 0, endRadius: 240
+            ))
+            shape.strokeBorder(LinearGradient(
+                stops: [
+                    .init(color: Color(hex: 0xFFF3D8).opacity(0.26), location: 0),
+                    .init(color: Color.white.opacity(0.09), location: 0.45),
+                    .init(color: Color.white.opacity(0.14), location: 1),
+                ],
+                startPoint: .topLeading, endPoint: .bottomTrailing
+            ), lineWidth: 0.8)
+        }
+        .shadow(color: Color.black.opacity(0.42), radius: 18, y: 10)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 
@@ -126,6 +158,11 @@ extension View {
     /// Sets the view on the app's glass, in `shape`. `tint` colors the glass faintly.
     func glassPane<S: InsettableShape>(_ shape: S, tint: Color? = nil, weight: GlassWeight = .regular) -> some View {
         modifier(GlassPane(shape: shape, tint: tint, weight: weight))
+    }
+
+    /// Sets the view inside a volumetric smoked-obsidian hero monolith.
+    func obsidianHero<S: InsettableShape>(_ shape: S, spotlight: Color = Color(hex: 0xE8C27A)) -> some View {
+        background { ObsidianHeroSurface(shape: shape, spotlight: spotlight) }
     }
 }
 
