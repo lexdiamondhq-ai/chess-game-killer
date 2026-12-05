@@ -62,6 +62,8 @@ struct SculptedBoardView: View {
     var framing: SculptedCamera.Framing = .standing
     /// Nothing around the squares: no frame, and no shadow behind the board (the King's hall).
     var floating = false
+    /// Frameless solid-walnut architectural slab with inlaid wood squares (Playing a Friend).
+    var walnutSlab = false
 
     /// Width over height: the board seen at an angle is wider than it is tall.
     static let aspect: CGFloat = SculptedCamera.Framing.standing.aspect
@@ -177,6 +179,7 @@ struct SculptedBoardView: View {
                                            flipped: flipped, matchesPieces: true)
             state.framing = framing
             state.floating = floating
+            state.walnutSlab = walnutSlab
             return state
         }
         var state = SculptedBoardState(
@@ -196,6 +199,7 @@ struct SculptedBoardView: View {
         )
         state.framing = framing
         state.floating = floating
+        state.walnutSlab = walnutSlab
         return state
     }
 

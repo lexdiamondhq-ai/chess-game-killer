@@ -129,7 +129,8 @@ struct ChallengeGameView: View {
             Color.clear.frame(height: left * 0.28)
             FriendPlate(game: game, seat: topSeat, theme: theme)
                 .frame(height: Self.plateHeight)
-            BoardView(match: game.match, theme: theme, framing: tilt.framing, frameLabel: theme.frameLabel(on: boardScheme))
+            BoardView(match: game.match, theme: theme, framing: tilt.framing,
+                      walnutSlab: !theme.glows, frameLabel: theme.frameLabel(on: boardScheme))
                 .frame(width: width, height: boardHeight)
             bottomPlate
                 .frame(height: Self.plateHeight)
