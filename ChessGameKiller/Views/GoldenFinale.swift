@@ -1,4 +1,5 @@
 import ChessKit
+import Foundation
 import SwiftUI
 
 /// The living board (Alex's pick A1, 2026-11-30): when the person checkmates a rival, the game
@@ -132,8 +133,9 @@ private struct CrackRandom {
 }
 
 /// The finale drawn over a board, flat or 3D: `project` turns a point on the board, in squares
-/// (`GoldenFinale.BoardPoint`), into a point on this layer, so the light and the cracks lie on
-/// the board's own surface however it is seen. `unit` is about one square's size on screen.
+/// (`GoldenFinale.BoardPoint`), into a point on this layer, so the obsidian vignette, silk gold
+/// move ribbon, square seal and acoustic bell ripples lie on the board's own surface however it
+/// is seen. `unit` is about one square's size on screen.
 struct GoldenFinaleLayer: View {
     let finale: GoldenFinale
     /// Seconds from the layer appearing until the finale starts: once the mated king is down.
@@ -151,15 +153,16 @@ struct GoldenFinaleLayer: View {
     @State private var skipped = false
     @State private var finished = false
 
-    private static let gold = Color(red: 0.96, green: 0.80, blue: 0.45)
-    private static let paleGold = Color(red: 1.0, green: 0.93, blue: 0.75)
+    private static let gold = Color(hex: 0xE8C27A)
+    private static let paleGold = Color(hex: 0xFFF3D4)
+    private static let obsidian = Color(hex: 0x0B0C0F)
 
     var body: some View {
         TimelineView(.animation(paused: frozenAt != nil || skipped || finished || scenePhase != .active)) { context in
             let time = self.time(at: context.date)
             ZStack {
                 Canvas { canvas, _ in draw(in: &canvas, at: time) }
-                words(at: time)
+                crest(at: time)
             }
             .contentShape(Rectangle())
             .allowsHitTesting(time >= 0 && time < GoldenFinale.length && !skipped && !finished)
@@ -205,25 +208,75 @@ struct GoldenFinaleLayer: View {
         return t * t * (3 - 2 * t)
     }
 
+    private static func easeOut(_ x: Double) -> Double {
+        let t = min(max(x, 0), 1)
+        return 1 - pow(1 - t, 3)
+    }
+
+    private func squareQuad(_ square: Square) -> Path {
+        let x = CGFloat(square.fileIndex)
+        let y = CGFloat(square.rankIndex)
+        let pts = [
+            project(CGPoint(x: x, y: y)),
+            project(CGPoint(x: x + 1, y: y)),
+            project(CGPoint(x: x + 1, y: y + 1)),
+            project(CGPoint(x: x, y: y + 1)),
+        ]
+        var path = Path()
+        path.addLines(pts)
+        path.closeSubpath()
+        return path
+    }
+
+    /// Projects a circle lying flat on the board plane so acoustic bell ripples follow 3D perspective.
+    private func boardRing(center: CGPoint, radiusSquares: CGFloat, segments: Int = 56) -> Path {
+        var path = Path()
+        for step in 0...segments {
+            let angle = Double(step) / Double(segments) * 2 * .pi
+            let pt = project(CGPoint(x: center.x + CGFloat(cos(angle)) * radiusSquares,
+                                     y: center.y + CGFloat(sin(angle)) * radiusSquares))
+            if step == 0 { path.move(to: pt) } else { path.addLine(to: pt) }
+        }
+        path.closeSubpath()
+        return path
+    }
+
     private func draw(in canvas: inout GraphicsContext, at time: TimeInterval) {
         guard time >= 0 else { return }
-        // The board dims, so the light reads.
         let corners = [CGPoint(x: 0, y: 0), CGPoint(x: 8, y: 0), CGPoint(x: 8, y: 8), CGPoint(x: 0, y: 8)].map(project)
         var board = Path()
         board.addLines(corners)
         board.closeSubpath()
-        canvas.fill(board, with: .color(.black.opacity(0.34 * Self.ease(time / 0.4))))
 
-        let to = project(GoldenFinale.middle(of: finale.to))
         let fromBoard = GoldenFinale.middle(of: finale.from)
         let toBoard = GoldenFinale.middle(of: finale.to)
+        let to = project(toBoard)
 
-        // The trail: gold light retracing the winning move, slowly.
+        // 1. Cinematic radial obsidian vignette focusing attention onto the checkmate square.
+        let dim = Self.ease(time / 0.45)
+        canvas.drawLayer { layer in
+            layer.clip(to: board)
+            layer.fill(
+                board,
+                with: .radialGradient(
+                    Gradient(colors: [
+                        Self.obsidian.opacity(0.14 * dim),
+                        Self.obsidian.opacity(0.42 * dim),
+                        Self.obsidian.opacity(0.62 * dim),
+                    ]),
+                    center: to,
+                    startRadius: unit * 0.4,
+                    endRadius: unit * 6.2
+                )
+            )
+        }
+
+        // 2. Luminous silk champagne-gold ribbon retracing the winning move.
         let run = (time - GoldenFinale.trailStart) / GoldenFinale.trailLength
         if run > 0 {
             let head = Self.ease(run)
-            let tail = Self.ease(run - 0.45)
-            let fade = run > 1 ? max(0, 1 - (run - 1) * 2.5) : 1
+            let tail = Self.ease(run - 0.42)
+            let fade = run > 1 ? max(0, 1 - (run - 1) * 2.2) : 1
             func along(_ part: Double) -> CGPoint {
                 project(CGPoint(x: fromBoard.x + (toBoard.x - fromBoard.x) * part,
                                 y: fromBoard.y + (toBoard.y - fromBoard.y) * part))
@@ -233,89 +286,182 @@ struct GoldenFinaleLayer: View {
                 trail.move(to: along(tail))
                 trail.addLine(to: along(head))
                 var glow = canvas
-                glow.addFilter(.blur(radius: unit * 0.18))
-                glow.stroke(trail, with: .color(Self.gold.opacity(0.55 * fade)),
-                            style: StrokeStyle(lineWidth: unit * 0.32, lineCap: .round))
-                canvas.stroke(trail, with: .linearGradient(Gradient(colors: [Self.paleGold.opacity(0), Self.paleGold.opacity(fade)]),
-                                                           startPoint: along(tail), endPoint: along(head)),
-                              style: StrokeStyle(lineWidth: unit * 0.09, lineCap: .round))
+                glow.addFilter(.blur(radius: unit * 0.16))
+                glow.stroke(trail, with: .color(Self.gold.opacity(0.52 * fade)),
+                            style: StrokeStyle(lineWidth: unit * 0.24, lineCap: .round))
+                canvas.stroke(
+                    trail,
+                    with: .linearGradient(
+                        Gradient(colors: [Self.paleGold.opacity(0), Self.gold.opacity(0.85 * fade), Self.paleGold.opacity(fade)]),
+                        startPoint: along(tail),
+                        endPoint: along(head)
+                    ),
+                    style: StrokeStyle(lineWidth: unit * 0.065, lineCap: .round)
+                )
                 let spot = along(head)
-                canvas.fill(Path(ellipseIn: CGRect(x: spot.x - unit * 0.35, y: spot.y - unit * 0.35, width: unit * 0.7, height: unit * 0.7)),
-                            with: .radialGradient(Gradient(colors: [Self.paleGold.opacity(0.9 * fade), Self.gold.opacity(0)]),
-                                                  center: spot, startRadius: 0, endRadius: unit * 0.35))
+                canvas.fill(
+                    Path(ellipseIn: CGRect(x: spot.x - unit * 0.30, y: spot.y - unit * 0.30,
+                                           width: unit * 0.60, height: unit * 0.60)),
+                    with: .radialGradient(
+                        Gradient(colors: [Self.paleGold.opacity(0.92 * fade), Self.gold.opacity(0.25 * fade), Self.gold.opacity(0)]),
+                        center: spot, startRadius: 0, endRadius: unit * 0.30
+                    )
+                )
             }
         }
 
-        // The cracks, run out from the mate square as the bell rings.
-        let crack = (time - GoldenFinale.bellAt) / GoldenFinale.crackLength
-        if crack > 0 {
-            let grown = CGFloat(Self.ease(crack))
-            var glow = canvas
-            glow.addFilter(.blur(radius: unit * 0.09))
-            for item in finale.cracks {
-                let share = max(0, min(1, (grown - item.start) / max(1 - item.start, 0.01)))
-                guard share > 0 else { continue }
-                let path = Self.path(item.points.map(project), share: share)
-                let width = unit * 0.045 * item.weight
-                glow.stroke(path, with: .color(Self.gold.opacity(0.55)), style: StrokeStyle(lineWidth: width * 5, lineCap: .round, lineJoin: .round))
-                canvas.stroke(path, with: .color(Color(red: 0.16, green: 0.10, blue: 0.03).opacity(0.85)),
-                              style: StrokeStyle(lineWidth: width * 2, lineCap: .round, lineJoin: .miter))
-                canvas.stroke(path, with: .color(Self.paleGold), style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .miter))
+        // 3. The Sovereign Seal: precision champagne square frame, perspective acoustic bell ripples,
+        //    and quiet rising gold motes — zero harsh cracked-glass lines.
+        let resonance = time - GoldenFinale.bellAt
+        if resonance > 0 {
+            let sealIn = Self.easeOut(resonance / 0.38)
+            let mateSquare = squareQuad(finale.to)
+
+            canvas.drawLayer { layer in
+                layer.clip(to: board)
+
+                // Soft volumetric champagne aura inside and around the winning square.
+                let flash = resonance < 0.28 ? resonance / 0.28 : max(0.58, 1 - (resonance - 0.28) * 0.32)
+                let haloRadius = unit * (1.15 + 0.35 * CGFloat(Self.easeOut(resonance / 0.7)))
+                layer.fill(
+                    Path(ellipseIn: CGRect(x: to.x - haloRadius, y: to.y - haloRadius,
+                                           width: haloRadius * 2, height: haloRadius * 2)),
+                    with: .radialGradient(
+                        Gradient(colors: [
+                            Self.paleGold.opacity(0.38 * flash),
+                            Self.gold.opacity(0.14 * flash),
+                            Self.gold.opacity(0),
+                        ]),
+                        center: to, startRadius: 0, endRadius: haloRadius
+                    )
+                )
+
+                // Precision square seal glowing around the winning move's landing square.
+                layer.fill(mateSquare, with: .color(Self.gold.opacity(0.16 * sealIn)))
+                var squareGlow = layer
+                squareGlow.addFilter(.blur(radius: unit * 0.08))
+                squareGlow.stroke(mateSquare, with: .color(Self.gold.opacity(0.65 * sealIn)),
+                                  style: StrokeStyle(lineWidth: max(2.2, unit * 0.06), lineJoin: .round))
+                layer.stroke(mateSquare, with: .color(Self.paleGold.opacity(0.92 * sealIn)),
+                             style: StrokeStyle(lineWidth: max(1.15, unit * 0.03), lineJoin: .round))
+
+                // Three staggered concentric champagne-gold acoustic bell ripples in board perspective.
+                let ripples: [(delay: Double, duration: Double, maxSquares: CGFloat, width: CGFloat, color: Color)] = [
+                    (0.00, 1.35, 3.8, 1.5, Self.paleGold),
+                    (0.18, 1.55, 5.2, 1.0, Self.gold),
+                    (0.36, 1.75, 6.6, 0.7, Self.paleGold),
+                ]
+                for ripple in ripples {
+                    let progress = (resonance - ripple.delay) / ripple.duration
+                    guard progress > 0, progress < 1 else { continue }
+                    let expanded = Self.easeOut(progress)
+                    let alpha = pow(1 - progress, 1.55) * 0.72
+                    let ring = boardRing(center: toBoard, radiusSquares: 0.48 + ripple.maxSquares * CGFloat(expanded))
+                    layer.stroke(ring, with: .color(ripple.color.opacity(alpha)),
+                                 style: StrokeStyle(lineWidth: ripple.width))
+                }
             }
-            // Light pours out of the mate square: a flash with the bell, then a steady glow.
-            let flash = crack < 0.35 ? crack / 0.35 : max(0.55, 1 - (crack - 0.35) * 0.5)
-            let radius = unit * (0.9 + 0.5 * CGFloat(min(crack, 1)))
-            canvas.fill(Path(ellipseIn: CGRect(x: to.x - radius, y: to.y - radius, width: radius * 2, height: radius * 2)),
-                        with: .radialGradient(Gradient(colors: [Self.paleGold.opacity(0.75 * flash), Self.gold.opacity(0.25 * flash), Self.gold.opacity(0)]),
-                                              center: to, startRadius: 0, endRadius: radius))
+
+            // Whisper-fine golden light motes drifting gently upward from the checkmate square.
+            for index in 0..<14 {
+                let angle = Double(index) * 2.39996 + Double(finale.to.fileIndex) * 0.7
+                let stagger = Double(index % 5) * 0.08
+                let life = (resonance - stagger) / 1.85
+                guard life > 0, life < 1 else { continue }
+                let rise = Self.easeOut(life)
+                let fade = sin(life * .pi) * 0.85
+                let spread = unit * (0.35 + CGFloat(index % 4) * 0.32)
+                let x = to.x + CGFloat(cos(angle)) * spread * (0.55 + 0.55 * CGFloat(rise))
+                let y = to.y + CGFloat(sin(angle)) * spread * 0.35 - unit * (0.4 + 1.35 * CGFloat(rise))
+                let r = max(1.0, unit * (index.isMultiple(of: 3) ? 0.042 : 0.026))
+                let halo = CGRect(x: x - r * 2.4, y: y - r * 2.4, width: r * 4.8, height: r * 4.8)
+                let core = CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)
+                canvas.fill(Path(ellipseIn: halo), with: .color(Self.gold.opacity(0.28 * fade)))
+                canvas.fill(Path(ellipseIn: core), with: .color(Self.paleGold.opacity(fade)))
+            }
         }
     }
 
-    /// The first `share` of a line through `points`, by length.
-    private static func path(_ points: [CGPoint], share: CGFloat) -> Path {
-        var lengths: [CGFloat] = []
-        for (a, b) in zip(points, points.dropFirst()) { lengths.append(hypot(b.x - a.x, b.y - a.y)) }
-        var left = lengths.reduce(0, +) * share
-        var path = Path()
-        path.move(to: points[0])
-        for (index, length) in lengths.enumerated() {
-            let a = points[index], b = points[index + 1]
-            if length >= left {
-                let part = length > 0 ? left / length : 0
-                path.addLine(to: CGPoint(x: a.x + (b.x - a.x) * part, y: a.y + (b.y - a.y) * part))
-                break
-            }
-            path.addLine(to: b)
-            left -= length
-        }
-        return path
-    }
+    /// Floating Smoked Liquid Glass ceremonial checkmate crest aligned to the app's Dark Obsidian
+    /// and Champagne Gold design language.
+    private func crest(at time: TimeInterval) -> some View {
+        let shown = Self.easeOut((time - GoldenFinale.wordsAt) / 0.50)
+        let plaque = RoundedRectangle(cornerRadius: max(18, unit * 0.46), style: .continuous)
+        let innerPlaque = RoundedRectangle(cornerRadius: max(14, unit * 0.36), style: .continuous)
+        let horizontalPad = max(20, unit * 0.62)
+        let verticalPad = max(14, unit * 0.42)
 
-    private func words(at time: TimeInterval) -> some View {
-        let shown = Self.ease((time - GoldenFinale.wordsAt) / 0.45)
-        return VStack(spacing: unit * 0.12) {
+        return VStack(spacing: max(6, unit * 0.16)) {
+            // Ceremonial crown ornament flanked by fading champagne hairlines.
+            HStack(spacing: max(8, unit * 0.22)) {
+                Rectangle()
+                    .fill(LinearGradient(colors: [.clear, Self.gold.opacity(0.7)], startPoint: .leading, endPoint: .trailing))
+                    .frame(width: max(26, unit * 0.9), height: 0.75)
+                Image(systemName: "crown.fill")
+                    .font(.system(size: max(11, unit * 0.28), weight: .semibold))
+                    .foregroundStyle(LinearGradient(colors: [Self.paleGold, Self.gold], startPoint: .top, endPoint: .bottom))
+                    .shadow(color: Self.gold.opacity(0.55), radius: 6)
+                Rectangle()
+                    .fill(LinearGradient(colors: [Self.gold.opacity(0.7), .clear], startPoint: .leading, endPoint: .trailing))
+                    .frame(width: max(26, unit * 0.9), height: 0.75)
+            }
+
             Text("Checkmate")
                 .textCase(.uppercase)
-                .font(.custom(CastleStyle.titleFont, size: unit * 0.62))
-                .tracking(unit * 0.11)
-                .foregroundStyle(Self.paleGold)
-                .shadow(color: Self.gold.opacity(0.9), radius: unit * 0.3)
-                .shadow(color: .black.opacity(0.7), radius: unit * 0.08, y: unit * 0.03)
+                .font(.custom(CastleStyle.titleFont, size: max(18, unit * 0.54)))
+                .tracking(max(3.5, unit * 0.11))
+                .foregroundStyle(LinearGradient(colors: [Self.paleGold, Self.gold], startPoint: .top, endPoint: .bottom))
+                .shadow(color: Self.gold.opacity(0.35), radius: 10)
+                .lineLimit(1)
+                .minimumScaleFactor(0.65)
+
             Text(finale.line)
-                .font(.system(size: unit * 0.3, weight: .regular, design: .serif).italic())
-                .foregroundStyle(.white.opacity(0.9))
-                .shadow(color: .black.opacity(0.8), radius: unit * 0.1)
+                .font(.system(size: max(12, unit * 0.27), weight: .regular, design: .serif).italic())
+                .foregroundStyle(Color(hex: 0xF0E7D8).opacity(0.84))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
         }
-        .lineLimit(1)
-        .minimumScaleFactor(0.6)
-        .padding(.horizontal, unit * 0.3)
-        .padding(.vertical, unit * 0.2)
+        .padding(.horizontal, horizontalPad)
+        .padding(.vertical, verticalPad)
+        .frame(maxWidth: max(220, unit * 6.8))
         .background {
-            // A soft dark pool behind the words keeps them readable over the pieces.
-            Ellipse().fill(.black.opacity(0.45)).blur(radius: unit * 0.4)
+            ZStack {
+                plaque
+                    .fill(LinearGradient(
+                        colors: [Color(hex: 0x18191E).opacity(0.90), Color(hex: 0x0C0D11).opacity(0.93)],
+                        startPoint: .top, endPoint: .bottom
+                    ))
+                // Soft overhead champagne illumination pooled inside the smoked glass plaque.
+                plaque
+                    .fill(RadialGradient(
+                        colors: [Self.gold.opacity(0.18), .clear],
+                        center: .top, startRadius: 2, endRadius: max(90, unit * 3.2)
+                    ))
+                // Whisper-thin inset gold filigree hairline.
+                innerPlaque
+                    .strokeBorder(Self.gold.opacity(0.24), lineWidth: 0.65)
+                    .padding(5)
+                // Top-lit optical Liquid Glass specular rim.
+                plaque
+                    .strokeBorder(
+                        LinearGradient(
+                            stops: [
+                                .init(color: Color.white.opacity(0.34), location: 0),
+                                .init(color: Self.gold.opacity(0.32), location: 0.35),
+                                .init(color: Color.white.opacity(0.08), location: 0.75),
+                                .init(color: Self.gold.opacity(0.22), location: 1),
+                            ],
+                            startPoint: .topLeading, endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 0.9
+                    )
+            }
+            .shadow(color: Color.black.opacity(0.62), radius: 26, y: 12)
+            .shadow(color: Self.gold.opacity(0.14), radius: 18)
         }
         .opacity(shown)
-        .scaleEffect(0.96 + 0.04 * shown)
+        .scaleEffect(0.92 + 0.08 * shown)
+        .offset(y: (1 - shown) * 10)
         .position(project(CGPoint(x: 4, y: 4)))
         .allowsHitTesting(false)
         .accessibilityHidden(true)
