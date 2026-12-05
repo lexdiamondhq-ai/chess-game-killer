@@ -66,7 +66,9 @@ object Progress {
     fun load(context: Context) {
         if (::prefs.isInitialized) return
         prefs = context.getSharedPreferences("progress", Context.MODE_PRIVATE)
-        appearance = runCatching { Appearance.valueOf(prefs.getString("appearance", null)!!) }.getOrDefault(Appearance.SYSTEM)
+        // Dark until you choose, as on the iPhone. The tap tests start on the phone's own setting.
+        appearance = runCatching { Appearance.valueOf(prefs.getString("appearance", null)!!) }
+            .getOrDefault(if (com.chessgamekiller.app.show.UnderTest.on) Appearance.SYSTEM else Appearance.DARK)
         soundsOn = prefs.getBoolean("sounds", true)
         musicOn = prefs.getBoolean("music", true)
         side = runCatching { SideChoice.valueOf(prefs.getString("side", null)!!) }.getOrDefault(SideChoice.WHITE)

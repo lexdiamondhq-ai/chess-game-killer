@@ -292,8 +292,9 @@ fun VinePage(library: Library, onBack: () -> Unit) {
                 val u = 1.dp.toPx()
                 val h = rowH.toPx()
                 val cx = size.width / 2
-                val amp = size.width * 0.16f
-                fun xAt(y: Float) = cx + amp * sin(PI * y / h - PI / 2).toFloat()
+                // Each day sits where the stem swings widest: left, right, left, as on the iPhone.
+                val amp = size.width * 0.1f
+                fun xAt(y: Float) = cx - amp * sin(PI * y / h).toFloat()
                 val split = if (bloomAt >= 0) h * (bloomAt + 0.5f) else 0f
                 // Buds: a dotted line. Bloom and leaves: the gold stem.
                 val dotted = Path(); val solid = Path()
@@ -326,20 +327,22 @@ fun VinePage(library: Library, onBack: () -> Unit) {
                     }
                 }
             }
+            val swing = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp * 0.1f).dp
             Column {
                 nodes.forEachIndexed { i, node ->
-                    val nodeRight = sin(PI * (i + 0.5) - PI / 2) > 0
+                    val nodeRight = i % 2 == 1
                     Row(Modifier.fillMaxWidth().height(rowH), verticalAlignment = Alignment.CenterVertically) {
                         val label: @Composable (TextAlign) -> Unit = { align ->
-                            Column(Modifier.padding(horizontal = 20.dp)) {
-                                Text(node.title, style = Type.heading.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = align,
+                            Column(if (align == TextAlign.End) Modifier.padding(start = 16.dp, end = swing + 24.dp) else Modifier.padding(start = swing + 24.dp, end = 16.dp)) {
+                                Text(node.title, style = Type.body.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = align,
                                     color = if (node.kind == 0) Palette.inkSoft else Palette.ink), modifier = Modifier.fillMaxWidth(), maxLines = 2)
                                 Text(node.detail, style = Type.small.copy(fontSize = 11.5.sp, textAlign = align,
                                     color = if (node.kind == 1) Palette.gold else Palette.inkFaint), modifier = Modifier.fillMaxWidth(), maxLines = 1)
                             }
                         }
-                        if (nodeRight) { Box(Modifier.weight(1f)) { label(TextAlign.End) }; Spacer(Modifier.weight(1f)) }
-                        else { Spacer(Modifier.weight(1f)); Box(Modifier.weight(1f)) { label(TextAlign.Start) } }
+                        // The words sit outside the day they name, on its own side of the stem.
+                        if (nodeRight) { Spacer(Modifier.weight(1f)); Box(Modifier.weight(1f)) { label(TextAlign.Start) } }
+                        else { Box(Modifier.weight(1f)) { label(TextAlign.End) }; Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
