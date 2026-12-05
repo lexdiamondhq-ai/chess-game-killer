@@ -27,10 +27,10 @@ enum Polish {
              : Color(hex: 0x3A2A12).opacity(strong ? 0.28 : 0.12)
     }
 
-    /// What a card, a chip or a thumbnail casts on the page: black in a dark room, a warm
-    /// umber on cream, where black leaves a grey smudge.
+    /// What a card, a chip or a thumbnail casts on the page: deep obsidian shadow in a dark room,
+    /// warm umber on alabaster, where black leaves a grey smudge.
     static func cast(dark: Bool, strength: Double = 1) -> Color {
-        dark ? Color.black.opacity(0.2 * strength) : Color(hex: 0x5A3E1B).opacity(0.13 * strength)
+        dark ? Color.black.opacity(0.42 * strength) : Color(hex: 0x3A2812).opacity(0.09 * strength)
     }
 
     /// An edge's three tones: where the light catches it, its body, and its shade.
@@ -66,38 +66,64 @@ enum Polish {
 
     /// The edge's strength where the light catches it, in its middle, and at the far corner.
     static func edgeStrength(_ edge: Edge, dark: Bool) -> (catchLight: Double, middle: Double, far: Double) {
-        let scale: Double
         switch edge {
-        case .card: scale = 1
-        case .glass: scale = 0.8
-        case .lit: scale = 1.25
-        case .pill: scale = 0.9
-        case .well: scale = 0.55
+        case .lit:
+            let room: Double = dark ? 1 : 1.05
+            return (min(1, 0.92 * room), min(1, 0.42 * room), min(1, 0.62 * room))
+        case .card, .glass:
+            return dark ? (0.24, 0.06, 0.13) : (0.85, 0.08, 0.12)
+        case .pill:
+            return dark ? (0.20, 0.05, 0.11) : (0.78, 0.07, 0.10)
+        case .well:
+            return dark ? (0.14, 0.04, 0.08) : (0.55, 0.05, 0.08)
         }
-        // Gold on a white card needs a firmer line than gold on espresso.
-        let room: Double = dark ? 1 : 1.12
-        return (min(1, 0.95 * scale * room), min(1, 0.32 * scale * room), min(1, 0.62 * scale * room))
     }
 
-    static func edgeWidth(_ edge: Edge) -> CGFloat { edge == .lit ? 1.25 : 1 }
+    static func edgeWidth(_ edge: Edge) -> CGFloat {
+        switch edge {
+        case .lit: return 1.15
+        case .card, .glass: return 0.75
+        case .pill, .well: return 0.6
+        }
+    }
 
-    /// The gilded edge itself: light falls from the top left, so the line is brightest there,
-    /// thins through the middle, and catches again at the far corner.
+    /// Resting glass and cards wear a whisper-thin optical specular rim so gold stays precious
+    /// for `.lit` highlights, primary buttons, and active progress.
     static func edgeGradient(_ edge: Edge, metal: Metal, dark: Bool) -> LinearGradient {
         let s = edgeStrength(edge, dark: dark)
+        if edge == .lit {
+            return LinearGradient(
+                stops: [
+                    .init(color: metal.catchLight.opacity(s.catchLight), location: 0),
+                    .init(color: metal.base.opacity(s.middle), location: 0.38),
+                    .init(color: metal.deep.opacity(s.middle), location: 0.66),
+                    .init(color: metal.base.opacity(s.far), location: 1),
+                ],
+                startPoint: .topLeading, endPoint: .bottomTrailing)
+        }
+        if dark {
+            return LinearGradient(
+                stops: [
+                    .init(color: Color.white.opacity(s.catchLight), location: 0),
+                    .init(color: Color.white.opacity(s.middle), location: 0.42),
+                    .init(color: Color.white.opacity(s.middle * 0.6), location: 0.72),
+                    .init(color: Color.white.opacity(s.far), location: 1),
+                ],
+                startPoint: .topLeading, endPoint: .bottomTrailing)
+        }
+        let warmEdge = Color(hex: 0x3A2A12)
         return LinearGradient(
             stops: [
-                .init(color: metal.catchLight.opacity(s.catchLight), location: 0),
-                .init(color: metal.base.opacity(s.middle), location: 0.38),
-                .init(color: metal.deep.opacity(s.middle), location: 0.66),
-                .init(color: metal.base.opacity(s.far), location: 1),
+                .init(color: Color.white.opacity(s.catchLight), location: 0),
+                .init(color: warmEdge.opacity(s.middle), location: 0.45),
+                .init(color: warmEdge.opacity(s.far), location: 1),
             ],
             startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 
     /// The glow that spills past a lit edge. Only the thing that needs you glows.
     static func edgeGlow(_ edge: Edge, dark: Bool) -> Double {
-        edge == .lit ? (dark ? 0.22 : 0.154) : 0
+        edge == .lit ? (dark ? 0.22 : 0.14) : 0
     }
 }
 
@@ -129,7 +155,7 @@ extension BoardTheme {
     var screenPolishMetal: Color? { id == .sculpted ? trainingAccent : nil }
 }
 
-/// A shape's gilded edge (see `Polish`).
+/// A shape's optical specular or gilded edge (see `Polish`).
 struct PolishedEdge<S: InsettableShape>: View {
     let shape: S
     var edge: Polish.Edge = .card
@@ -145,12 +171,12 @@ struct PolishedEdge<S: InsettableShape>: View {
         let glow: Double = Polish.edgeGlow(edge, dark: isDark)
         ZStack {
             if glow > 0 {
-                shape.stroke(metal.base.opacity(glow), lineWidth: 3)
+                shape.stroke(metal.base.opacity(glow), lineWidth: 2.5)
                     .blur(radius: 7)
             }
-            if isDark {
-                // A second, fainter line just inside: the bevel under the gilding.
-                shape.inset(by: 1).strokeBorder(Color.white.opacity(0.05), lineWidth: 0.6)
+            if isDark, edge == .lit || edge == .card {
+                // A quiet specular bevel just inside the optical rim.
+                shape.inset(by: 0.75).strokeBorder(Color.white.opacity(0.045), lineWidth: 0.5)
             }
             shape.strokeBorder(Polish.edgeGradient(edge, metal: metal, dark: isDark), lineWidth: Polish.edgeWidth(edge))
         }

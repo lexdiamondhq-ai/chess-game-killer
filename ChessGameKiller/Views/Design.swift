@@ -314,9 +314,9 @@ struct JewelIcon: View {
 
 // MARK: - The room's light
 
-/// Home's own light at the top of a page: a breath of amethyst from the left and of rose from
-/// the right, far softer than on Home, so the screens around it stand in the same room and a
-/// cream page is never flat.
+/// Volumetric studio light at the top of a page: a warm overhead champagne pool paired with
+/// subtle architectural slate depth, replacing the old purple/rose wash so smoked glass cards
+/// and warm alabaster surfaces read with calm editorial clarity.
 struct AuroraWash: View {
     let dark: Bool
 
@@ -324,8 +324,8 @@ struct AuroraWash: View {
         GeometryReader { geo in
             let w: CGFloat = geo.size.width
             ZStack(alignment: .top) {
-                glow(Color(hex: 0x8B6CFF), opacity: dark ? 0.2 : 0.13, at: CGPoint(x: w * 0.1, y: 30), size: w * 1.05)
-                glow(Color(hex: 0xF0708A), opacity: dark ? 0.15 : 0.1, at: CGPoint(x: w * 0.94, y: 10), size: w * 0.95)
+                glow(Color(hex: 0xE6C078), opacity: dark ? 0.15 : 0.14, at: CGPoint(x: w * 0.5, y: -12), size: w * 1.25)
+                glow(Color(hex: 0x7E92B4), opacity: dark ? 0.075 : 0.06, at: CGPoint(x: w * 0.92, y: 120), size: w * 0.9)
             }
         }
         // The light stays inside the page it lights, however small that page is.
