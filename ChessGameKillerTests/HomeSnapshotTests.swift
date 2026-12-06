@@ -666,6 +666,7 @@ final class HomeSnapshotTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(start, stretch)
             XCTAssertLessThanOrEqual(start + HomeRivalWeatherPainter.strikeLasts, stretch + HomeRivalWeatherPainter.strikeEvery)
         }
+        XCTAssertEqual(HomeRivalSky(.novice), .smoke)
         XCTAssertEqual(HomeRivalSky(.beginner), .leaves)
         XCTAssertEqual(HomeRivalSky(.casual), .snow)
         XCTAssertEqual(HomeRivalSky(.club), .rain)

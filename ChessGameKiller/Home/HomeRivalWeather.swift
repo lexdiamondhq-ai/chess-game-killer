@@ -1,18 +1,19 @@
 import SwiftUI
 
 // The rival's picture on Home's Next game card has weather moving in it (Alex, 2026-11-28:
-// "add backgrounds that are moving in each of the rivals pictures"): leaves fall around the
-// Cub, snow around the Hunter, rain around the Berserker, embers rise around the Lionheart
+// "add backgrounds that are moving in each of the rivals pictures"): stove smoke drifts around
+// the Apprentice, leaves fall around the Cub, snow around the Hunter, rain around the Berserker, embers rise around the Lionheart
 // and lightning strikes around the Ashen King. Alex picked the weather behind the rival, so
 // it is drawn through the rival's cut-out (rival-<slug>-cut.png) and never crosses a face.
 
 /// What moves behind each rival.
 enum HomeRivalSky: Equatable {
-    case leaves, snow, rain, embers, lightning
+    case smoke, leaves, snow, rain, embers, lightning
 
     init(_ level: MatchController.Level) {
         switch level {
-        case .novice, .beginner: self = .leaves
+        case .novice: self = .smoke
+        case .beginner: self = .leaves
         case .casual: self = .snow
         case .club: self = .rain
         case .expert: self = .embers
@@ -142,6 +143,7 @@ struct HomeRivalWeatherPainter {
     func paintBehind(_ context: inout GraphicsContext) {
         fit(&context)
         switch sky {
+        case .smoke: smoke(&context)
         case .leaves: leaves(&context)
         case .snow: snow(&context)
         case .rain: rain(&context)
@@ -185,8 +187,27 @@ struct HomeRivalWeatherPainter {
                 Gradient(colors: [Color(red: 0.8, green: 0.87, blue: 1).opacity(0.16 * lit),
                                   Color(red: 0.8, green: 0.87, blue: 1).opacity(0.04 * lit)]),
                 startPoint: .zero, endPoint: CGPoint(x: 0, y: h)))
-        case .leaves, .snow, .rain:
+        case .smoke, .leaves, .snow, .rain:
             break
+        }
+    }
+
+    // MARK: The Apprentice: stove smoke drifting through the basement in a light breeze.
+
+    private func smoke(_ context: inout GraphicsContext) {
+        var haze = context
+        haze.addFilter(.blur(radius: 5))
+        let grey = Color(red: 0.74, green: 0.77, blue: 0.82)
+        for i in 0..<12 {
+            let speed = 3 + noise(i, 1) * 4
+            let span = w + 60
+            let travel = wrap(time * speed + noise(i, 2) * span, span)
+            let life = travel / span
+            let x = w + 30 - travel
+            let y = h * (0.2 + noise(i, 3) * 0.8) - life * h * 0.3 + sin(time * 0.6 + Double(i)) * 2
+            let r = 6 + noise(i, 4) * 8 + life * 9
+            haze.opacity = (0.2 + noise(i, 5) * 0.16) * sin(Double.pi * life)
+            haze.fill(Path(ellipseIn: CGRect(x: x - r * 1.6, y: y - r, width: r * 3.2, height: r * 2)), with: .color(grey))
         }
     }
 
