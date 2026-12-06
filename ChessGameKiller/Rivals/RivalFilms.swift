@@ -56,7 +56,7 @@ struct RivalFilm {
         let rival = level.rival
         switch level {
         case .novice:
-            return RivalFilm(rival: rival, beat: 3.0, title: "By lantern light",
+            return RivalFilm(rival: rival, beat: 3.5, title: "By lantern light",
                              lore: "Writes down every move. Runs before the fight begins.")
         case .beginner:
             return RivalFilm(rival: rival, beat: 3.9, title: "Out of the birches",
@@ -448,11 +448,11 @@ final class RivalTheme: RivalBed {
 extension RivalFilm {
     /// How far down the 9:16 still a short wide band starts so it sits on the rival's face, as a
     /// share of the room the band can slide (0 is the top, 1 the bottom). The Ashen King sits low
-    /// on his throne under the dragon, the Apprentice sits low at his table; the riders' faces are near
+    /// on his throne under the dragon, the Apprentice's film ends on his eyes; the riders' faces are near
     /// the top.
     var faceFocus: CGFloat {
         switch level {
-        case .novice: return 0.36
+        case .novice: return 0.5
         case .beginner: return 0.25
         case .casual: return 0.16
         case .club: return 0.2
