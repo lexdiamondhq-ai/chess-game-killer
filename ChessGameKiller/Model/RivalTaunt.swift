@@ -12,7 +12,7 @@ enum RivalTaunt {
             "Oh. Hello. Are you nice?",
             "I'm only little. Please be gentle.",
             "Is it my turn? I wasn't watching.",
-            "The woods are big. You're bigger.",
+            "I wrote that move down. Is it good?",
             "I like the quiet squares best.",
             "Everyone says I'm brave. Sometimes.",
         ]
@@ -144,7 +144,7 @@ enum RivalTaunt {
         case .doomed:
             switch level {
             case .novice: return [
-                "Can I go back to the woods now?",
+                "Can I go back to my notes now?",
                 "You win. You're very good.",
                 "I'll be braver next time.",
             ]

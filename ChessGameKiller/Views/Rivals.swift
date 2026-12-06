@@ -109,10 +109,10 @@ extension MatchController.Level {
     var rival: Rival {
         switch self {
         case .novice:
-            // The youngest of the herd, before the Cub (Alex picked the fawn hood, then the name the Apprentice, 2026-12-06).
+            // A young man still learning, at his table with his notes, before the Cub (Alex, 2026-12-06).
             return Rival(level: self, name: "The Apprentice", shortName: "Apprentice",
                          slug: "600s", elo: "~600",
-                         blurb: "Shy and new to the board. He runs from every fight, and leaves his pieces behind.",
+                         blurb: "Still learning, and nervous about it. He runs from every fight, and leaves his pieces behind.",
                          hue: Color(hex: 0xF0D6B4), hue2: Color(hex: 0xCC9A6A), lightHex: 0xF3D2A6)
         case .beginner:
             return Rival(level: self, name: "The Cub", shortName: "Cub",

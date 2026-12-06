@@ -57,8 +57,8 @@ struct RivalFilm {
         switch level {
         case .novice:
             // He has no film yet: his card stands still.
-            return RivalFilm(rival: rival, beat: 0, title: "At the edge of the woods",
-                             lore: "Wears the fawn. Runs before the fight begins.")
+            return RivalFilm(rival: rival, beat: 0, title: "By lantern light",
+                             lore: "Writes down every move. Runs before the fight begins.")
         case .beginner:
             return RivalFilm(rival: rival, beat: 3.9, title: "Out of the birches",
                              lore: "Wears the fox. Still learning the hunt.")
