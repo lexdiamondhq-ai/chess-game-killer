@@ -103,14 +103,14 @@ private fun diff(before: Position, after: Position): Move? {
 private class Projector(val w: Float, val h: Float, yawDeg: Float) {
     private val yaw = Math.toRadians(yawDeg.toDouble())
     private val cy = cos(yaw).toFloat(); private val sy = sin(yaw).toFloat()
-    // Lower and nearer, as the iPhone's Home camera (about 40 degrees up): the board fills the
-    // width, its far corners swinging just past the edges as it turns.
-    private val pitch = Math.toRadians(40.0)
+    // As the iPhone's Home camera: from further off through a longer lens, so the whole board sits
+    // inside the page with the marble showing round it, and its far edge is barely smaller.
+    private val pitch = Math.toRadians(41.0)
     private val cp = cos(pitch).toFloat(); private val sp = sin(pitch).toFloat()
-    private val distance = 15f
-    private val focal = w * 1.12f
-    private val centerX = w * 0.54f
-    private val centerY = h * 0.5f
+    private val distance = 26f
+    private val focal = w * 1.72f
+    private val centerX = w * 0.5f
+    private val centerY = h * 0.53f
 
     /** A point on the board's plane (x, z from -4 to 4, z toward you), lifted [y] above it. */
     fun at(x: Float, z: Float, y: Float = 0f): Triple<Float, Float, Float> {
@@ -134,16 +134,16 @@ private fun DrawScope.drawBoard(
 
     // A soft shadow under the board, then its dark frame with a little thickness.
     val rim = 4.42f
-    drawPath(quad(-rim - 0.3f, -rim - 0.3f, rim + 0.3f, rim + 0.6f, -0.35f), Color.Black.copy(alpha = 0.18f))
-    for (step in 0..6) drawPath(quad(-rim, -rim, rim, rim, -0.05f * step), Color(0xFF15100C))
-    drawPath(quad(-rim, -rim, rim, rim), Brush.linearGradient(listOf(Color(0xFF2A211B), Color(0xFF0F0B08)), start = Offset(0f, 0f), end = Offset(size.width, size.height)))
+    drawPath(quad(-rim - 0.3f, -rim - 0.3f, rim + 0.3f, rim + 0.6f, -0.45f), Color.Black.copy(alpha = 0.3f))
+    for (step in 0..8) drawPath(quad(-rim, -rim, rim, rim, -0.05f * step), Color(0xFF0C0C0E))
+    drawPath(quad(-rim, -rim, rim, rim), Brush.linearGradient(listOf(Color(0xFF232326), Color(0xFF0B0B0D)), start = Offset(0f, 0f), end = Offset(size.width, size.height)))
 
     // The squares: a1 at the near left (x -4, z +4).
     for (sq in 0..63) {
         val f = fileOf(sq); val r = rankOf(sq)
         val x0 = -4f + f; val z0 = 4f - r - 1f
         val light = (f + r) % 2 == 1
-        drawPath(quad(x0, z0, x0 + 1, z0 + 1), if (light) Color(0xFFE7D7B6) else Color(0xFF6B3F27))
+        drawPath(quad(x0, z0, x0 + 1, z0 + 1), if (light) Color(0xFFC6B9A2) else Color(0xFF4C3B2F))
     }
 
     // The pieces, back to front.

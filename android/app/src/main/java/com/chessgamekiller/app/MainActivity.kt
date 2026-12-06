@@ -115,6 +115,7 @@ fun App() {
     var analyzeStart by rememberSaveable { mutableStateOf(AnalyzeStart.POSITION) }
     var analyzeFrom by rememberSaveable { mutableStateOf("home") }
     var replayId by rememberSaveable { mutableStateOf("") }
+    var replayFrom by rememberSaveable { mutableStateOf("home") }
     var optionsFor by rememberSaveable { mutableStateOf<String?>(null) }
     var choosingAnalyze by rememberSaveable { mutableStateOf(false) }
     var learnRoute by rememberSaveable { mutableStateOf("today") }
@@ -175,7 +176,7 @@ fun App() {
         if (screen == "replay" || (screen == "analyze" && analyzeFrom == "replay")) {
             ReplayScreen(
                 gameId = replayId,
-                onExit = { screen = "home" },
+                onExit = { screen = replayFrom },
                 onAnalyze = { fen -> analyze(AnalyzeStart.POSITION, fen, "replay") },
             )
         }
@@ -202,6 +203,12 @@ fun App() {
                 onAnalyze = { fen -> analyze(AnalyzeStart.POSITION, fen, "friend") },
             )
         }
+        if (screen == "hall") {
+            com.chessgamekiller.app.home.RivalsHall(onBack = { screen = "home" }, onFace = ::play)
+        }
+        if (screen == "famous") {
+            com.chessgamekiller.app.home.FamousGames(onBack = { screen = "home" }, onOpen = { replayId = it.id; replayFrom = "famous"; screen = "replay" })
+        }
         if (screen == "welcome") {
             com.chessgamekiller.app.show.RivalWelcome(
                 rival = Rival.valueOf(rivalName),
@@ -227,10 +234,12 @@ fun App() {
                     scanPhoto = { analyze(AnalyzeStart.PICK_PHOTO) },
                     takePhoto = { analyze(AnalyzeStart.TAKE_PHOTO) },
                     askLeo = { analyze(AnalyzeStart.POSITION) },
-                    replay = { replayId = it.id; screen = "replay" },
+                    replay = { replayId = it.id; replayFrom = "home"; screen = "replay" },
                     learn = { learnRoute = it; screen = "learn" },
                     people = { peopleRoute = it; screen = "people" },
                     openGame = ::openGame,
+                    hall = { screen = "hall" },
+                    famous = { screen = "famous" },
                 ),
             )
         }

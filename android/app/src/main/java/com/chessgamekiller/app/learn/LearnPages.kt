@@ -190,15 +190,26 @@ private fun DailyCard(library: Library, open: (String) -> Unit) {
 
 private val vineGold = Color(0xFFE2BC6A)
 
+/** A gold leaf growing from [at]: an almond with a midrib, lit along its upper edge. */
 private fun DrawScope.leaf(at: Offset, angle: Float, size: Float, color: Color = vineGold) {
     rotate(angle, at) {
-        drawOval(color, topLeft = Offset(at.x, at.y - size * 0.32f), size = Size(size, size * 0.64f))
-        drawLine(Color(0x66000000), Offset(at.x + size * 0.1f, at.y), Offset(at.x + size * 0.9f, at.y), strokeWidth = 1f)
+        val tip = Offset(at.x + size, at.y)
+        val path = Path().apply {
+            moveTo(at.x, at.y)
+            cubicTo(at.x + size * 0.3f, at.y - size * 0.42f, at.x + size * 0.7f, at.y - size * 0.34f, tip.x, tip.y)
+            cubicTo(at.x + size * 0.7f, at.y + size * 0.34f, at.x + size * 0.3f, at.y + size * 0.42f, at.x, at.y)
+            close()
+        }
+        drawPath(
+            path,
+            Brush.linearGradient(listOf(Color(0xFFF8E4AE), color, Color(0xFFB98A3A)), start = Offset(at.x, at.y - size * 0.3f), end = Offset(tip.x, at.y + size * 0.3f)),
+        )
+        drawLine(Color(0x55000000), Offset(at.x + size * 0.12f, at.y), Offset(at.x + size * 0.86f, at.y), strokeWidth = size * 0.035f)
     }
 }
 
 private fun DrawScope.flower(at: Offset, r: Float) {
-    drawCircle(Brush.radialGradient(listOf(Color(0x88F6DEA3), Color.Transparent), center = at, radius = r * 3.2f), r * 3.2f, at)
+    drawCircle(Brush.radialGradient(listOf(Color(0x99F6DEA3), Color.Transparent), center = at, radius = r * 3.4f), r * 3.4f, at)
     for (i in 0 until 6) {
         val a = i * 60f
         rotate(a, at) { drawOval(Color(0xFFF6DEA3), topLeft = Offset(at.x - r * 0.42f, at.y - r * 1.15f), size = Size(r * 0.84f, r * 1.1f)) }
@@ -212,7 +223,7 @@ private fun DrawScope.bud(at: Offset, r: Float, color: Color = vineGold) {
         cubicTo(at.x + r, at.y - r * 0.4f, at.x + r * 0.8f, at.y + r, at.x, at.y + r)
         cubicTo(at.x - r * 0.8f, at.y + r, at.x - r, at.y - r * 0.4f, at.x, at.y - r * 1.4f)
     }
-    drawPath(p, color, style = Stroke(width = 2.2f))
+    drawPath(p, color, style = Stroke(width = r * 0.24f))
 }
 
 /** Learn's card: a sprig of the vine, its leaves, the flower in bloom and a bud. */
@@ -223,24 +234,26 @@ fun VineCard(vine: Vine, modifier: Modifier = Modifier) {
             Text("YOUR VINE", style = Type.label, modifier = Modifier.weight(1f))
             Text("${vine.leaves.size + vine.earlierDays} ${if (vine.leaves.size + vine.earlierDays == 1) "leaf" else "leaves"} ›", style = Type.small)
         }
-        Canvas(Modifier.fillMaxWidth().height(56.dp)) {
+        Canvas(Modifier.fillMaxWidth().height(60.dp)) {
+            val u = 1.dp.toPx()
             val mid = size.height / 2
+            val wave = 6f * u
             val bloomX = size.width * 0.72f
+            fun yAt(x: Float) = mid + sin(x / size.width * 4 * PI).toFloat() * wave
             val path = Path()
             var x = 0f
-            path.moveTo(0f, mid)
-            while (x <= bloomX) { path.lineTo(x, mid + sin(x / size.width * 4 * PI).toFloat() * 8f); x += 4f }
-            drawPath(path, vineGold, style = Stroke(width = 3.5f, cap = StrokeCap.Round))
+            path.moveTo(0f, yAt(0f))
+            while (x <= bloomX) { path.lineTo(x, yAt(x)); x += 2f * u }
+            drawPath(path, Brush.horizontalGradient(listOf(Color(0xFFB98A3A), vineGold, Color(0xFFF6DEA3)), endX = bloomX), style = Stroke(width = 3f * u, cap = StrokeCap.Round))
             val n = vine.leaves.size.coerceAtMost(5)
             for (i in 0 until n) {
                 val lx = bloomX * (0.12f + 0.16f * i)
-                val ly = mid + sin(lx / size.width * 4 * PI).toFloat() * 8f
-                leaf(Offset(lx, ly), if (i % 2 == 0) -40f else 40f, 26f)
+                leaf(Offset(lx, yAt(lx)), if (i % 2 == 0) -42f else 42f, 15f * u)
             }
-            drawLine(vineGold.copy(alpha = 0.6f), Offset(bloomX, mid), Offset(size.width * 0.94f, mid), strokeWidth = 2f,
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 8f)))
-            bud(Offset(size.width * 0.95f, mid), 9f)
-            flower(Offset(bloomX, mid + sin(bloomX / size.width * 4 * PI).toFloat() * 8f), 13f)
+            drawLine(vineGold.copy(alpha = 0.6f), Offset(bloomX, mid), Offset(size.width * 0.94f, mid), strokeWidth = 1.4f * u,
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(3f * u, 5f * u)))
+            bud(Offset(size.width * 0.96f, mid), 5f * u)
+            flower(Offset(bloomX, yAt(bloomX)), 8f * u)
         }
         Text(
             buildString {
@@ -276,10 +289,12 @@ fun VinePage(library: Library, onBack: () -> Unit) {
         )
         Box(Modifier.fillMaxWidth().padding(top = 18.dp)) {
             Canvas(Modifier.matchParentSize()) {
+                val u = 1.dp.toPx()
                 val h = rowH.toPx()
                 val cx = size.width / 2
-                val amp = size.width * 0.13f
-                fun xAt(y: Float) = cx + amp * sin(PI * y / h - PI / 2).toFloat()
+                // Each day sits where the stem swings widest: left, right, left, as on the iPhone.
+                val amp = size.width * 0.1f
+                fun xAt(y: Float) = cx - amp * sin(PI * y / h).toFloat()
                 val split = if (bloomAt >= 0) h * (bloomAt + 0.5f) else 0f
                 // Buds: a dotted line. Bloom and leaves: the gold stem.
                 val dotted = Path(); val solid = Path()
@@ -288,34 +303,46 @@ fun VinePage(library: Library, onBack: () -> Unit) {
                 while (y <= size.height - h * 0.2f) {
                     if (y <= split) dotted.lineTo(xAt(y), y)
                     else { if (!movedSolid) { solid.moveTo(xAt(split), split); movedSolid = true }; solid.lineTo(xAt(y), y) }
-                    y += 3f
+                    y += 1.5f * u
                 }
-                drawPath(dotted, vineGold.copy(alpha = 0.55f), style = Stroke(2f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 7f))))
-                drawPath(solid, vineGold, style = Stroke(5f, cap = StrokeCap.Round))
+                drawPath(dotted, vineGold.copy(alpha = 0.55f), style = Stroke(1.4f * u, pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.5f * u, 5f * u))))
+                // A soft glow under the stem, then the stem itself, lit from the top.
+                drawPath(solid, vineGold.copy(alpha = 0.16f), style = Stroke(11f * u, cap = StrokeCap.Round))
+                drawPath(
+                    solid,
+                    Brush.verticalGradient(listOf(Color(0xFFF6DEA3), vineGold, Color(0xFFB98A3A)), startY = split, endY = size.height),
+                    style = Stroke(4.5f * u, cap = StrokeCap.Round),
+                )
                 nodes.forEachIndexed { i, node ->
                     val ny = h * (i + 0.5f)
                     val nx = xAt(ny)
                     when (node.kind) {
-                        0 -> bud(Offset(nx, ny), 11f)
-                        1 -> flower(Offset(nx, ny), 18f)
-                        else -> leaf(Offset(nx, ny), if (nx > cx) -25f else 205f, 44f)
+                        0 -> bud(Offset(nx, ny), 7f * u)
+                        1 -> flower(Offset(nx, ny), 13f * u)
+                        else -> {
+                            // Two leaves at each day: a large one out from the stem, a small one above it.
+                            leaf(Offset(nx, ny), if (nx > cx) -28f else 208f, 27f * u)
+                            leaf(Offset(nx, ny - 5f * u), if (nx > cx) -78f else 258f, 15f * u)
+                        }
                     }
                 }
             }
+            val swing = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp * 0.1f).dp
             Column {
                 nodes.forEachIndexed { i, node ->
-                    val nodeRight = sin(PI * (i + 0.5) - PI / 2) > 0
+                    val nodeRight = i % 2 == 1
                     Row(Modifier.fillMaxWidth().height(rowH), verticalAlignment = Alignment.CenterVertically) {
                         val label: @Composable (TextAlign) -> Unit = { align ->
-                            Column(Modifier.padding(horizontal = 20.dp)) {
-                                Text(node.title, style = Type.heading.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = align,
+                            Column(if (align == TextAlign.End) Modifier.padding(start = 16.dp, end = swing + 24.dp) else Modifier.padding(start = swing + 24.dp, end = 16.dp)) {
+                                Text(node.title, style = Type.body.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = align,
                                     color = if (node.kind == 0) Palette.inkSoft else Palette.ink), modifier = Modifier.fillMaxWidth(), maxLines = 2)
                                 Text(node.detail, style = Type.small.copy(fontSize = 11.5.sp, textAlign = align,
                                     color = if (node.kind == 1) Palette.gold else Palette.inkFaint), modifier = Modifier.fillMaxWidth(), maxLines = 1)
                             }
                         }
-                        if (nodeRight) { Box(Modifier.weight(1f)) { label(TextAlign.End) }; Spacer(Modifier.weight(1f)) }
-                        else { Spacer(Modifier.weight(1f)); Box(Modifier.weight(1f)) { label(TextAlign.Start) } }
+                        // The words sit outside the day they name, on its own side of the stem.
+                        if (nodeRight) { Spacer(Modifier.weight(1f)); Box(Modifier.weight(1f)) { label(TextAlign.Start) } }
+                        else { Box(Modifier.weight(1f)) { label(TextAlign.End) }; Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
@@ -455,6 +482,57 @@ private fun Bar(score: Int?) {
     }
 }
 
+/**
+ * The star map of Chess DNA (the iPhone's constellation radar): a spoke for each thing Leo
+ * measures, rings to read them against, and your reach on each joined in gold. A spoke with not
+ * enough games yet stays short and its star is hollow.
+ */
+@Composable
+private fun DnaRadar(readings: List<AreaReading>, modifier: Modifier = Modifier) {
+    val order = listOf(DnaArea.TACTICS to "TACTICS", DnaArea.CHECKMATES to "MATES", DnaArea.ENDGAMES to "ENDGAMES", DnaArea.SAFETY to "SAFETY", DnaArea.OPENINGS to "OPENINGS")
+    val scores = order.map { (area, _) -> readings.firstOrNull { it.area == area }?.score }
+    val gold = Palette.gold
+    val faint = Palette.ink.copy(alpha = 0.14f)
+    val page = Palette.night
+    fun angle(i: Int) = -PI / 2 + i * 2 * PI / order.size
+    Box(modifier) {
+        Canvas(Modifier.matchParentSize()) {
+            val u = 1.dp.toPx()
+            val c = Offset(size.width / 2, size.height / 2)
+            val reach = size.height / 2 * 0.66f
+            fun point(i: Int, k: Float) = Offset(c.x + reach * k * kotlin.math.cos(angle(i)).toFloat(), c.y + reach * k * sin(angle(i)).toFloat())
+            fun ring(k: (Int) -> Float) = Path().apply {
+                for (i in order.indices) { val p = point(i, k(i)); if (i == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) }
+                close()
+            }
+            for (k in listOf(1f, 0.66f, 0.33f)) drawPath(ring { k }, faint, style = Stroke(0.75f * u))
+            for (i in order.indices) drawLine(faint, c, point(i, 1f), strokeWidth = 0.75f * u)
+            val ks = scores.map { ((it ?: 22) / 100f).coerceIn(0.2f, 1f) }
+            val shape = ring { ks[it] }
+            drawPath(shape, Brush.radialGradient(listOf(gold.copy(alpha = 0.34f), gold.copy(alpha = 0.07f)), center = c, radius = reach))
+            drawPath(shape, gold, style = Stroke(1.5f * u, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+            for (i in order.indices) {
+                val p = point(i, ks[i])
+                drawCircle(gold.copy(alpha = 0.25f), 5f * u, p)
+                if (scores[i] != null) drawCircle(gold, 2.4f * u, p)
+                else { drawCircle(page, 2.4f * u, p); drawCircle(gold, 2.4f * u, p, style = Stroke(1f * u)) }
+            }
+            // The heart of the map: a gold coin with a dark eye.
+            drawCircle(gold.copy(alpha = 0.2f), 11f * u, c)
+            drawCircle(gold, 6f * u, c)
+            drawCircle(page, 2.2f * u, c)
+        }
+        order.forEachIndexed { i, (_, label) ->
+            Text(
+                label,
+                style = Type.small.copy(fontSize = 8.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp, color = if (scores[i] == null) Palette.inkFaint else gold),
+                maxLines = 1,
+                modifier = Modifier.align(androidx.compose.ui.BiasAlignment(kotlin.math.cos(angle(i)).toFloat(), sin(angle(i)).toFloat())),
+            )
+        }
+    }
+}
+
 @Composable
 fun DnaPage(onBack: () -> Unit, open: (String) -> Unit, onPlay: () -> Unit) {
     // "The Forge" fades in once, the first time Chess DNA opens.
@@ -469,24 +547,30 @@ fun DnaPage(onBack: () -> Unit, open: (String) -> Unit, onPlay: () -> Unit) {
         LearnTopBar("Learn", "Chess DNA", onBack)
         Text("How you really play, read from every move of your recent games.",
             style = Type.small.copy(fontSize = 14.sp), modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
-        Column(Modifier.padding(16.dp).fillMaxWidth().card(padding = 18.dp, glow = Palette.violet), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.padding(16.dp).fillMaxWidth().card(padding = 18.dp, hero = true), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row {
                 Eyebrow("Your Chess DNA")
                 Spacer(Modifier.weight(1f))
                 Text("$graded ${if (graded == 1) "game" else "games"} · ${Training.skills.values.sumOf { it.seen }} puzzles", style = Type.small.copy(fontSize = 12.sp))
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                JewelTile(Jewel.AMETHYST, 48.dp) { Text("✦", fontSize = 22.sp, color = JewelGold) }
-                Spacer(Modifier.width(14.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(style?.first ?: "Not named yet", style = Type.title.copy(fontSize = 22.sp))
-                    Text(
-                        style?.second ?: when {
-                            Dna.games.isEmpty() -> "Play a rival. After the game, Leo reads every move you made."
-                            else -> "${(Dna.gamesToName - graded).coerceAtLeast(1)} more ${if (Dna.gamesToName - graded == 1) "game" else "games"} and Leo names your style."
-                        },
-                        style = Type.small.copy(fontSize = 13.sp),
-                    )
+            // The star map, as on the iPhone: one spoke for each thing Leo measures.
+            DnaRadar(readings, Modifier.align(Alignment.CenterHorizontally).size(250.dp, 214.dp).testTag("dna-radar"))
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(style?.first ?: "Not named yet", style = Type.title.copy(fontSize = 23.sp), textAlign = TextAlign.Center)
+                Text(
+                    style?.second ?: when {
+                        Dna.games.isEmpty() -> "Play a rival. After the game, Leo reads every move you made."
+                        else -> "${(Dna.gamesToName - graded).coerceAtLeast(1)} more ${if (Dna.gamesToName - graded == 1) "game" else "games"} and Leo names your style."
+                    },
+                    style = Type.small.copy(fontSize = 13.sp, textAlign = TextAlign.Center),
+                )
+            }
+            run {
+                val weapon = Dna.goodAt().firstOrNull()
+                val leak = Dna.workOn().firstOrNull { it.area != weapon?.area }
+                if (weapon != null || leak != null) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (weapon != null) com.chessgamekiller.app.home.TraitPlate("WEAPON", weapon.title, if (Palette.dark) Color(0xFF5CCB94) else Color(0xFF1C7A4E), "✓", Modifier.weight(1f))
+                    if (leak != null) com.chessgamekiller.app.home.TraitPlate("PRIMARY LEAK", leak.title, if (Palette.dark) Color(0xFFE39A6A) else Color(0xFFB0562A), "↯", Modifier.weight(1f))
                 }
             }
             if (Dna.grading) Text("Leo is reading your last game…", style = Type.small.copy(color = Palette.gold), modifier = Modifier.testTag("dna-grading"))
