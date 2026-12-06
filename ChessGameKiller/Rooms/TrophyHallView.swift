@@ -107,7 +107,7 @@ struct TrophyHallView: View {
         let beaten = records.rivals.filter { $0.beaten }.count
         return VStack(spacing: 10) {
             BustHall(rivals: records.rivals)
-            Text(beaten == 0 ? "Beat the Fawn to carve your first bust."
+            Text(beaten == 0 ? "Beat the Apprentice to carve your first bust."
                  : beaten == records.rivals.count ? "All six rivals beaten. The hall is full."
                  : "\(beaten) of \(records.rivals.count) rivals beaten · swipe to walk the hall")
                 .font(.app(.footnote, weight: .semibold))

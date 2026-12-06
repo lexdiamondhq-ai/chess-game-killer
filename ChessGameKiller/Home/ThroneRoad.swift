@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The road to the throne (Alex picked A, 2026-11-29): tap your Rating on Home and the five
-/// rivals stand as one road, the Fawn at the foot and the Ashen King at the top. Each gate wears
+/// rivals stand as one road, the Apprentice at the foot and the Ashen King at the top. Each gate wears
 /// the name of the rival's film, says whether he is beaten, waiting or locked, and you stand on
 /// the road between the last rival you beat and the next. One gold button faces the next one.
 /// Made only of what the app already has: the rivals' film stills, their coins, their films' names.
@@ -35,7 +35,7 @@ struct ThroneRoad {
 
     init(ladder: RivalLadder) {
         let current = ladder.current
-        // The Fawn came after many had climbed past where he stands: he is no part of the throne.
+        // The Apprentice came after many had climbed past where he stands: he is no part of the throne.
         let won = MatchController.Level.allCases.allSatisfy { $0 == .novice || ladder.beaten($0.rival) }
         self.won = won
         self.next = won ? .grandmaster : current

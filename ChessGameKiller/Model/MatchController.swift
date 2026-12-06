@@ -19,7 +19,7 @@ final class MatchController {
     }
 
     enum Level: Int, CaseIterable, Identifiable {
-        /// The Fawn, the gentlest rival, before the Cub (Alex, 2026-12-06: "even the cub is a
+        /// The Apprentice, the gentlest rival, before the Cub (Alex, 2026-12-06: "even the cub is a
         /// little bit hard"). Below zero so every saved game, win and key that stores a level's
         /// number keeps meaning the same rival: the Cub stays 0.
         case novice = -1
@@ -70,7 +70,7 @@ final class MatchController {
         /// How far ahead the rival looks. Nil: as far as its time allows.
         var depth: Int? {
             switch self {
-            // The Fawn looks one move ahead and the Cub three: deeper, they were too hard for
+            // The Apprentice looks one move ahead and the Cub three: deeper, they were too hard for
             // someone new (Alex, 2026-12-06).
             case .novice: return 1
             case .beginner: return 3

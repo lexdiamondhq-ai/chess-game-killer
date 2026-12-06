@@ -13,7 +13,7 @@ final class HomeModelTests: XCTestCase {
         let next = HomeUpNext.make(match: match, side: .white, level: nil, timeControl: .unlimited, hasPlayed: false)
         XCTAssertEqual(next.kind, .firstGame)
         XCTAssertEqual(next.level, .novice)
-        XCTAssertEqual(next.rival.name, "The Fawn")
+        XCTAssertEqual(next.rival.name, "The Apprentice")
         XCTAssertFalse(next.inProgress)
         XCTAssertTrue(next.yourMove, "White moves first")
         XCTAssertEqual(next.moveNumber, 1)

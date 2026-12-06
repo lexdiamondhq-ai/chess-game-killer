@@ -43,7 +43,7 @@ struct Rival: Identifiable {
         theme.screenIsDark ? hue : theme.trainingAccent
     }
 
-    /// 0 to 5, for the strength bars: the Fawn lights none.
+    /// 0 to 5, for the strength bars: the Apprentice lights none.
     var strength: Int { level.rawValue + 1 }
 
     /// The rating as VoiceOver should say it: "about 1600 Elo", "over 2500 Elo".
@@ -109,10 +109,10 @@ extension MatchController.Level {
     var rival: Rival {
         switch self {
         case .novice:
-            // The youngest of the herd, before the Cub (Alex picked the Fawn, 2026-12-06).
-            return Rival(level: self, name: "The Fawn", shortName: "Fawn",
+            // The youngest of the herd, before the Cub (Alex picked the fawn hood, then the name the Apprentice, 2026-12-06).
+            return Rival(level: self, name: "The Apprentice", shortName: "Apprentice",
                          slug: "600s", elo: "~600",
-                         blurb: "Shy and new to the woods. He runs from every fight, and leaves his pieces behind.",
+                         blurb: "Shy and new to the board. He runs from every fight, and leaves his pieces behind.",
                          hue: Color(hex: 0xF0D6B4), hue2: Color(hex: 0xCC9A6A), lightHex: 0xF3D2A6)
         case .beginner:
             return Rival(level: self, name: "The Cub", shortName: "Cub",

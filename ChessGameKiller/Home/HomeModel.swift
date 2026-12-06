@@ -54,7 +54,7 @@ struct HomeUpNext: Equatable {
                 plies: match.game.plyCount
             )
         }
-        // A first game is against the Fawn, who is learning too, unless a rival was picked already.
+        // A first game is against the Apprentice, who is learning too, unless a rival was picked already.
         let first = level == nil && !hasPlayed
         let color: Piece.Color = side == .black ? .black : .white
         return HomeUpNext(
@@ -85,8 +85,8 @@ extension MatchController.Level {
         }
     }
 
-    /// Where the rival stands on the climb, counted from 0 at the Fawn. Not `rawValue`: the
-    /// Fawn's is -1, so the Cub's saved games keep their 0.
+    /// Where the rival stands on the climb, counted from 0 at the Apprentice. Not `rawValue`: the
+    /// Apprentice's is -1, so the Cub's saved games keep their 0.
     var place: Int { Self.allCases.firstIndex(of: self) ?? 0 }
 
     /// The rating as it is said aloud, without the "~".
@@ -145,7 +145,7 @@ struct HomeLadder: Equatable {
         }
     }
 
-    /// The Fawn first, the Ashen King last.
+    /// The Apprentice first, the Ashen King last.
     let rungs: [Rung]
     /// The gentlest rival you don't lead yet. Nil once you lead them all.
     let nextToBeat: MatchController.Level?
@@ -180,7 +180,7 @@ struct HomeLadder: Equatable {
             }
         }
         self.rungs = rungs
-        // Someone who has won a game above the Fawn is past him: he is never the next to beat.
+        // Someone who has won a game above the Apprentice is past him: he is never the next to beat.
         let climbed = rungs.contains { $0.level != .novice && $0.wins > 0 }
         nextToBeat = rungs.first { $0.standing != .ahead && !($0.level == .novice && climbed) }?.level
         gamesCounted = counted.count

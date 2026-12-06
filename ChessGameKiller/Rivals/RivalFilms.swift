@@ -19,7 +19,7 @@ struct RivalFilm {
 
     var level: MatchController.Level { rival.level }
 
-    /// "I" to "VI", the Fawn's first.
+    /// "I" to "VI", the Apprentice's first.
     var numeral: String {
         let numerals = ["I", "II", "III", "IV", "V", "VI"]
         return numerals[min(level.place, numerals.count - 1)]
@@ -47,7 +47,7 @@ struct RivalFilm {
     }
     private static let stills = NSCache<NSString, UIImage>()
 
-    /// The rival before this one on the ladder, nil for the Fawn.
+    /// The rival before this one on the ladder, nil for the Apprentice.
     var previous: Rival? {
         MatchController.Level(rawValue: level.rawValue - 1)?.rival
     }
@@ -115,7 +115,7 @@ enum RivalRatingReached {
     }
 }
 
-/// Who you may face. The Fawn and the Cub are always open: the Fawn came later (2026-12-06), in
+/// Who you may face. The Apprentice and the Cub are always open: the Apprentice came later (2026-12-06), in
 /// front of a Cub everyone could already play, and nobody who played the Cub then should find him
 /// locked now. Every other rival opens once you beat the one
 /// before it (Alex, 2026-11-08), or once your best Home rating reaches its own (Alex, 2026-11-28);
@@ -214,7 +214,7 @@ struct RivalLadder {
         #endif
     }
 
-    /// The first rival that must be beaten before the next one opens: the Cub (the Fawn before
+    /// The first rival that must be beaten before the next one opens: the Cub (the Apprentice before
     /// him is a first step, never a lock), so every rival
     /// waits until the one before it is beaten (Alex, 2026-11-08: "must beat the previous rival
     /// before moving on to the next").
@@ -234,7 +234,7 @@ struct RivalLadder {
 
     /// The rival the hall opens on: the first open one not yet beaten, counting from where the
     /// climb started (the rivals below the welcome's pick were passed over, not lost to), or
-    /// the strongest open one. Someone who has beaten a rival above the Fawn is past him and is
+    /// the strongest open one. Someone who has beaten a rival above the Apprentice is past him and is
     /// never sent back to him.
     var current: MatchController.Level {
         let open = MatchController.Level.allCases.filter(isOpen)

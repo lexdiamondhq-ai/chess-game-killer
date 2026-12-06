@@ -589,9 +589,9 @@ final class MatchControllerTests: XCTestCase {
             XCTAssertLessThan(weaker.skill, stronger.skill, "\(stronger) picks its moves with less noise than \(weaker)")
             XCTAssertLessThan(weaker.thinkTimeMs, stronger.thinkTimeMs, "\(stronger) takes longer than \(weaker)")
         }
-        XCTAssertEqual(MatchController.Level.novice.skill, 0, "the Fawn is the gentlest the engine plays")
+        XCTAssertEqual(MatchController.Level.novice.skill, 0, "the Apprentice is the gentlest the engine plays")
         XCTAssertEqual(MatchController.Level.grandmaster.skill, 20)
-        // The two gentlest look less far: one move for the Fawn, three for the Cub (Alex, 2026-12-06).
+        // The two gentlest look less far: one move for the Apprentice, three for the Cub (Alex, 2026-12-06).
         XCTAssertEqual(MatchController.Level.novice.depth, 1)
         XCTAssertEqual(MatchController.Level.beginner.depth, 3)
         for level in levels where ![.novice, .beginner, .grandmaster].contains(level) {

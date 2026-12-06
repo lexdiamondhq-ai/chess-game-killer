@@ -39,7 +39,7 @@ struct RivalCharacter: Equatable {
     static func of(_ level: MatchController.Level) -> RivalCharacter {
         switch level {
         case .novice:
-            // Shy, the youngest of the herd (Alex picked the Fawn, 2026-12-06). He runs from a
+            // Shy, the youngest of the herd (Alex picked the fawn hood, then the name the Apprentice, 2026-12-06). He runs from a
             // fight: he pulls his pieces back home and stays clear of your king, and he never
             // castles. His search looks a single move ahead, and he will play a move that scores
             // well below its pick when it takes him away from trouble, so a piece is often left

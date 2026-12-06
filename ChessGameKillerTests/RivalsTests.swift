@@ -132,10 +132,10 @@ final class RivalsTests: XCTestCase {
         }
     }
 
-    /// The six rivals climb from the Fawn to the Ashen King, each on its own coin; games saved
+    /// The six rivals climb from the Apprentice to the Ashen King, each on its own coin; games saved
     /// under their former names ("The 1600s") still find them and show the new name.
     func testRivalsHaveFacesAndKeepTheirFormerNames() {
-        XCTAssertEqual(Rival.all.map(\.name), ["The Fawn", "The Cub", "The Hunter", "The Berserker", "The Lionheart", "The Ashen King"])
+        XCTAssertEqual(Rival.all.map(\.name), ["The Apprentice", "The Cub", "The Hunter", "The Berserker", "The Lionheart", "The Ashen King"])
         for rival in Rival.all {
             XCTAssertNotNil(UIImage(named: rival.coinName), "\(rival.slug)'s coin is missing")
             if let former = rival.formerName { XCTAssertEqual(Rival.named(former)?.level, rival.level) }

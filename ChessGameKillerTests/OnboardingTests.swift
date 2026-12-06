@@ -46,7 +46,7 @@ final class OnboardingTests: XCTestCase {
         XCTAssertEqual(defaults.integer(forKey: "setup.level"), MatchController.Level.novice.rawValue)
         XCTAssertEqual(defaults.string(forKey: "boardTheme"), "midnight")
         XCTAssertTrue(defaults.bool(forKey: "showBestMoves"), "New players see the best move")
-        XCTAssertEqual(choice.setup(defaults).level, .novice, "A new player meets the Fawn first")
+        XCTAssertEqual(choice.setup(defaults).level, .novice, "A new player meets the Apprentice first")
         XCTAssertEqual(HomeLadder.savedStart(defaults), 800, "The rating counts from a learner's")
 
         WelcomeChoice(experience: .club, look: .gilded).apply(defaults)

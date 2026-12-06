@@ -98,7 +98,7 @@ enum DailyReminders {
         let puzzle = facts.puzzleHeadline.map { "Today's Move: \($0)" } ?? "A new puzzle is waiting."
         options.append(("Today's Move is ready", daysAway == 0 ? puzzle : "A new puzzle every day. It takes a minute."))
         options.append(("A minute for chess?", "Today's Move is the same for everyone. See how you do."))
-        options.append(("Your rivals are waiting", "From the Fawn to the Ashen King, each one fights his own way. Pick one."))
+        options.append(("Your rivals are waiting", "From the Apprentice to the Ashen King, each one fights his own way. Pick one."))
         return options[min(index, options.count - 1)]
     }
 

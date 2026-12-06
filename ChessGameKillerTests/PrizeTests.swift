@@ -175,7 +175,7 @@ final class PrizeTests: XCTestCase {
 
     func testTheLastCoinFillsTheHall() throws {
         let king = game(.win, .grandmaster)
-        let others: Set<String> = ["the fawn", "the cub", "the hunter", "the berserker", "the lionheart"]
+        let others: Set<String> = ["the apprentice", "the cub", "the hunter", "the berserker", "the lionheart"]
         let coin = try XCTUnwrap(RivalCoinWon(by: king, among: [king], remembered: others))
         XCTAssertEqual(coin, RivalCoinWon(level: .grandmaster, beaten: 6))
         XCTAssertEqual(coin.note, "All six rivals beaten. The hall is full.")
