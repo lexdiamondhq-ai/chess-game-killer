@@ -110,6 +110,8 @@ final class SculptedSnapshotTests: XCTestCase {
         let image = scene.snapshot()
         try save(image, "hints-3d")
         try save(crop(image, x: 0.25, y: 0.5, side: 0.5), "hints-3d-crop")
+        // The piece the hint would move wears the gold halo, and only that one.
+        XCTAssertEqual(scene.haloSquares, [.e1])
         window.isHidden = true
     }
 

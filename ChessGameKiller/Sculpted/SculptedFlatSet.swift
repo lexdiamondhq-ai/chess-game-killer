@@ -84,6 +84,36 @@ enum SculptedFlatSet {
         return node
     }
 
+    /// The hint's gold halo for a piece made by `makePiece`: a gold copy of its shape, a little
+    /// larger, just under it, so a thin gold rim shows all round the piece.
+    static func halo(of piece: SCNNode) -> SCNNode {
+        let halo = SCNNode()
+        guard let shape = piece.childNode(withName: shapeName, recursively: false),
+              let picture = shape.geometry?.firstMaterial?.diffuse.contents else { return halo }
+        let material = SCNMaterial()
+        material.lightingModel = .constant
+        material.diffuse.contents = picture
+        material.diffuse.mipFilter = .linear
+        material.blendMode = .alpha
+        material.writesToDepthBuffer = false
+        material.shaderModifiers = [.fragment: """
+        if (_output.color.a < 0.04) { discard_fragment(); }
+        _output.color = float4(float3(1.0, 0.84, 0.47) * _output.color.a, _output.color.a);
+
+        """]
+        let width = span * HintSpotlight.haloScaleFlat
+        let gold = SCNNode(geometry: SCNPlane(width: width, height: width))
+        gold.geometry?.materials = [material]
+        gold.eulerAngles.x = -.pi / 2
+        gold.position = SCNVector3(0, hover - 0.0004, 0)
+        // Just under the shape (14), over the board's marks.
+        gold.renderingOrder = 13
+        gold.castsShadow = false
+        gold.categoryBitMask = SculptedBoardScene.pieceCategory
+        halo.addChildNode(gold)
+        return halo
+    }
+
     /// The shape's node inside a piece made by `makePiece`.
     private static let shapeName = "cutout-shape"
 

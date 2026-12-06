@@ -4,7 +4,9 @@ import UIKit
 
 /// Move hints as a spotlight: the rest of the board dims, the piece the coach would move and
 /// the square it should go to stay lit, and the move is said in words under the board.
-/// Only the best move is ever lit, so there is one thing to look at.
+/// Only the best move is ever lit, so there is one thing to look at. The piece to move also
+/// lifts a little and wears a thin gold halo round its own shape (`HintHalo`), so the eye finds
+/// the piece, not only where it goes.
 enum HintSpotlight {
     /// The warm light on the two lit squares, the same on every look.
     static let gold = Color(red: 1, green: 0.84, blue: 0.47)
@@ -15,6 +17,30 @@ enum HintSpotlight {
     static let dim3D: Double = 0.62
     /// One beat of the target's breathing, in seconds.
     static let beat: Double = 0.9
+    /// How far the hinted piece rises on the flat board, in squares.
+    static let haloLift: CGFloat = 0.07
+    /// How far the 3D board's gold halo stands out round the carved piece, in squares.
+    static let haloWidth3D: Float = 0.018
+    /// How much larger the gold copy behind a flat piece (3D board, seen from above) is drawn.
+    static let haloScaleFlat: CGFloat = 1.12
+}
+
+/// The hinted piece on the flat board: it rises a little and wears a thin gold halo round its
+/// shape. Off, it is the piece as drawn.
+struct HintHalo: ViewModifier {
+    let on: Bool
+    let size: CGFloat
+
+    func body(content: Content) -> some View {
+        let gold = HintSpotlight.gold
+        content
+            // Two tight gold shadows make the crisp rim; a wide one is the glow round it.
+            .shadow(color: on ? gold : .clear, radius: on ? size * 0.012 : 0)
+            .shadow(color: on ? gold : .clear, radius: on ? size * 0.012 : 0)
+            .shadow(color: on ? gold.opacity(0.75) : .clear, radius: on ? size * 0.07 : 0)
+            .offset(y: on ? -size * HintSpotlight.haloLift : 0)
+            .animation(.easeInOut(duration: 0.35), value: on)
+    }
 }
 
 /// The coach's move in plain words: "Knight takes the queen", "Pawn to e4, check",
