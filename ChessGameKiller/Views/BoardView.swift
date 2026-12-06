@@ -444,6 +444,9 @@ struct BoardView: View {
                     .scaleEffect(game.selected == placed.square || match.heldSquare == placed.square ? PieceImage.liftedScale : 1)
                     // A move waiting for its ✓ stands there faintly, not yet played.
                     .opacity(match.heldSquare == placed.square ? 0.6 : 1)
+                    // The piece the hint would move rises in a thin gold halo.
+                    .modifier(HintHalo(on: match.bestHint?.from == placed.square && match.heldSquare != placed.square,
+                                       size: size))
                     .position(center(of: placed.square, size: size))
                     // Nearer rows draw last, so tall 3D pieces overlap the ones behind them, and
                     // left to right within a row, so each soft shadow falls on the board, not on a piece.

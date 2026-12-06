@@ -1450,6 +1450,66 @@ final class SculptedBoardScene {
         simd_float4x4(diagonal: SIMD4(s, s, s, 1))
     }
 
+    // MARK: Hint halo
+
+    /// The piece the hint would move wears a thin gold halo round its shape, so it is easy to find;
+    /// every other piece takes its halo off.
+    private func updateHintHalo(_ new: SculptedBoardState) {
+        let best = new.hints.first(where: \.isBest)
+        let wanted = best.flatMap { best in new.pieces.first(where: { $0.square == best.from })?.id }
+        for (id, node) in nodes where id != wanted {
+            for halo in node.model.childNodes where halo.name == Self.haloName {
+                halo.name = nil
+                halo.runAction(.sequence([.fadeOut(duration: 0.25), .removeFromParentNode()]))
+            }
+        }
+        guard let wanted, let node = nodes[wanted],
+              node.model.childNode(withName: Self.haloName, recursively: false) == nil else { return }
+        let halo = node.flat ? SculptedFlatSet.halo(of: node.model) : Self.carvedHalo(of: node.model)
+        halo.name = Self.haloName
+        halo.opacity = 0
+        node.model.addChildNode(halo)
+        halo.runAction(.fadeIn(duration: 0.35))
+    }
+
+    private static let haloName = "hint-halo"
+
+    /// The squares of the pieces wearing the hint's halo now, for the tests.
+    var haloSquares: [Square] {
+        guard let state else { return [] }
+        return state.pieces.compactMap { placed in
+            nodes[placed.id]?.model.childNode(withName: Self.haloName, recursively: false) == nil ? nil : placed.square
+        }
+    }
+
+    /// A carved piece's halo: its own shape again in plain gold, pushed out a little along its
+    /// surface and seen only from inside, so just a thin gold rim shows round its outline.
+    private static func carvedHalo(of model: SCNNode) -> SCNNode {
+        let halo = SCNNode()
+        for child in model.childNodes {
+            guard let geometry = child.geometry?.copy() as? SCNGeometry else { continue }
+            geometry.materials = [haloMaterial]
+            let part = SCNNode(geometry: geometry)
+            part.simdTransform = child.simdTransform
+            part.castsShadow = false
+            part.categoryBitMask = pieceCategory
+            halo.addChildNode(part)
+        }
+        return halo
+    }
+
+    private static let haloMaterial: SCNMaterial = {
+        let material = SCNMaterial()
+        material.lightingModel = .constant
+        material.diffuse.contents = HintSpotlight.uiGold
+        material.cullMode = .front
+        material.shaderModifiers = [.geometry: """
+        _geometry.position.xyz += _geometry.normal * \(HintSpotlight.haloWidth3D);
+
+        """]
+        return material
+    }()
+
     // MARK: Heirloom Set
 
     /// Dresses each army piece in its history (and undresses one that no longer should be).
@@ -1514,6 +1574,7 @@ final class SculptedBoardScene {
                 ])))
             }
         }
+        updateHintHalo(new)
         if let selected = new.selected {
             addMark(selectedMark, at: selected, height: 0.0017)
         }
@@ -1925,7 +1986,11 @@ final class SculptedBoardScene {
             layDown(node, framing: framing)
             setPose(node, y: node.lifted ? Self.selectionLift : 0)
         }
-        if let state { updateHeirlooms(state) }
+        if let state {
+            updateHeirlooms(state)
+            // The flat and carved pieces each wear their own halo.
+            updateHintHalo(state)
+        }
         guard heldCamera == nil else { return }
         let from = camera
         let target = SculptedCamera.fitted(aspect: camera.aspect, flipped: state?.flipped ?? false, framing: framing)
