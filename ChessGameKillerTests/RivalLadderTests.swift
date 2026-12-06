@@ -117,11 +117,8 @@ final class RivalLadderTests: XCTestCase {
 
     func testEveryRivalHasItsFilmCardAndTheme() {
         for film in RivalFilm.all {
-            // The Apprentice has no film or theme yet: his still stands in, in silence.
-            if film.level != .novice {
-                XCTAssertNotNil(film.filmURL, "\(film.rival.name) film")
-                XCTAssertNotNil(film.themeURL, "\(film.rival.name) theme")
-            }
+            XCTAssertNotNil(film.filmURL, "\(film.rival.name) film")
+            XCTAssertNotNil(film.themeURL, "\(film.rival.name) theme")
             XCTAssertNotNil(film.cardImage, "\(film.rival.name) card")
             // Home's weather falls behind the rival, through a cut-out the shape of the still.
             let cut = film.cutImage
