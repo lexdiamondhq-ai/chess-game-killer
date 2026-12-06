@@ -82,6 +82,62 @@ final class TourSnapshotTests: XCTestCase {
         panel.isHidden = true
     }
 
+    /// The friend game as it stands, timed (10+0) and with no clock, Tilted and Flat, to hold
+    /// beside a mockup. Twenty moves in, White (you) to move.
+    func testAFriendGameTimedAndNoClock() throws {
+        let moves = ["e2e4", "e7e5", "g1f3", "b8c6", "d2d4", "e5d4", "f3d4", "g8f6", "b1c3", "f8b4",
+                     "d4c6", "b7c6", "f1d3", "d7d5", "e4d5", "c6d5", "e1g1", "e8g8", "c1g5", "c7c6"]
+        for (name, clock) in [("timed", FriendClock(initial: 600, increment: 0)), ("noclock", nil)] as [(String, FriendClock?)] {
+            UserDefaults.standard.set(BoardTilt.tilted.rawValue, forKey: BoardTilt.storageKey)
+            var state = FriendGameState.sample(moves: moves, clock: clock, white: "Alex", black: "Sam")
+            state.knowsChat = true
+            let api = FakeChallengeAPI()
+            api.games[state.code] = state
+            let game = OnlineGame(record: .sample(state, seat: .white), api: api, sounds: nil, initial: state)
+            let center = ChallengeCenter(api: api, store: ChallengeStore(), sounds: nil)
+            let view = ZStack {
+                TrainingBackdrop(theme: theme)
+                ChallengeGameView(game: game, theme: theme)
+            }
+            .tint(theme.challengeAccent)
+            .screenScheme(theme)
+            .environment(center)
+            let window = try show(view, wait: 4)
+            try save(window, "tour-friend-mockup-\(name)-tilted")
+            UserDefaults.standard.set(BoardTilt.flat.rawValue, forKey: BoardTilt.storageKey)
+            RunLoop.main.run(until: Date().addingTimeInterval(2))
+            try save(window, "tour-friend-mockup-\(name)-flat")
+            window.isHidden = true
+        }
+        UserDefaults.standard.set(BoardTilt.tilted.rawValue, forKey: BoardTilt.storageKey)
+    }
+
+    /// A player whose look is flat only (Classic) still gets the 3D walnut board and the 3D | 2D
+    /// switch in a friend game, as on Alex's phone, 2026-12-05.
+    func testAFriendGameOnAFlatOnlyLookStillPlaysIn3D() throws {
+        let classic = BoardTheme.named(.classic)
+        XCTAssertNil(classic.sculptedLook)
+        XCTAssertEqual(ChallengeGameView.board(for: classic).id, .gilded)
+        XCTAssertEqual(ChallengeGameView.board(for: .named(.portoro)).id, .portoro)
+        UserDefaults.standard.set(BoardTilt.tilted.rawValue, forKey: BoardTilt.storageKey)
+        var state = FriendGameState.sample(moves: ["e2e4", "e7e5", "f2f4", "d7d5"], clock: nil, white: "Alex", black: "Player")
+        state.knowsChat = true
+        let api = FakeChallengeAPI()
+        api.games[state.code] = state
+        let game = OnlineGame(record: .sample(state, seat: .white), api: api, sounds: nil, initial: state)
+        let center = ChallengeCenter(api: api, store: ChallengeStore(), sounds: nil)
+        let view = ZStack {
+            TrainingBackdrop(theme: classic)
+            ChallengeGameView(game: game, theme: classic)
+        }
+        .tint(classic.challengeAccent)
+        .screenScheme(classic)
+        .environment(center)
+        let window = try show(view, wait: 4)
+        try save(window, "tour-friend-mockup-classic-look")
+        window.isHidden = true
+    }
+
     func testSettingsFromTopToFoot() throws {
         let window = try show(SettingsSheet(), wait: 3)
         try save(window, "tour-settings-1")

@@ -110,12 +110,21 @@ struct ChallengeGameView: View {
 
     // MARK: Layout
 
+    /// The board a friend game plays on: the player's look when it has a 3D board, else Gilded, so
+    /// Playing a Friend always shows the 3D walnut board and its 3D | 2D switch (Alex's mockup,
+    /// 2026-12-05; a flat-only look such as Classic hid both). Settings keeps the player's look.
+    static func board(for theme: BoardTheme) -> BoardTheme {
+        theme.sculptedLook == nil ? .named(.gilded) : theme
+    }
+
+    private var boardTheme: BoardTheme { Self.board(for: theme) }
+
     /// Which side sits at the top of the board: Black from White's side, and the other way round.
     private var topSeat: FriendSeat { game.match.isBoardFlipped ? .white : .black }
 
     private func layout(in size: CGSize) -> some View {
-        let aspect = BoardView.aspect(theme, setting: sculpted3D, framing: tilt.framing)
-        let tallest = BoardView.tallestAspect(theme, setting: sculpted3D, framing: tilt.framing)
+        let aspect = BoardView.aspect(boardTheme, setting: sculpted3D, framing: tilt.framing)
+        let tallest = BoardView.tallestAspect(boardTheme, setting: sculpted3D, framing: tilt.framing)
         let fixed = Self.plateHeight * 2 + Self.ribbonHeight + Self.spacing * 4
         let spare = max(0, size.height - fixed)
         let width = max(0, min(size.width, spare * aspect, Self.maxBoardSide))
@@ -129,7 +138,7 @@ struct ChallengeGameView: View {
             Color.clear.frame(height: left * 0.28)
             FriendPlate(game: game, seat: topSeat, theme: theme)
                 .frame(height: Self.plateHeight)
-            BoardView(match: game.match, theme: theme, framing: tilt.framing,
+            BoardView(match: game.match, theme: boardTheme, framing: tilt.framing,
                       walnutSlab: !theme.glows, frameLabel: theme.frameLabel(on: boardScheme))
                 .frame(width: width, height: boardHeight)
             bottomPlate
@@ -151,7 +160,7 @@ struct ChallengeGameView: View {
                 .padding(.horizontal, 14)
                 .frame(maxHeight: .infinity)
                 .background { FriendPorcelainSurface(shape: Capsule()) }
-            BoardViewSwitch(theme: theme, gilded: false)
+            BoardViewSwitch(theme: boardTheme, gilded: false, short: true)
         }
     }
 
@@ -404,7 +413,7 @@ struct ChallengeGameView: View {
     /// Slender floating frosted-porcelain bottom dock with delicate thin-stroke icons.
     private var dock: some View {
         HStack(spacing: 4) {
-            FriendDockButton(title: drawTitle, symbol: "equal", isOn: game.drawOfferedByMe, theme: theme) {
+            FriendDockButton(title: drawTitle, symbol: "line.3.horizontal", isOn: game.drawOfferedByMe, theme: theme) {
                 Task {
                     if game.drawOfferedToMe { await game.acceptDraw() } else { await game.offerDraw() }
                 }
@@ -1232,13 +1241,14 @@ private struct FriendMarble: View {
     var body: some View {
         if !theme.glows {
             ZStack {
-                Color(hex: 0xE8E1D5)
+                Color(hex: 0xE2D4BF)
                 Image("home-marble")
                     .resizable()
                     .scaledToFill()
-                    .opacity(0.26)
+                    .opacity(0.5)
+                    .blendMode(.multiply)
                 RadialGradient(
-                    colors: [Color(hex: 0xFBF8F2).opacity(0.5), Color(hex: 0xDDD4C4).opacity(0.28)],
+                    colors: [Color(hex: 0xF6EEE1).opacity(0.38), Color(hex: 0xCDBBA0).opacity(0.3)],
                     center: .center, startRadius: 40, endRadius: 520
                 )
             }
