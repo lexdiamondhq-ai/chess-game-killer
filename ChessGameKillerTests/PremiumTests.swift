@@ -269,7 +269,7 @@ final class PremiumTests: XCTestCase {
 
     func testBeatingACrowdOpensTheRivalBoardAtItsLevel() {
         let premium = Premium(defaults: defaults, isPremium: false)
-        XCTAssertEqual(BoardTheme.rivals.count, MatchController.Level.allCases.count, "one rival board per crowd")
+        XCTAssertEqual(BoardTheme.rivals.count, MatchController.Level.allCases.count - 1, "one rival board per crowd from the Cub up: the Apprentice has none")
         XCTAssertFalse(RivalBoardsEarned.opens(.spark, premium: premium, defaults: defaults))
         RivalBoardsEarned.note([Self.game(against: "The 1000s", result: .win), Self.game(against: "The Masters", result: .loss)],
                                defaults: defaults)

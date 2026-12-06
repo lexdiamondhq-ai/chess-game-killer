@@ -12,8 +12,8 @@ final class HomeModelTests: XCTestCase {
         let match = MatchController(engine: nil, sounds: nil)
         let next = HomeUpNext.make(match: match, side: .white, level: nil, timeControl: .unlimited, hasPlayed: false)
         XCTAssertEqual(next.kind, .firstGame)
-        XCTAssertEqual(next.level, .beginner)
-        XCTAssertEqual(next.rival.name, "The Cub")
+        XCTAssertEqual(next.level, .novice)
+        XCTAssertEqual(next.rival.name, "The Apprentice")
         XCTAssertFalse(next.inProgress)
         XCTAssertTrue(next.yourMove, "White moves first")
         XCTAssertEqual(next.moveNumber, 1)
@@ -75,10 +75,10 @@ final class HomeModelTests: XCTestCase {
     }
 
     func testEveryRivalHasARatingAndAWayOfPlaying() {
-        XCTAssertEqual(MatchController.Level.allCases.map(\.rating), [1000, 1200, 1600, 2000, 2500])
+        XCTAssertEqual(MatchController.Level.allCases.map(\.rating), [600, 800, 1200, 1600, 2000, 2500])
         XCTAssertEqual(MatchController.Level.club.spokenRating, "about 1600")
         XCTAssertEqual(MatchController.Level.grandmaster.spokenRating, "over 2500")
-        XCTAssertEqual(Set(MatchController.Level.allCases.map(\.tagline)).count, 5)
+        XCTAssertEqual(Set(MatchController.Level.allCases.map(\.tagline)).count, 6)
     }
 
     // MARK: The ladder
@@ -97,25 +97,26 @@ final class HomeModelTests: XCTestCase {
     func testTheLadderKeepsScoreAgainstEachRival() {
         let ladder = HomeLadder(games: HomeSample.games())
         XCTAssertEqual(ladder.rungs.map(\.level), MatchController.Level.allCases)
-        let pulse = ladder.rungs[MatchController.Level.club.rawValue]
+        let pulse = ladder.rungs[MatchController.Level.club.place]
         XCTAssertEqual(pulse.wins, 3)
         XCTAssertEqual(pulse.losses, 1)
         XCTAssertEqual(pulse.draws, 1)
         XCTAssertEqual(pulse.score, "3½–1½")
         XCTAssertEqual(pulse.standing, .ahead)
         XCTAssertEqual(pulse.standingText, "You lead")
-        XCTAssertEqual(ladder.rungs[MatchController.Level.expert.rawValue].standing, .behind)
+        XCTAssertEqual(ladder.rungs[MatchController.Level.expert.place].standing, .behind)
         XCTAssertEqual(ladder.nextToBeat, .expert, "The gentlest rival you don't lead yet")
         XCTAssertEqual(ladder.gamesCounted, 9)
         // From 1200: five wins (four over stronger or equal rivals), a draw, three losses
-        // to stronger rivals. About 1338; games on the same day may fall in either order.
-        XCTAssertEqual(Double(ladder.yourRating ?? 0), 1338, accuracy: 3)
+        // to stronger rivals. About 1333 (the Cub counts as 800 since 2026-12-06); games on the
+        // same day may fall in either order.
+        XCTAssertEqual(Double(ladder.yourRating ?? 0), 1333, accuracy: 3)
     }
 
     func testANewPlayerHasNoRatingYet() {
         let empty = HomeLadder(games: [])
         XCTAssertNil(empty.yourRating)
-        XCTAssertEqual(empty.nextToBeat, .beginner)
+        XCTAssertEqual(empty.nextToBeat, .novice)
         XCTAssertTrue(empty.rungs.allSatisfy { $0.standing == .notPlayed && $0.score == nil })
         XCTAssertNil(HomeLadder.elo([(1500, 1), (1500, 1)]), "Two games say too little")
         XCTAssertEqual(HomeLadder.elo([(1500, 1), (1500, 1), (1500, 0)]), 1259)

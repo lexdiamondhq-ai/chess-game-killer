@@ -335,7 +335,7 @@ final class MatchControllerTests: XCTestCase {
         defaults.set(MatchController.Level.expert.rawValue, forKey: "setup.level")
         defaults.set("5+0", forKey: "setup.clock")
         // A rival still locked falls back to the first one open and not yet beaten.
-        XCTAssertEqual(NewGameSheet.savedSetup(defaults).level, .beginner)
+        XCTAssertEqual(NewGameSheet.savedSetup(defaults).level, .novice)
         defaults.set(["the berserker"], forKey: RivalBoardsEarned.key)
         let setup = NewGameSheet.savedSetup(defaults)
         XCTAssertEqual(setup.opponent, .computer)
@@ -589,9 +589,12 @@ final class MatchControllerTests: XCTestCase {
             XCTAssertLessThan(weaker.skill, stronger.skill, "\(stronger) picks its moves with less noise than \(weaker)")
             XCTAssertLessThan(weaker.thinkTimeMs, stronger.thinkTimeMs, "\(stronger) takes longer than \(weaker)")
         }
-        XCTAssertEqual(MatchController.Level.beginner.skill, 3, "Spark is Lichess level 1")
+        XCTAssertEqual(MatchController.Level.novice.skill, 0, "the Apprentice is the gentlest the engine plays")
         XCTAssertEqual(MatchController.Level.grandmaster.skill, 20)
-        for level in levels where level != .grandmaster {
+        // The two gentlest look less far: one move for the Apprentice, three for the Cub (Alex, 2026-12-06).
+        XCTAssertEqual(MatchController.Level.novice.depth, 1)
+        XCTAssertEqual(MatchController.Level.beginner.depth, 3)
+        for level in levels where ![.novice, .beginner, .grandmaster].contains(level) {
             XCTAssertEqual(level.depth, 5, "\(level) looks a few moves ahead and no further")
         }
         XCTAssertNil(MatchController.Level.grandmaster.depth, "Singularity searches as deep as its time allows")

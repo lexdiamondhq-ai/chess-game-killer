@@ -19,8 +19,11 @@ struct RivalFilm {
 
     var level: MatchController.Level { rival.level }
 
-    /// "I" to "V".
-    var numeral: String { ["I", "II", "III", "IV", "V"][min(level.rawValue, 4)] }
+    /// "I" to "VI", the Apprentice's first.
+    var numeral: String {
+        let numerals = ["I", "II", "III", "IV", "V", "VI"]
+        return numerals[min(level.place, numerals.count - 1)]
+    }
 
     var filmURL: URL? { Bundle.main.url(forResource: "rival-\(rival.slug)-film", withExtension: "mp4") }
     var themeURL: URL? { Bundle.main.url(forResource: "rival-\(rival.slug)-theme", withExtension: "mp3") }
@@ -44,7 +47,7 @@ struct RivalFilm {
     }
     private static let stills = NSCache<NSString, UIImage>()
 
-    /// The rival before this one on the ladder, nil for the Cub.
+    /// The rival before this one on the ladder, nil for the Apprentice.
     var previous: Rival? {
         MatchController.Level(rawValue: level.rawValue - 1)?.rival
     }
@@ -52,6 +55,9 @@ struct RivalFilm {
     static func of(_ level: MatchController.Level) -> RivalFilm {
         let rival = level.rival
         switch level {
+        case .novice:
+            return RivalFilm(rival: rival, beat: 4.7, title: "By lantern light",
+                             lore: "Writes down every move. Runs before the fight begins.")
         case .beginner:
             return RivalFilm(rival: rival, beat: 3.9, title: "Out of the birches",
                              lore: "Wears the fox. Still learning the hunt.")
@@ -108,7 +114,9 @@ enum RivalRatingReached {
     }
 }
 
-/// Who you may face. Only the Cub is always open. Every other rival opens once you beat the one
+/// Who you may face. The Apprentice and the Cub are always open: the Apprentice came later (2026-12-06), in
+/// front of a Cub everyone could already play, and nobody who played the Cub then should find him
+/// locked now. Every other rival opens once you beat the one
 /// before it (Alex, 2026-11-08), or once your best Home rating reaches its own (Alex, 2026-11-28);
 /// a rating never opens the Ashen King, who still waits for a win over the Lionheart. The
 /// welcome's pick opens every rival up to it, and Premium opens them all. A win is read from the
@@ -122,7 +130,7 @@ struct RivalLadder {
     /// ("First rival: The Lionheart") holds past that first game, and a club player needn't
     /// beat three weaker rivals before meeting the one they were given. The Cub for a new
     /// player, and the climb above the start still goes one rival at a time.
-    var start: MatchController.Level = RivalLadder.gate
+    var start: MatchController.Level = .novice
     /// Every rival open, no climb: Premium players, and the app's own test builds (Alex,
     /// 2026-11-08: "should we open it all to premium users?").
     var allOpen = false
@@ -132,7 +140,7 @@ struct RivalLadder {
     /// is never opened this way: he still waits for a win over the Lionheart.
     var bestRating: Int = 0
 
-    init(beatenNames: Set<String>, start: MatchController.Level = RivalLadder.gate, allOpen: Bool = false,
+    init(beatenNames: Set<String>, start: MatchController.Level = .novice, allOpen: Bool = false,
          bestRating: Int = 0) {
         self.beatenNames = beatenNames
         self.start = start
@@ -149,7 +157,7 @@ struct RivalLadder {
     /// the Cub (always open) and the Ashen King (only a win over the Lionheart opens him).
     static func ratingThatOpens(_ level: MatchController.Level) -> Int? {
         switch level {
-        case .beginner, .grandmaster: return nil
+        case .novice, .beginner, .grandmaster: return nil
         default: return level.rating
         }
     }
@@ -171,7 +179,7 @@ struct RivalLadder {
     static let startKey = "rivals.startLevel"
 
     static func savedStart(_ defaults: UserDefaults) -> MatchController.Level {
-        (defaults.object(forKey: startKey) as? Int).flatMap { MatchController.Level(rawValue: $0) } ?? gate
+        (defaults.object(forKey: startKey) as? Int).flatMap { MatchController.Level(rawValue: $0) } ?? .novice
     }
 
     /// Remembers the rival the welcome picked. A weaker pick on a replayed welcome never
@@ -205,7 +213,8 @@ struct RivalLadder {
         #endif
     }
 
-    /// The first rival that must be beaten before the next one opens: the Cub, so every rival
+    /// The first rival that must be beaten before the next one opens: the Cub (the Apprentice before
+    /// him is a first step, never a lock), so every rival
     /// waits until the one before it is beaten (Alex, 2026-11-08: "must beat the previous rival
     /// before moving on to the next").
     static let gate: MatchController.Level = .beginner
@@ -224,11 +233,13 @@ struct RivalLadder {
 
     /// The rival the hall opens on: the first open one not yet beaten, counting from where the
     /// climb started (the rivals below the welcome's pick were passed over, not lost to), or
-    /// the strongest open one.
+    /// the strongest open one. Someone who has beaten a rival above the Apprentice is past him and is
+    /// never sent back to him.
     var current: MatchController.Level {
         let open = MatchController.Level.allCases.filter(isOpen)
-        let unbeaten = open.filter { !beaten($0.rival) }
-        return unbeaten.first { $0.rawValue >= start.rawValue } ?? unbeaten.first ?? open.last ?? .beginner
+        let climbed = MatchController.Level.allCases.contains { $0 != .novice && beaten($0.rival) }
+        let unbeaten = open.filter { !beaten($0.rival) && !($0 == .novice && climbed) }
+        return unbeaten.first { $0.rawValue >= start.rawValue } ?? unbeaten.first ?? open.last ?? .novice
     }
 }
 
@@ -440,7 +451,7 @@ extension RivalFilm {
     /// on his throne under the dragon; the riders' faces are near the top.
     var faceFocus: CGFloat {
         switch level {
-        case .beginner: return 0.25
+        case .novice, .beginner: return 0.25
         case .casual: return 0.16
         case .club: return 0.2
         case .expert: return 0.22

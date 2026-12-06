@@ -13,7 +13,7 @@ enum RivalWeather {
 
     init(_ level: MatchController.Level) {
         switch level {
-        case .beginner: self = .leaves
+        case .novice, .beginner: self = .leaves
         case .casual: self = .snow
         case .club: self = .storm
         case .expert: self = .torches
