@@ -144,7 +144,7 @@ enum RivalVoice {
         case (.tookPiece(let kind), .grandmaster): return ["Your \(kind.word) is ash.", "Burned."]
 
         // MARK: Taking a piece that has a name
-        case (.tookNamed(let name, _), .novice): return ["Oh no, I took \(name). Is that okay?"]
+        case (.tookNamed(let name, _), .novice): return ["Oh no, I took \(name). Sorry!"]
         case (.tookNamed(let name, _), .beginner): return ["I caught \(name)! Mine now."]
         case (.tookNamed(let name, _), .casual): return ["\(name) wandered too far from you."]
         case (.tookNamed(let name, _), .club): return ["\(name) is dead. Who is next?"]

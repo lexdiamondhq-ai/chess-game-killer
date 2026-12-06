@@ -108,11 +108,11 @@ final class ThroneRoadTests: XCTestCase {
         XCTAssertNil(RivalRecord.of(.grandmaster, in: games))
     }
 
-    /// The climb runs from 800 to the throne's 2500 and never leaves the bar.
+    /// The climb runs from 600 to the throne's 2500 and never leaves the bar.
     func testTheClimbBarStaysOnTheBar() {
         XCTAssertEqual(ThroneRoadView.climbShare(500), 0)
-        XCTAssertEqual(ThroneRoadView.climbShare(800), 0)
-        XCTAssertEqual(ThroneRoadView.climbShare(1_650), 0.5, accuracy: 0.001)
+        XCTAssertEqual(ThroneRoadView.climbShare(600), 0)
+        XCTAssertEqual(ThroneRoadView.climbShare(1_550), 0.5, accuracy: 0.001)
         XCTAssertEqual(ThroneRoadView.climbShare(2_500), 1)
         XCTAssertEqual(ThroneRoadView.climbShare(3_000), 1)
     }

@@ -63,12 +63,12 @@ final class PrizeTests: XCTestCase {
         XCTAssertNil(RatingChange(after: played[1], among: played, start: 1_200, bestBefore: 0), "Two games are too few")
         let third = game(.win, day: 2)
         let change = try XCTUnwrap(RatingChange(after: third, among: played, start: 1_200, bestBefore: 0))
-        XCTAssertEqual(change, RatingChange(before: nil, now: 1_228, isBest: false))
+        XCTAssertEqual(change, RatingChange(before: nil, now: 1_211, isBest: false))
         XCTAssertTrue(change.rose)
         XCTAssertNil(change.moved)
         XCTAssertNil(change.movedText)
         XCTAssertEqual(change.note, "Your first rating")
-        XCTAssertEqual(change.spoken, "Rating 1228. Your first rating")
+        XCTAssertEqual(change.spoken, "Rating 1211. Your first rating")
         // The same whether or not the saved games hold the game already.
         XCTAssertEqual(RatingChange(after: third, among: played + [third], start: 1_200, bestBefore: 0), change)
     }
@@ -76,27 +76,27 @@ final class PrizeTests: XCTestCase {
     func testAWinRaisesTheRatingAndALossLowersIt() throws {
         let played = games(.win, .win, .win)
         let won = try XCTUnwrap(RatingChange(after: game(.win, day: 3), among: played, start: 1_200, bestBefore: 0))
-        XCTAssertEqual(won, RatingChange(before: 1_228, now: 1_236, isBest: true))
+        XCTAssertEqual(won, RatingChange(before: 1_211, now: 1_214, isBest: true))
         XCTAssertTrue(won.rose)
-        XCTAssertEqual(won.moved, 8)
-        XCTAssertEqual(won.movedText, "+8")
+        XCTAssertEqual(won.moved, 3)
+        XCTAssertEqual(won.movedText, "+3")
         XCTAssertEqual(won.note, "Your best yet")
-        XCTAssertEqual(won.spoken, "Rating 1236, up 8 from 1228. Your best yet")
+        XCTAssertEqual(won.spoken, "Rating 1214, up 3 from 1211. Your best yet")
 
         let lost = try XCTUnwrap(RatingChange(after: game(.loss, day: 3), among: played, start: 1_200, bestBefore: 0))
-        XCTAssertEqual(lost, RatingChange(before: 1_228, now: 1_196, isBest: false))
+        XCTAssertEqual(lost, RatingChange(before: 1_211, now: 1_174, isBest: false))
         XCTAssertFalse(lost.rose)
-        XCTAssertEqual(lost.moved, -32)
-        XCTAssertEqual(lost.movedText, "\u{2212}32", "With a real minus sign")
+        XCTAssertEqual(lost.moved, -37)
+        XCTAssertEqual(lost.movedText, "\u{2212}37", "With a real minus sign")
         XCTAssertNil(lost.note)
-        XCTAssertEqual(lost.spoken, "Rating 1196, down 32 from 1228")
+        XCTAssertEqual(lost.spoken, "Rating 1174, down 37 from 1211")
 
         let drawn = try XCTUnwrap(RatingChange(after: game(.draw, day: 3), among: played, start: 1_200, bestBefore: 0))
-        XCTAssertEqual(drawn, RatingChange(before: 1_228, now: 1_216, isBest: false), "A draw with a weaker rival costs a little")
+        XCTAssertEqual(drawn, RatingChange(before: 1_211, now: 1_194, isBest: false), "A draw with a weaker rival costs a little")
 
         // The welcome's answer is where the count starts.
         let strong = try XCTUnwrap(RatingChange(after: game(.win, day: 3), among: played, start: 1_600, bestBefore: 0))
-        XCTAssertEqual(strong, RatingChange(before: 1_604, now: 1_605, isBest: true))
+        XCTAssertEqual(strong, RatingChange(before: 1_601, now: 1_602, isBest: true))
     }
 
     func testARatingThatStoodStillSaysSoPlainly() throws {
@@ -104,28 +104,28 @@ final class PrizeTests: XCTestCase {
         let played = games(.win, .win, .win)
         let lost = game(.loss, .grandmaster, day: 3)
         let change = try XCTUnwrap(RatingChange(after: lost, among: played, start: 1_200, bestBefore: 0))
-        XCTAssertEqual(change, RatingChange(before: 1_228, now: 1_228, isBest: false))
+        XCTAssertEqual(change, RatingChange(before: 1_211, now: 1_211, isBest: false))
         XCTAssertFalse(change.rose)
         XCTAssertNil(change.moved)
         XCTAssertNil(change.movedText)
         XCTAssertNil(change.note)
-        XCTAssertEqual(change.spoken, "Rating 1228")
+        XCTAssertEqual(change.spoken, "Rating 1211")
     }
 
     func testTheBestYetLooksAtEveryEarlierGameAndAtWhatThePhoneRemembers() throws {
-        // Four wins, then two losses: the rating stood highest after the fourth game (1236).
+        // Four wins, then two losses: the rating stood highest after the fourth game (1214).
         let played = games(.win, .win, .win, .win, .loss, .loss)
         let back = try XCTUnwrap(RatingChange(after: game(.win, day: 6), among: played, start: 1_200, bestBefore: 0))
-        XCTAssertEqual(back, RatingChange(before: 1_174, now: 1_185, isBest: false), "Up, but not past the 1236 of before")
+        XCTAssertEqual(back, RatingChange(before: 1_142, now: 1_147, isBest: false), "Up, but not past the 1214 of before")
         XCTAssertNil(back.note)
 
         // The phone remembers further back than the saved games go.
         let steady = games(.win, .win, .win)
         let next = game(.win, day: 3)
         XCTAssertEqual(RatingChange(after: next, among: steady, start: 1_200, bestBefore: 1_300)?.isBest, false)
-        XCTAssertEqual(RatingChange(after: next, among: steady, start: 1_200, bestBefore: 1_236)?.isBest, false,
+        XCTAssertEqual(RatingChange(after: next, among: steady, start: 1_200, bestBefore: 1_214)?.isBest, false,
                        "Reaching the best again is not beating it")
-        XCTAssertEqual(RatingChange(after: next, among: steady, start: 1_200, bestBefore: 1_235)?.isBest, true)
+        XCTAssertEqual(RatingChange(after: next, among: steady, start: 1_200, bestBefore: 1_213)?.isBest, true)
     }
 
     func testAGameLeftUnfinishedMovesNoRating() {
@@ -353,7 +353,7 @@ final class PrizeTests: XCTestCase {
         let before = try XCTUnwrap(vault.rememberedBefore[match.gameID])
 
         let rating = try XCTUnwrap(RatingChange(after: saved, among: vault.games, start: 1_200, bestBefore: before.bestRating))
-        XCTAssertEqual(rating, RatingChange(before: 1_391, now: 1_395, isBest: true))
+        XCTAssertEqual(rating, RatingChange(before: 1_391, now: 1_392, isBest: true))
         let coin = try XCTUnwrap(RivalCoinWon(by: saved, among: vault.games, remembered: before.beaten))
         XCTAssertEqual(coin, RivalCoinWon(level: .beginner, beaten: 1))
         let prizes = Prize.all(rating: rating, hero: army.lastHero, news: news, coin: coin)
