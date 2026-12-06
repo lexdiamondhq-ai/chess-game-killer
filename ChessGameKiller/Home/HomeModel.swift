@@ -54,11 +54,11 @@ struct HomeUpNext: Equatable {
                 plies: match.game.plyCount
             )
         }
-        // A first game is against Spark, who is learning too, unless a rival was picked already.
+        // A first game is against the Fawn, who is learning too, unless a rival was picked already.
         let first = level == nil && !hasPlayed
         let color: Piece.Color = side == .black ? .black : .white
         return HomeUpNext(
-            kind: first ? .firstGame : .ready, level: first ? .beginner : (level ?? .club),
+            kind: first ? .firstGame : .ready, level: first ? .novice : (level ?? .club),
             playerColor: color, randomSide: side == .random, timeControl: timeControl,
             yourTime: nil, theirTime: nil, yourMove: color == .white, moveNumber: 1, plies: 0
         )
@@ -76,13 +76,18 @@ extension MatchController.Level {
     /// The rival's rough rating as a number, for the ladder.
     var rating: Int {
         switch self {
-        case .beginner: return 1000
+        case .novice: return 600
+        case .beginner: return 800
         case .casual: return 1200
         case .club: return 1600
         case .expert: return 2000
         case .grandmaster: return 2500
         }
     }
+
+    /// Where the rival stands on the climb, counted from 0 at the Fawn. Not `rawValue`: the
+    /// Fawn's is -1, so the Cub's saved games keep their 0.
+    var place: Int { Self.allCases.firstIndex(of: self) ?? 0 }
 
     /// The rating as it is said aloud, without the "~".
     var spokenRating: String {
@@ -92,6 +97,7 @@ extension MatchController.Level {
     /// Two or three words about how the crowd plays.
     var tagline: String {
         switch self {
+        case .novice: return "First steps"
         case .beginner: return "Finding their feet"
         case .casual: return "Weekend players"
         case .club: return "Club players"
@@ -139,7 +145,7 @@ struct HomeLadder: Equatable {
         }
     }
 
-    /// The 1000s first, the Masters last.
+    /// The Fawn first, the Ashen King last.
     let rungs: [Rung]
     /// The gentlest rival you don't lead yet. Nil once you lead them all.
     let nextToBeat: MatchController.Level?
@@ -161,20 +167,22 @@ struct HomeLadder: Equatable {
                   game.opponent != "Your Grudge" else { continue }
             switch game.result {
             case .win:
-                rungs[level.rawValue].wins += 1
+                rungs[level.place].wins += 1
                 counted.append((level.rating, 1))
             case .loss:
-                rungs[level.rawValue].losses += 1
+                rungs[level.place].losses += 1
                 counted.append((level.rating, 0))
             case .draw:
-                rungs[level.rawValue].draws += 1
+                rungs[level.place].draws += 1
                 counted.append((level.rating, 0.5))
             case .unfinished:
                 continue
             }
         }
         self.rungs = rungs
-        nextToBeat = rungs.first { $0.standing != .ahead }?.level
+        // Someone who has won a game above the Fawn is past him: he is never the next to beat.
+        let climbed = rungs.contains { $0.level != .novice && $0.wins > 0 }
+        nextToBeat = rungs.first { $0.standing != .ahead && !($0.level == .novice && climbed) }?.level
         gamesCounted = counted.count
         yourRating = Self.elo(counted, from: start)
     }

@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The road to the throne (Alex picked A, 2026-11-29): tap your Rating on Home and the five
-/// rivals stand as one road, the Cub at the foot and the Ashen King at the top. Each gate wears
+/// rivals stand as one road, the Fawn at the foot and the Ashen King at the top. Each gate wears
 /// the name of the rival's film, says whether he is beaten, waiting or locked, and you stand on
 /// the road between the last rival you beat and the next. One gold button faces the next one.
 /// Made only of what the app already has: the rivals' film stills, their coins, their films' names.
@@ -35,7 +35,8 @@ struct ThroneRoad {
 
     init(ladder: RivalLadder) {
         let current = ladder.current
-        let won = MatchController.Level.allCases.allSatisfy { ladder.beaten($0.rival) }
+        // The Fawn came after many had climbed past where he stands: he is no part of the throne.
+        let won = MatchController.Level.allCases.allSatisfy { $0 == .novice || ladder.beaten($0.rival) }
         self.won = won
         self.next = won ? .grandmaster : current
         gates = MatchController.Level.allCases.reversed().map { level in
@@ -57,6 +58,7 @@ struct ThroneRoad {
     var callout: (title: String, detail: String) {
         let rival = next.rival
         if won { return ("The throne is yours.", "Every rival has fallen. The king will fight you again.") }
+        if next == .novice { return ("\(rival.name) waits.", "Your first step. The Cub is next.") }
         guard let after = MatchController.Level(rawValue: next.rawValue + 1) else {
             return ("\(rival.name) waits.", "Beat him and the throne is yours.")
         }
@@ -127,7 +129,7 @@ struct ThroneRoadView: View {
 
     /// The climb to the throne (Alex picked "living gates", 2026-11-30): a gold bar from 800 to
     /// the Ashen King's 2500, a notch at each rival's rating, and you on it.
-    static let climbFloor = 800
+    static let climbFloor = 600
     static let climbTop = 2_500
 
     /// Where a rating sits on the climb, 0...1.

@@ -48,7 +48,8 @@ extension MatchController.Level {
     /// The games this level's crowd plays from.
     var crowdSource: CrowdSource {
         switch self {
-        case .beginner: return .lichess(ratings: [1000])
+        // Players under 1000 for the two gentlest (Alex, 2026-12-06: the Cub was too hard).
+        case .novice, .beginner: return .lichess(ratings: [0])
         case .casual: return .lichess(ratings: [1200])
         case .club: return .lichess(ratings: [1600])
         case .expert: return .lichess(ratings: [2000])

@@ -19,12 +19,17 @@ final class MatchController {
     }
 
     enum Level: Int, CaseIterable, Identifiable {
+        /// The Fawn, the gentlest rival, before the Cub (Alex, 2026-12-06: "even the cub is a
+        /// little bit hard"). Below zero so every saved game, win and key that stores a level's
+        /// number keeps meaning the same rival: the Cub stays 0.
+        case novice = -1
         case beginner, casual, club, expert, grandmaster
 
         var id: Self { self }
 
         var name: String {
             switch self {
+            case .novice: return "First steps"
             case .beginner: return "Beginner"
             case .casual: return "Casual"
             case .club: return "Club"
@@ -35,6 +40,7 @@ final class MatchController {
 
         var blurb: String {
             switch self {
+            case .novice: return "Just starting out"
             case .beginner: return "Learning the moves"
             case .casual: return "Plays for fun"
             case .club: return "A solid club player"
@@ -52,7 +58,8 @@ final class MatchController {
         /// Stockfish "Skill Level", 0 to 20: how much noise goes into picking among its best moves.
         var skill: Int {
             switch self {
-            case .beginner: return 3
+            case .novice: return 0
+            case .beginner: return 2
             case .casual: return 6
             case .club: return 10
             case .expert: return 14
@@ -63,7 +70,11 @@ final class MatchController {
         /// How far ahead the rival looks. Nil: as far as its time allows.
         var depth: Int? {
             switch self {
-            case .beginner, .casual, .club, .expert: return 5
+            // The Fawn looks one move ahead and the Cub three: deeper, they were too hard for
+            // someone new (Alex, 2026-12-06).
+            case .novice: return 1
+            case .beginner: return 3
+            case .casual, .club, .expert: return 5
             case .grandmaster: return nil
             }
         }
@@ -71,6 +82,7 @@ final class MatchController {
         /// The most time the rival takes over a move. The shallow searches end long before it.
         var thinkTimeMs: Int {
             switch self {
+            case .novice: return 30
             case .beginner: return 50
             case .casual: return 100
             case .club: return 200

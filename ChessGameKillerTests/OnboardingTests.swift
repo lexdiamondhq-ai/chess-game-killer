@@ -43,11 +43,11 @@ final class OnboardingTests: XCTestCase {
     func testTheChoiceBecomesTheSettings() {
         let choice = WelcomeChoice(experience: .new, look: .midnight)
         choice.apply(defaults)
-        XCTAssertEqual(defaults.integer(forKey: "setup.level"), MatchController.Level.beginner.rawValue)
+        XCTAssertEqual(defaults.integer(forKey: "setup.level"), MatchController.Level.novice.rawValue)
         XCTAssertEqual(defaults.string(forKey: "boardTheme"), "midnight")
         XCTAssertTrue(defaults.bool(forKey: "showBestMoves"), "New players see the best move")
-        XCTAssertEqual(choice.setup(defaults).level, .beginner)
-        XCTAssertEqual(HomeLadder.savedStart(defaults), 1000, "The rating counts from a learner's")
+        XCTAssertEqual(choice.setup(defaults).level, .novice, "A new player meets the Fawn first")
+        XCTAssertEqual(HomeLadder.savedStart(defaults), 800, "The rating counts from a learner's")
 
         WelcomeChoice(experience: .club, look: .gilded).apply(defaults)
         XCTAssertEqual(defaults.integer(forKey: "setup.level"), MatchController.Level.expert.rawValue)
@@ -93,8 +93,8 @@ final class OnboardingTests: XCTestCase {
     func testEveryLevelLeadsToADifferentRival() {
         let levels = Experience.allCases.map(\.level)
         XCTAssertEqual(Set(levels).count, levels.count)
-        XCTAssertEqual(levels.first, .beginner)
-        XCTAssertEqual(Experience.allCases.map(\.startingRating), [1000, 1200, 1500, 1800], "More chess, a higher start")
+        XCTAssertEqual(levels.first, .novice)
+        XCTAssertEqual(Experience.allCases.map(\.startingRating), [800, 1200, 1500, 1800], "More chess, a higher start")
     }
 
     func testTheWelcomeOffersOnlyFreeLooks() {

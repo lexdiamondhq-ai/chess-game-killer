@@ -8,6 +8,14 @@ import Foundation
 enum RivalTaunt {
     static func lines(for level: MatchController.Level) -> [String] {
         switch level {
+        case .novice: return [
+            "Oh. Hello. Are you nice?",
+            "I'm only little. Please be gentle.",
+            "Is it my turn? I wasn't watching.",
+            "The woods are big. You're bigger.",
+            "I like the quiet squares best.",
+            "Everyone says I'm brave. Sometimes.",
+        ]
         case .beginner: return [
             "The dark is hungry. So am I.",
             "Little steps. Long shadows.",
@@ -59,6 +67,11 @@ enum RivalTaunt {
         case .even: return lines(for: level)
         case .ahead:
             switch level {
+            case .novice: return [
+                "Oh! I got one! Is that allowed?",
+                "I didn't mean to. Sorry. Mine.",
+                "Look! I'm winning! Am I winning?",
+            ]
             case .beginner: return [
                 "Mine now. Mother will be proud.",
                 "I bit you. Did it hurt?",
@@ -92,6 +105,11 @@ enum RivalTaunt {
             }
         case .behind:
             switch level {
+            case .novice: return [
+                "Oh no. Where did my piece go?",
+                "I'll just hide over here.",
+                "Maybe if I stay very still...",
+            ]
             case .beginner: return [
                 "That... that wasn't fair.",
                 "I'm not scared. I'm not.",
@@ -125,6 +143,11 @@ enum RivalTaunt {
             }
         case .doomed:
             switch level {
+            case .novice: return [
+                "Can I go back to the woods now?",
+                "You win. You're very good.",
+                "I'll be braver next time.",
+            ]
             case .beginner: return [
                 "I want to go home.",
                 "Please... not like this.",

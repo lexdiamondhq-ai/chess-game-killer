@@ -638,7 +638,7 @@ struct HomeAuroraView: View {
         let status: String = {
             if level == upNext.level { return card.status }
             if !isOpen { return "Locked" }
-            let place = "Rival \(level.rawValue + 1) of \(MatchController.Level.allCases.count)"
+            let place = "Rival \(level.place + 1) of \(MatchController.Level.allCases.count)"
             return ladder.beaten(rival) ? "\(place) · Beaten" : place
         }()
         return HomeAuroraNextRival(card: card, rival: rival, palette: palette, status: status, lockedBy: lockedBy,

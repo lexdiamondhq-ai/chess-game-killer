@@ -43,7 +43,7 @@ struct Rival: Identifiable {
         theme.screenIsDark ? hue : theme.trainingAccent
     }
 
-    /// 1 to 5, for the strength bars.
+    /// 0 to 5, for the strength bars: the Fawn lights none.
     var strength: Int { level.rawValue + 1 }
 
     /// The rating as VoiceOver should say it: "about 1600 Elo", "over 2500 Elo".
@@ -108,9 +108,15 @@ extension MatchController.Level {
     /// The rival at this level.
     var rival: Rival {
         switch self {
+        case .novice:
+            // The youngest of the herd, before the Cub (Alex picked the Fawn, 2026-12-06).
+            return Rival(level: self, name: "The Fawn", shortName: "Fawn",
+                         slug: "600s", elo: "~600",
+                         blurb: "Shy and new to the woods. He runs from every fight, and leaves his pieces behind.",
+                         hue: Color(hex: 0xF0D6B4), hue2: Color(hex: 0xCC9A6A), lightHex: 0xF3D2A6)
         case .beginner:
             return Rival(level: self, name: "The Cub", shortName: "Cub",
-                         formerName: "The 1000s", slug: "1000s", elo: "~1000",
+                         formerName: "The 1000s", slug: "1000s", elo: "~800",
                          blurb: "Still learning the hunt. He grabs what he can reach, and forgets his own king.",
                          hue: Color(hex: 0xEBD3A0), hue2: Color(hex: 0xC9A35E), lightHex: 0xF0C987)
         case .casual:

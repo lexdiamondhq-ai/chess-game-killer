@@ -28,7 +28,7 @@ final class TrophyHallLayoutTests: TapTestCase {
     func testEveryRivalOnTheShelfIsTheSameSize() {
         openTrophyHall()
         let rivals = frames("trophy-hall.rival")
-        XCTAssertEqual(rivals.count, 5, "The shelf should hold the five rivals")
+        XCTAssertEqual(rivals.count, 6, "The shelf should hold the six rivals")
         guard let first = rivals.first else { return }
         // A rival's frame is its coin and name together, as wide as the wider of the two
         // ("Berserker" is a little wider than its coin), so the width check is that each holds a full coin.

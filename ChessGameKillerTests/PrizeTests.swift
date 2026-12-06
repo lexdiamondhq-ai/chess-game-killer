@@ -139,7 +139,7 @@ final class PrizeTests: XCTestCase {
         let win = game(.win)
         let coin = try XCTUnwrap(RivalCoinWon(by: win, among: [], remembered: []))
         XCTAssertEqual(coin, RivalCoinWon(level: .beginner, beaten: 1))
-        XCTAssertEqual(coin.note, "1 of 5 rivals beaten")
+        XCTAssertEqual(coin.note, "1 of 6 rivals beaten")
         // The same once the game itself is among the saved ones.
         XCTAssertEqual(RivalCoinWon(by: win, among: [win], remembered: []), coin)
 
@@ -148,7 +148,7 @@ final class PrizeTests: XCTestCase {
         let third = try XCTUnwrap(RivalCoinWon(by: berserker, among: [game(.win, .casual, day: 1), berserker],
                                                remembered: ["the cub"]))
         XCTAssertEqual(third, RivalCoinWon(level: .club, beaten: 3))
-        XCTAssertEqual(third.note, "3 of 5 rivals beaten")
+        XCTAssertEqual(third.note, "3 of 6 rivals beaten")
     }
 
     func testOnlyTheFirstWinWinsTheCoin() {
@@ -175,10 +175,10 @@ final class PrizeTests: XCTestCase {
 
     func testTheLastCoinFillsTheHall() throws {
         let king = game(.win, .grandmaster)
-        let others: Set<String> = ["the cub", "the hunter", "the berserker", "the lionheart"]
+        let others: Set<String> = ["the fawn", "the cub", "the hunter", "the berserker", "the lionheart"]
         let coin = try XCTUnwrap(RivalCoinWon(by: king, among: [king], remembered: others))
-        XCTAssertEqual(coin, RivalCoinWon(level: .grandmaster, beaten: 5))
-        XCTAssertEqual(coin.note, "All five rivals beaten. The hall is full.")
+        XCTAssertEqual(coin, RivalCoinWon(level: .grandmaster, beaten: 6))
+        XCTAssertEqual(coin.note, "All six rivals beaten. The hall is full.")
     }
 
     // MARK: What was known before the game

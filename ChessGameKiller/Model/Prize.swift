@@ -131,7 +131,7 @@ struct RivalCoinWon: Equatable {
     /// The line under the coin's headline, in the Trophy Hall's own words.
     var note: String {
         let all = MatchController.Level.allCases.count
-        return beaten >= all ? "All five rivals beaten. The hall is full." : "\(beaten) of \(all) rivals beaten"
+        return beaten >= all ? "All six rivals beaten. The hall is full." : "\(beaten) of \(all) rivals beaten"
     }
 }
 

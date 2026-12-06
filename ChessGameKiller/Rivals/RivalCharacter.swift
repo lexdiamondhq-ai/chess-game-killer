@@ -38,6 +38,20 @@ struct RivalCharacter: Equatable {
 
     static func of(_ level: MatchController.Level) -> RivalCharacter {
         switch level {
+        case .novice:
+            // Shy, the youngest of the herd (Alex picked the Fawn, 2026-12-06). He runs from a
+            // fight: he pulls his pieces back home and stays clear of your king, and he never
+            // castles. His search looks a single move ahead, and he will play a move that scores
+            // well below its pick when it takes him away from trouble, so a piece is often left
+            // where it can be taken for free.
+            return RivalCharacter(
+                dials: dials(("Shy", 0.1), ("Careless", 0.82), ("Short", 0.14), ("Lost", 0.06)),
+                habits: ["Pulls his pieces back home",
+                         "Runs from a fight",
+                         "Never thinks to hide his king"],
+                style: RivalStyle(likes: [.retreat: 2.5, .approach: -1, .nearKing: -1, .check: -1, .castle: -2],
+                                  down: 250, up: 25, edge: 0.3,
+                                  skill: [.opening: 0, .middle: 0, .end: 0]))
         case .beginner:
             // Still learning the hunt: he takes, he checks, his queen is out before his knights,
             // and nobody told him about castling. An endgame is beyond him.
@@ -46,9 +60,12 @@ struct RivalCharacter: Equatable {
                 habits: ["Takes anything he can reach",
                          "Brings his queen out too early",
                          "Forgets to hide his king"],
+                // Gentler since 2026-12-06 (Alex: "even the cub is a little bit hard"): a
+                // shallower search (`Level.depth`), less skill, and more room to grab a piece
+                // that turns out to be bait.
                 style: RivalStyle(likes: [.capture: 2.5, .check: 2.5, .queen: 1, .queenEarly: 1.5, .castle: -1],
-                                  down: 25, up: 25, edge: 0.5,
-                                  skill: [.opening: 4, .middle: 4, .end: 1]))
+                                  down: 50, up: 25, leeway: [.capture: 90], edge: 0.5,
+                                  skill: [.opening: 2, .middle: 2, .end: 1]))
         case .casual:
             // Knows the trail, then loses the scent: knights out, king tucked away, no wild
             // pawn charges, and a long endgame is where he goes astray.
@@ -136,6 +153,10 @@ extension MatchController.Level {
     /// first. Nil for any other move, and for the Ashen King, who has no habits.
     func way(of traits: MoveTraits) -> RivalWay? {
         switch self {
+        case .novice:
+            if traits.has(.retreat) {
+                return RivalWay(line: "I'll just go back home now.", note: "He pulls his pieces back when it gets close.")
+            }
         case .beginner:
             if traits.has(.queenEarly) {
                 return RivalWay(line: "Look! My queen is out already!", note: "His queen comes out too early.")

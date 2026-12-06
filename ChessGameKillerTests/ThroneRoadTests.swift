@@ -16,16 +16,17 @@ final class ThroneRoadTests: XCTestCase {
 
     // MARK: The road
 
-    func testANewPlayerStandsBeforeTheCub() {
+    func testANewPlayerStandsBeforeTheFawn() {
         let road = ThroneRoad(ladder: RivalLadder(beatenNames: []))
         XCTAssertEqual(road.gates.map(\.film.level), Array(MatchController.Level.allCases.reversed()), "The road reads from the top")
-        XCTAssertEqual(road.next, .beginner)
+        XCTAssertEqual(road.next, .novice)
         XCTAssertFalse(road.won)
         XCTAssertEqual(road.gates.last?.state, .next)
+        XCTAssertEqual(road.gates[4].state, .open, "the Cub stays open beside him")
         XCTAssertEqual(road.gates.first?.state, .locked("Beat the Lionheart"), "Only a win opens the Ashen King")
         XCTAssertEqual(road.gates[3].state, .locked("Beat the Cub or reach 1200"))
-        XCTAssertEqual(road.callout.title, "The Cub waits.")
-        XCTAssertEqual(road.callout.detail, "Beat him and the Hunter's gate opens.")
+        XCTAssertEqual(road.callout.title, "The Fawn waits.")
+        XCTAssertEqual(road.callout.detail, "Your first step. The Cub is next.")
         XCTAssertEqual(road.buttonTitle, "Face him")
     }
 
@@ -53,7 +54,8 @@ final class ThroneRoadTests: XCTestCase {
         XCTAssertEqual(road.next, .grandmaster)
         XCTAssertEqual(road.callout.title, "The throne is yours.")
         XCTAssertEqual(road.buttonTitle, "Face the king")
-        XCTAssertTrue(road.gates.allSatisfy { $0.state == .beaten })
+        // The Fawn came after the climb was long under way: the throne never waits on him.
+        XCTAssertTrue(road.gates.filter { $0.film.level != .novice }.allSatisfy { $0.state == .beaten })
     }
 
     func testPremiumOpensTheRoadButTheNextGateStaysTheFirstUnbeaten() {
