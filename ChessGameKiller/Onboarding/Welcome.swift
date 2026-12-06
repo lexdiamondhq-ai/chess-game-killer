@@ -64,7 +64,7 @@ enum Experience: String, CaseIterable, Identifiable {
     /// The rival the first game is against.
     var level: MatchController.Level {
         switch self {
-        case .new: return .beginner
+        case .new: return .novice
         case .casual: return .casual
         case .regular: return .club
         case .club: return .expert
@@ -78,7 +78,7 @@ enum Experience: String, CaseIterable, Identifiable {
     /// so a club player's first number isn't a beginner's (audit, 2026-11-09).
     var startingRating: Int {
         switch self {
-        case .new: return 1000
+        case .new: return 800
         case .casual: return 1200
         case .regular: return 1500
         case .club: return 1800

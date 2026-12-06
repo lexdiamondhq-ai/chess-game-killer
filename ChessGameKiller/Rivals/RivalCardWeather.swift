@@ -3,16 +3,17 @@ import SwiftUI
 // The rival's card above the board comes alive (Alex, 2026-11-11): its coin turns now and then,
 // flips when the rival takes a piece and dulls and cracks when the rival is losing, and behind
 // the card is a dark slice of the rival's own film with that film's weather moving over it.
-// The Cub's birch woods drop leaves by lantern light, the Hunter's night forest snows, the
+// The Apprentice's castle basement fills with drifting stove smoke, the Cub's birch woods drop leaves by lantern light, the Hunter's night forest snows, the
 // Berserker's battlefield storms with lightning, the Lionheart's hall flickers with torches and
 // sparks, and the Ashen King's throne burns with falling ash and rising embers.
 
 /// The weather of a rival's film.
 enum RivalWeather {
-    case leaves, snow, storm, torches, ash
+    case smoke, leaves, snow, storm, torches, ash
 
     init(_ level: MatchController.Level) {
         switch level {
+        case .novice: self = .smoke
         case .beginner: self = .leaves
         case .casual: self = .snow
         case .club: self = .storm
@@ -97,6 +98,7 @@ private struct WeatherPainter {
 
     func paint(_ context: inout GraphicsContext) {
         switch weather {
+        case .smoke: smoke(&context)
         case .leaves: leaves(&context)
         case .snow: snow(&context)
         case .storm: storm(&context)
@@ -110,6 +112,29 @@ private struct WeatherPainter {
         context.fill(Path(ellipseIn: rect), with: .radialGradient(
             Gradient(colors: [color.opacity(opacity), color.opacity(0)]),
             center: center, startRadius: 0, endRadius: radius))
+    }
+
+    // MARK: The Apprentice: stove smoke drifting through the castle basement in a light breeze.
+
+    private func smoke(_ context: inout GraphicsContext) {
+        // The wood stove's low glow on the right, as in his film.
+        glow(&context, at: CGPoint(x: w - 30, y: h * 0.9), radius: h * 0.7,
+             color: Color(red: 1, green: 0.5, blue: 0.18), opacity: 0.16 + 0.07 * flicker(2))
+        var haze = context
+        haze.addFilter(.blur(radius: 9))
+        let grey = Color(red: 0.74, green: 0.77, blue: 0.82)
+        for i in 0..<14 {
+            // Each wisp drifts left on the breeze and rises a little, swelling and fading as it goes.
+            let speed = 7 + noise(i, 1) * 8
+            let span = w + 120
+            let travel = wrap(time * speed + noise(i, 2) * span, span)
+            let life = travel / span
+            let x = w + 60 - travel
+            let y = h * (0.25 + noise(i, 3) * 0.75) - life * h * 0.35 + sin(time * 0.6 + Double(i)) * 4
+            let r = 12 + noise(i, 4) * 16 + life * 18
+            haze.opacity = (0.16 + noise(i, 5) * 0.14) * sin(Double.pi * life)
+            haze.fill(Path(ellipseIn: CGRect(x: x - r * 1.6, y: y - r, width: r * 3.2, height: r * 2)), with: .color(grey))
+        }
     }
 
     // MARK: The Cub: autumn leaves in the birch woods, and his lantern.

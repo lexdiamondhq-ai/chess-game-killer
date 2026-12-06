@@ -638,7 +638,7 @@ struct HomeAuroraView: View {
         let status: String = {
             if level == upNext.level { return card.status }
             if !isOpen { return "Locked" }
-            let place = "Rival \(level.rawValue + 1) of \(MatchController.Level.allCases.count)"
+            let place = "Rival \(level.place + 1) of \(MatchController.Level.allCases.count)"
             return ladder.beaten(rival) ? "\(place) · Beaten" : place
         }()
         return HomeAuroraNextRival(card: card, rival: rival, palette: palette, status: status, lockedBy: lockedBy,
@@ -1106,7 +1106,7 @@ struct HomeRivalFrame: View {
 
     /// Where the square starts down the 9:16 still, so it sits on the rider's face: the Ashen
     /// King sits low on his throne under the dragon.
-    private var top: CGFloat { rival.level == .grandmaster ? 0.2 : 0.07 }
+    private var top: CGFloat { rival.level == .grandmaster || rival.level == .novice ? 0.2 : 0.07 }
 
     var body: some View {
         let pad: CGFloat = side * 0.055

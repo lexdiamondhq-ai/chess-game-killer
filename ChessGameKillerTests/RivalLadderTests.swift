@@ -1,23 +1,36 @@
 import XCTest
 @testable import ChessGameKiller
 
-/// The rivals' hall: the Cub is always open, every other rival opens only once the rival before
+/// The rivals' hall: the Apprentice and the Cub are always open, every other rival opens only once the rival before
 /// it is beaten, and every rival has its film's media.
 final class RivalLadderTests: XCTestCase {
-    func testNewPlayerFacesOnlyTheCub() {
+    func testNewPlayerFacesTheApprenticeFirst() {
         let ladder = RivalLadder(beatenNames: [])
-        XCTAssertTrue(ladder.isOpen(.beginner))
+        XCTAssertTrue(ladder.isOpen(.novice))
+        XCTAssertTrue(ladder.isOpen(.beginner), "the Cub was open before the Apprentice came, and stays so")
         XCTAssertFalse(ladder.isOpen(.casual))
         XCTAssertFalse(ladder.isOpen(.club))
         XCTAssertFalse(ladder.isOpen(.expert))
         XCTAssertFalse(ladder.isOpen(.grandmaster))
+        XCTAssertEqual(ladder.current, .novice)
+    }
+
+    func testBeatingTheApprenticeSendsYouToTheCub() {
+        let ladder = RivalLadder(beatenNames: ["the apprentice"])
         XCTAssertEqual(ladder.current, .beginner)
+        XCTAssertFalse(ladder.isOpen(.casual), "the Hunter still waits for a win over the Cub")
+    }
+
+    func testSomeoneWhoClimbedPastTheApprenticeIsNeverSentBackToHim() {
+        XCTAssertEqual(RivalLadder(beatenNames: ["the cub"]).current, .casual)
+        XCTAssertEqual(RivalLadder(beatenNames: ["the hunter"], start: .casual).current, .club)
+        XCTAssertEqual(RivalLadder(beatenNames: [], start: .club).current, .club, "a welcome pick above him skips him too")
     }
 
     func testPremiumOpensEveryRival() throws {
         let ladder = RivalLadder(beatenNames: [], allOpen: true)
         for level in MatchController.Level.allCases { XCTAssertTrue(ladder.isOpen(level)) }
-        XCTAssertEqual(ladder.current, .beginner)
+        XCTAssertEqual(ladder.current, .novice)
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "RivalLadderPremium"))
         defaults.removePersistentDomain(forName: "RivalLadderPremium")
         XCTAssertFalse(RivalLadder(defaults: defaults).isOpen(.grandmaster))
@@ -115,7 +128,8 @@ final class RivalLadderTests: XCTestCase {
             }
             XCTAssertLessThan(film.beat, 8)
         }
-        XCTAssertNil(RivalFilm.of(.beginner).previous)
+        XCTAssertNil(RivalFilm.of(.novice).previous)
+        XCTAssertEqual(RivalFilm.of(.beginner).previous?.name, "The Apprentice")
         XCTAssertEqual(RivalFilm.of(.grandmaster).previous?.name, "The Lionheart")
     }
 

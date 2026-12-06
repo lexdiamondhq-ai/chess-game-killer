@@ -237,6 +237,7 @@ extension MatchController.Level {
     /// How much a game against this rival is worth to the army.
     var armyMultiplier: Double {
         switch self {
+        case .novice: return 0.75
         case .beginner: return 1
         case .casual: return 1.25
         case .club: return 1.5

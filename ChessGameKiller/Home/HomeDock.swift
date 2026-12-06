@@ -319,7 +319,7 @@ enum HomeShortcutKind: String, CaseIterable, Identifiable {
         case .online: return "Play someone at your level now"
         case .friend: return "Send a friend a game by link"
         case .newGame: return "Pick your side, clock and rival"
-        case .rivals: return "The five rivals, and the one to beat next"
+        case .rivals: return "The six rivals, and the one to beat next"
         case .games: return "Look back at the games you've played"
         case .trophies: return "Every rival you beat, your best wins and records"
         case .famous: return "Watch the great games while \(Coach.current.name) tells the story"

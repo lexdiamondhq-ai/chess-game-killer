@@ -23,7 +23,7 @@ GROUND = (10, 9, 8)
 GOLD = (226, 190, 120)
 
 # Dots per crowd: a few hundred real players stand behind each one.
-CROWDS = {"1000s": 230, "1200s": 330, "1600s": 470, "2000s": 620, "masters": 820}
+CROWDS = {"600s": 160, "1000s": 230, "1200s": 330, "1600s": 470, "2000s": 620, "masters": 820}
 
 
 def crowd(name, count):
