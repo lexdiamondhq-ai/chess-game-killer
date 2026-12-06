@@ -86,6 +86,23 @@ struct SculptedCamera: Equatable {
         return CGRect(x: xs.min()!, y: ys.min()!, width: xs.max()! - xs.min()!, height: ys.max()! - ys.min()!)
     }
 
+    /// The camera as a finale leaves it, leaned in on `point` from here: a little nearer, looking
+    /// mostly at it (`SculptedBoardScene` leans the real camera the same way).
+    func leaned(toward point: SIMD3<Float>) -> SculptedCamera {
+        let eye = self.eye + (point - self.eye) * 0.22
+        let target = self.target + (point - self.target) * 0.6
+        let offset = eye - target
+        let distance = max(simd_length(offset), 0.001)
+        var leaned = self
+        leaned.distance = distance
+        leaned.elevation = asin(min(max(offset.y / distance, -1), 1))
+        leaned.azimuth = atan2(offset.x, offset.z)
+        // `target` turns `focus` by the azimuth; turn the new target back.
+        let a = leaned.azimuth
+        leaned.focus = SIMD3(target.x * cos(a) - target.z * sin(a), target.y, target.x * sin(a) + target.z * cos(a))
+        return leaned
+    }
+
     // MARK: The board
 
     /// The center of a square on the board's surface.

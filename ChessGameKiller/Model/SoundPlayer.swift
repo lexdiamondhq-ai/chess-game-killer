@@ -34,10 +34,11 @@ enum GameSound: String, CaseIterable {
     case defeat
     /// A short video-game "level clear" theme, when a person wins.
     case victory
-    /// One deep bronze bell, struck as the board cracks open after a checkmate given to a
-    /// rival (`GoldenFinale`, Alex 2026-11-30). Made with ElevenLabs sound effects on fal,
-    /// pitched down and set to -16 LUFS like the other long cues.
-    case goldenBell = "golden-bell"
+    /// One long, low war horn as a mated king lands in the torchlight, on every checkmate
+    /// (`TorchFinale`, Alex 2026-12-06: "give me a new tone"). Made in code (a horn's
+    /// overtones on a low D with a stone hall's echo, see /mnt/project-files/checkmate-ending/
+    /// tones-synth.py) and set to -16 LUFS like the other long cues.
+    case checkmateHorn = "checkmate-horn"
     /// The chime as the app opens.
     case welcome
 
@@ -55,7 +56,7 @@ enum GameSound: String, CaseIterable {
         case .gameOver: return 0.6
         case .defeat: return 0.6
         case .victory: return 0.7
-        case .goldenBell: return 0.8
+        case .checkmateHorn: return 0.8
         case .welcome: return 0.4
         }
     }
@@ -63,7 +64,7 @@ enum GameSound: String, CaseIterable {
     /// The longer cues: the endings and the welcome. They fade out when something new begins.
     var isLong: Bool {
         switch self {
-        case .win, .gameOver, .defeat, .victory, .goldenBell, .welcome: return true
+        case .win, .gameOver, .defeat, .victory, .checkmateHorn, .welcome: return true
         case .move, .clockMove, .rivalMove, .rivalCapture, .select, .capture, .check, .castle: return false
         }
     }

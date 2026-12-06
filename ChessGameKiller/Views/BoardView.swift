@@ -36,6 +36,8 @@ struct BoardView: View {
     /// The ending the flat board shows now: set a beat after the game ends, once the last move
     /// has landed, and nil while a game is going.
     @State private var shownEnding: BoardEnding?
+    /// How close the flat board has come in on a mated king (`TorchFinale.zoom`); 1 otherwise.
+    @State private var torchZoom: CGFloat = 1
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var game: GameModel { match.game }
@@ -127,12 +129,25 @@ struct BoardView: View {
     /// both kings keep their feet). A new game stands the king back up.
     private func showEnding(_ ending: BoardEnding?, acted: Bool) {
         guard let ending else {
-            withAnimation(.easeOut(duration: 0.25)) { shownEnding = nil }
+            withAnimation(.easeOut(duration: 0.25)) {
+                shownEnding = nil
+                torchZoom = 1
+            }
             return
         }
         guard acted else {
             shownEnding = ending
             return
+        }
+        // A checkmate: the board closes in slowly on the king as he goes over.
+        if match.torchFinale != nil, !reduceMotion {
+            let start = match.finaleStart
+            let number = match.gameNumber
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(start))
+                guard match.gameNumber == number, match.ending == ending else { return }
+                withAnimation(.easeInOut(duration: TorchFinale.zoomTime)) { torchZoom = TorchFinale.zoom }
+            }
         }
         // A game decided off the board (a resignation, the clock) has no piece in the air.
         var landing: TimeInterval = 0
@@ -174,6 +189,11 @@ struct BoardView: View {
         // Falling pieces sit outside the clip, so one on the edge can fall past it.
         .overlay(alignment: .topLeading) { captures(size: sq).padding(inset) }
         .background { boardGlow(corner, size: sq) }
+        // A checkmate: the board closes in on the fallen king, cut to its own square while it
+        // does, and the torch lights him over it (`TorchFinale`).
+        .scaleEffect(torchZoom, anchor: torchAnchor(side: side, inset: inset, size: sq))
+        .clipShape(TorchZoomClip(on: torchZoom > 1.001))
+        .overlay(alignment: .topLeading) { torchFinale(side: side, inset: inset, size: sq) }
     }
 
     @ViewBuilder private var boardSurface: some View {
@@ -197,7 +217,6 @@ struct BoardView: View {
             checkCallout(size: sq)
                 // The fallen king says it all, as on the 3D board: no "Checkmate" over it.
                 .opacity(match.ending == nil ? 1 : 0)
-            goldenFinale(size: sq)
             // A flag that falls mid-promotion puts the pawn back; this just makes sure
             // the picker never outlives the game.
             if let promotion = game.pendingPromotion, !match.isOver {
@@ -217,17 +236,26 @@ struct BoardView: View {
         .frame(width: sq * 8, height: sq * 8)
     }
 
-    /// A checkmate given to a rival: gold light and cracks over the flat board (`GoldenFinale`).
-    @ViewBuilder private func goldenFinale(size sq: CGFloat) -> some View {
-        if let finale = match.goldenFinale {
+    /// A checkmate: the torch over the flat board, drawn outside its zoom so the words keep
+    /// their size (`TorchFinale`). The king is the zoom's anchor, so he stays where he was.
+    @ViewBuilder private func torchFinale(side: CGFloat, inset: CGFloat, size sq: CGFloat) -> some View {
+        if let finale = match.torchFinale {
             let flipped = flipped
-            GoldenFinaleLayer(finale: finale, delay: match.endingDelay, unit: sq, project: { point in
-                CGPoint(x: (flipped ? 8 - point.x : point.x) * sq, y: (flipped ? point.y : 8 - point.y) * sq)
+            TorchFinaleLayer(finale: finale, delay: match.finaleStart, unit: sq * TorchFinale.zoom, project: { point in
+                CGPoint(x: inset + (flipped ? 8 - point.x : point.x) * sq, y: inset + (flipped ? point.y : 8 - point.y) * sq)
             }, skip: { [match] in match.skipFinale() })
             .id(match.gameNumber)
-            .frame(width: sq * 8, height: sq * 8)
+            .frame(width: side, height: side)
             .transition(.opacity)
         }
+    }
+
+    /// Where the mated king's square sits on the flat board, 0 to 1 both ways: the zoom's anchor.
+    private func torchAnchor(side: CGFloat, inset: CGFloat, size sq: CGFloat) -> UnitPoint {
+        guard side > 0, let king = match.torchFinale?.king else { return .center }
+        let column = CGFloat(flipped ? 7 - king.fileIndex : king.fileIndex)
+        let row = CGFloat(flipped ? king.rankIndex : 7 - king.rankIndex)
+        return UnitPoint(x: (inset + (column + 0.5) * sq) / side, y: (inset + (row + 0.5) * sq) / side)
     }
 
     private func promotionPicker(color: Piece.Color, size sq: CGFloat) -> some View {
