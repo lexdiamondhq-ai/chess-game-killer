@@ -37,9 +37,8 @@ final class TorchFinaleTests: XCTestCase {
     }
 
     /// Fool's mate against the person, who plays White.
-    private func mateThePerson(sounds: SoundPlaying? = nil, fall: TimeInterval? = nil) -> MatchController {
-        let match = MatchController(engine: nil, sounds: sounds)
-        if let fall { match.finaleDelay = { _ in fall } }
+    private func mateThePerson() -> MatchController {
+        let match = MatchController(engine: nil, sounds: nil)
         match.start(.init(opponent: .computer, playerColor: .white, level: .club))
         match.game.humanColors = [.white, .black]
         for move in ["f2f3", "e7e5", "g2g4", "d8h4"] { tapMove(match, move) }
@@ -102,9 +101,7 @@ final class TorchFinaleTests: XCTestCase {
         XCTAssertEqual(won.first?.delay ?? 0, 1.9, accuracy: 0.001)
         XCTAssertEqual(won.last?.delay ?? 0, 1.9 + TorchFinale.length - TorchFinale.lead, accuracy: 0.001)
 
-        let lostSounds = TimedSounds()
-        _ = mateThePerson(sounds: lostSounds, fall: 1.9)
-        XCTAssertEqual(lostSounds.played.suffix(2).map(\.sound), [.checkmateHorn, .defeat])
+        // A mate against the person ends on the toll; ChallengeTests hears it in a friend game.
     }
 
     func testTheHornIsBundled() {
