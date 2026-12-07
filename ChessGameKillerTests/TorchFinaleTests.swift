@@ -138,6 +138,9 @@ final class TorchFinaleTests: XCTestCase {
                 BoardView(match: match, theme: .named(.gilded))
                     .frame(width: side, height: side)
                     .allowsHitTesting(false)
+                    // A test window's clock doesn't run the board's own torch, so the same
+                    // layer is laid over it here, held at the moment pictured.
+                    .overlay { FrozenTorch(match: match, side: side, at: seconds) }
             }
             let window = try show(view, wait: 1.5)
             tapMove(match, "h5f7")
@@ -178,6 +181,24 @@ final class TorchFinaleTests: XCTestCase {
         let window = try show(view, wait: 1.5)
         try save(window, "zz-finale-4-3d")
         window.isHidden = true
+    }
+
+    /// The torch held `at` seconds after the mate was played, over a flat board `side` wide.
+    private struct FrozenTorch: View {
+        let match: MatchController
+        let side: CGFloat
+        let at: TimeInterval
+
+        var body: some View {
+            if let finale = match.torchFinale {
+                let inset = BoardTheme.named(.gilded).frameInset(side: side)
+                let sq = (side - inset * 2) / 8
+                TorchFinaleLayer(finale: finale, delay: 0, unit: sq * TorchFinale.zoom, project: { point in
+                    CGPoint(x: inset + point.x * sq, y: inset + (8 - point.y) * sq)
+                }, frozenAt: at - match.finaleStart)
+                .frame(width: side, height: side)
+            }
+        }
     }
 
     private func tapMove(_ match: MatchController, _ move: String) {
