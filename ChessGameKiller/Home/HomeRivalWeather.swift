@@ -196,17 +196,18 @@ struct HomeRivalWeatherPainter {
 
     private func smoke(_ context: inout GraphicsContext) {
         var haze = context
-        haze.addFilter(.blur(radius: 5))
-        let grey = Color(red: 0.74, green: 0.77, blue: 0.82)
-        for i in 0..<12 {
+        haze.addFilter(.blur(radius: 6))
+        // Thick enough to see at a glance on the small Home picture (Alex, 2026-12-07: "make the smoke more apparent").
+        let grey = Color(red: 0.8, green: 0.82, blue: 0.86)
+        for i in 0..<18 {
             let speed = 3 + noise(i, 1) * 4
             let span = w + 60
             let travel = wrap(time * speed + noise(i, 2) * span, span)
             let life = travel / span
             let x = w + 30 - travel
-            let y = h * (0.2 + noise(i, 3) * 0.8) - life * h * 0.3 + sin(time * 0.6 + Double(i)) * 2
-            let r = 6 + noise(i, 4) * 8 + life * 9
-            haze.opacity = (0.2 + noise(i, 5) * 0.16) * sin(Double.pi * life)
+            let y = h * (0.15 + noise(i, 3) * 0.85) - life * h * 0.3 + sin(time * 0.6 + Double(i)) * 2
+            let r = 8 + noise(i, 4) * 10 + life * 12
+            haze.opacity = (0.32 + noise(i, 5) * 0.2) * sin(Double.pi * life)
             haze.fill(Path(ellipseIn: CGRect(x: x - r * 1.6, y: y - r, width: r * 3.2, height: r * 2)), with: .color(grey))
         }
     }

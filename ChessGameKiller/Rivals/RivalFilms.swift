@@ -56,7 +56,7 @@ struct RivalFilm {
         let rival = level.rival
         switch level {
         case .novice:
-            return RivalFilm(rival: rival, beat: 6.0, title: "By lantern light",
+            return RivalFilm(rival: rival, beat: 5.8, title: "By lantern light",
                              lore: "Writes down every move. Runs before the fight begins.")
         case .beginner:
             return RivalFilm(rival: rival, beat: 3.9, title: "Out of the birches",
