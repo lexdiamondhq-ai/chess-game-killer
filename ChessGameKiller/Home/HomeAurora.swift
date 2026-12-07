@@ -1105,8 +1105,14 @@ struct HomeRivalFrame: View {
     }
 
     /// Where the square starts down the 9:16 still, so it sits on the rider's face: the Ashen
-    /// King sits low on his throne under the dragon.
-    private var top: CGFloat { rival.level == .grandmaster || rival.level == .novice ? 0.2 : 0.07 }
+    /// King sits low on his throne under the dragon; the Apprentice's hood starts a little lower than a rider's.
+    private var top: CGFloat {
+        switch rival.level {
+        case .grandmaster: return 0.2
+        case .novice: return 0.12
+        default: return 0.07
+        }
+    }
 
     var body: some View {
         let pad: CGFloat = side * 0.055
