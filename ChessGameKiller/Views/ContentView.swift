@@ -140,8 +140,10 @@ struct ContentView: View {
     }
     /// Seconds from a game ending until its summary opens: once the ending has been seen on
     /// the board (the losing king is down, a draw's lights have settled), and one beat more.
-    /// A checkmate given to a rival holds the board a little longer for its gold finale.
-    private var summaryWait: TimeInterval { match.endingDelay + match.finaleLength + 0.7 }
+    /// A checkmate holds the board for its torchlight finale and opens the summary as it ends.
+    private var summaryWait: TimeInterval {
+        match.torchFinale == nil ? match.endingDelay + 0.7 : match.endingDelay + match.finaleLength + 0.15
+    }
 
     /// Starting a game now would cost the one in progress: the rival it is against, so the
     /// screens that start games can ask first.
@@ -359,7 +361,7 @@ struct ContentView: View {
                     setCoach(expanded: true)
                 }
             }
-            // Tapping past the gold finale opens the summary at once.
+            // Tapping past the torchlight finale opens the summary at once.
             .onChange(of: match.finaleSkipped) { _, skipped in
                 guard skipped, match.isOver, router.sheet != .newGame else { return }
                 setCoach(expanded: true)

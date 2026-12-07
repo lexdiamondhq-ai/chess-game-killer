@@ -74,7 +74,7 @@ final class WordBreakTests: XCTestCase {
     }
 
     /// The rivals' names in Settings-sized text are checked where they wrap; the Trophy Hall's
-    /// names are now carved one line each on the busts' stands (GoldenFinaleTests).
+    /// names are now carved one line each on the busts' stands (TrophyBustTests).
     func testTheCheckStillMeasuresWords() throws {
         try assertEveryWordFits(["Berserker", "Lionheart"], style: .caption2, weight: .semibold,
                                 upTo: .xxxLarge, shrink: 0.6, width: (narrowestPhone - 32 - 28 - 16) / 5,

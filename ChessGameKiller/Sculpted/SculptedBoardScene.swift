@@ -1296,7 +1296,8 @@ final class SculptedBoardScene {
 
     /// Where the camera ends up leaning in from `resting`: a little nearer, looking mostly at the point.
     private static func leaned(_ resting: SculptedCamera, toward point: SIMD3<Float>) -> (eye: SIMD3<Float>, target: SIMD3<Float>) {
-        (resting.eye + (point - resting.eye) * 0.22, resting.target + (point - resting.target) * 0.6)
+        let leaned = resting.leaned(toward: point)
+        return (leaned.eye, leaned.target)
     }
 
     /// The taken piece tips away from the attacker about the far edge of its foot,

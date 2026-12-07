@@ -1047,9 +1047,15 @@ final class OnlineGame {
         let game = match.game
         let landing = match.landingDelay(played)
         if game.isGameOver {
-            // Heard once it is seen, by the match's one clock for endings.
-            sounds.play(game.winner == nil ? .gameOver : game.winner == seat.color ? .victory : .defeat,
-                        after: match.endingDelay)
+            // Heard once it is seen, by the match's one clock for endings. A checkmate: the war
+            // horn as the king lands in the torchlight first (`TorchFinale`).
+            let ending: GameSound = game.winner == nil ? .gameOver : game.winner == seat.color ? .victory : .defeat
+            if match.torchFinale != nil {
+                sounds.play(.checkmateHorn, after: match.endingDelay)
+                sounds.play(ending, after: match.endingDelay + match.finaleLength)
+            } else {
+                sounds.play(ending, after: match.endingDelay)
+            }
         } else if played.givesCheck {
             sounds.play(.check, after: landing)
         } else if played.isCapture {

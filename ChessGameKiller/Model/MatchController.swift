@@ -306,27 +306,33 @@ final class MatchController {
     /// A draw reached on the board is seen one short beat after its last move has landed.
     static let drawBeat: TimeInterval = 0.35
 
-    /// The living board (Alex's pick A1, 2026-11-30): the person has just checkmated a rival,
-    /// so the board holds still for a gold finale before the summary (`GoldenFinale`). Nil for
-    /// any other ending, a game both seats tap out, or a game that was already over when opened.
-    var goldenFinale: GoldenFinale? {
-        guard endingIsLive, outcome == nil, setup.opponent == .computer, game.isCheckmate,
-              let winner = game.winner, isPlayers(winner), !game.humanColors.contains(winner.opposite),
-              let last = game.lastPlayed else { return nil }
-        return GoldenFinale(move: last, game: game)
+    /// The fallen king by torchlight (Alex's pick, 2026-12-06): every checkmate, won or lost,
+    /// with a rival, a friend or on one phone, holds the board for a short finale before the
+    /// summary (`TorchFinale`). Nil for any other ending, or a game already over when opened.
+    var torchFinale: TorchFinale? {
+        guard endingIsLive, outcome == nil, game.isCheckmate, let winner = game.winner else { return nil }
+        let loser = winner.opposite
+        guard let king = game.pieces.first(where: { $0.piece.kind == .king && $0.piece.color == loser }) else { return nil }
+        return TorchFinale(king: king.square, yours: isPlayers(loser) && game.humanColors.count < 2)
     }
 
-    /// Seconds the finale holds the board after the ending has been seen: 0 without one, or
-    /// once the person has tapped past it.
+    /// Seconds from the game ending until the finale starts: as the mated king goes over.
+    var finaleStart: TimeInterval {
+        max(0, endingDelay - TorchFinale.lead)
+    }
+
+    /// Seconds the finale holds the board after the ending has been seen (the king is down):
+    /// 0 without one, or once the person has tapped past it.
     var finaleLength: TimeInterval {
-        goldenFinale == nil || finaleSkipped ? 0 : GoldenFinale.length
+        guard torchFinale != nil, !finaleSkipped else { return 0 }
+        return max(0, TorchFinale.length - (endingDelay - finaleStart))
     }
 
     /// The person tapped past the finale: the summary opens now.
     private(set) var finaleSkipped = false
 
     func skipFinale() {
-        guard goldenFinale != nil else { return }
+        guard torchFinale != nil else { return }
         finaleSkipped = true
     }
 
@@ -783,18 +789,18 @@ final class MatchController {
 
     /// The victory theme when a person wins, a dark toll when they lose, a quiet chime for a draw.
     private func playEndSound(winner: Piece.Color?, after delay: TimeInterval = 0) {
-        // A mate given to a rival: a deep bell as the board cracks, and the victory theme as
-        // the summary opens (Alex, 2026-11-30: "deep bell sound yes").
-        if goldenFinale != nil {
-            sounds?.play(.goldenBell, after: delay + GoldenFinale.bellAt)
-            sounds?.play(.victory, after: delay + GoldenFinale.length)
-            return
-        }
         let sound: GameSound
         if let winner {
             sound = isPlayers(winner) ? .victory : .defeat
         } else {
             sound = .gameOver
+        }
+        // A checkmate: a war horn as the king lands in the torchlight, and the win or the toll
+        // as the summary opens (Alex, 2026-12-06: "give me a new tone").
+        if torchFinale != nil {
+            sounds?.play(.checkmateHorn, after: delay)
+            sounds?.play(sound, after: delay + finaleLength)
+            return
         }
         sounds?.play(sound, after: delay)
     }

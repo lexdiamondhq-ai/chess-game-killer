@@ -921,8 +921,10 @@ final class MatchControllerTests: XCTestCase {
         // Scholar's mate: 2. Bc4 Nc6 3. Qh5 Nf6 4. Qxf7#.
         for move in ["e7e5", "f1c4", "b8c6", "d1h5", "g8f6", "h5f7"] { tapMove(match, move) }
         XCTAssertTrue(match.game.isCheckmate)
-        XCTAssertEqual(sounds.played.suffix(2).map { $0.sound }, [.capture, .victory])
-        XCTAssertEqual(sounds.played.last?.delay, 1.9)
+        // A mate: the war horn as the king lands in the torchlight, the win as the summary opens.
+        XCTAssertEqual(sounds.played.suffix(3).map { $0.sound }, [.capture, .checkmateHorn, .victory])
+        XCTAssertEqual(sounds.played.suffix(2).first?.delay, 1.9)
+        XCTAssertEqual(sounds.played.last?.delay ?? 0, 1.9 + match.finaleLength, accuracy: 0.001)
     }
 
     // MARK: The ending on the board
@@ -1009,7 +1011,8 @@ final class MatchControllerTests: XCTestCase {
         match.startTapping()
         for move in ["f2f3", "e7e5", "g2g4", "d8h4"] { tapMove(match, move) }
         XCTAssertEqual(match.endingDelay, 1.9)
-        XCTAssertEqual(sounds.played.last?.delay, 1.9)
+        XCTAssertEqual(sounds.played.suffix(2).first?.sound, .checkmateHorn)
+        XCTAssertEqual(sounds.played.suffix(2).first?.delay, 1.9)
     }
 
     /// A game with a person that ends away from the board (they resigned, a clock ran out, a
