@@ -24,17 +24,20 @@ struct HomeAuroraGamesShelf: View {
     }
 
     var body: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: 8) {
-                ForEach(Self.shown(games)) { game in
-                    HomeAuroraGameChip(game: game, palette: palette) { open(game) }
-                }
+        // The chips sit two to a row inside the page's margins, all the same width, so every
+        // one is whole and none slides under the edge of the screen (Alex, 2026-12-07: "These
+        // boxes are overlapping": the old sideways strip left chips cut off at both edges).
+        // One game alone takes the whole row.
+        let shown = Self.shown(games)
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top),
+                            count: shown.count == 1 ? 1 : 2)
+        LazyVGrid(columns: columns, spacing: 8) {
+            ForEach(shown) { game in
+                HomeAuroraGameChip(game: game, palette: palette) { open(game) }
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 2)
         }
-        .scrollIndicators(.hidden)
-        .scrollClipDisabled()
+        .padding(.horizontal, 16)
+        .padding(.vertical, 2)
     }
 }
 
@@ -56,8 +59,10 @@ struct HomeAuroraGameChip: View {
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(palette.ink)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                     Text(game.status.words)
                         .font(.system(size: 11, weight: .semibold))
+                        .lineLimit(1)
                         .foregroundStyle(game.isYourMove ? Color(hex: 0x1A1307) : palette.ink2)
                         .padding(.horizontal, 8)
                         .frame(height: 19)
@@ -70,7 +75,7 @@ struct HomeAuroraGameChip: View {
                             }
                         }
                 }
-                .frame(maxWidth: 120, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.leading, 8)
             .padding(.trailing, 12)
