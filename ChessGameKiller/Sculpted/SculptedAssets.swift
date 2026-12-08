@@ -151,29 +151,50 @@ final class SculptedAssets {
     func calmSquares(_ name: String) -> UIImage? {
         if let made = calmCache[name] { return made }
         guard let image = UIImage(named: name), let cgImage = image.cgImage else { return nil }
-        // The average of each square: the picture drawn down to one pixel a square.
-        var pixels = [UInt8](repeating: 0, count: 8 * 8 * 4)
-        let averaged = pixels.withUnsafeMutableBytes { buffer -> CGImage? in
-            guard let context = CGContext(data: buffer.baseAddress, width: 8, height: 8, bitsPerComponent: 8,
-                                          bytesPerRow: 32, space: CGColorSpaceCreateDeviceRGB(),
-                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-            context.interpolationQuality = .high
-            context.draw(cgImage, in: CGRect(x: 0, y: 0, width: 8, height: 8))
-            return context.makeImage()
+        // The average of each square, from the middle of its cell in the picture drawn down to
+        // 8 pixels a square: drawn straight down to one pixel a square, Core Graphics blurs the
+        // squares into each other and the light and dark squares wash toward grey.
+        let side = 64, cell = side / 8
+        var pixels = [UInt8](repeating: 0, count: side * side * 4)
+        let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
+            guard let context = CGContext(data: buffer.baseAddress, width: side, height: side, bitsPerComponent: 8,
+                                          bytesPerRow: side * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            context.interpolationQuality = .medium
+            context.draw(cgImage, in: CGRect(x: 0, y: 0, width: side, height: side))
+            return true
         }
-        guard let averaged else { return nil }
+        guard drawn else { return nil }
+        // The bitmap's first row is the picture's top row.
+        var averages = [[UIColor]](repeating: [], count: 8)
+        for row in 0..<8 {
+            for column in 0..<8 {
+                var sum = SIMD3<Double>(repeating: 0)
+                var count = 0.0
+                for y in (row * cell + 2)..<(row * cell + cell - 2) {
+                    for x in (column * cell + 2)..<(column * cell + cell - 2) {
+                        let i = (y * side + x) * 4
+                        sum += SIMD3(Double(pixels[i]), Double(pixels[i + 1]), Double(pixels[i + 2])) / 255
+                        count += 1
+                    }
+                }
+                let mean = sum / count
+                averages[row].append(UIColor(red: mean.x, green: mean.y, blue: mean.z, alpha: 1))
+            }
+        }
         let format = UIGraphicsImageRendererFormat()
         format.scale = image.scale
         format.opaque = true
+        let square = CGSize(width: image.size.width / 8, height: image.size.height / 8)
         let made = UIGraphicsImageRenderer(size: image.size, format: format).image { renderer in
             image.draw(at: .zero)
-            let context = renderer.cgContext
-            context.interpolationQuality = .none
-            context.setAlpha(Self.calmVeins)
-            // UIKit's context is flipped: draw the averages upright over the squares.
-            context.translateBy(x: 0, y: image.size.height)
-            context.scaleBy(x: 1, y: -1)
-            context.draw(averaged, in: CGRect(origin: .zero, size: image.size))
+            for row in 0..<8 {
+                for column in 0..<8 {
+                    averages[row][column].withAlphaComponent(Self.calmVeins).setFill()
+                    renderer.fill(CGRect(x: CGFloat(column) * square.width, y: CGFloat(row) * square.height,
+                                         width: square.width, height: square.height), blendMode: .normal)
+                }
+            }
         }
         calmCache[name] = made
         return made
