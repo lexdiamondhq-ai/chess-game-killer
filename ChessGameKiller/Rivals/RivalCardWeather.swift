@@ -125,7 +125,7 @@ private struct WeatherPainter {
         let grey = Color(red: 0.8, green: 0.82, blue: 0.86)
         for i in 0..<20 {
             // Each wisp drifts left on the breeze and rises a little, swelling and fading as it goes.
-            let speed = 7 + noise(i, 1) * 8
+            let speed = 20 + noise(i, 1) * 18  // crosses the card in about 12 s, so it reads as moving
             let span = w + 120
             let travel = wrap(time * speed + noise(i, 2) * span, span)
             let life = travel / span
