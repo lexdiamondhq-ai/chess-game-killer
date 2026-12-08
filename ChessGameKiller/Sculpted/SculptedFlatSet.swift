@@ -17,8 +17,27 @@ import simd
 /// Sizes are in squares, the piece's square at the origin, y up, the top of the piece toward -z
 /// (away from White), like the carved sets.
 enum SculptedFlatSet {
-    /// How far across a square the pictures reach: the 45-unit box the pieces are drawn in.
+    /// How far across a square the pictures reach on the small still boards (CutoutStillBoard):
+    /// the 45-unit box the pieces are drawn in.
     static let span: CGFloat = 0.92
+
+    /// How much bigger each piece is drawn on the game board than on the still boards (Alex's
+    /// pick C, 2026-12-07: the pieces filled only about two thirds of a square and the board
+    /// felt small next to other apps). Each grows as far as its bold picture can without leaving
+    /// its square: the queen and king are the widest, so they grow least.
+    static func growth(of kind: Piece.Kind) -> CGFloat {
+        switch kind {
+        case .king: return 1.13
+        case .queen: return 1.10
+        case .rook, .knight: return 1.22
+        case .bishop, .pawn: return 1.19
+        }
+    }
+
+    /// How far across a square a piece's pictures reach on the game board.
+    static func boardSpan(of kind: Piece.Kind) -> CGFloat {
+        span * growth(of: kind)
+    }
 
     /// How high the shape hovers over the stone.
     static let hover: Float = 0.05
@@ -26,16 +45,16 @@ enum SculptedFlatSet {
     /// Where the shadow falls from under the shape: toward the player's right and toward them.
     static let shadowOffset = SIMD2<Float>(0.075, 0.1)
 
-    /// How far each shape reaches from its square's center, gold edge and all, read off its
-    /// picture at `span`.
+    /// How far each shape reaches from its square's center on the game board, bold edge and
+    /// all, read off its bold picture at `boardSpan`.
     static func half(of kind: Piece.Kind) -> Float {
         switch kind {
-        case .king: return 0.376
-        case .queen: return 0.403
-        case .rook: return 0.363
-        case .bishop: return 0.372
-        case .knight: return 0.363
-        case .pawn: return 0.372
+        case .king: return 0.445
+        case .queen: return 0.463
+        case .rook: return 0.465
+        case .bishop: return 0.465
+        case .knight: return 0.465
+        case .pawn: return 0.465
         }
     }
 
@@ -45,9 +64,15 @@ enum SculptedFlatSet {
         (half(of: kind), hover)
     }
 
-    /// The shape's picture's name in the asset catalog.
+    /// The shape's picture's name in the asset catalog, as the still boards draw it.
     static func pictureName(_ kind: Piece.Kind, color: Piece.Color) -> String {
         "cutout-\(color == .white ? "w" : "b")\(kind.letter)"
+    }
+
+    /// The game board's picture: the same shape with a thicker edge, dark ink round White and
+    /// gold round Black (scripts/sculpted/flat/bolder.py), so it stands out on the marble.
+    static func boardPictureName(_ kind: Piece.Kind, color: Piece.Color) -> String {
+        "cutout-bold-\(color == .white ? "w" : "b")\(kind.letter)"
     }
 
     /// The shadow's picture's name: one for both colors.
@@ -58,14 +83,16 @@ enum SculptedFlatSet {
     static func makePiece(_ kind: Piece.Kind, color: Piece.Color, look: SculptedLook) -> SCNNode {
         let node = SCNNode()
 
-        let shadow = SCNNode(geometry: SCNPlane(width: span, height: span))
+        let width = boardSpan(of: kind)
+        let grown = Float(growth(of: kind))
+        let shadow = SCNNode(geometry: SCNPlane(width: width, height: width))
         shadow.geometry?.materials = [shadowMaterial(kind)]
         shadow.eulerAngles.x = -.pi / 2
-        shadow.position = SCNVector3(shadowOffset.x, 0.0018, shadowOffset.y)
+        shadow.position = SCNVector3(shadowOffset.x * grown, 0.0018, shadowOffset.y * grown)
         // With the contact shadows: under the board's marks and every piece.
         shadow.renderingOrder = 5
 
-        let shape = SCNNode(geometry: SCNPlane(width: span, height: span))
+        let shape = SCNNode(geometry: SCNPlane(width: width, height: width))
         // Its own copy of the picture's material: a board dims its pieces for a game's ending
         // (`dim`), and the same pieces on another board must not follow.
         let material = picture(kind, color: color, look: look)
@@ -101,7 +128,8 @@ enum SculptedFlatSet {
         _output.color = float4(float3(1.0, 0.84, 0.47) * _output.color.a, _output.color.a);
 
         """]
-        let width = span * HintSpotlight.haloScaleFlat
+        let drawn = (shape.geometry as? SCNPlane)?.width ?? span
+        let width = drawn * HintSpotlight.haloScaleFlat
         let gold = SCNNode(geometry: SCNPlane(width: width, height: width))
         gold.geometry?.materials = [material]
         gold.eulerAngles.x = -.pi / 2
@@ -145,7 +173,7 @@ enum SculptedFlatSet {
     private static var shadows: [Piece.Kind: SCNMaterial] = [:]
 
     private static func picture(_ kind: Piece.Kind, color: Piece.Color, look: SculptedLook) -> SCNMaterial {
-        let name = pictureName(kind, color: color)
+        let name = boardPictureName(kind, color: color)
         let key = "\(look.name)-\(name)"
         if let made = pictures[key] { return made }
         let material = SCNMaterial()

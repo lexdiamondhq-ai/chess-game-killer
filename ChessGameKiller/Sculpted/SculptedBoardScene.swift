@@ -1174,7 +1174,32 @@ final class SculptedBoardScene {
         litFromAbove = framing.lying
         scene.lightingEnvironment.contents = assets.environment(look, above: litFromAbove)
         inlay?.emission.contents = litFromAbove ? SculptedFlatSet.glow(look) : inlayGlow
+        // The walnut slab keeps its wood; the stone calms its veins from above.
+        if !(state?.walnutSlab == true && look.squares == SculptedLook.gilded.squares) {
+            squaresNode?.geometry?.materials = [stoneMaterial()]
+        }
+        styleLabels()
         applyPresence()
+    }
+
+    /// The stone squares for the framing: seen from above, on the flat game board, the veins are
+    /// softer so the pieces stand out (Alex's pick C, 2026-12-07); tilted, the marble as baked.
+    private func stoneMaterial() -> SCNMaterial {
+        assets.squaresMaterial(look, calm: litFromAbove)
+    }
+
+    /// How big and how strong the files and ranks are drawn from above: smaller and fainter
+    /// than tilted, so the eye goes to the pieces (Alex's pick C, 2026-12-07).
+    static let flatLabelScale: Float = 0.72
+    static let flatLabelAlpha: CGFloat = 0.5
+    static let labelAlpha: CGFloat = 0.95
+
+    /// Sizes the files and ranks for the framing.
+    private func styleLabels() {
+        for label in labelsNode.childNodes {
+            label.simdScale = SIMD3(repeating: litFromAbove ? Self.flatLabelScale : 1)
+            label.geometry?.firstMaterial?.transparency = litFromAbove ? Self.flatLabelAlpha : Self.labelAlpha
+        }
     }
 
     // MARK: Someone at the table
@@ -2084,7 +2109,7 @@ final class SculptedBoardScene {
     private func buildBoard() {
         let board = SCNNode()
         let squares = SCNNode(geometry: SCNPlane(width: 8, height: 8))
-        squares.geometry?.materials = [assets.squaresMaterial(look)]
+        squares.geometry?.materials = [stoneMaterial()]
         squares.simdOrientation = Self.flat
         squaresNode = squares
         board.addChildNode(squares)
@@ -2167,7 +2192,7 @@ final class SculptedBoardScene {
             keyLight?.shadowColor = UIColor(red: 0.18, green: 0.12, blue: 0.07, alpha: 0.26)
             scene.lightingEnvironment.intensity = max(look.environment, 0.85) * (1 - 0.45 * hush)
         } else {
-            squaresNode?.geometry?.materials = [assets.squaresMaterial(look)]
+            squaresNode?.geometry?.materials = [stoneMaterial()]
             if let spot = look.spot {
                 keyLight?.type = .spot
                 keyLight?.spotInnerAngle = spot.inner
@@ -2192,6 +2217,7 @@ final class SculptedBoardScene {
         for label in Self.labelPlacements(flipped: flipped) {
             addLabel(label.text, at: label.position, onLightSquare: (label.square.fileIndex + label.square.rankIndex) % 2 == 1, orientation: turn)
         }
+        styleLabels()
     }
 
     /// Lying on the squares, the tops of the letters toward the far side of the board.
@@ -2227,7 +2253,7 @@ final class SculptedBoardScene {
     /// squares' on a dark one. Settings, Coordinates, takes them all away.
     private func addLabel(_ text: String, at position: SIMD3<Float>, onLightSquare: Bool, orientation: simd_quatf) {
         let inks = Self.labelInks(squares: look.squares)
-        let node = SCNNode(geometry: Self.mark(size: 0.26, color: onLightSquare ? inks.onLight : inks.onDark, alpha: 0.95,
+        let node = SCNNode(geometry: Self.mark(size: 0.26, color: onLightSquare ? inks.onLight : inks.onDark, alpha: Self.labelAlpha,
                                                mask: MarkImages.label(text)))
         node.simdPosition = position
         node.simdOrientation = orientation

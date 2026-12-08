@@ -225,15 +225,44 @@ final class SculptedBoardTests: XCTestCase {
     func testEveryCutOutHasItsPictureAndShadow() throws {
         for color in [Piece.Color.white, .black] {
             for kind in [Piece.Kind.king, .queen, .rook, .bishop, .knight, .pawn] {
-                let name = SculptedFlatSet.pictureName(kind, color: color)
+                // The still boards' thin picture is still there.
+                let still = SculptedFlatSet.pictureName(kind, color: color)
+                XCTAssertNotNil(UIImage(named: still), "\(still) is missing")
+                let name = SculptedFlatSet.boardPictureName(kind, color: color)
                 let picture = try XCTUnwrap(UIImage(named: name)?.cgImage, "\(name) is missing")
                 XCTAssertNotNil(UIImage(named: SculptedFlatSet.shadowName(kind)), "\(kind)'s shadow is missing")
                 XCTAssertEqual(picture.width, picture.height, name)
-                let reach = Self.opaqueReach(picture) * Double(SculptedFlatSet.span)
+                let reach = Self.opaqueReach(picture) * Double(SculptedFlatSet.boardSpan(of: kind))
                 XCTAssertLessThanOrEqual(reach, Double(SculptedFlatSet.half(of: kind)) + 0.005, name)
                 XCTAssertGreaterThan(reach, Double(SculptedFlatSet.half(of: kind)) - 0.03, "\(name) is smaller than stated")
-                XCTAssertLessThan(Double(SculptedFlatSet.half(of: kind)), 0.42, "\(name) crowds its square")
+                XCTAssertLessThan(Double(SculptedFlatSet.half(of: kind)), 0.47, "\(name) crowds its square")
             }
+        }
+    }
+
+    /// The flat game board's calm squares: the same size as the marble, with the veins softened
+    /// toward each square's own color, for every look (Alex's pick C, 2026-12-07).
+    func testEveryLookHasCalmSquares() throws {
+        for look in SculptedLook.all {
+            let baked = try XCTUnwrap(UIImage(named: look.squares), look.name)
+            let calm = try XCTUnwrap(SculptedAssets.shared.calmSquares(look.squares), look.name)
+            XCTAssertEqual(calm.size, baked.size, look.name)
+            func contrast(_ image: UIImage) throws -> Float {
+                let averages = try XCTUnwrap(image.cgImage.flatMap { SculptedBoardScene.squareAverages($0) }, look.name)
+                return SculptedBoardScene.luminance(averages.light) - SculptedBoardScene.luminance(averages.dark)
+            }
+            // The light and dark squares stay as far apart: only the veins inside them calm down.
+            XCTAssertEqual(try contrast(calm), try contrast(baked), accuracy: 0.05, look.name)
+        }
+    }
+
+    /// The game board's cut-outs are bigger than the still boards' and stay inside their squares.
+    func testGameBoardCutOutsAreBigger() {
+        for kind in [Piece.Kind.king, .queen, .rook, .bishop, .knight, .pawn] {
+            XCTAssertGreaterThan(SculptedFlatSet.boardSpan(of: kind), SculptedFlatSet.span * 1.05, "\(kind)")
+            let piece = SculptedFlatSet.makePiece(kind, color: .white, look: .gilded)
+            let plane = piece.childNodes[1].geometry as? SCNPlane
+            XCTAssertEqual(plane?.width ?? 0, SculptedFlatSet.boardSpan(of: kind), accuracy: 0.0001, "\(kind)")
         }
     }
 
