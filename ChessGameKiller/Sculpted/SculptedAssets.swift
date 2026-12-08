@@ -129,13 +129,54 @@ final class SculptedAssets {
         return made
     }
 
-    /// The stone squares: the baked marble with a polished coat.
-    func squaresMaterial(_ look: SculptedLook) -> SCNMaterial {
+    /// The stone squares: the baked marble with a polished coat. `calm` softens the veins, for
+    /// the flat game board, where they fought the pieces for the eye (Alex's pick C, 2026-12-07).
+    func squaresMaterial(_ look: SculptedLook, calm: Bool = false) -> SCNMaterial {
         let material = Self.pbr(.white, roughness: look.stoneRoughness, coat: look.stoneCoat, coatRoughness: 0.05)
-        material.diffuse.contents = UIImage(named: look.squares) ?? UIColor(white: 0.45, alpha: 1)
+        let picture = calm ? calmSquares(look.squares) : UIImage(named: look.squares)
+        material.diffuse.contents = picture ?? UIColor(white: 0.45, alpha: 1)
         material.diffuse.mipFilter = .linear
         material.diffuse.maxAnisotropy = 8
         return material
+    }
+
+    /// How far the calm squares lean toward each square's own even color: a little under half,
+    /// so the veins stay, only quieter.
+    static let calmVeins: CGFloat = 0.45
+
+    private var calmCache: [String: UIImage] = [:]
+
+    /// The squares' picture with its veins softened: each square drawn over with its own average
+    /// color at `calmVeins`, so the marble stays marble but stops competing with the pieces.
+    func calmSquares(_ name: String) -> UIImage? {
+        if let made = calmCache[name] { return made }
+        guard let image = UIImage(named: name), let cgImage = image.cgImage else { return nil }
+        // The average of each square: the picture drawn down to one pixel a square.
+        var pixels = [UInt8](repeating: 0, count: 8 * 8 * 4)
+        let averaged = pixels.withUnsafeMutableBytes { buffer -> CGImage? in
+            guard let context = CGContext(data: buffer.baseAddress, width: 8, height: 8, bitsPerComponent: 8,
+                                          bytesPerRow: 32, space: CGColorSpaceCreateDeviceRGB(),
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+            context.interpolationQuality = .high
+            context.draw(cgImage, in: CGRect(x: 0, y: 0, width: 8, height: 8))
+            return context.makeImage()
+        }
+        guard let averaged else { return nil }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = image.scale
+        format.opaque = true
+        let made = UIGraphicsImageRenderer(size: image.size, format: format).image { renderer in
+            image.draw(at: .zero)
+            let context = renderer.cgContext
+            context.interpolationQuality = .none
+            context.setAlpha(Self.calmVeins)
+            // UIKit's context is flipped: draw the averages upright over the squares.
+            context.translateBy(x: 0, y: image.size.height)
+            context.scaleBy(x: 1, y: -1)
+            context.draw(averaged, in: CGRect(origin: .zero, size: image.size))
+        }
+        calmCache[name] = made
+        return made
     }
 
     /// Hand-rubbed American walnut & warm sunlit ivory-maple inlaid wood squares for the
