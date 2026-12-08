@@ -488,22 +488,21 @@ struct HomeAuroraView: View {
                 .padding(.horizontal, 16)
                 .padding(.top, 14)
             }
-            // Play a friend, always in sight under the gold bar (Alex, 2026-11-20: "How do I
-            // start a game? I thought it was on the homepage"; picked A, a slim row with your
-            // friends' faces, a tap on a face sending them a game at once).
-            if let friend = actions.friend {
+            // When games with people are under way, the Unified Friends Atelier merges
+            // Play a friend ("Invite") and Your games into one Smoked Liquid Glass card
+            // (Alex, 2026-12-07). With zero active games, the slim Play a friend row stands alone.
+            let hasPeopleGames = !HomeAuroraGamesShelf.shown(info.games).isEmpty
+            let topGap: CGFloat = HomeAuroraQuickBar.mode(games: info.games) == nil ? 14 : 10
+            if hasPeopleGames {
+                HomeAuroraGamesShelf(games: info.games, people: info.people, palette: palette,
+                                     open: actions.open, invite: actions.friend)
+                    .padding(.horizontal, 16)
+                    .padding(.top, topGap)
+            } else if let friend = actions.friend {
                 HomeAuroraFriendRow(people: info.people, palette: palette, open: friend,
                                     challenge: actions.challengeFriend)
                     .padding(.horizontal, 16)
-                    .padding(.top, HomeAuroraQuickBar.mode(games: info.games) == nil ? 14 : 10)
-            }
-            // Your games with people, a slim shelf of chips under Play a friend so they are in
-            // sight without scrolling (Alex, 2026-12-05: "make it easier for me to know and see my
-            // next games on the Home Screen"; picked A). Only while a game with a person is going.
-            if !HomeAuroraGamesShelf.shown(info.games).isEmpty {
-                HomeAuroraSection(title: "Your games", palette: palette,
-                                  note: HomeAuroraGamesShelf.note(info.games))
-                HomeAuroraGamesShelf(games: info.games, palette: palette, open: actions.open)
+                    .padding(.top, topGap)
             }
             // The Face a rival coins are gone: the rival you're on stands big in the Next game
             // card instead (Alex, 2026-11-08). No All rivals link in the corner (Alex,
@@ -533,6 +532,7 @@ struct HomeAuroraView: View {
         .animation(.snappy(duration: 0.3), value: info.dna != nil)
         .animation(.snappy(duration: 0.3), value: info.finest != nil)
         .animation(.snappy(duration: 0.3), value: HomeAuroraQuickBar.mode(games: info.games) != nil)
+        .animation(.snappy(duration: 0.3), value: !HomeAuroraGamesShelf.shown(info.games).isEmpty)
         .padding(.bottom, 120)
         .frame(maxWidth: .infinity)
         .background {

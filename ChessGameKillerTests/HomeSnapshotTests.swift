@@ -280,7 +280,11 @@ final class HomeSnapshotTests: XCTestCase {
         let records = [FriendGame.sample(yourMove, seat: .white), FriendGame.sample(theirMove, seat: .white),
                        FriendGame.sample(online, seat: .black), FriendGame.sample(waiting, seat: .white)]
         let center = ChallengeCenter(api: api, store: ChallengeStore(games: records), sounds: nil)
-        // The Your games shelf, in sight before any scroll (Alex, 2026-12-05, picked A).
+        // The Unified Friends Atelier, in sight before any scroll (2-game and 4-game states).
+        let twoCenter = ChallengeCenter(api: api, store: ChallengeStore(games: Array(records.prefix(2))), sounds: nil)
+        let twoShelf = try show(HomeSample.home(theme: .gilded).environment(twoCenter))
+        try save(twoShelf, "zz-home-games-atelier-two")
+        twoShelf.isHidden = true
         for (look, name) in [(BoardTheme.ID.gilded, "zz-home-games-shelf"), (.midnight, "zz-home-games-shelf-night")] {
             let shelf = try show(HomeSample.home(theme: look).environment(center))
             try save(shelf, name)
@@ -425,8 +429,37 @@ final class HomeSnapshotTests: XCTestCase {
         let all = HomeCurrentGame.list(computerTurn, fen: start, friends: [theirs, yours, alsoYours])
         XCTAssertEqual(HomeAuroraGamesShelf.shown(all).map(\.id), ["CCCCCC", "EEEEEE", "AAAAAA"])
         XCTAssertEqual(HomeAuroraGamesShelf.note(all), "2 waiting on you")
+        XCTAssertEqual(HomeAuroraGamesShelf.subtitle(all), "2 waiting on you · 3 active")
         let onlyTheirs = HomeCurrentGame.list(computerTurn, fen: start, friends: [theirs])
         XCTAssertEqual(HomeAuroraGamesShelf.note(onlyTheirs), "Their move")
+        XCTAssertEqual(HomeAuroraGamesShelf.subtitle(onlyTheirs), "1 active match")
+
+        // Overflow cap at 3 rows and clean Atelier formatting helpers.
+        let fourth = FriendGame.sample(.sample(code: "DDDDDD", status: .waiting,
+                                              clock: FriendClock(initial: 180, increment: 2), now: now), seat: .white)
+        let fourGames = HomeCurrentGame.list(computerTurn, fen: start, friends: [theirs, yours, alsoYours, fourth])
+        XCTAssertEqual(HomeAuroraGamesShelf.collapsedLimit, 3)
+        XCTAssertEqual(HomeAuroraGamesShelf.hiddenCount(fourGames), 1)
+        XCTAssertEqual(HomeAuroraGamesShelf.visible(fourGames, expanded: false).map(\.id),
+                       ["CCCCCC", "EEEEEE", "AAAAAA"])
+        XCTAssertEqual(HomeAuroraGamesShelf.visible(fourGames, expanded: true).map(\.id),
+                       ["CCCCCC", "EEEEEE", "AAAAAA", "DDDDDD"])
+
+        let chris = FriendGame.sample(.sample(code: "CHRIS1", moves: ["e2e4", "c7c5"], black: "Chris", now: now),
+                                      seat: .white)
+        let chrisCurrent = HomeCurrentGame.friend(chris)
+        XCTAssertEqual(HomeAuroraGamesShelf.displayName(for: chrisCurrent), "Chris")
+        XCTAssertEqual(HomeAuroraGamesShelf.rowMeta(for: chrisCurrent), "Move 2 · 10+0")
+        let waitingCurrent = HomeCurrentGame.friend(fourth)
+        XCTAssertEqual(HomeAuroraGamesShelf.displayName(for: waitingCurrent), "Open challenge")
+        XCTAssertEqual(HomeAuroraGamesShelf.rowMeta(for: waitingCurrent), "Link sent · 3+2")
+        var ratedState = FriendGameState.sample(code: "ONLINE", moves: ["e2e4", "e7e5"],
+                                                clock: FriendClock(initial: 180, increment: 2),
+                                                white: "Maya", black: "Alex", now: now)
+        ratedState.rated = true
+        ratedState.ratings = .init(white: .init(rating: 1342), black: .init(rating: 1262))
+        let onlineCurrent = HomeCurrentGame.friend(FriendGame.sample(ratedState, seat: .black))
+        XCTAssertEqual(HomeAuroraGamesShelf.rowMeta(for: onlineCurrent), "Online · 1342 · Move 2")
     }
 
     /// The game against the computer is listed with the rest, so Your move shows even when it is
