@@ -119,20 +119,20 @@ private struct WeatherPainter {
     private func smoke(_ context: inout GraphicsContext) {
         // The wood stove's low glow on the right, as in his film.
         glow(&context, at: CGPoint(x: w - 30, y: h * 0.9), radius: h * 0.7,
-             color: Color(red: 1, green: 0.5, blue: 0.18), opacity: 0.16 + 0.07 * flicker(2))
+             color: Color(red: 1, green: 0.5, blue: 0.18), opacity: 0.24 + 0.08 * flicker(2))
         var haze = context
         haze.addFilter(.blur(radius: 9))
-        let grey = Color(red: 0.74, green: 0.77, blue: 0.82)
-        for i in 0..<14 {
+        let grey = Color(red: 0.8, green: 0.82, blue: 0.86)
+        for i in 0..<20 {
             // Each wisp drifts left on the breeze and rises a little, swelling and fading as it goes.
-            let speed = 7 + noise(i, 1) * 8
+            let speed = 20 + noise(i, 1) * 18  // crosses the card in about 12 s, so it reads as moving
             let span = w + 120
             let travel = wrap(time * speed + noise(i, 2) * span, span)
             let life = travel / span
             let x = w + 60 - travel
             let y = h * (0.25 + noise(i, 3) * 0.75) - life * h * 0.35 + sin(time * 0.6 + Double(i)) * 4
-            let r = 12 + noise(i, 4) * 16 + life * 18
-            haze.opacity = (0.16 + noise(i, 5) * 0.14) * sin(Double.pi * life)
+            let r = 14 + noise(i, 4) * 18 + life * 22
+            haze.opacity = (0.26 + noise(i, 5) * 0.18) * sin(Double.pi * life)
             haze.fill(Path(ellipseIn: CGRect(x: x - r * 1.6, y: y - r, width: r * 3.2, height: r * 2)), with: .color(grey))
         }
     }

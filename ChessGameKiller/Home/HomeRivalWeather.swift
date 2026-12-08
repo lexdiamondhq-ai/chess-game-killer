@@ -196,18 +196,32 @@ struct HomeRivalWeatherPainter {
 
     private func smoke(_ context: inout GraphicsContext) {
         var haze = context
-        haze.addFilter(.blur(radius: 5))
-        let grey = Color(red: 0.74, green: 0.77, blue: 0.82)
-        for i in 0..<12 {
-            let speed = 3 + noise(i, 1) * 4
+        haze.addFilter(.blur(radius: 3))
+        // Quick enough to read as moving on the small Home picture (Alex, 2026-12-07: "Why is the
+        // smoke not moving?"): a wisp crosses in about 10 s, not 25.
+        let grey = Color(red: 0.82, green: 0.84, blue: 0.88)
+        for i in 0..<16 {
+            let speed = 10 + noise(i, 1) * 10
             let span = w + 60
             let travel = wrap(time * speed + noise(i, 2) * span, span)
             let life = travel / span
             let x = w + 30 - travel
-            let y = h * (0.2 + noise(i, 3) * 0.8) - life * h * 0.3 + sin(time * 0.6 + Double(i)) * 2
-            let r = 6 + noise(i, 4) * 8 + life * 9
-            haze.opacity = (0.2 + noise(i, 5) * 0.16) * sin(Double.pi * life)
-            haze.fill(Path(ellipseIn: CGRect(x: x - r * 1.6, y: y - r, width: r * 3.2, height: r * 2)), with: .color(grey))
+            let y = h * (0.1 + noise(i, 3) * 0.8) - life * h * 0.45 + sin(time * 0.9 + Double(i)) * 3
+            let r = 5 + noise(i, 4) * 6 + life * 10
+            haze.opacity = (0.4 + noise(i, 5) * 0.25) * sin(Double.pi * life)
+            haze.fill(Path(ellipseIn: CGRect(x: x - r * 1.8, y: y - r, width: r * 3.6, height: r * 2)), with: .color(grey))
+        }
+        // A trail of puffs rising from his lantern, low on the right, swaying as it thins.
+        for i in 0..<10 {
+            let speed = 12 + noise(i, 7) * 6
+            let span: Double = 80
+            let travel = wrap(time * speed + noise(i, 8) * span, span)
+            let life = travel / span
+            let x = 91 + sin(time * 1.3 + Double(i) * 0.8) * 6 * life - life * 10
+            let y = 72 - travel
+            let r = 2.5 + life * 9
+            haze.opacity = 0.7 * (1 - life) * min(1, life * 6)
+            haze.fill(Path(ellipseIn: CGRect(x: x - r * 0.9, y: y - r * 1.3, width: r * 1.8, height: r * 2.6)), with: .color(grey))
         }
     }
 
