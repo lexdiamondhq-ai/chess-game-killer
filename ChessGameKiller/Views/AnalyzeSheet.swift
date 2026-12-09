@@ -225,6 +225,7 @@ extension AnalyzeSheet {
                 // A saved game: its moves to step through, from the player's side of the board.
                 AnalysisView(draft: session.analyzed, theme: theme, engine: engine, model: session.analysis,
                              rival: rival, clock: clock, forfeits: forfeits,
+                             onSwitchTurn: { session.switchTurn(of: $0, flipped: $1) },
                              title: "vs \(game.opponentShown)", startFlipped: !game.playerIsWhite) { draft in
                     onPlay(draft)
                     dismiss()
@@ -236,8 +237,8 @@ extension AnalyzeSheet {
                              rival: rival, clock: clock, forfeits: forfeits,
                              photo: session.photo, photoDoubts: session.photoDoubts,
                              onEditPieces: { session.editPieces($0) },
-                             onSwitchTurn: { session.switchTurn(of: $0) },
-                             photoButtons: photoButtons) { draft in
+                             onSwitchTurn: { session.switchTurn(of: $0, flipped: $1) },
+                             photoButtons: photoButtons, startFlipped: session.keptFlip) { draft in
                     onPlay(draft)
                     dismiss()
                 }
@@ -649,8 +650,9 @@ struct AnalysisView: View {
     var photoDoubts: String?
     /// Opens the editor on the board's pieces, to fix one the reader got wrong. Offered with the photo.
     var onEditPieces: ((PositionDraft) -> Void)?
-    /// Gives the board's position to the other side to move, for a fresh analysis.
-    var onSwitchTurn: ((PositionDraft) -> Void)?
+    /// Gives the board's position to the other side to move, for a fresh analysis; also passes
+    /// whether the board is turned round now, so it stays that way.
+    var onSwitchTurn: ((PositionDraft, Bool) -> Void)?
     /// Take a photo and Upload a photo, for a new board, when the analyzer offers them.
     var photoButtons: AnalysisPhotoButtons?
     /// The photo is still being read: an empty board, "Reading your board…" and Stop, with no
@@ -687,7 +689,7 @@ struct AnalysisView: View {
          rival: String = "the computer",
          clock: TimeControl = .unlimited, forfeits: String? = nil,
          photo: UIImage? = nil, photoDoubts: String? = nil, onEditPieces: ((PositionDraft) -> Void)? = nil,
-         onSwitchTurn: ((PositionDraft) -> Void)? = nil,
+         onSwitchTurn: ((PositionDraft, Bool) -> Void)? = nil,
          photoButtons: AnalysisPhotoButtons? = nil,
          readingPhoto: Bool = false, onStopReading: (() -> Void)? = nil, onLeaveReading: (() -> Void)? = nil,
          title: String = "Analysis", startFlipped: Bool? = nil,
@@ -713,7 +715,7 @@ struct AnalysisView: View {
 
     /// A board already part way through, for pictures in the tests.
     init(model: AnalysisModel, theme: BoardTheme, photo: UIImage? = nil, photoDoubts: String? = nil,
-         onEditPieces: ((PositionDraft) -> Void)? = nil, onSwitchTurn: ((PositionDraft) -> Void)? = nil,
+         onEditPieces: ((PositionDraft) -> Void)? = nil, onSwitchTurn: ((PositionDraft, Bool) -> Void)? = nil,
          title: String = "Analysis", onPlay: @escaping (PositionDraft) -> Void = { _ in }) {
         self.theme = theme
         self.title = title
@@ -843,39 +845,70 @@ struct AnalysisView: View {
         }
     }
 
-    /// Whose move it is. Before any move is made on the board it's a button that gives the move
-    /// to the other side and starts the analysis over (Alex, 2026-11-07: "I can't switch from
-    /// white to black", on a photo read as White's move).
+    /// Whose move it is: a White | Black switch, any time, even after moves (Alex, 2026-12-09,
+    /// picked A: "toggle between white moving and black moving in order to see the analyzation
+    /// of both"). A tap gives the pieces on the board now to the other side and analyzes again;
+    /// the board stays turned the way it was. The side in check keeps the move, since giving it
+    /// away would leave the waiting king in check.
     @ViewBuilder
     private var turn: some View {
-        if let onSwitchTurn, !model.canGoBack {
-            Button {
-                model.stopLine()
-                onSwitchTurn(model.draft)
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "arrow.left.arrow.right")
-                        .imageScale(.small)
-                    Text("\(sideName) to move")
-                }
-                .font(.app(.footnote, weight: .semibold))
-                .foregroundStyle(Color.primary)
-                .lineLimit(1)
-                .padding(.horizontal, 12)
-                .frame(minHeight: 32)
-                .glassPane(Capsule())
-                .contentShape(Capsule())
+        if let onSwitchTurn {
+            let mover = model.draft.sideToMove
+            let locked = model.draft.isInCheck(mover)
+            HStack(spacing: 0) {
+                turnSegment(.white, mover: mover, locked: locked, onSwitchTurn: onSwitchTurn)
+                turnSegment(.black, mover: mover, locked: locked, onSwitchTurn: onSwitchTurn)
             }
-            .buttonStyle(.plain)
-            .fixedSize()
+            .padding(3)
+            .frame(maxHeight: 32)
+            .glassPane(Capsule())
+            .fixedSize(horizontal: true, vertical: false)
             .dynamicTypeSize(...DynamicTypeSize.xLarge)
-            .accessibilityLabel("\(sideName) to move")
-            .accessibilityHint("Gives the move to \(otherSideName) and analyzes again")
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Side to move")
         } else {
             Text("\(sideName) to move")
                 .font(.app(.caption, weight: .semibold))
                 .foregroundStyle(.secondary)
         }
+    }
+
+    private func turnSegment(_ color: Piece.Color, mover: Piece.Color, locked: Bool,
+                             onSwitchTurn: @escaping (PositionDraft, Bool) -> Void) -> some View {
+        let isOn = color == mover
+        let name = color == .white ? "White" : "Black"
+        return Button {
+            guard !isOn, !locked else { return }
+            model.stopLine()
+            onSwitchTurn(model.draft, flipped)
+        } label: {
+            HStack(spacing: 5) {
+                Circle()
+                    .fill(color == .white ? Color.white : Color(white: 0.12))
+                    .overlay { Circle().strokeBorder(Color.primary.opacity(0.45), lineWidth: 0.75) }
+                    .frame(width: 9, height: 9)
+                Text(name)
+            }
+            .font(.app(.footnote, weight: .semibold))
+            .foregroundStyle(isOn ? Color.primary : Color.secondary)
+            .lineLimit(1)
+            .padding(.horizontal, 10)
+            .frame(maxHeight: .infinity)
+            .background {
+                if isOn {
+                    Capsule()
+                        .fill(accent.opacity(0.22))
+                        .overlay { Capsule().strokeBorder(accent.opacity(0.5), lineWidth: 0.75) }
+                }
+            }
+            .contentShape(Capsule())
+            .opacity(!isOn && locked ? 0.45 : 1)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(name) to move")
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+        .accessibilityHint(isOn ? "" : locked ? "\(sideName) is in check and must move"
+                                          : "Gives the move to \(name) and analyzes again")
     }
 
     var body: some View {

@@ -24,7 +24,7 @@ struct AnalyzeHelpScroll: View {
         Entry(question: "Rotate or Flip board?",
               answer: "**Rotate** (in Edit position) turns the position itself around. Use it when a photo was taken from the other side and the pieces came out upside down.\n\n**Flip board** only turns your view, so you can look from Black's side."),
         Entry(question: "It's the wrong side to move",
-              answer: "Tap **White to move** (or Black) under the board to give the move to the other side. The analysis starts over."),
+              answer: "Tap **White** or **Black** under the board to give the move to that side, any time. The analysis starts over from the pieces on the board."),
         Entry(question: "Which line is better?",
               answer: "The bar and the number show who is better. Plus is good for White, minus is good for Black.\n\n**The solid arrow is the best move.** The dotted arrow is second best. Tap a line to play its move, or **Play the line** to play the best moves out one at a time."),
         Entry(question: "Tilted or Flat",

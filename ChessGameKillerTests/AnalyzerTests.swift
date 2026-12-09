@@ -417,6 +417,28 @@ final class ScanSessionTests: XCTestCase {
         XCTAssertEqual(session.analyzed.sideToMove, .white, "and back")
     }
 
+    /// The White | Black switch works after moves too (Alex, 2026-12-09, picked A): the pieces on
+    /// the board now go to the other side, and the board stays turned the way it was.
+    func testTheTurnSwitchesAfterMovesAndKeepsTheBoardTurned() {
+        let session = ScanSession(reader: FakeBoardReader(result: .failure(.noBoard)))
+        session.analyze(fen: PositionDraft.standard.fen)
+        let model = session.analysis!
+        model.tap(Square(file: 4, rank: 1))
+        model.tap(Square(file: 4, rank: 3))
+        XCTAssertTrue(model.canGoBack, "a move was made")
+        let now = model.draft
+
+        session.switchTurn(of: now, flipped: false)
+        XCTAssertEqual(session.analyzed.sideToMove, .white, "White gets the move after 1. e4")
+        XCTAssertEqual(session.analyzed.fen.split(separator: " ").first, now.fen.split(separator: " ").first,
+                       "the same pieces as on the board")
+        XCTAssertEqual(session.keptFlip, false, "the board isn't swung round to the new mover")
+        XCTAssertFalse(session.analysis!.canGoBack, "a fresh analysis from here")
+
+        session.analyze(fen: PositionDraft.standard.fen)
+        XCTAssertNil(session.keptFlip, "a new board is seen from the side to move again")
+    }
+
     /// Pieces read that can't be analyzed (here, no black king) open the editor instead,
     /// where what's wrong shows under the board.
     func testPiecesThatCantBeAnalyzedOpenTheEditor() async {

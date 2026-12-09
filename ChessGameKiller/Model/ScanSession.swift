@@ -35,6 +35,9 @@ final class ScanSession {
     private(set) var analysis: AnalysisModel?
     /// The saved game on the analysis board, when one was opened from Your games.
     private(set) var analyzedGame: SavedGame?
+    /// How the board was turned when the side to move was switched, so the new analysis keeps
+    /// it rather than swinging round to the new mover. Nil: seen from the side to move.
+    private(set) var keptFlip: Bool?
     private(set) var photo: UIImage?
     private(set) var isReading = false
     /// Shown above the editor: what the reader made of the photo, or why it couldn't.
@@ -162,12 +165,15 @@ final class ScanSession {
 
     /// From the analysis: the same pieces with the other side to move, analyzed from the start.
     /// The reader's guess at whose move it was has been answered.
-    func switchTurn(of position: PositionDraft) {
+    /// Works any time, even after moves (Alex, 2026-12-09): the pieces on the board now, the
+    /// steps that led there let go. `flipped` is how the board was turned, kept for the new one.
+    func switchTurn(of position: PositionDraft, flipped: Bool? = nil) {
         var switched = position
         switched.sideToMove = switched.sideToMove == .white ? .black : .white
         draft = switched
         photoDoubts = piecesDoubt
         startAnalysis(of: switched)
+        keptFlip = flipped
     }
 
     private func startAnalysis(of position: PositionDraft) {
@@ -176,6 +182,7 @@ final class ScanSession {
         analyzed = position
         analysisRun += 1
         analysis = AnalysisModel(draft: position, engine: engine, sounds: sounds)
+        keptFlip = nil
     }
 
     // MARK: Reading
