@@ -1188,6 +1188,10 @@ struct PromotionPicker: View {
         BoardView.playsIn3D(theme, setting: sculpted3D) && tilt == .flat
     }
 
+    /// A light 3D piece melts into ivory, so it stands on a dark coin instead; the flat
+    /// cut-outs have dark lines and read on ivory in both colors.
+    private var darkCoin: Bool { color == .white && !cutouts }
+
     /// One coin across, in points: four of them and their gaps fill the card on any board.
     private var coin: CGFloat { squareSize * 1.42 }
 
@@ -1249,7 +1253,8 @@ struct PromotionPicker: View {
         return VStack(spacing: squareSize * 0.1) {
             ZStack {
                 Circle()
-                    .fill(RadialGradient(colors: [Color(hex: 0xFBF3DF), Color(hex: 0xD9C79D)],
+                    .fill(RadialGradient(colors: darkCoin ? [Color(hex: 0x3A3530), Color(hex: 0x16140F)]
+                                                          : [Color(hex: 0xFBF3DF), Color(hex: 0xD9C79D)],
                                          center: UnitPoint(x: 0.4, y: 0.3), startRadius: 0, endRadius: coin * 0.62))
                 Circle()
                     .strokeBorder(first ? Self.gold : Self.rim, lineWidth: first ? 2.5 : 1.5)
@@ -1278,9 +1283,10 @@ struct PromotionPicker: View {
                 .scaledToFit()
                 .frame(width: coin * 0.82, height: coin * 0.82)
         } else {
-            PieceImage(piece: Piece(kind, color: color, square: .a1), theme: theme, size: coin * 0.8)
-                // A fine dark edge, so a light piece keeps its outline on the ivory.
-                .shadow(color: .black.opacity(color == .white ? 0.6 : 0.25), radius: coin * 0.025)
+            // The 3D pieces are fitted so a king fills the frame, which leaves the rest small:
+            // drawn larger, they fill their coin as the cut-outs do.
+            PieceImage(piece: Piece(kind, color: color, square: .a1), theme: theme, size: coin * 1.02)
+                .shadow(color: .black.opacity(0.35), radius: coin * 0.03, y: coin * 0.015)
         }
     }
 }
