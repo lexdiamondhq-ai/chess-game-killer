@@ -72,6 +72,29 @@ final class OnTheLineSnapshotTests: XCTestCase {
             }
     }
 
+    /// After a game, the army gives one card and one quiet line for the rest (Alex picked "keep
+    /// it, tidy it", 2026-12-09), and the three cards that say what the army is.
+    /// Saved as army-after-game.png and army-explainer-1..3.png.
+    func testTheArmysOneCardAndItsThreeCards() throws {
+        let army = veterans()
+        let hero = try XCTUnwrap(army.lastHero)
+        let theme = BoardTheme.named(.gilded)
+        let summary = VStack(spacing: 10) {
+            PieceOfTheMatchCard(hero: hero, color: .white, theme: theme)
+            ArmyMoreRow(count: 2, theme: theme, open: {})
+        }
+        .padding(16)
+        .frame(maxHeight: .infinity)
+        .background(Color(white: 0.13))
+        .environment(\.colorScheme, .dark)
+        .environment(army)
+        try snapshot("army-after-game", view: summary)
+        for page in ArmyExplainer.pages.indices {
+            try snapshot("army-explainer-\(page + 1)",
+                         view: ArmyExplainerView(theme: theme, color: .white, startPage: page, speaks: false))
+        }
+    }
+
     private func snapshot(_ name: String, view: some View, wait: TimeInterval = 2) throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let window = UIWindow(windowScene: scene)

@@ -1312,7 +1312,8 @@ struct ContentView: View {
                          // The victory theme gives way to the next rival's film.
                          SoundPlayer.shared.stopAll(fade: 0.4)
                          router.present(.nextRivalFilm(level: level, setup: match.setup))
-                     })
+                     },
+                     showArmy: { router.present(.army) })
                 .padding(.horizontal, coachExpanded ? 0 : 6)
         }
         .frame(minHeight: least)

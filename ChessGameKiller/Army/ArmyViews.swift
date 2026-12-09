@@ -184,7 +184,8 @@ struct ArmyNewsBanner: View {
     }
 }
 
-/// After a game: the piece that did the most, in the coach's end-of-game panel.
+/// After a game: the piece that did the most, in the coach's end-of-game panel. One quiet card:
+/// what it did, the XP it earned and its rank (Alex picked "keep it, tidy it", 2026-12-09).
 struct PieceOfTheMatchCard: View {
     let hero: MatchHero
     let color: Piece.Color
@@ -197,9 +198,9 @@ struct PieceOfTheMatchCard: View {
         // This card is drawn only on the game screen, which is always dark: the board's colors.
         let tint = record.rank == .recruit ? ArmyRank.gold : record.rank.color(for: piece, theme: theme)
         HStack(spacing: 12) {
-            PieceImage(piece: piece, theme: theme, size: 40, heirloom: store.heirloom(for: hero.slot))
+            PieceImage(piece: piece, theme: theme, size: 34, heirloom: store.heirloom(for: hero.slot))
                 .modifier(VeteranAura(rank: max(record.rank, .veteran), piece: piece, theme: theme,
-                                      size: 40, onBoard: false))
+                                      size: 34, onBoard: false))
             VStack(alignment: .leading, spacing: 2) {
                 Text("PIECE OF THE MATCH")
                     .font(.app(.caption2, weight: .semibold))
@@ -208,19 +209,53 @@ struct PieceOfTheMatchCard: View {
                 Text(hero.line)
                     .font(.app(.subheadline, weight: .semibold))
                     .fixedSize(horizontal: false, vertical: true)
-                Text("+\(hero.xp) XP · \(record.honors) \(record.honors == 1 ? "honor" : "honors")")
+                Text("+\(hero.xp) XP · \(record.rank.title)")
                     .font(.app(.caption).monospacedDigit())
                     .foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
-            Image(systemName: "star.fill")
-                .font(.app(.title3))
-                .foregroundStyle(tint)
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 10)
+        .padding(.vertical, 9)
         .trainingCard(theme, tint: tint, cornerRadius: 16)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// After a game: the army's other news, as one quiet line under its one card. A tap opens the army.
+struct ArmyMoreRow: View {
+    let count: Int
+    let theme: BoardTheme
+    /// Opens the army. Nil: a line to read.
+    let open: (() -> Void)?
+
+    static func words(_ count: Int) -> String {
+        "+ \(count) more in Your army"
+    }
+
+    var body: some View {
+        Button {
+            open?()
+        } label: {
+            HStack(spacing: 6) {
+                Text(Self.words(count))
+                    .font(.app(.footnote, weight: .medium))
+                Spacer(minLength: 0)
+                if open != nil {
+                    Image(systemName: "chevron.right")
+                        .font(.app(.caption2, weight: .bold))
+                }
+            }
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 9)
+            .contentShape(Rectangle())
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(.white.opacity(0.14), lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .disabled(open == nil)
+        .accessibilityHint(open == nil ? "" : "Opens your army")
     }
 }
 
@@ -240,6 +275,7 @@ struct ArmyView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var selected: ArmySlot?
     @State private var confirmingReset = false
+    @State private var explaining = false
 
     private static let backRank: [ArmySlot] = [
         .queensRook, .queensKnight, .queensBishop, .queen, .king, .kingsBishop, .kingsKnight, .kingsRook,
@@ -291,6 +327,11 @@ struct ArmyView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Menu {
+                        Button {
+                            explaining = true
+                        } label: {
+                            Label("How the army works", systemImage: "questionmark.circle")
+                        }
                         Button(role: .destructive) {
                             confirmingReset = true
                         } label: {
@@ -314,6 +355,15 @@ struct ArmyView: View {
                 PieceDetailView(slot: slot, color: color, theme: theme, play: play)
                     .environment(store)
                     .presentationDetents([.medium, .large])
+            }
+            .fullScreenCover(isPresented: $explaining) {
+                ArmyExplainerView(theme: theme, color: color)
+            }
+            // The first time the army opens, before any game has shown what it is.
+            .task {
+                guard ArmyExplainer.shouldShow() else { return }
+                try? await Task.sleep(for: .seconds(0.6))
+                explaining = true
             }
         }
         .tint(theme.trainingAccent)
