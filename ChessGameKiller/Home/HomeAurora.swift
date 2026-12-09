@@ -478,31 +478,21 @@ struct HomeAuroraView: View {
                 .fill(palette.ink3)
                 .frame(width: 38, height: 4)
                 .padding(.top, 10)
-            // Your move, first thing on the page while a person waits on you (Alex, 2026-11-13:
-            // picked A, one gold bar above Next game). No Quick play bar when nobody waits (Alex,
-            // 2026-11-25): the gold Play coin in the bottom bar opens Quick play.
-            if let mode = HomeAuroraQuickBar.mode(games: info.games) {
-                HomeAuroraQuickBar(mode: mode, palette: palette) {
-                    if case .yourMove(let game, _) = mode { actions.open(game) }
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, 14)
-            }
             // When games with people are under way, the Unified Friends Atelier merges
-            // Play a friend ("Invite") and Your games into one Smoked Liquid Glass card
-            // (Alex, 2026-12-07). With zero active games, the slim Play a friend row stands alone.
+            // Play a friend ("Invite") and Your games into one Smoked Liquid Glass card at the top
+            // of the sheet (with Your move highlighted directly in row 1). With zero active games,
+            // the slim Play a friend row stands alone.
             let hasPeopleGames = !HomeAuroraGamesShelf.shown(info.games).isEmpty
-            let topGap: CGFloat = HomeAuroraQuickBar.mode(games: info.games) == nil ? 14 : 10
             if hasPeopleGames {
                 HomeAuroraGamesShelf(games: info.games, people: info.people, palette: palette,
                                      open: actions.open, invite: actions.friend)
                     .padding(.horizontal, 16)
-                    .padding(.top, topGap)
+                    .padding(.top, 14)
             } else if let friend = actions.friend {
                 HomeAuroraFriendRow(people: info.people, palette: palette, open: friend,
                                     challenge: actions.challengeFriend)
                     .padding(.horizontal, 16)
-                    .padding(.top, topGap)
+                    .padding(.top, 14)
             }
             // The Face a rival coins are gone: the rival you're on stands big in the Next game
             // card instead (Alex, 2026-11-08). No All rivals link in the corner (Alex,
@@ -530,8 +520,6 @@ struct HomeAuroraView: View {
         // A part that arrives after the page (the first read of your games, a friend's move)
         // eases in and the rest makes room, instead of the page jumping.
         .animation(.snappy(duration: 0.3), value: info.dna != nil)
-        .animation(.snappy(duration: 0.3), value: info.finest != nil)
-        .animation(.snappy(duration: 0.3), value: HomeAuroraQuickBar.mode(games: info.games) != nil)
         .animation(.snappy(duration: 0.3), value: !HomeAuroraGamesShelf.shown(info.games).isEmpty)
         .padding(.bottom, 120)
         .frame(maxWidth: .infinity)
@@ -732,36 +720,18 @@ struct HomeAuroraView: View {
         }
     }
 
-    /// One of today's things under Today's Move.
+    /// One of today's things under Today's Move: Coach Leo and Puzzles as one balanced 2-tile row.
     private enum TodayItem: Hashable {
-        case finest, puzzles, coach, masterpiece
+        case coach, puzzles
     }
 
-    /// Today's things in order: your finest move, Puzzles, Coach Leo, the game of the day.
     private var todayItems: [TodayItem] {
-        var items: [TodayItem] = []
-        if info.finest != nil { items.append(.finest) }
-        items.append(.puzzles)
-        items.append(.coach)
-        if stage.masterpiece != nil { items.append(.masterpiece) }
-        return items
+        [.coach, .puzzles]
     }
 
     @ViewBuilder
     private func todayItem(_ item: TodayItem, tile: Bool) -> some View {
         switch item {
-        case .finest:
-            if let finest = info.finest {
-                HomeAuroraFinestRow(finest: finest, palette: palette, tile: tile) { actions.replay(finest.gameID, finest.startPly) }
-            }
-        case .puzzles:
-            HomeAuroraRow(eyebrow: "Puzzles", title: "Sharpen your eye",
-                          detail: tile ? "Tactics at your level" : "Tactics at your level, one after another",
-                          accent: palette.violet, palette: palette, tile: tile,
-                          action: { markZoom(.puzzles); actions.puzzles() }) {
-                HomeAuroraJewel(glyph: Glyphs.fineEye, stone: .amethyst)
-            }
-            .homeZoomSource(.puzzles)
         case .coach:
             HomeAuroraRow(eyebrow: Coach.current.title, title: stage.plan?.title ?? "Today's lesson", detail: coachLine,
                           accent: palette.teal, palette: palette, tile: tile, action: {
@@ -772,15 +742,14 @@ struct HomeAuroraView: View {
                 HomeAuroraJewel(glyph: Glyphs.fineLaurel, stone: .jade)
             }
             .homeZoomSource(.session)
-        case .masterpiece:
-            // Analyze is the gold knight, its one button on Home (Alex, 2026-11-08), so it has no
-            // card here. The game of the day, which the board up top plays, opens from its own.
-            if let masterpiece = stage.masterpiece {
-                HomeAuroraRow(eyebrow: "Game of the day", title: masterpiece.title, detail: masterpiece.players,
-                              accent: palette.gold, eyebrowInk: palette.goldInk, palette: palette, tile: tile, action: openMasterpiece) {
-                    HomeAuroraBoard(fen: masterpiece.frames.first, flipped: masterpiece.flipped, lit: false)
-                }
+        case .puzzles:
+            HomeAuroraRow(eyebrow: "Puzzles", title: "Sharpen your eye",
+                          detail: tile ? "Tactics at your level" : "Tactics at your level, one after another",
+                          accent: palette.violet, palette: palette, tile: tile,
+                          action: { markZoom(.puzzles); actions.puzzles() }) {
+                HomeAuroraJewel(glyph: Glyphs.fineEye, stone: .amethyst)
             }
+            .homeZoomSource(.puzzles)
         }
     }
 
