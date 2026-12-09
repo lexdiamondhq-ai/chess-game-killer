@@ -9,8 +9,8 @@ struct BoardViewSwitch: View {
     /// Drawn for a dark desk (the Writing Desk in a game against a person, Alex's pick L2):
     /// a dark capsule with a fine gold edge, the chosen side filled with gold.
     var gilded = false
-    /// Short words, "3D | 2D", with a hairline between and no icons (Playing a Friend, matched to
-    /// Alex's Elegance Pass mockup, 2026-12-05). Tilted and Flat stay the spoken names.
+    /// Short words, "3D | Flat", with a hairline between and no icons (Playing a Friend, matched to
+    /// Alex's Elegance Pass mockup, 2026-12-05). "3D" and "Flat" are also the spoken names (Alex, 2026-12-09: "tilted" means playing badly).
     var short = false
     @AppStorage("sculpted3D") private var sculpted3D = true
     @AppStorage(BoardTilt.storageKey) private var tilt = BoardTilt.tilted
@@ -63,7 +63,7 @@ struct BoardViewSwitch: View {
         } label: {
             HStack(spacing: 4) {
                 if short {
-                    Text(choice == .tilted ? "3D" : "2D")
+                    Text(choice == .tilted ? "3D" : "Flat")
                 } else {
                     Image(systemName: symbol)
                         .imageScale(.small)

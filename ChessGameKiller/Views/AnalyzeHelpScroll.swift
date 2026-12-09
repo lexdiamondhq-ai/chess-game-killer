@@ -27,8 +27,8 @@ struct AnalyzeHelpScroll: View {
               answer: "Tap **White** or **Black** under the board to give the move to that side, any time. The analysis starts over from the pieces on the board."),
         Entry(question: "Which line is better?",
               answer: "The bar and the number show who is better. Plus is good for White, minus is good for Black.\n\n**The solid arrow is the best move.** The dotted arrow is second best. Tap a line to play its move, or **Play the line** to play the best moves out one at a time."),
-        Entry(question: "Tilted or Flat",
-              answer: "The switch under the board shows the carved 3D pieces tilted, or the board flat from above. Your choice is kept everywhere in the app."),
+        Entry(question: "3D or Flat",
+              answer: "The switch under the board shows the carved pieces standing in 3D, or the board flat from above. Your choice is kept everywhere in the app."),
         Entry(question: "Still stuck?",
               answer: "Write to [beautyofchessapp@gmail.com](mailto:beautyofchessapp@gmail.com). A screenshot helps."),
     ]

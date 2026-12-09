@@ -145,7 +145,7 @@ fun YouPage() {
             Progress.chooseSide(SideChoice.entries[it])
         }
         SectionTitle("Board")
-        Choices(listOf("Tilted", "Flat"), if (Progress.tilted) 0 else 1, "board") { Progress.chooseTilted(it == 0) }
+        Choices(listOf("3D", "Flat"), if (Progress.tilted) 0 else 1, "board") { Progress.chooseTilted(it == 0) }
         Column(Modifier.padding(horizontal = 16.dp).padding(top = 10.dp).fillMaxWidth().card(padding = 4.dp)) {
             Toggle("Confirm moves", "Asks before your move is sent, in games against people. Not in Blitz or Bullet.", Progress.confirmMoves, "toggle-confirm") { Progress.chooseConfirmMoves(it) }
         }

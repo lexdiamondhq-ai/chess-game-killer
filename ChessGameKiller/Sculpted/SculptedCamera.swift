@@ -348,14 +348,14 @@ enum BoardTilt: RawRepresentable, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .tilted: return "Tilted"
+        case .tilted: return "3D"
         case .flat: return "Flat"
         }
     }
 
     var blurb: String {
         switch self {
-        case .tilted: return "Tilted, with the pieces standing."
+        case .tilted: return "3D, with the carved pieces standing."
         case .flat: return "Flat from above, with flat pieces."
         }
     }

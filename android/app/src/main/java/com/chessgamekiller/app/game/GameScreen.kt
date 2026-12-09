@@ -864,7 +864,7 @@ private fun CoachOrb(
 private fun TiltSwitch() {
     val shape = CircleShape
     Row(Modifier.fillMaxHeight().glass(shape).padding(3.dp), verticalAlignment = Alignment.CenterVertically) {
-        for ((label, tilted) in listOf("Tilted" to true, "Flat" to false)) {
+        for ((label, tilted) in listOf("3D" to true, "Flat" to false)) {
             val on = Progress.tilted == tilted
             Row(
                 Modifier
