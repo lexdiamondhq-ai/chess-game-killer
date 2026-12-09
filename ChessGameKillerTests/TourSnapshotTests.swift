@@ -138,6 +138,30 @@ final class TourSnapshotTests: XCTestCase {
         window.isHidden = true
     }
 
+    /// The promotion picker as the Gold Card (Alex's pick A, 2026-12-09): the board blurred and
+    /// dimmed behind a dark card with a gold rim, each choice on its own ivory coin with its name
+    /// under it, for Black and for White, flat from above (the cut-outs) and standing.
+    func testThePromotionPickerGoldCard() throws {
+        let defaults = UserDefaults.standard
+        let draft = PositionDraft(fen: "8/8/8/1R2pk2/4p3/4p2P/5pK1/3r4 b - - 0 1") ?? .standard
+        for (tilt, label) in [(BoardTilt.flat, "flat"), (BoardTilt.tilted, "tilted")] {
+            defaults.set(tilt.rawValue, forKey: BoardTilt.storageKey)
+            for color in [Piece.Color.black, .white] {
+                let view = ZStack {
+                    TrainingBackdrop(theme: theme)
+                    PositionBoard(draft: draft, theme: theme)
+                        .frame(width: 390, height: 390)
+                        .overlay {
+                            PromotionPicker(color: color, theme: theme, squareSize: 390 / 8, cancel: {}, choose: { _ in })
+                        }
+                }
+                let window = try show(view, wait: 1.5)
+                try save(window, "tour-promotion-\(label)-\(color == .black ? "black" : "white")")
+                window.isHidden = true
+            }
+        }
+    }
+
     func testSettingsFromTopToFoot() throws {
         let window = try show(SettingsSheet(), wait: 3)
         try save(window, "tour-settings-1")

@@ -1160,9 +1160,12 @@ struct FrameCoordinates: View {
     }
 }
 
-/// Lets the player choose what a pawn becomes on the last rank, over a dim backdrop that
-/// fills the board. Each piece stands large on a soft pool of light, its name written
-/// above it in an old-fashioned hand. Tapping the backdrop is a change of mind: `cancel` puts the pawn back.
+/// Lets the player choose what a pawn becomes on the last rank: the Gold Card (Alex's pick,
+/// 2026-12-09). The board fades and blurs behind a dark card with a gold rim, so the four
+/// choices never sit on the real pieces. Each piece stands on its own ivory coin with its name
+/// under it; the queen, the usual pick, glows a little. The pieces match the board: the flat
+/// cut-outs on the 3D board seen flat from above, the look's own pieces anywhere else.
+/// Tapping beside the card is a change of mind: `cancel` puts the pawn back.
 struct PromotionPicker: View {
     let color: Piece.Color
     let theme: BoardTheme
@@ -1170,13 +1173,30 @@ struct PromotionPicker: View {
     var cancel: (() -> Void)? = nil
     let choose: (Piece.Kind) -> Void
 
+    @AppStorage("sculpted3D") private var sculpted3D = true
+    @AppStorage(BoardTilt.storageKey) private var tilt = BoardTilt.tilted
+
     private let kinds: [(kind: Piece.Kind, name: String)] = [
         (.queen, "Queen"), (.rook, "Rook"), (.bishop, "Bishop"), (.knight, "Knight"),
     ]
 
+    private static let gold = Color(hex: 0xE9CF8F)
+    private static let rim = Color(hex: 0xC9A95C)
+
+    /// The 3D board, flat from above: its pieces are the cut-outs, so the card's are too.
+    private var cutouts: Bool {
+        BoardView.playsIn3D(theme, setting: sculpted3D) && tilt == .flat
+    }
+
+    /// One coin across, in points: four of them and their gaps fill the card on any board.
+    private var coin: CGFloat { squareSize * 1.42 }
+
     var body: some View {
         ZStack {
-            Color.black.opacity(0.55)
+            Rectangle()
+                .fill(.ultraThinMaterial)
+                .overlay(Color(red: 0.02, green: 0.02, blue: 0.03).opacity(0.72))
+                .environment(\.colorScheme, .dark)
                 .contentShape(Rectangle())
                 .onTapGesture { cancel?() }
                 .accessibilityElement()
@@ -1185,7 +1205,19 @@ struct PromotionPicker: View {
                 .accessibilityAddTraits(.isButton)
                 .accessibilityAction { cancel?() }
                 .accessibilityHidden(cancel == nil)
-            HStack(spacing: squareSize * 0.1) {
+            card
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var card: some View {
+        VStack(spacing: squareSize * 0.2) {
+            Text("PROMOTE TO")
+                .font(.custom("Cinzel-Bold", size: squareSize * 0.27))
+                .tracking(squareSize * 0.06)
+                .foregroundStyle(Self.gold)
+                .accessibilityHidden(true)
+            HStack(spacing: squareSize * 0.24) {
                 ForEach(kinds, id: \.kind) { choice in
                     Button { choose(choice.kind) } label: { slot(choice.kind, name: choice.name) }
                         .buttonStyle(PromotionChoiceStyle())
@@ -1193,34 +1225,63 @@ struct PromotionPicker: View {
                         .accessibilityAction(.escape) { cancel?() }
                 }
             }
-            // A tap between two pieces is a near miss, not a change of mind.
-            .contentShape(Rectangle())
-            .onTapGesture {}
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.top, squareSize * 0.26)
+        .padding(.bottom, squareSize * 0.3)
+        .padding(.horizontal, squareSize * 0.34)
+        .background {
+            RoundedRectangle(cornerRadius: squareSize * 0.38, style: .continuous)
+                .fill(LinearGradient(colors: [Color(hex: 0x1D1C20), Color(hex: 0x121114)],
+                                     startPoint: .top, endPoint: .bottom))
+                .overlay {
+                    RoundedRectangle(cornerRadius: squareSize * 0.38, style: .continuous)
+                        .strokeBorder(Self.rim, lineWidth: 1.5)
+                }
+                .shadow(color: .black.opacity(0.7), radius: squareSize * 0.5, y: squareSize * 0.2)
+        }
+        // A tap on the card between two coins is a near miss, not a change of mind.
+        .contentShape(Rectangle())
+        .onTapGesture {}
     }
 
     private func slot(_ kind: Piece.Kind, name: String) -> some View {
-        VStack(spacing: squareSize * 0.02) {
+        let first = kind == .queen
+        return VStack(spacing: squareSize * 0.1) {
+            ZStack {
+                Circle()
+                    .fill(RadialGradient(colors: [Color(hex: 0xFBF3DF), Color(hex: 0xD9C79D)],
+                                         center: UnitPoint(x: 0.4, y: 0.3), startRadius: 0, endRadius: coin * 0.62))
+                Circle()
+                    .strokeBorder(first ? Self.gold : Self.rim, lineWidth: first ? 2.5 : 1.5)
+                piece(kind)
+            }
+            .frame(width: coin, height: coin)
+            .shadow(color: first ? Self.gold.opacity(0.55) : .black.opacity(0.5),
+                    radius: first ? squareSize * 0.22 : squareSize * 0.1, y: first ? 0 : squareSize * 0.05)
             Text(name)
-                .font(.custom("SnellRoundhand-Bold", size: squareSize * 0.5))
-                .foregroundStyle(Color(red: 0.97, green: 0.92, blue: 0.80))
-                .shadow(color: .black.opacity(0.7), radius: 3, y: 1)
+                .font(.app(size: squareSize * 0.24, weight: .medium))
+                .foregroundStyle(Color(hex: 0xEADFC6))
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
-            PieceImage(piece: Piece(kind, color: color, square: .a1), theme: theme, size: squareSize * 1.5)
-                .shadow(color: .black.opacity(0.5), radius: squareSize * 0.1, y: squareSize * 0.05)
-                .background {
-                    // A faint pool of light, so black pieces stand out on the dim board too.
-                    Ellipse()
-                        .fill(RadialGradient(colors: [.white.opacity(0.22), .white.opacity(0)],
-                                             center: .center, startRadius: 0, endRadius: squareSize * 0.8))
-                        .frame(width: squareSize * 1.7, height: squareSize * 1.4)
-                        .offset(y: squareSize * 0.2)
-                }
         }
-        .frame(width: squareSize * 1.8)
+        .frame(width: coin)
         .contentShape(Rectangle())
+    }
+
+    @ViewBuilder
+    private func piece(_ kind: Piece.Kind) -> some View {
+        if cutouts {
+            Image(SculptedFlatSet.pictureName(kind, color: color))
+                .resizable()
+                .interpolation(.high)
+                .antialiased(true)
+                .scaledToFit()
+                .frame(width: coin * 0.82, height: coin * 0.82)
+        } else {
+            PieceImage(piece: Piece(kind, color: color, square: .a1), theme: theme, size: coin * 0.8)
+                // A fine dark edge, so a light piece keeps its outline on the ivory.
+                .shadow(color: .black.opacity(color == .white ? 0.6 : 0.25), radius: coin * 0.025)
+        }
     }
 }
 
