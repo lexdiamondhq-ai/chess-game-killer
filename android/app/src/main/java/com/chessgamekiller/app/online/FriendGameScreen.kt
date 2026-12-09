@@ -322,7 +322,7 @@ fun FriendGameScreen(code: String, onExit: () -> Unit, onOpen: (String) -> Unit,
                         )
                     }
                     Row(Modifier.height(38.dp).glass(pill, Edge.PILL).padding(3.dp)) {
-                        Segment("Tilted", com.chessgamekiller.app.Progress.tilted, "friend-tilted") { com.chessgamekiller.app.Progress.chooseTilted(true) }
+                        Segment("3D", com.chessgamekiller.app.Progress.tilted, "friend-tilted") { com.chessgamekiller.app.Progress.chooseTilted(true) }
                         Segment("Flat", !com.chessgamekiller.app.Progress.tilted, "friend-flat") { com.chessgamekiller.app.Progress.chooseTilted(false) }
                     }
                 }
