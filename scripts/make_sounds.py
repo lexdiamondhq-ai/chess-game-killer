@@ -58,9 +58,13 @@ SOUNDS = {
     # misty valley...") over a short low requiem choir at 75% ("A brief dark choral requiem:
     # a low wordless choir sings one slow descending minor phrase over deep strings..."),
     # then tidied to CUE_LUFS. game-over.mp3 is kept for draws.
-    "victory": ("A joyful video game level-complete victory fanfare: a bright rising "
-                "melody on shimmering synths and bells, punchy drums, ending on a big "
-                "triumphant major chord with sparkles, polished modern mobile game music", 6.0),
+    # victory.mp3 (Alex's pick "A take 2", 2026-12-09: the old bright fanfare was "too
+    # high-pitched and too fun") was made with ElevenLabs Sound Effects v2 at prompt
+    # influence 0.6, then tidied to CUE_LUFS.
+    "victory": ("Short solemn victory music cue, 5 seconds: one deep cathedral bell strike, then "
+                "a low male monk choir softly swells into a warm major chord, medieval, reverberant "
+                "stone cathedral, elegant and dignified, slow, no percussion, no high notes, fades "
+                "out gently", 5.0),
     "welcome": ("A short elegant welcoming chime for opening a premium game app: warm "
                 "bell and soft synth pad, three gentle rising notes, clean and luxurious", 2.2),
     # Background music, in the family of Home's "The Long Winter" (cello, strings, choir):

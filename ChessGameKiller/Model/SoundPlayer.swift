@@ -32,7 +32,8 @@ enum GameSound: String, CaseIterable {
     case gameOver = "game-over"
     /// A low, ominous toll when the person loses: mated, resigned or out of time.
     case defeat
-    /// A short video-game "level clear" theme, when a person wins.
+    /// When a person wins: one deep cathedral bell, then a low choir swells into a warm chord
+    /// (Alex's pick, 2026-12-09, in place of a bright video-game fanfare).
     case victory
     /// One long, low war horn as a mated king lands in the torchlight, on every checkmate
     /// (`TorchFinale`, Alex 2026-12-06: "give me a new tone"). Made in code (a horn's
