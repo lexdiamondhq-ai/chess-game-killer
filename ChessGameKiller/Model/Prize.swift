@@ -49,6 +49,7 @@ enum Prize: Equatable, Identifiable {
         case .rating(let change): return change.rose ? .gift : .quiet
         case .hero, .coin, .mark: return .gift
         case .army(let news): return news.isBadNews ? .blow : .gift
+        case .armyMore: return .quiet
         }
     }
 
