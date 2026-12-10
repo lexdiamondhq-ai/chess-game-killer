@@ -4,7 +4,7 @@ import Foundation
 /// rating (Alex, 2026-11-07: "more condescending the better, and cocky as you climb the ranks";
 /// 2026-11-08: dark and gloomy, rotating through the game). The Cub is a small thing in the
 /// dark, the Hunter the woods at night, the Berserker the battlefield after, the Lionheart a
-/// throne of graves, and the Ashen King the end of every kingdom. Each fits two rows.
+/// throne of graves, and the Ashen King cold contempt: you are beneath him. Each fits two rows.
 enum RivalTaunt {
     static func lines(for level: MatchController.Level) -> [String] {
         switch level {
@@ -48,13 +48,14 @@ enum RivalTaunt {
             "Your banner falls at dusk.",
             "History forgets the defeated.",
         ]
+        // The Ashen King (Alex, 2026-12-10): cold, bored and mocking, as if you are beneath him.
         case .grandmaster: return [
-            "Kneel, little king. Then burn.",
-            "I've burned greater kings than you.",
-            "You're not my rival. You're kindling.",
-            "Ash keeps no names. Nor will I.",
-            "Every kingdom ends in ash.",
-            "Your whole line ends tonight.",
+            "Is this all you have?",
+            "Pathetic. Truly pathetic.",
+            "I have crushed kings. You are less.",
+            "Kneel. It will hurt less.",
+            "You bore me. Hurry up and lose.",
+            "You came here to lose. Good.",
         ]
         }
     }
@@ -97,10 +98,10 @@ enum RivalTaunt {
                 "My throne thanks you.",
             ]
             case .grandmaster: return [
-                "Burn. All of it burns.",
-                "Your kingdom is smoke already.",
-                "I warm my hands on your army.",
-                "Ash, ash, and more ash.",
+                "Your army is dust in my hands.",
+                "Is that the best you can do?",
+                "Pathetic. You make this too easy.",
+                "Look at you. Crumbling already.",
             ]
             }
         case .behind:
@@ -135,10 +136,10 @@ enum RivalTaunt {
                 "You dare? In my own hall?",
             ]
             case .grandmaster: return [
-                "Impossible. I am the end.",
-                "The fire flickers. Why?",
-                "You will pay for that.",
-                "No one cuts the Ashen King.",
+                "Enjoy it. It will not last.",
+                "You will regret that.",
+                "A lucky cut. I will remember it.",
+                "Careful. You are making me angry.",
             ]
             }
         case .doomed:
@@ -169,9 +170,9 @@ enum RivalTaunt {
                 "History will forget me.",
             ]
             case .grandmaster: return [
-                "Even ash... must fall.",
-                "The fire goes out. At last.",
-                "Kneel? No. I will not.",
+                "You think you have won? Fool.",
+                "Remember this day. I will.",
+                "Kneel? No. I will never kneel.",
             ]
             }
         }
