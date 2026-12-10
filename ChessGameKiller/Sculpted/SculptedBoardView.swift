@@ -29,7 +29,8 @@ struct SculptedSceneView: UIViewRepresentable {
     /// The state with the Coordinates setting, which every 3D board follows.
     private var shown: SculptedBoardState {
         var shown = state
-        shown.showsCoordinates = showsCoordinates
+        // A board can take them away for itself (the Coordinates game), never add them back.
+        shown.showsCoordinates = showsCoordinates && state.showsCoordinates
         return shown
     }
 
