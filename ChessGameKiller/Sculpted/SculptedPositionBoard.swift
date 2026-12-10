@@ -23,6 +23,9 @@ struct SculptedPositionBoard: View {
     /// Taps on squares. Nil makes the board look-only.
     var onTap: ((Square) -> Void)?
     var framing: SculptedCamera.Framing = .standing
+    /// The files and ranks in the frame, when the Coordinates setting has them on. Off for the
+    /// Coordinates game, where the letters would give the answer away.
+    var showsCoordinates = true
 
     @State private var stage = SculptedStage()
 
@@ -60,6 +63,7 @@ struct SculptedPositionBoard: View {
             matchesPieces: true
         )
         state.framing = framing
+        state.showsCoordinates = showsCoordinates
         state.coachMarks = marks
         state.coachArrows = Self.arrows(hints) + arrows
         return state

@@ -208,23 +208,34 @@ struct BoardScanView: View {
         }
     }
 
-    /// The position, with the squares found, the slips and, once revealed, the misses on it.
+    /// The position, with the squares found, the slips and, once revealed, the misses on it:
+    /// the real board, as everywhere else, with each one lit on the stone (green found, red a
+    /// slip, orange missed), and the 3D | Flat switch under it.
     private func board(_ runner: BoardScanRunner, side: CGFloat) -> some View {
         let flipped = runner.exercise.player == .black
         let attempt = runner.attempt
-        return TrainingBoardView(
+        let missed = runner.phase == .revealed ? attempt.missed.map(\.square) : []
+        return TrainerBoard(
             game: runner.game,
             theme: theme,
+            side: side,
             flipped: flipped,
             arrows: runner.arrows,
-            onTap: runner.phase == .scanning ? { (square: Square) in runner.tap(square) } : nil
+            marks: Self.stoneMarks(found: attempt.found, slips: attempt.slips, missed: missed),
+            onTap: runner.phase == .scanning ? { (square: Square) in runner.tap(square) } : nil,
+            flatOverlay: AnyView(
+                ScanMarks(theme: theme, flipped: flipped, found: attempt.found, slips: attempt.slips, missed: missed)
+            )
         )
-        .frame(width: side, height: side)
-        .boardHeadroom(theme: theme, side: side)
-        .overlay {
-            ScanMarks(theme: theme, flipped: flipped, found: attempt.found, slips: attempt.slips,
-                      missed: runner.phase == .revealed ? attempt.missed.map(\.square) : [])
-        }
+    }
+
+    /// What the player has marked, as squares lit on the 3D board's stone: green for each piece
+    /// found, red for each slip and, once revealed, orange for each one missed.
+    static func stoneMarks(found: Set<Square>, slips: [Square], missed: [Square]) -> [SquareMark] {
+        let sorted = found.sorted(by: { $0.rawValue < $1.rawValue })
+        return missed.map { SquareMark(square: $0.notation, color: .orange) }
+            + sorted.map { SquareMark(square: $0.notation, color: .green) }
+            + slips.filter { !found.contains($0) }.map { SquareMark(square: $0.notation, color: .red) }
     }
 
     /// Done while scanning, Next once the position is revealed.

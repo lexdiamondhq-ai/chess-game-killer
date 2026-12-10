@@ -26,6 +26,9 @@ struct TrainerBoard: View {
     var turn: Piece.Color?
     /// Whether the turn shows now; its place is kept when it doesn't, so nothing jumps.
     var showsTurn = true
+    /// Drawn over the flat board only (with 3D pieces off), for a screen whose own marks follow
+    /// the flat board's squares, like Board scan's rings. The 3D board takes `marks` instead.
+    var flatOverlay: AnyView?
 
     @AppStorage("sculpted3D") private var sculpted3D = true
     @AppStorage(BoardTilt.storageKey) private var tilt = BoardTilt.tilted
@@ -84,6 +87,7 @@ struct TrainerBoard: View {
                               arrows: arrows, marks: marks, labels: labels, onTap: onTap)
                 .frame(width: side, height: side)
                 .boardHeadroom(theme: theme, side: side)
+                .overlay { flatOverlay }
         }
     }
 }

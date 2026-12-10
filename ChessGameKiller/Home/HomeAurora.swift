@@ -195,6 +195,9 @@ struct HomeAuroraView: View {
     @State private var toTop = 0
     /// The gold knight's ironwork menu is out, and where the knight sits for its branches.
     @State private var knightMenuOpen = false
+    /// The army's film has been watched: Home's "Meet your army" card goes.
+    @AppStorage(ArmyExplainer.key) private var armyFilmSeen = false
+    @State private var watchingArmyFilm = false
     @State private var knightCenter: CGPoint?
     private static let pageTop = "home.pageTop"
 
@@ -499,6 +502,13 @@ struct HomeAuroraView: View {
             // 2026-11-10): the card swipes through them, and Rivals is in Rooms.
             HomeAuroraSection(title: "Next game", palette: palette)
             gameRow
+            // The army's introduction, until its film has been watched once (Alex, 2026-12-10).
+            if ArmyExplainer.showsHomeCard(seen: armyFilmSeen) {
+                HomeAuroraArmyIntro(palette: palette) { watchingArmyFilm = true }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 14)
+                    .transition(.opacity.combined(with: .scale(scale: 0.97)))
+            }
             // For today right under Next game, Your Chess DNA after it (Alex, 2026-12-05: "maybe
             // swap for today and DNA section").
             HomeAuroraSection(title: "For today", palette: palette)
@@ -520,6 +530,10 @@ struct HomeAuroraView: View {
         // A part that arrives after the page (the first read of your games, a friend's move)
         // eases in and the rest makes room, instead of the page jumping.
         .animation(.snappy(duration: 0.3), value: info.dna != nil)
+        .animation(.snappy(duration: 0.3), value: armyFilmSeen)
+        .fullScreenCover(isPresented: $watchingArmyFilm) {
+            ArmyFilmView { watchingArmyFilm = false }
+        }
         .animation(.snappy(duration: 0.3), value: !HomeAuroraGamesShelf.shown(info.games).isEmpty)
         .padding(.bottom, 120)
         .frame(maxWidth: .infinity)
