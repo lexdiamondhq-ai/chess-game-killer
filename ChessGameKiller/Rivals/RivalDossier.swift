@@ -128,9 +128,9 @@ struct GateChains: View {
     }
 }
 
-/// One of his taunts, in his own letters: the Ashen King in dripping blood red, the rest in old
-/// iron script (as on the game screen, RivalLetters), with inks for a dark or a light page.
-/// A different line each day.
+/// One of his taunts, in his own letters (as on the game screen, RivalLetters): the Ashen King
+/// in cold bone with a thin blood line, the rest in tarnished silver, with inks for a dark or a
+/// light page. A different line each day.
 struct RivalTauntLine: View {
     let level: MatchController.Level
     let dark: Bool
@@ -144,18 +144,22 @@ struct RivalTauntLine: View {
     }
 
     var body: some View {
-        let king = level == .grandmaster
-        let ink: Color = king
-            ? (dark ? Color(red: 0.88, green: 0.08, blue: 0.11) : Color(red: 0.62, green: 0.03, blue: 0.06))
-            : (dark ? Color(red: 0.74, green: 0.75, blue: 0.78) : Color(red: 0.3, green: 0.28, blue: 0.27))
+        let voice = RivalLetters.Voice(level)
+        let king = voice == .bone
         Text("\u{201C}\(Self.line(for: level))\u{201D}")
-            .font(king ? .custom("Creepster-Regular", size: size + 1, relativeTo: .footnote)
-                       : .custom("NewRocker-Regular", size: size, relativeTo: .footnote))
-            .foregroundStyle(ink)
+            .font(.custom("Cinzel-Bold", size: size - 1.5, relativeTo: .footnote))
+            .tracking(0.5)
+            .foregroundStyle(RivalLetters.ink(voice, dark: dark))
             .shadow(color: dark ? .black.opacity(0.9) : .clear, radius: 4)
             .lineLimit(2)
             .minimumScaleFactor(0.75)
             .fixedSize(horizontal: false, vertical: true)
+            .padding(.leading, king ? 10 : 0)
+            .overlay(alignment: .leading) {
+                if king {
+                    Capsule().fill(RivalLetters.blood(dark: dark)).frame(width: 3).padding(.vertical, 2)
+                }
+            }
     }
 }
 
