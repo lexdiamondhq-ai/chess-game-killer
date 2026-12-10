@@ -56,7 +56,9 @@ final class StoneBoardTapTests: TapTestCase {
         expectSwitch(in: "Coordinates")
         tap(buttons("Start"), "Start")
 
-        let asked = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Find '")).firstMatch
+        // Only the square asked for reads "Find e4. Next, b7." (Leo's line before a round starts "Find every").
+        let asked = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label MATCHES %@", "Find [a-h][1-8]\\. .*")).firstMatch
         expect(asked, "Coordinates never asked for a square")
         // "Find e4. Next, b7."
         let square = String(asked.label.dropFirst("Find ".count).prefix(2))
