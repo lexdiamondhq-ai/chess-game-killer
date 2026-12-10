@@ -481,17 +481,22 @@ struct NewGameSheet: View {
                     }
                 }
                 .frame(height: 42)
+                // The whole name, never cut (Alex, 2026-12-10): two lines for "Queen's Bishop".
                 Text(name)
                     .font(.app(.caption, weight: .bold))
                     .foregroundStyle(isSelected ? accent : Color.primary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.85)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(record.map { "\($0.rank.title) · \($0.xp) XP" } ?? "Just play")
                     .font(.app(.caption2))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.7)
             }
-            .frame(width: 92)
+            .padding(.horizontal, 4)
+            .frame(width: 96)
             .frame(minHeight: 96)
             .background(card(selected: isSelected, color: accent, glow: theme.glows ? accent : nil))
         }

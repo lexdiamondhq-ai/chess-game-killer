@@ -71,6 +71,14 @@ final class PrizeTests: XCTestCase {
         XCTAssertFalse(ArmyExplainer.shouldShow(defaults, underTest: false), "Once")
     }
 
+    func testHomeIntroducesTheArmyUntilTheFilmIsWatched() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "army-home-card-\(UUID())"))
+        XCTAssertTrue(ArmyExplainer.showsHomeCard(seen: false, defaults), "Meet your army, before the film")
+        XCTAssertFalse(ArmyExplainer.showsHomeCard(seen: true, defaults), "Gone once it has been watched")
+        defaults.set("home", forKey: "showcase")
+        XCTAssertFalse(ArmyExplainer.showsHomeCard(seen: false, defaults), "Not in the App Store pictures")
+    }
+
     func testGoodNewsTicksBadNewsWarnsAndTheRestIsQuiet() {
         XCTAssertEqual(Prize.rating(RatingChange(before: 1_228, now: 1_236, isBest: false)).feel, .gift)
         XCTAssertEqual(Prize.rating(RatingChange(before: nil, now: 1_228, isBest: false)).feel, .gift,

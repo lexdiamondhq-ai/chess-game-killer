@@ -476,8 +476,6 @@ private struct CoachPanel: View {
     @State private var showsRename = false
     @State private var draftName = ""
     @State private var confirmingResign = false
-    /// What the army is, as a film: once, the first time a game hands over something from it.
-    @State private var explainingArmy = false
 
     /// This game's Piece of the Match, once the game is over and counted.
     private var hero: MatchHero? {
@@ -530,9 +528,6 @@ private struct CoachPanel: View {
         .animation(.snappy(duration: 0.3), value: match.isComputerThinking)
         .onChange(of: memory, initial: true) { _, _ in weighPrizes() }
         .task(id: prizes.map(\.id)) { await givePrizes() }
-        .fullScreenCover(isPresented: $explainingArmy) {
-            ArmyFilmView { explainingArmy = false }
-        }
         .alert("Rename", isPresented: $showsRename) {
             TextField("Name", text: $draftName)
             Button("Save") {
@@ -865,18 +860,6 @@ private struct CoachPanel: View {
             PrizeGiving.give(shown, in: game)
             land(next)
         }
-        await explainArmyOnce()
-    }
-
-    /// The first time a finished game hands over a card from the army, the army's film follows
-    /// it, a moment after the last prize. The victory theme gives way to it.
-    private func explainArmyOnce() async {
-        guard army != nil, prizes.contains(where: \.isArmy), ArmyExplainer.shouldShow() else { return }
-        try? await Task.sleep(for: .seconds(1.6))
-        guard !Task.isCancelled, match.isOver, ArmyExplainer.shouldShow() else { return }
-        ArmyExplainer.markSeen()
-        SoundPlayer.shared.stopAll(fade: 0.4)
-        explainingArmy = true
     }
 
     /// A prize lands: good news with the app's soft click and a light tap, a piece taken

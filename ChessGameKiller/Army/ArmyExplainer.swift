@@ -4,9 +4,11 @@ import SwiftUI
 /// understand what they even are"; the film replaced three still cards the same night). The Wolf
 /// Knight in his war tent with his sixteen ivory pieces: they are his army and remember every
 /// game; one knight is honored as Piece of the Match; it earns a name, a scar sealed in gold, a
-/// gold name; and every piece glows. It plays once, the first time a finished game hands the
-/// player something from the army (or the army page opens first), and the army page's menu
-/// plays it again (How the army works).
+/// gold name; and every piece glows. Leo's words run under it in ivory italic serif (Alex,
+/// 2026-12-10: "elegant text"). It is an introduction, never a surprise after a match (Alex,
+/// 2026-12-10): a "Meet your army" card on Home until it has been watched once, the first open
+/// of the army page if the card was passed by, and any time from the "?" beside Your army in the
+/// You panel or the army page's menu (How the army works).
 enum ArmyExplainer {
     static let key = "armyExplainerSeen"
 
@@ -17,6 +19,13 @@ enum ArmyExplainer {
         guard !underTest, defaults.string(forKey: "showcase") == nil,
               defaults.string(forKey: "showcaseOpen") == nil else { return false }
         return !defaults.bool(forKey: key) && url != nil
+    }
+
+    /// Home's "Meet your army" card, until the film has been watched once. Not in the App Store
+    /// pictures (showcase), and not without the file.
+    static func showsHomeCard(seen: Bool, _ defaults: UserDefaults = .standard) -> Bool {
+        guard !seen, url != nil else { return false }
+        return defaults.string(forKey: "showcase") == nil && defaults.string(forKey: "showcaseOpen") == nil
     }
 
     static func markSeen(_ defaults: UserDefaults = .standard) {

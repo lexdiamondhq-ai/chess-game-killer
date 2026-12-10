@@ -349,11 +349,49 @@ struct HomeLinkRow: View {
     let title: String
     let detail: String
     let tone: HomeTone
+    /// A small gold "?" beside the title that explains the thing (Your army's film, Alex
+    /// 2026-12-10). It is its own button, next to the row's, never inside it.
+    var help: (() -> Void)? = nil
+    var helpLabel = "How it works"
     let action: () -> Void
 
     @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 26
 
     var body: some View {
+        if let help {
+            HStack(spacing: 0) {
+                row(chevron: false)
+                Button(action: help) {
+                    Image(systemName: "questionmark")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(Color(hex: 0xD9AE5C))
+                        .frame(width: 24, height: 24)
+                        .overlay(Circle().strokeBorder(Color(hex: 0xD9AE5C).opacity(0.85), lineWidth: 1.2))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(HomePressStyle())
+                .accessibilityLabel(helpLabel)
+                Button(action: action) {
+                    chevronMark
+                        .frame(width: 20, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHidden(true)
+            }
+        } else {
+            row(chevron: true)
+        }
+    }
+
+    private var chevronMark: some View {
+        Image(systemName: "chevron.forward")
+            .font(.app(.footnote, weight: .semibold))
+            .foregroundStyle(tone.ink3)
+    }
+
+    private func row(chevron: Bool) -> some View {
         Button(action: action) {
             HStack(spacing: 14) {
                 if let glyph, let stone {
@@ -373,9 +411,9 @@ struct HomeLinkRow: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "chevron.forward")
-                    .font(.app(.footnote, weight: .semibold))
-                    .foregroundStyle(tone.ink3)
+                if chevron {
+                    chevronMark
+                }
             }
             .padding(.vertical, 13)
             .frame(minHeight: 56)
