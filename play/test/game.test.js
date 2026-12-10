@@ -53,8 +53,8 @@ test("a new game seats its creator and waits", () => {
     deadline: null,
     creator: "white",
     look: null,
-    white: { name: "Alex", seated: true, online: true, away: null, screenshots: 0, recordings: 0, reaction: null },
-    black: { name: null, seated: false, online: false, away: null, screenshots: 0, recordings: 0, reaction: null },
+    white: { name: "Alex", portrait: null, seated: true, online: true, away: null, screenshots: 0, recordings: 0, reaction: null },
+    black: { name: null, portrait: null, seated: false, online: false, away: null, screenshots: 0, recordings: 0, reaction: null },
     moves: [],
     san: [],
     fen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
@@ -69,6 +69,31 @@ test("a new game seats its creator and waits", () => {
     ratings: null,
     now: T0 + 5,
   });
+});
+
+test("a Vault portrait rides along by name only, and can change later", () => {
+  assert.equal(rules.parseCreateInput({ portrait: "wolf" }).value.portrait, "wolf");
+  // Only names from the Vault: never a link, a photo or anything else.
+  for (const portrait of ["", "Wolf", "https://x.example/a.jpg", "data:image/png;base64,AAAA", 7, null]) {
+    assert.equal(rules.parseCreateInput({ portrait }).value.portrait, null);
+  }
+  const game = rules.createGame({ code: "7KQ2XM", name: "Alex", side: "white", portrait: "dragonqueen", tokenHash: "h1", now: T0 });
+  rules.join(game, { name: "Maria", tokenHash: "h2", portrait: "nope" }, T0 + 1);
+  let state = rules.view(game, T0 + 2);
+  assert.equal(state.white.portrait, "dragonqueen");
+  assert.equal(state.black.portrait, null);
+  // Taking the seat again with a new pick updates it; an older app sending none leaves it.
+  assert.equal(rules.setSeatPortrait(game, "black", "sellsword", T0 + 3).changed, true);
+  assert.equal(rules.setSeatPortrait(game, "black", undefined, T0 + 4).changed, false);
+  assert.equal(rules.setSeatPortrait(game, "black", "sellsword", T0 + 5).changed, false);
+  state = rules.view(game, T0 + 6);
+  assert.equal(state.black.portrait, "sellsword");
+  // A rematch keeps both portraits, on the swapped seats.
+  const next = rules.rematchRecord(game, "8KQ2XM", T0 + 7);
+  assert.equal(next.white.portrait, "sellsword");
+  assert.equal(next.black.portrait, "dragonqueen");
+  rules.setSeatPortrait(game, "white", null, T0 + 8);
+  assert.equal(rules.view(game, T0 + 9).white.portrait, null);
 });
 
 test("a random side is settled when the game is made", () => {
@@ -95,10 +120,10 @@ test("the creator's board look is kept, shown and carried into a rematch", () =>
 
 test("the request to make a game is checked", () => {
   const ok = (body, options) => rules.parseCreateInput(body, options);
-  assert.deepEqual(ok({}), { ok: true, value: { name: "Player", side: "random", clock: null, days: null, look: null } });
+  assert.deepEqual(ok({}), { ok: true, value: { name: "Player", side: "random", clock: null, days: null, look: null, portrait: null } });
   assert.deepEqual(ok({ name: "  Alex ", side: "black", clock: { initial: 180, increment: 2 } }), {
     ok: true,
-    value: { name: "Alex", side: "black", clock: { initial: 180, increment: 2 }, days: null, look: null },
+    value: { name: "Alex", side: "black", clock: { initial: 180, increment: 2 }, days: null, look: null, portrait: null },
   });
   // The creator's board look rides along; anything odd is dropped, never refused.
   assert.equal(ok({ look: "classic" }).value.look, "classic");

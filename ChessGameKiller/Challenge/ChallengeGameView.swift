@@ -878,6 +878,7 @@ struct FriendPlate: View {
     let game: OnlineGame
     let seat: FriendSeat
     let theme: BoardTheme
+    @ObservedObject private var portraits = PortraitStore.shared
 
     private var isMe: Bool { seat == game.seat }
     private var color: Piece.Color { seat.color }
@@ -955,12 +956,14 @@ struct FriendPlate: View {
     @ViewBuilder
     private var avatar: some View {
         if isMe {
-            ChallengeAvatar(name: game.myName.isEmpty ? "You" : game.myName, theme: theme, size: 40, crest: true)
+            ChallengeAvatar(name: game.myName.isEmpty ? "You" : game.myName, theme: theme, size: 40, crest: true,
+                            portrait: portraits.image)
         } else if game.phase == .waiting {
             ChallengeAvatar(name: nil, theme: theme, size: 40, crest: true)
         } else {
             // The dot stays after the game, so it shows whether a rematch can be answered.
-            ChallengeAvatar(name: game.opponentName, theme: theme, size: 40, online: game.isOnline(seat), crest: true)
+            ChallengeAvatar(name: game.opponentName, theme: theme, size: 40, online: game.isOnline(seat), crest: true,
+                            portrait: VaultPortrait(server: game.state?[seat].portrait)?.image)
         }
     }
 

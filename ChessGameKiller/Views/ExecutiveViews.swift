@@ -16,6 +16,7 @@ struct ExecutivePlate: View {
     /// green, Alex 2026-11-07), the captures and the clock.
     var inDock = false
 
+    @ObservedObject private var portraits = PortraitStore.shared
     @ScaledMetric(relativeTo: .footnote) private var scaledStatusHeight: CGFloat = 16
     /// The status row's height. It stops growing where the line's type does.
     private var statusHeight: CGFloat { min(scaledStatusHeight, 21) * lineScale }
@@ -369,6 +370,9 @@ struct ExecutivePlate: View {
                             losing: match.game.materialLead(for: color) <= -3)
         } else if isComputer {
             RivalPortrait(rival: match.setup.rival, size: 40, glows: theme.glows)
+        } else if match.setup.opponent == .computer, let portrait = portraits.image {
+            // Your portrait against a rival, the size of the rival's coin.
+            PortraitCoin(image: portrait, size: 40)
         } else {
             let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
             PieceImage(piece: Piece(.king, color: color, square: .e1), theme: theme, size: 32)

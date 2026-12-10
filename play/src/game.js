@@ -143,7 +143,10 @@ export function parseCreateInput(body, { minClockSeconds = 60 } = {}) {
   if (!days.ok) return days;
   const clock = days.days ? { ok: true, clock: null } : parseClock(input.clock, minClockSeconds);
   if (!clock.ok) return clock;
-  return { ok: true, value: { name: cleanName(name), side, clock: clock.clock, days: days.days, look: cleanLook(input.look) } };
+  return {
+    ok: true,
+    value: { name: cleanName(name), side, clock: clock.clock, days: days.days, look: cleanLook(input.look), portrait: cleanPortrait(input.portrait) },
+  };
 }
 
 /**
@@ -155,14 +158,27 @@ export function cleanLook(value) {
   return typeof value === "string" && /^[a-z]{2,20}$/.test(value) ? value : null;
 }
 
+/**
+ * The player's portrait from the app's Vault (Alex's pick A, 2026-12-10): only the name of a
+ * picture every app already has travels, never a photo, so there is nothing to check. Anything
+ * not in the Vault (or an older app sending none) is null, and the other side shows an initial.
+ */
+export const PORTRAITS = ["wolf", "dragonqueen", "sellsword", "shieldmaiden", "stone", "porcelain", "sovereign", "jade", "crystal", "pearl"];
+
+export function cleanPortrait(value) {
+  return typeof value === "string" && PORTRAITS.includes(value) ? value : null;
+}
+
 function randomSide() {
   return crypto.getRandomValues(new Uint8Array(1))[0] & 1 ? "black" : "white";
 }
 
 /** A seat. `player` is the hash of the app's player key, kept only to send that seat phone alerts (push.js); never shown. */
-function newSeat(name, tokenHash, player = null) {
+function newSeat(name, tokenHash, player = null, portrait = null) {
   const seat = { name: cleanName(name), tokenHash, away: null, screenshots: 0, recordings: 0 };
   if (player) seat.player = player;
+  const clean = cleanPortrait(portrait);
+  if (clean) seat.portrait = clean;
   return seat;
 }
 
@@ -170,7 +186,7 @@ function newSeat(name, tokenHash, player = null) {
  * A new game with its creator seated. A "random" side is settled here, once,
  * so the creator knows their color from the start. pickSide is for tests.
  */
-export function createGame({ code, name, side = "random", clock = null, days = null, look = null, tokenHash, playerHash = null, now, pickSide = randomSide }) {
+export function createGame({ code, name, side = "random", clock = null, days = null, look = null, portrait = null, tokenHash, playerHash = null, now, pickSide = randomSide }) {
   const seat = side === "white" || side === "black" ? side : pickSide();
   const game = {
     v: 1,
@@ -200,7 +216,7 @@ export function createGame({ code, name, side = "random", clock = null, days = n
     lastMoveAt: null, // the last move, or the join; a game idle for 30 days expires
     endedAt: null,
   };
-  game[seat] = newSeat(name, tokenHash, playerHash);
+  game[seat] = newSeat(name, tokenHash, playerHash, portrait);
   return game;
 }
 
@@ -212,8 +228,11 @@ export function createGame({ code, name, side = "random", clock = null, days = n
  * White counts as the creator.
  */
 export function createPairedGame({ code, white, black, clock, days = null, look = null, rated, now }) {
-  const game = createGame({ code, name: white.name, side: "white", clock, days, look, tokenHash: white.tokenHash, playerHash: white.player ?? null, now });
-  game.black = newSeat(black.name, black.tokenHash, black.player ?? null);
+  const game = createGame({
+    code, name: white.name, side: "white", clock, days, look, portrait: white.portrait ?? null,
+    tokenHash: white.tokenHash, playerHash: white.player ?? null, now,
+  });
+  game.black = newSeat(black.name, black.tokenHash, black.player ?? null, black.portrait ?? null);
   game.joinedAt = now;
   game.lastMoveAt = now;
   game.online = true;
@@ -267,11 +286,12 @@ export function rematchRecord(game, code, now) {
     clock: game.clock,
     days: game.days ?? null,
     look: game.look,
+    portrait: game.black.portrait ?? null,
     tokenHash: game.black.tokenHash,
     playerHash: game.black.player ?? null,
     now,
   });
-  next.black = newSeat(game.white.name, game.white.tokenHash, game.white.player ?? null);
+  next.black = newSeat(game.white.name, game.white.tokenHash, game.white.player ?? null, game.white.portrait ?? null);
   next.creator = other(game.creator);
   next.joinedAt = now;
   next.lastMoveAt = now;
@@ -460,12 +480,12 @@ export function hasMatingMaterial(fen, seat) {
 // Joining
 
 /** Seats a second player. The caller makes their token; only its hash is kept. */
-export function join(game, { name, tokenHash, playerHash = null }, now) {
+export function join(game, { name, tokenHash, playerHash = null, portrait = null }, now) {
   const out = begin(game, now);
   if (game.result) return fail(out, "game_over", GAME_OVER);
   const seat = !game.white ? "white" : !game.black ? "black" : null;
   if (!seat) return fail(out, "seat_taken", "Both seats are taken. You can still watch.");
-  game[seat] = newSeat(name, tokenHash, playerHash);
+  game[seat] = newSeat(name, tokenHash, playerHash, portrait);
   game.joinedAt = now;
   game.lastMoveAt = now;
   touch(game, out, now);
@@ -784,9 +804,10 @@ function askForRematch(game, seat, now, out) {
 
 function seatView(game, seat, connected) {
   const player = game[seat];
-  if (!player) return { name: null, seated: false, online: false, away: null, screenshots: 0, recordings: 0, reaction: null };
+  if (!player) return { name: null, portrait: null, seated: false, online: false, away: null, screenshots: 0, recordings: 0, reaction: null };
   return {
     name: player.name,
+    portrait: player.portrait ?? null,
     seated: true,
     online: Boolean(connected) && player.away === null,
     away: player.away,
@@ -852,6 +873,22 @@ export function setSeatPlayer(game, seat, playerHash, now) {
   const player = game[seat];
   if (!player || !playerHash || player.player === playerHash) return out;
   player.player = playerHash;
+  touch(game, out, now);
+  return out;
+}
+
+/**
+ * A seated player changed their Vault portrait: the app sends it each time it takes its seat
+ * again, so a game started before the change catches up. `undefined` (an older app) leaves it.
+ */
+export function setSeatPortrait(game, seat, portrait, now) {
+  const out = blank();
+  const player = game[seat];
+  if (!player || portrait === undefined) return out;
+  const clean = cleanPortrait(portrait);
+  if ((player.portrait ?? null) === clean) return out;
+  if (clean) player.portrait = clean;
+  else delete player.portrait;
   touch(game, out, now);
   return out;
 }

@@ -202,14 +202,26 @@ struct ChallengeAvatar: View {
     /// A gold crest: the initial in Cinzel on a dark coin with a gold rim, as on the game screen
     /// (Alex's pick B Rich, 2026-11-27). Neon keeps the plain circle.
     var crest = false
+    /// A portrait (a Vault picture, or your own photo on your own side) drawn in place of the initial.
+    var portrait: Image? = nil
 
     var body: some View {
         let accent = theme.challengeAccent
         let gilded = crest && !theme.glows
-        Text(initial)
+        Text(portrait == nil ? initial : "")
             .font(gilded ? Font.custom("Cinzel-Bold", size: size * 0.44) : Font.app(size: size * 0.42, weight: .semibold))
             .foregroundStyle(gilded ? Polish.goldBase(dark: true) : Color.primary)
             .frame(width: size, height: size)
+            .background {
+                if let portrait {
+                    portrait
+                        .resizable()
+                        .interpolation(.high)
+                        .scaledToFill()
+                        .frame(width: size, height: size)
+                        .clipShape(Circle())
+                }
+            }
             .background {
                 if gilded {
                     Circle().fill(RadialGradient(colors: [Color(hex: 0x3A2A18), Color(hex: 0x120C06)],

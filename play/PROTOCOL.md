@@ -62,8 +62,8 @@ Every REST reply carries `{ "game": GameState }`, and the WebSocket sends `{ "ty
   "deadline": null,
   "creator": "white",
   "look": "gilded",
-  "white": { "name": "Alex", "seated": true, "online": true, "away": null, "screenshots": 0, "recordings": 0, "reaction": null },
-  "black": { "name": null, "seated": false, "online": false, "away": null, "screenshots": 0, "recordings": 0, "reaction": null },
+  "white": { "name": "Alex", "portrait": "wolf", "seated": true, "online": true, "away": null, "screenshots": 0, "recordings": 0, "reaction": null },
+  "black": { "name": null, "portrait": null, "seated": false, "online": false, "away": null, "screenshots": 0, "recordings": 0, "reaction": null },
   "moves": ["e2e4", "e7e5"],
   "san": ["e4", "e5"],
   "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
@@ -81,6 +81,11 @@ Every REST reply carries `{ "game": GameState }`, and the WebSocket sends `{ "ty
   browser shows the same board. Sent on create; anything but 2–20 lowercase letters is dropped. `null` for games from
   older apps: the browser then shows the app's default look. The browser's looks are exported from the app by
   `scripts/play/export_looks.py` into `public/looks/`, `looks.css` and `looks.js`.
+- `portrait`: the player's picture from the app's Vault, by name only: one of `wolf`, `dragonqueen`, `sellsword`,
+  `shieldmaiden`, `stone`, `porcelain`, `sovereign`, `jade`, `crystal`, `pearl`. Never a photo: a player's own photo
+  stays on their phone. Sent as `"portrait"?` on create, join (also when taking the seat again with a token, which
+  updates it; leaving it out keeps it), seeks and taking a seek. Anything else is `null`, and the other side shows an
+  initial.
 - `status`: `"waiting"` (only the creator is seated), `"active"` (both seated, not over), `"over"`.
 - `white` / `black`: `seated` once someone holds that seat; `online` while that seat has an open WebSocket and is
   not away; `away` is the time the current absence began, or `null`.
@@ -107,9 +112,9 @@ instead of the Authorization header, so a browser can report `away` with `naviga
 
 | Method & path | Body | Reply |
 | --- | --- | --- |
-| `POST /api/games` | `{ "name", "side": "white"\|"black"\|"random", "clock": {…}\|null, "days"?, "look"?, "player"? }` | `201 { "code", "url", "appUrl", "seat", "token", "game" }` |
+| `POST /api/games` | `{ "name", "side": "white"\|"black"\|"random", "clock": {…}\|null, "days"?, "look"?, "portrait"?, "player"? }` | `201 { "code", "url", "appUrl", "seat", "token", "game" }` |
 | `GET /api/games/{code}` | – | `200 { "game" }` |
-| `POST /api/games/{code}/join` | `{ "name", "player"? }` | `200 { "seat", "token", "game" }` |
+| `POST /api/games/{code}/join` | `{ "name", "portrait"?, "player"? }` | `200 { "seat", "token", "game" }` |
 | `POST /api/games/{code}/move` | `{ "uci", "ply" }` + Bearer | `200 { "game" }` |
 | `POST /api/games/{code}/action` | `{ "type" }` + Bearer | `200 { "game" }` |
 
@@ -172,10 +177,10 @@ and either side may `abort` it at any time (no result).
 | --- | --- | --- |
 | `GET /api/lobby` | – | `200 { "players": [Seek], "waiting", "now" }`, the longest waiting first (at most 40) |
 | `POST /api/lobby/me` | `{ "player" }` | `200 { "you": { "rating", "games", "provisional" } }` |
-| `POST /api/lobby/seeks` | `{ "name", "clock", "days"?, "look"?, "player", "pair"? }` | `201 { "seek", "token", "you" }` waiting, or `200 { "match", "you" }` paired at once |
+| `POST /api/lobby/seeks` | `{ "name", "clock", "days"?, "look"?, "portrait"?, "player", "pair"? }` | `201 { "seek", "token", "you" }` waiting, or `200 { "match", "you" }` paired at once |
 | `POST /api/lobby/seeks/{id}` | `{}` + Bearer seek token | `200 { "seek", "waiting" }` still waiting, or `200 { "match" }` |
 | `POST /api/lobby/seeks/{id}/cancel` | `{}` + Bearer seek token | `200 { "cancelled": true }`, or `200 { "match" }` if someone took you on first |
-| `POST /api/lobby/seeks/{id}/play` | `{ "name", "look"?, "player" }` | `200 { "match", "you" }`: you took that player on |
+| `POST /api/lobby/seeks/{id}/play` | `{ "name", "look"?, "portrait"?, "player" }` | `200 { "match", "you" }`: you took that player on |
 
 - `Seek`: `{ "id", "name", "rating", "provisional", "clock", "days", "look", "waitingFor" }` (ms). Never a token or key.
 - `match`: `{ "code", "seat", "token", "game"? }`: the new game, your seat in it and your seat's token. From then
