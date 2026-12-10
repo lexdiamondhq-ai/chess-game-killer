@@ -9,6 +9,8 @@ struct CoordinatesView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("haptics") private var hapticsOn = true
+    @AppStorage("sculpted3D") private var sculpted3D = true
+    @AppStorage(BoardTilt.storageKey) private var tilt = BoardTilt.tilted
 
     init(theme: BoardTheme) {
         self.init(theme: theme, drill: CoordinatesDrill(store: .live()))
@@ -28,9 +30,7 @@ struct CoordinatesView: View {
                 ScrollView {
                     VStack(spacing: 14) {
                         stage
-                        VisionBoard(theme: theme, flipped: drill.side == .black, flashes: drill.flashes,
-                                    onTap: drill.phase == .playing ? { (square: Square) in drill.tap(square) } : nil)
-                            .frame(width: boardSide, height: boardSide)
+                        board(side: boardSide)
                         if drill.phase == .finished {
                             RoomMessage(text: drill.message(sideName: sideName), tone: tone, theme: theme)
                                 .padding(.horizontal, 16)
@@ -66,6 +66,42 @@ struct CoordinatesView: View {
     }
 
     // MARK: Pieces of the screen
+
+    /// The board as everywhere else in the app: the real 3D board's stone, tilted or flat from
+    /// above, with the 3D | Flat switch under it, when the look has one and 3D pieces are on;
+    /// otherwise the flat board. No letters or numbers on its frame either way, and each tap
+    /// lights its square, green when right and red when wrong.
+    @ViewBuilder
+    private func board(side: CGFloat) -> some View {
+        let flipped = drill.side == .black
+        let onTap: ((Square) -> Void)? = drill.phase == .playing ? { (square: Square) in drill.tap(square) } : nil
+        VStack(spacing: 6) {
+            if BoardView.playsIn3D(theme, setting: sculpted3D) {
+                let width = DrillBoard.width3D(side: side)
+                let framing = tilt.framing
+                SculptedPositionBoard(
+                    pieces: [],
+                    theme: theme,
+                    flipped: flipped,
+                    marks: drill.flashes.map {
+                        SculptedCoachMark(square: $0.square, color: ($0.right ? TrainingColor.green : .red).hex(on: theme))
+                    },
+                    onTap: onTap,
+                    framing: framing,
+                    showsCoordinates: false
+                )
+                .frame(width: width, height: DrillBoard.height3D(side: width, framing: framing))
+            } else {
+                VisionBoard(theme: theme, flipped: flipped, flashes: drill.flashes, onTap: onTap)
+                    .frame(width: side, height: side)
+            }
+            HStack {
+                Spacer(minLength: 0)
+                BoardViewSwitch(theme: theme)
+            }
+            .frame(width: side)
+        }
+    }
 
     /// White or Black, as notation says, whatever the look calls its sides.
     private var sideName: String { drill.side.displayName }

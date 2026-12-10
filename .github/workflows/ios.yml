@@ -387,6 +387,12 @@ jobs:
           [ -f taps.log ] || { echo "No tap log"; exit 0; }
           # What a test wrote down about a screen without failing (TapTestCase.note).
           grep -E "^TAPNOTE" taps.log | cut -c1-3600 | head -60 || true
+          # The screens a tap test shot (TAPSHOT name data, see StoneBoardTapTests), as pictures in the log.
+          grep -E "^TAPSHOT " taps.log | awk '!seen[$2]++' | while read -r _ name data; do
+            echo "BEGIN-SCREEN tap-$name.jpg"
+            echo "$data" | fold -w 3000
+            echo "END-SCREEN"
+          done || true
           # Each test, with how long it took. One that failed and was tried again is here twice.
           grep -E "Test Case .* (passed|failed|skipped)" taps.log | head -90 || true
           echo "Tries that failed: $(grep -cE "Test Case .* failed" taps.log || true)"

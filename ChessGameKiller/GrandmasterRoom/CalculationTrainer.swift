@@ -168,6 +168,8 @@ struct CalculationView: View {
     /// The answer just given took the streak past the best one (a tie isn't a new best).
     @State private var beatBest = false
     @State private var runner: CalcRunner?
+    @AppStorage("sculpted3D") private var sculpted3D = true
+    @AppStorage(BoardTilt.storageKey) private var tilt = BoardTilt.tilted
 
     static let bestStreakKey = "calc.bestStreak"
 
@@ -189,15 +191,7 @@ struct CalculationView: View {
                                 .padding(.vertical, 10)
                                 .trainingCard(theme, cornerRadius: 16)
                                 .padding(.horizontal, 16)
-                            PositionBoard(draft: runner.draft, theme: theme, flipped: runner.player == .black,
-                                          hints: runner.hints) { square in
-                                runner.tap(square)
-                            }
-                            .frame(width: side, height: side)
-                            TurnBadge(theme: theme, side: runner.player,
-                                      text: runner.from.map { "From \($0.notation). Now tap where it goes." },
-                                      showing: runner.from != nil)
-                                .padding(.top, -6)
+                            board(runner, side: side)
                             RoomMessage(text: message(runner), tone: tone(runner), theme: theme)
                                 .padding(.horizontal, 16)
                             buttons(runner).padding(.horizontal, 16)
@@ -225,6 +219,52 @@ struct CalculationView: View {
             beatBest = runner.streak > bestStreak
             bestStreak = max(bestStreak, runner.streak)
             training?.recordPractice(xp: 4 + 2 * runner.depth)
+        }
+    }
+
+    /// The board as everywhere else in the app: the real 3D board, tilted with the pieces standing
+    /// or flat from above, edge to edge with the 3D | Flat switch under it, when the look has one
+    /// and 3D pieces are on; otherwise the flat board. The square tapped first stays lit.
+    @ViewBuilder
+    private func board(_ runner: CalcRunner, side: CGFloat) -> some View {
+        let flipped = runner.player == .black
+        let turn = TurnBadge(theme: theme, side: runner.player,
+                             text: runner.from.map { "From \($0.notation). Now tap where it goes." },
+                             showing: runner.from != nil)
+        if BoardView.playsIn3D(theme, setting: sculpted3D) {
+            let width = DrillBoard.width3D(side: side)
+            let framing = tilt.framing
+            VStack(spacing: 6) {
+                SculptedPositionBoard(
+                    pieces: runner.draft.pieces,
+                    theme: theme,
+                    flipped: flipped,
+                    hints: runner.hints,
+                    selected: runner.from,
+                    onTap: { square in runner.tap(square) },
+                    framing: framing
+                )
+                .frame(width: width, height: DrillBoard.height3D(side: width, framing: framing))
+                HStack(spacing: 8) {
+                    turn
+                    Spacer(minLength: 0)
+                    BoardViewSwitch(theme: theme)
+                }
+                .frame(width: side)
+            }
+        } else {
+            PositionBoard(draft: runner.draft, theme: theme, flipped: flipped,
+                          hints: runner.hints) { square in
+                runner.tap(square)
+            }
+            .frame(width: side, height: side)
+            HStack(spacing: 8) {
+                turn
+                Spacer(minLength: 0)
+                BoardViewSwitch(theme: theme)
+            }
+            .frame(width: side)
+            .padding(.top, -6)
         }
     }
 
