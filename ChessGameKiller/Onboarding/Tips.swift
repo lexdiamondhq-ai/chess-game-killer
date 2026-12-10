@@ -13,6 +13,9 @@ enum AppTip: String, CaseIterable, Identifiable {
     /// The same a few moves into a game against the Cub, whose forest opens sideways too
     /// (Alex's pick 9A, screen review 2026-11-19).
     case cubForest
+    /// The same for the Apprentice, the Hunter, the Berserker and the Lionheart, whose scenes
+    /// open sideways too (Alex, 2026-12-10).
+    case rivalScene
 
     var id: String { rawValue }
 
@@ -21,7 +24,7 @@ enum AppTip: String, CaseIterable, Identifiable {
         case .coachOrb: return "circle.circle"
         case .undoHelp: return "hand.raised"
         case .jewelShortcuts: return "hand.tap"
-        case .kingsHall, .cubForest: return "rectangle.landscape.rotate"
+        case .kingsHall, .cubForest, .rivalScene: return "rectangle.landscape.rotate"
         }
     }
 
@@ -37,6 +40,8 @@ enum AppTip: String, CaseIterable, Identifiable {
             return "Turn your phone sideways to face the King across his table."
         case .cubForest:
             return "Turn your phone sideways to face the Cub in his forest."
+        case .rivalScene:
+            return "Turn your phone sideways to sit at your rival's table."
         }
     }
 
@@ -79,13 +84,15 @@ enum TipBook {
     ///   - justUndid: the player just took a move back in a game that earns XP.
     ///   - facingKing: the game is against the Ashen King, whose hall opens with the phone on its side.
     ///   - facingCub: the game is against the Cub, whose forest opens the same way.
+    ///   - facingScene: the game is against one of the other rivals with a scene of his own.
     static func next(playerMoves: Int, justUndid: Bool, facingKing: Bool = false, facingCub: Bool = false,
-                     _ defaults: UserDefaults = .standard) -> AppTip? {
+                     facingScene: Bool = false, _ defaults: UserDefaults = .standard) -> AppTip? {
         let wanted: [AppTip] = [
             justUndid ? .undoHelp : nil,
             playerMoves >= 1 ? .coachOrb : nil,
             facingKing && playerMoves >= 2 ? .kingsHall : nil,
             facingCub && playerMoves >= 2 ? .cubForest : nil,
+            facingScene && playerMoves >= 2 ? .rivalScene : nil,
         ].compactMap { $0 }
         return wanted.first { canShow($0, defaults) }
     }

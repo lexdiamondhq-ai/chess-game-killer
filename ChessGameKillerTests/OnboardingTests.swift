@@ -130,6 +130,8 @@ final class OnboardingTests: XCTestCase {
         XCTAssertNil(TipBook.next(playerMoves: 3, justUndid: false, facingKing: true, defaults))
         // The Cub's forest turns sideways too, with its own tip.
         XCTAssertEqual(TipBook.next(playerMoves: 2, justUndid: false, facingCub: true, defaults), .cubForest)
+        // And the other rivals' scenes, with one tip between them.
+        XCTAssertEqual(TipBook.next(playerMoves: 2, justUndid: false, facingScene: true, defaults), .rivalScene)
     }
 
     func testPicturesShowNoTipsUnlessAsked() {
@@ -143,12 +145,15 @@ final class OnboardingTests: XCTestCase {
         }
     }
 
-    /// The guide names both rivals whose game turns sideways, as the two tips do.
-    func testTheGuideNamesBothRivalsWhoseGameTurnsSideways() throws {
+    /// The guide says every rival's game turns sideways, as the tips do.
+    func testTheGuideSaysEveryRivalsGameTurnsSideways() throws {
         let row = try XCTUnwrap(GuideView.gestures.first { $0.symbol == AppTip.kingsHall.symbol })
-        for rival in ["the Cub", "the Ashen King"] {
-            XCTAssertTrue(row.title.contains(rival), row.title)
+        XCTAssertTrue(row.title.contains("any rival"), row.title)
+        for rival in ["the Apprentice", "the Cub", "the Ashen King"] {
             XCTAssertTrue(row.text.contains(rival), row.text)
+        }
+        for level in MatchController.Level.allCases {
+            XCTAssertNotNil(BroadcastHall(level), "\(level) has a scene")
         }
     }
 

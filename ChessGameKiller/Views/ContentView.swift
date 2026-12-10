@@ -133,8 +133,9 @@ struct ContentView: View {
             || challenges?.isPresenting == true || talkMove != nil
             || showingWelcome || showingIntroFilm || filmCurtain || router.launchFilmActive
     }
-    /// The Ashen King's game, or the Cub's, is on screen with nothing over it: turned sideways,
-    /// the phone shows his hall or the forest (`BroadcastView`). Every other screen stays upright.
+    /// A rival's game is on screen with nothing over it: turned sideways, the phone shows his
+    /// scene, the King's hall, the Cub's forest and the rest (`BroadcastView`). Every other
+    /// screen stays upright.
     private var hallOpen: Bool {
         BroadcastHall(match.setup.level) != nil && match.hasStarted && !boardHidden
     }

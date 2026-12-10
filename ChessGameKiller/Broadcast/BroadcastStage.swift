@@ -8,7 +8,8 @@ import UIKit
 /// and follows the game. Your move sends the challenger's hand out; the King's move waits for
 /// his own hand to reach the piece before it lands on the board; a capture of his brings the
 /// storm; the end of the game plays the two endings. The script says which film; this plays it.
-/// The Cub's forest runs the same way with his own films (`BroadcastHall`).
+/// The Cub's forest and the other rivals' scenes run the same way with their own films
+/// (`BroadcastHall`).
 @MainActor
 @Observable
 final class BroadcastStage {
@@ -207,8 +208,9 @@ final class BroadcastStage {
         guard !ended else { return }
         if match.game.humanColors.contains(played.color) {
             let taken = played.isCapture ? match.game.captureEvents.last?.piece.kind : nil
+            let answer = taken != nil && !match.isOver && hall != .ashenKing ? script.answer() : nil
             let cue = BroadcastScript.playerMoved(uci: played.uci, color: played.color, captured: taken,
-                                                  endsGame: match.isOver, in: hall)
+                                                  endsGame: match.isOver, in: hall, answer: answer)
             perform(cue)
         } else if played.isCapture {
             // His hand is already on the piece (`kingActs`); what follows is his satisfaction.
@@ -236,8 +238,13 @@ final class BroadcastStage {
         Task { @MainActor [weak self] in
             await BroadcastStage.pause(cue.stormAfter)
             guard let self, self.run == run, !self.ended, let king = self.king else { return }
-            king.upNext = nil
+            king.upNext = cue.stormThen
             self.play(storm, onKing: king)
+            // Lightning over both sides: the challenger's half of it, from the same moment.
+            if let knightStorm = cue.knightStorm, let knight = self.knight {
+                knight.upNext = nil
+                self.play(knightStorm, on: knight)
+            }
         }
     }
 
