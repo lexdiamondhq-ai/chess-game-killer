@@ -1,7 +1,7 @@
 import SwiftUI
 
-// The game's faces on the Lock Screen and in the Dynamic Island, in the app's Flat look: cream
-// and walnut squares, the Icon pieces, the rival's portrait, grey glass and grey clock pills.
+// The game's faces on the Lock Screen and in the Dynamic Island, in the app's Flat look: Noir's
+// marble squares, the Floating Cut-outs, the rival's portrait, grey glass and grey clock pills.
 // Compiled into the app too, so the app's tests can draw them; the widget extension puts them in
 // ActivityKit's frames (ChessGameKillerWidget/LiveGameWidget.swift). SwiftUI and Foundation only.
 
@@ -18,12 +18,6 @@ enum LiveGamePalette {
     static let pill = Color(red: 0.239, green: 0.231, blue: 0.243)
     static let gold = Color(red: 0.847, green: 0.706, blue: 0.416)
 
-    /// The Flat board: cream and walnut, and the last move's squares in warm gold.
-    static let lightSquare = Color(red: 0.847, green: 0.769, blue: 0.631)
-    static let darkSquare = Color(red: 0.333, green: 0.212, blue: 0.141)
-    static let lightMarked = Color(red: 0.776, green: 0.663, blue: 0.443)
-    static let darkMarked = Color(red: 0.553, green: 0.424, blue: 0.255)
-
     /// A color from a hex number like 0x2FA8FF.
     static func color(_ hex: UInt32) -> Color {
         Color(red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255,
@@ -36,8 +30,10 @@ extension LiveGameAttributes {
     var light: Color { LiveGamePalette.color(lightHex) }
 }
 
-/// The board as the Flat view shows it, small: the Icon pieces (flat-wK…, drawn from the app's own
-/// piece outlines) on cream and walnut, with the last move's two squares in gold.
+/// The board small, in Noir (Alex, 2026-12-10: every small board looks like the Noir board):
+/// Noir's cream and black marble with the Floating Cut-outs, each with its soft shadow, as the
+/// flat board draws them, and the last move's two squares washed in gold. Its pictures are
+/// NoirMini.xcassets, beside this file, so the widget extension has them too.
 struct LiveGameBoard: View {
     let fen: String
     /// Black at the bottom.
@@ -46,18 +42,43 @@ struct LiveGameBoard: View {
     var lastMove: String?
     var corner: CGFloat = 6
 
+    /// Noir's champagne, for the hairline round the board.
+    static let champagne = Color(red: 0.812, green: 0.733, blue: 0.573)
+    /// The board's gold wash on the last move's squares.
+    static let wash = Color(red: 0.851, green: 0.663, blue: 0.169).opacity(0.38)
+
     var body: some View {
         GeometryReader { geo in
             let side = min(geo.size.width, geo.size.height)
             let square = side / 8
             let cells = DailyDiagram.cells(fen)
             let marked = Self.marked(lastMove)
-            VStack(spacing: 0) {
-                ForEach(0..<8, id: \.self) { row in
-                    HStack(spacing: 0) {
-                        ForEach(0..<8, id: \.self) { column in
-                            cell(row: row, column: column, cells: cells, marked: marked, square: square)
-                        }
+            ZStack(alignment: .topLeading) {
+                // Seen from Black's side the stone turns too, as on the game board.
+                Image("noir-mini-squares")
+                    .resizable()
+                    .interpolation(.high)
+                    .rotationEffect(flipped ? .degrees(180) : .zero)
+                    .frame(width: side, height: side)
+                ForEach(Array(marked), id: \.self) { index in
+                    Rectangle().fill(Self.wash)
+                        .frame(width: square, height: square)
+                        .position(center(of: index, square: square))
+                }
+                ForEach(0..<64, id: \.self) { index in
+                    if let piece = cells[index] {
+                        let span = square * Self.span(piece)
+                        let at = center(of: index, square: square)
+                        Image("noir-mini-shadow-" + String(piece.suffix(1)))
+                            .resizable()
+                            .opacity(0.42)
+                            .frame(width: span, height: span)
+                            .position(x: at.x + square * 0.075, y: at.y + square * 0.1)
+                        Image("noir-mini-" + piece)
+                            .resizable()
+                            .interpolation(.high)
+                            .frame(width: span, height: span)
+                            .position(at)
                     }
                 }
             }
@@ -67,33 +88,31 @@ struct LiveGameBoard: View {
         .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: corner, style: .continuous)
-                .strokeBorder(LiveGamePalette.gold.opacity(0.55), lineWidth: 0.75)
+                .strokeBorder(Self.champagne.opacity(0.6), lineWidth: 0.75)
         }
         .environment(\.layoutDirection, .leftToRight)
         .accessibilityHidden(true)
     }
 
-    private func cell(row: Int, column: Int, cells: [String?], marked: Set<Int>, square: CGFloat) -> some View {
+    /// The middle of a place in DailyDiagram.cells' order (rank 8 first, a to h).
+    private func center(of index: Int, square: CGFloat) -> CGPoint {
+        let rank = 7 - index / 8
+        let file = index % 8
         // Row 0 is the top of the picture: rank 8 for White at the bottom, rank 1 for Black.
-        let rank = flipped ? row : 7 - row
-        let file = flipped ? 7 - column : column
-        let index = (7 - rank) * 8 + file
-        let isLight = (rank + file) % 2 == 1
-        let isMarked = marked.contains(index)
-        let fill: Color = isLight
-            ? (isMarked ? LiveGamePalette.lightMarked : LiveGamePalette.lightSquare)
-            : (isMarked ? LiveGamePalette.darkMarked : LiveGamePalette.darkSquare)
-        return ZStack {
-            Rectangle().fill(fill)
-            if let piece = cells[index] {
-                Image("flat-" + piece)
-                    .resizable()
-                    .interpolation(.high)
-                    .scaledToFit()
-                    .padding(square * 0.03)
-            }
+        let row = flipped ? rank : 7 - rank
+        let column = flipped ? 7 - file : file
+        return CGPoint(x: (CGFloat(column) + 0.5) * square, y: (CGFloat(row) + 0.5) * square)
+    }
+
+    /// How much of its square a piece fills: as big as each shape can be without leaving its
+    /// square, like the game board's flat pieces (SculptedFlatSet.growth), so they read when tiny.
+    static func span(_ piece: String) -> CGFloat {
+        switch piece.suffix(1) {
+        case "K": return 0.92 * 1.13
+        case "Q": return 0.92 * 1.10
+        case "R", "N": return 0.92 * 1.22
+        default: return 0.92 * 1.19
         }
-        .frame(width: square, height: square)
     }
 
     /// "e2e4": the places of e2 and e4 in DailyDiagram.cells' order (rank 8 first).

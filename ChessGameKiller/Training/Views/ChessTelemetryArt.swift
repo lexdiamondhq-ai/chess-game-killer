@@ -155,8 +155,9 @@ struct DNAConstellationRadar: View {
     }
 }
 
-/// Crisp miniature 4x4 dark-walnut tactical chessboard preview with golden motif arrows,
-/// used on Chess DNA diagnostic cards and active Lesson rows.
+/// Crisp miniature 4x4 tactical chessboard preview with golden motif arrows, used on Chess DNA
+/// diagnostic cards and active Lesson rows. In Noir, like every small board (Alex, 2026-12-10):
+/// a corner of Noir's marble and the Floating Cut-outs.
 struct TacticalMiniBoard: View {
     enum Motif {
         case fork, opening, backRank, safety, endgame, vision
@@ -176,31 +177,26 @@ struct TacticalMiniBoard: View {
     let motif: Motif
     var size: CGFloat = 48
 
-    private static let lightSquare = Color(hex: 0xE6D8C2)
-    private static let darkSquare = Color(hex: 0x6D4B33)
     private static let gold = Color(hex: 0xF4C765)
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
         ZStack {
-            Color(hex: 0x241911)
+            Color(hex: 0x0D0D0E)
             Canvas { context, sz in
                 let pad: CGFloat = 2
                 let cell = (sz.width - pad * 2) / 4
-                for row in 0..<4 {
-                    for col in 0..<4 {
-                        let rect = CGRect(x: pad + CGFloat(col) * cell, y: pad + CGFloat(row) * cell,
-                                          width: cell, height: cell)
-                        let color = (row + col).isMultiple(of: 2) ? Self.lightSquare : Self.darkSquare
-                        context.fill(Path(rect), with: .color(color))
-                    }
+                // The top left quarter of Noir's stone: a light square in the corner, as before.
+                context.drawLayer { stone in
+                    stone.clip(to: Path(CGRect(x: pad, y: pad, width: cell * 4, height: cell * 4)))
+                    stone.draw(Image("noir-mini-squares"), in: CGRect(x: pad, y: pad, width: cell * 8, height: cell * 8))
                 }
                 drawMotif(in: &context, pad: pad, cell: cell)
             }
         }
         .frame(width: size, height: size)
         .clipShape(shape)
-        .overlay { shape.strokeBorder(Color.white.opacity(0.16), lineWidth: 0.65) }
+        .overlay { shape.strokeBorder(LiveGameBoard.champagne.opacity(0.5), lineWidth: 0.65) }
         .shadow(color: Color.black.opacity(0.36), radius: 8, y: 4)
         .accessibilityHidden(true)
     }
@@ -214,12 +210,19 @@ struct TacticalMiniBoard: View {
         ctx.fill(Path(rect), with: .color(color))
     }
 
+    /// A Floating Cut-out with its soft shadow, named by its chess glyph (♜ is a rook).
     private func drawPiece(_ glyph: String, white: Bool, col: Int, row: Int, in ctx: inout GraphicsContext, pad: CGFloat, cell: CGFloat) {
+        let kinds: [String: String] = ["\u{265A}": "K", "\u{265B}": "Q", "\u{265C}": "R",
+                                       "\u{265D}": "B", "\u{265E}": "N", "\u{265F}": "P"]
+        guard let kind = kinds[glyph] else { return }
+        let piece = (white ? "w" : "b") + kind
         let pt = center(col: col, row: row, pad: pad, cell: cell)
-        let text = Text(glyph)
-            .font(.system(size: cell * 0.88, weight: .bold))
-            .foregroundStyle(white ? Color.white : Color(hex: 0x16110D))
-        ctx.draw(text, at: pt, anchor: .center)
+        let span = cell * LiveGameBoard.span(piece)
+        var shadow = ctx
+        shadow.opacity = 0.42
+        shadow.draw(Image("noir-mini-shadow-" + kind),
+                    in: CGRect(x: pt.x - span / 2 + cell * 0.075, y: pt.y - span / 2 + cell * 0.1, width: span, height: span))
+        ctx.draw(Image("noir-mini-" + piece), in: CGRect(x: pt.x - span / 2, y: pt.y - span / 2, width: span, height: span))
     }
 
     private func drawRay(from: CGPoint, to: CGPoint, dashed: Bool = false, in ctx: inout GraphicsContext) {
