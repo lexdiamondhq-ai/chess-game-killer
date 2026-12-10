@@ -501,6 +501,16 @@ struct RivalFilmEnding: View {
                 .foregroundStyle(.white.opacity(0.72))
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 12)
+            if !film.level.allowsHelp {
+                // His one rule, said before the game (Alex, 2026-12-10): no Undo, no hints.
+                Text("The King allows no takebacks.")
+                    .font(.custom(HomeCarvingFont.plain, size: 13, relativeTo: .footnote))
+                    .tracking(1.5)
+                    .foregroundStyle(Self.gold.opacity(0.85))
+                    .multilineTextAlignment(.center)
+                    .padding(.top, 10)
+                    .accessibilityIdentifier("rival-no-takebacks")
+            }
             capsule
                 .padding(.top, 22)
             HStack(spacing: 10) {

@@ -791,7 +791,7 @@ private struct CoachPanel: View {
                     }
                     .padding(.top, 12)
                 }
-                if !hintsHidden {
+                if !hintsHidden, match.setup.level.allowsHelp {
                     bestMoves.padding(.top, 12)
                 }
             }
@@ -1016,11 +1016,14 @@ private struct CoachPanel: View {
     private var actions: some View {
         // Top-aligned, so every circle sits on one line whatever its label does.
         HStack(alignment: .top, spacing: 6) {
-            ActionButton(title: "Undo", symbol: Glyphs.undo, theme: theme) {
-                withAnimation(.snappy(duration: 0.22)) { match.undo() }
+            // The Ashen King allows no takebacks, hints or engine lines (Alex, 2026-12-10).
+            if match.setup.level.allowsHelp {
+                ActionButton(title: "Undo", symbol: Glyphs.undo, theme: theme) {
+                    withAnimation(.snappy(duration: 0.22)) { match.undo() }
+                }
+                .disabled(!match.canUndo)
             }
-            .disabled(!match.canUndo)
-            if !hintsHidden {
+            if !hintsHidden, match.setup.level.allowsHelp {
                 ActionButton(title: "Hints", symbol: showBestMoves ? Glyphs.hints : Glyphs.hintsOff, isOn: showBestMoves, theme: theme) {
                     showBestMoves.toggle()
                 }
@@ -1028,7 +1031,7 @@ private struct CoachPanel: View {
             if gameCoach != nil {
                 ThinkActionButton(match: match, theme: theme)
             }
-            if let analyze {
+            if let analyze, match.setup.level.allowsHelp {
                 // Analyze moved here from the dock; Flip is still on the dock.
                 ActionButton(title: "Analyze", symbol: Glyphs.analyze, theme: theme) {
                     collapse()

@@ -87,9 +87,20 @@ final class MatchController {
             case .casual: return 100
             case .club: return 200
             case .expert: return 300
-            case .grandmaster: return 600
+            // The Ashen King thinks longest, about a second and a half (Alex, 2026-12-10: "make
+            // the Ashen King more difficult"). Two cores for that long cost about as much
+            // battery as a few seconds of video.
+            case .grandmaster: return 1500
             }
         }
+
+        /// Whether Undo, hints and the engine's lines are there during a game. The Ashen King
+        /// allows none of them (Alex's pick B, 2026-12-10): "The King allows no takebacks."
+        var allowsHelp: Bool { self != .grandmaster }
+
+        /// How far ahead (in centipawns, from his own side) this rival may be and still take a
+        /// draw. The Ashen King only takes one when he is worse.
+        var drawAcceptMargin: Int { self == .grandmaster ? -1 : MatchController.drawAcceptMargin }
     }
 
     struct Setup: Equatable {
@@ -632,7 +643,8 @@ final class MatchController {
 
     /// A finished game stays finished. Before the person's first move there is nothing of
     /// theirs to take back (playing Black, the rival's opening move stays).
-    var canUndo: Bool { game.canUndo && !isOver && game.plyCount > firstPersonPly }
+    /// Never against the Ashen King, who allows no takebacks (`Level.allowsHelp`).
+    var canUndo: Bool { setup.level.allowsHelp && game.canUndo && !isOver && game.plyCount > firstPersonPly }
 
     /// Takes back the last move. Against the computer, its reply is taken back too,
     /// so it is the player's turn again.
@@ -739,7 +751,8 @@ final class MatchController {
     @discardableResult
     func offerDraw() -> Bool {
         guard canOfferDraw else { return false }
-        if Self.rivalTakesDraw(evaluation: evaluations[game.fen] ?? evaluation, rival: setup.playerColor.opposite) {
+        if Self.rivalTakesDraw(evaluation: evaluations[game.fen] ?? evaluation, rival: setup.playerColor.opposite,
+                               margin: setup.level.drawAcceptMargin) {
             end(.agreedDraw)
             return true
         }
@@ -750,11 +763,12 @@ final class MatchController {
 
     /// Whether a rival playing `rival` takes a draw, given the engine's look at the position
     /// from White's side. With no look yet, it plays on.
-    static func rivalTakesDraw(evaluation whiteView: Evaluation?, rival: Piece.Color) -> Bool {
+    static func rivalTakesDraw(evaluation whiteView: Evaluation?, rival: Piece.Color,
+                               margin: Int = drawAcceptMargin) -> Bool {
         guard let whiteView else { return false }
         let rivalView = rival == .white ? whiteView : whiteView.flipped
         switch rivalView {
-        case .centipawns(let cp): return cp <= drawAcceptMargin
+        case .centipawns(let cp): return cp <= margin
         case .mate(let n): return n <= 0
         }
     }
@@ -1169,7 +1183,7 @@ final class MatchController {
     }
 
     private func refreshHints() {
-        hints = showBestMoves ? Array(cachedHints.prefix(showSecondBest ? 2 : 1)) : []
+        hints = showBestMoves && setup.level.allowsHelp ? Array(cachedHints.prefix(showSecondBest ? 2 : 1)) : []
         if !hints.isEmpty, hasStarted, !isOver { sawHints = true }
     }
 
