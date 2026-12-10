@@ -82,17 +82,25 @@ struct RivalPage: View {
 
     // MARK: The picture
 
+    /// How tall the picture stands, and how far it slides down the still. The faces sit about a
+    /// third of the way down each still, so a short window kept them under the fade (Alex,
+    /// 2026-12-10: "Make this so you can see more of the king"). Taller and a little lower shows
+    /// the Ashen King's face and crown with the dragon still above him, and every other rival's face.
+    private static let heroHeight: CGFloat = 400
+    private static let heroLift: CGFloat = 55
+
     /// The last frame of his film, fading into the page.
     private var hero: some View {
         Color.clear
-            .frame(height: 300)
+            .frame(height: Self.heroHeight)
             .frame(maxWidth: .infinity)
             .overlay(alignment: .top) {
                 if let image = film.cardImage {
                     Image(uiImage: image)
                         .resizable()
                         .scaledToFill()
-                        .frame(maxWidth: .infinity, maxHeight: 300, alignment: .top)
+                        .offset(y: -Self.heroLift)
+                        .frame(maxWidth: .infinity, maxHeight: Self.heroHeight, alignment: .top)
                         .clipped()
                 }
             }
