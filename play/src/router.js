@@ -7,7 +7,7 @@
 // Everything is same-origin: the browser board is served from this same
 // address, so no CORS headers are needed, and the app talks to it directly.
 
-import { parseCreateInput, ACTIONS } from "./game.js";
+import { parseCreateInput, cleanPortrait, ACTIONS } from "./game.js";
 import { parseSeekInput } from "./lobby.js";
 import { parseQuery, parseUsername } from "./friends.js";
 import { isDailyDay, parseDailyReport } from "./daily.js";
@@ -207,7 +207,11 @@ async function gameRequest(request, env, url, rawCode, part) {
     if (token !== null && !isToken(token)) return unauthorized();
     const name = body.value.name ?? null;
     if (name !== null && typeof name !== "string") return badRequest('"name" must be text.');
-    return fromRoom(await room.join({ token, name, playerHash: await alertHash(body.value) }));
+    // A Vault portrait's name, or undefined from an older app (which leaves the seat's as it is).
+    const portrait = body.value.portrait === undefined ? undefined : cleanPortrait(body.value.portrait);
+    const seat = { token, name, playerHash: await alertHash(body.value) };
+    if (portrait !== undefined) seat.portrait = portrait;
+    return fromRoom(await room.join(seat));
   }
 
   if (!isToken(token)) return unauthorized();
@@ -278,6 +282,7 @@ async function lobbyRequest(request, env, url, path) {
       clock: input.value.clock,
       days: input.value.days,
       look: input.value.look,
+      portrait: input.value.portrait,
       pair: body.value.pair !== false,
     });
     // A seek's own token comes back only to the player who made it.
@@ -293,7 +298,10 @@ async function lobbyRequest(request, env, url, path) {
     const input = parseSeekInput(body.value, { needsClock: false, isKey: isToken });
     if (!input.ok) return badRequest(input.message);
     return fromRoom(
-      await lobby.take({ id: take[1], playerHash: await hashToken(input.value.player), name: input.value.name, look: input.value.look }),
+      await lobby.take({
+        id: take[1], playerHash: await hashToken(input.value.player), name: input.value.name, look: input.value.look,
+        portrait: input.value.portrait,
+      }),
     );
   }
   const seek = SEEK_PATH.exec(path);

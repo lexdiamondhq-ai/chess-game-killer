@@ -653,6 +653,8 @@ struct HomeYouPanel: View {
 
     @AccessibilityFocusState private var titleFocused: Bool
     @GestureState private var drag: CGFloat = 0
+    @ObservedObject private var portraits = PortraitStore.shared
+    @State private var pickingPortrait = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -676,6 +678,8 @@ struct HomeYouPanel: View {
                 .padding(.trailing, -14)
             }
             VStack(spacing: 0) {
+                portraitRow
+                HomeHairline(tone: tone, inset: 54)
                 if let friends {
                     HomeLinkRow(glyph: Glyphs.challenge, stone: .sapphire, title: "Friends", detail: friendsLine, tone: tone) { go(friends) }
                     HomeHairline(tone: tone, inset: 54)
@@ -711,6 +715,50 @@ struct HomeYouPanel: View {
         .accessibilityAddTraits(.isModal)
         .accessibilityAction(.escape, close)
         .onAppear { titleFocused = true }
+    }
+
+    /// Your portrait (Alex's pick A, 2026-12-10): a Vault picture or your own photo. It opens in
+    /// place, over the panel, so the panel is still there after.
+    private var portraitRow: some View {
+        Button { pickingPortrait = true } label: {
+            HStack(spacing: 14) {
+                Group {
+                    if let image = portraits.image {
+                        PortraitCoin(image: image, size: 40)
+                    } else {
+                        JewelIcon(symbol: "person.crop.circle", stone: .amber, size: 40)
+                    }
+                }
+                .frame(width: 40, height: 40)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Portrait")
+                        .font(.display(.body, weight: .semibold))
+                        .foregroundStyle(tone.ink)
+                    Text(portraitLine)
+                        .font(.app(.subheadline))
+                        .foregroundStyle(tone.ink2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.forward")
+                    .font(.app(.footnote, weight: .semibold))
+                    .foregroundStyle(tone.ink3)
+            }
+            .padding(.vertical, 13)
+            .frame(minHeight: 56)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(HomeRowPressStyle(tone: tone))
+        .accessibilityElement(children: .combine)
+        .sheet(isPresented: $pickingPortrait) { PortraitPicker() }
+    }
+
+    private var portraitLine: String {
+        switch portraits.choice {
+        case .vault(let portrait): return portrait.title
+        case .photo: return "Your photo"
+        case nil: return "Your own photo, or one from the Vault"
+        }
     }
 
     /// Closes the panel, then opens what was picked.

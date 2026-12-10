@@ -472,6 +472,7 @@ private struct CoachPanel: View {
     @State private var showsRename = false
     @State private var draftName = ""
     @State private var confirmingResign = false
+    @State private var pickingPortrait = false
 
     /// This game's Piece of the Match, once the game is over and counted.
     private var hero: MatchHero? {
@@ -524,6 +525,7 @@ private struct CoachPanel: View {
         .animation(.snappy(duration: 0.3), value: match.isComputerThinking)
         .onChange(of: memory, initial: true) { _, _ in weighPrizes() }
         .task(id: prizes.map(\.id)) { await givePrizes() }
+        .sheet(isPresented: $pickingPortrait) { PortraitPicker() }
         .alert("Rename", isPresented: $showsRename) {
             TextField("Name", text: $draftName)
             Button("Save") {
@@ -737,17 +739,24 @@ private struct CoachPanel: View {
         let name = match.setup.opponent == .computer
             ? (isRival ? match.setup.rival.name : "You")
             : theme.name(of: color)
+        // Your own side against the computer wears your portrait, and a tap on it picks one (Alex's pick A, 2026-12-10).
+        let isYou = match.setup.opponent == .computer && !isRival
         return VStack(spacing: 5) {
             Group {
                 if isRival {
                     RivalCoin(rival: match.setup.rival, size: 44)
+                        .overlay(Circle().strokeBorder(accent.opacity(0.5), lineWidth: 1))
+                } else if isYou {
+                    Button { pickingPortrait = true } label: {
+                        MyPortraitCoin(size: 44) { kingCoin(color) }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Your portrait")
+                    .accessibilityHint("Pick a picture for you")
                 } else {
-                    PieceImage(piece: Piece(.king, color: color, square: .e1), theme: theme, size: 30)
-                        .frame(width: 44, height: 44)
-                        .background(Color.primary.opacity(theme.isDark ? 0.07 : 0.05), in: Circle())
+                    kingCoin(color)
                 }
             }
-            .overlay(Circle().strokeBorder(accent.opacity(0.5), lineWidth: 1))
             Text(name)
                 .font(.app(.caption, weight: .semibold))
                 .foregroundStyle(.secondary)
@@ -755,6 +764,14 @@ private struct CoachPanel: View {
                 .minimumScaleFactor(0.75)
         }
         .frame(width: 84)
+    }
+
+    /// A plain king in a ring: a side with no portrait.
+    private func kingCoin(_ color: Piece.Color) -> some View {
+        PieceImage(piece: Piece(.king, color: color, square: .e1), theme: theme, size: 30)
+            .frame(width: 44, height: 44)
+            .background(Color.primary.opacity(theme.isDark ? 0.07 : 0.05), in: Circle())
+            .overlay(Circle().strokeBorder(accent.opacity(0.5), lineWidth: 1))
     }
 
     private var scoreline: String {

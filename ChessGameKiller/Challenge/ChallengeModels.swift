@@ -114,6 +114,8 @@ struct FriendGameState: Codable, Equatable, Sendable {
     /// One seat at the table.
     struct Player: Codable, Equatable, Sendable {
         var name: String?
+        /// The player's Vault portrait by name (play/PROTOCOL.md); nil for none or an older app.
+        var portrait: String?
         var seated = false
         /// An open live connection, and not away.
         var online = false
@@ -128,7 +130,7 @@ struct FriendGameState: Codable, Equatable, Sendable {
         var knowsReactions = false
 
         enum CodingKeys: String, CodingKey {
-            case name, seated, online, away, screenshots, recordings, reaction
+            case name, portrait, seated, online, away, screenshots, recordings, reaction
         }
     }
 
@@ -364,6 +366,7 @@ extension FriendGameState.Player {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         name = try c.decodeIfPresent(String.self, forKey: .name)
+        portrait = try? c.decodeIfPresent(String.self, forKey: .portrait)
         seated = try c.decodeIfPresent(Bool.self, forKey: .seated) ?? false
         online = try c.decodeIfPresent(Bool.self, forKey: .online) ?? false
         away = try c.decodeIfPresent(Double.self, forKey: .away)

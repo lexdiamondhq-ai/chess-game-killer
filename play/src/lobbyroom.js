@@ -88,14 +88,14 @@ export class Lobby extends DurableObject {
    * Waits for a game at a clock. With `pair`, first takes on the closest-rated
    * player already waiting at that clock, if there is one.
    */
-  async seek({ tokenHash, playerHash, name, clock, days = null, look, pair = true }) {
+  async seek({ tokenHash, playerHash, name, clock, days = null, look, portrait = null, pair = true }) {
     const record = await this.#rating(playerHash);
     const now = Date.now();
     await this.#sweep(now);
     if (pair) {
       const opponent = lobby.bestOpponent(this.state, { clock, days, playerHash, rating: record.rating }, now);
       if (opponent) {
-        const paired = await this.#pair(opponent, { playerHash, name, look, record });
+        const paired = await this.#pair(opponent, { playerHash, name, look, portrait, record });
         if (paired) return reply(200, { match: paired, you: this.#you(record) });
         // That game couldn't be made: wait like anyone else instead.
       }
@@ -103,7 +103,7 @@ export class Lobby extends DurableObject {
     const id = seekId();
     const added = lobby.addSeek(
       this.state,
-      { id, tokenHash, playerHash, name, rating: record.rating, games: record.games, clock, days, look },
+      { id, tokenHash, playerHash, name, portrait, rating: record.rating, games: record.games, clock, days, look },
       Date.now(),
     );
     if (!added.ok) return refuse(added.error, added.message);
@@ -138,7 +138,7 @@ export class Lobby extends DurableObject {
   }
 
   /** Takes on one waiting player by their seek's id: challenging the online player. */
-  async take({ id, playerHash, name, look }) {
+  async take({ id, playerHash, name, look, portrait = null }) {
     const now = Date.now();
     await this.#sweep(now);
     const seek = this.state.seeks[id];
@@ -148,7 +148,7 @@ export class Lobby extends DurableObject {
     // Looked up again after waiting for storage: someone else may have taken it meanwhile.
     const still = this.state.seeks[id];
     if (!still || still.match || still.pairing) return refuse("not_found", GONE);
-    const paired = await this.#pair(still, { playerHash, name, look, record });
+    const paired = await this.#pair(still, { playerHash, name, look, portrait, record });
     if (!paired) return refuse("server_error", "The game couldn't be started. Please try again.");
     return reply(200, { match: paired, you: this.#you(record) });
   }
@@ -169,8 +169,8 @@ export class Lobby extends DurableObject {
       const takerToken = newToken();
       const [seekerHash, takerHash] = await Promise.all([hashToken(seekerToken), hashToken(takerToken)]);
       const seekerWhite = crypto.getRandomValues(new Uint8Array(1))[0] & 1;
-      const seeker = { name: seek.name, tokenHash: seekerHash, player: seek.playerHash, rating: seek.rating, games: seek.games };
-      const other = { name: taker.name, tokenHash: takerHash, player: taker.playerHash, rating: taker.record.rating, games: taker.record.games };
+      const seeker = { name: seek.name, portrait: seek.portrait ?? null, tokenHash: seekerHash, player: seek.playerHash, rating: seek.rating, games: seek.games };
+      const other = { name: taker.name, portrait: taker.portrait ?? null, tokenHash: takerHash, player: taker.playerHash, rating: taker.record.rating, games: taker.record.games };
       const [white, black] = seekerWhite ? [seeker, other] : [other, seeker];
       for (let attempt = 0; attempt < 5; attempt += 1) {
         const code = newCode();
@@ -178,8 +178,8 @@ export class Lobby extends DurableObject {
         const made = await room.createPaired({
           code,
           // Each player key (by its hash) goes along too, so the game can send phone alerts.
-          white: { name: white.name, tokenHash: white.tokenHash, player: white.player },
-          black: { name: black.name, tokenHash: black.tokenHash, player: black.player },
+          white: { name: white.name, portrait: white.portrait, tokenHash: white.tokenHash, player: white.player },
+          black: { name: black.name, portrait: black.portrait, tokenHash: black.tokenHash, player: black.player },
           clock: seek.clock,
           days: seek.days ?? null,
           look: seek.look,

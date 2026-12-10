@@ -99,6 +99,7 @@ final class LiveChallengeAPI: ChallengeAPI {
     func create(name: String, side: SideChoice, clock: FriendClock?, days: Int?) async throws -> CreatedChallenge {
         try await send("POST", "api/games", body: CreateBody(name: name, side: side.rawValue, clock: days == nil ? clock : nil,
                                                              days: days, look: Self.currentLook(),
+                                                             portrait: PortraitStore.savedServerName(),
                                                              player: OnlinePlayerKey.current()))
     }
 
@@ -109,7 +110,7 @@ final class LiveChallengeAPI: ChallengeAPI {
 
     func join(_ code: String, name: String, token: String?) async throws -> SeatTicket {
         // The private player key lets the game send this phone alerts (PhoneAlerts); the server keeps only its hash.
-        try await send("POST", "api/games/\(code)/join", body: NameBody(name: name, player: OnlinePlayerKey.current()), token: token)
+        try await send("POST", "api/games/\(code)/join", body: NameBody(name: name, portrait: PortraitStore.savedServerName(), player: OnlinePlayerKey.current()), token: token)
     }
 
     func move(_ code: String, uci: String, ply: Int, token: String) async throws -> FriendGameState {
@@ -146,7 +147,8 @@ final class LiveChallengeAPI: ChallengeAPI {
 
     func seek(name: String, clock: FriendClock?, days: Int?, player: String) async throws -> LobbyReply {
         try await send("POST", "api/lobby/seeks", body: SeekBody(name: name, clock: days == nil ? clock : nil, days: days,
-                                                                 look: Self.currentLook(), player: player))
+                                                                 look: Self.currentLook(), portrait: PortraitStore.savedServerName(),
+                                                                 player: player))
     }
 
     func checkSeek(_ id: String, token: String) async throws -> LobbyReply {
@@ -158,7 +160,8 @@ final class LiveChallengeAPI: ChallengeAPI {
     }
 
     func play(_ id: String, name: String, player: String) async throws -> LobbyReply {
-        try await send("POST", "api/lobby/seeks/\(id)/play", body: TakeBody(name: name, look: Self.currentLook(), player: player))
+        try await send("POST", "api/lobby/seeks/\(id)/play", body: TakeBody(name: name, look: Self.currentLook(),
+                                                                                 portrait: PortraitStore.savedServerName(), player: player))
     }
 
     /// Seconds to wait from a Retry-After header: a number of seconds, one second when it says nothing usable.
@@ -193,10 +196,12 @@ final class LiveChallengeAPI: ChallengeAPI {
         let clock: FriendClock?
         let days: Int?
         let look: String
+        /// A Vault portrait's name; sent as null for none.
+        let portrait: String?
         let player: String
 
         enum CodingKeys: String, CodingKey {
-            case name, side, clock, days, look, player
+            case name, side, clock, days, look, portrait, player
         }
 
         // No clock is sent as an explicit null, as the protocol spells it.
@@ -207,6 +212,7 @@ final class LiveChallengeAPI: ChallengeAPI {
             try container.encode(clock, forKey: .clock)
             try container.encodeIfPresent(days, forKey: .days)
             try container.encode(look, forKey: .look)
+            try container.encode(portrait, forKey: .portrait)
             try container.encode(player, forKey: .player)
         }
     }
@@ -220,6 +226,7 @@ final class LiveChallengeAPI: ChallengeAPI {
         let clock: FriendClock?
         let days: Int?
         let look: String
+        let portrait: String?
         let player: String
 
         // No clock is sent as null, not left out. Days go only with a daily game.
@@ -229,23 +236,46 @@ final class LiveChallengeAPI: ChallengeAPI {
             try c.encode(clock, forKey: .clock)
             try c.encodeIfPresent(days, forKey: .days)
             try c.encode(look, forKey: .look)
+            try c.encode(portrait, forKey: .portrait)
             try c.encode(player, forKey: .player)
         }
 
-        enum CodingKeys: String, CodingKey { case name, clock, days, look, player }
+        enum CodingKeys: String, CodingKey { case name, clock, days, look, portrait, player }
     }
 
     private struct TakeBody: Encodable {
         let name: String
         let look: String
+        let portrait: String?
         let player: String
+
+        func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(name, forKey: .name)
+            try c.encode(look, forKey: .look)
+            try c.encode(portrait, forKey: .portrait)
+            try c.encode(player, forKey: .player)
+        }
+
+        enum CodingKeys: String, CodingKey { case name, look, portrait, player }
     }
 
     private struct EmptyBody: Encodable {}
 
     private struct NameBody: Encodable {
         let name: String
+        /// Sent as null for none, so a seat taken again with a token drops an old pick too.
+        let portrait: String?
         let player: String
+
+        func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(name, forKey: .name)
+            try c.encode(portrait, forKey: .portrait)
+            try c.encode(player, forKey: .player)
+        }
+
+        enum CodingKeys: String, CodingKey { case name, portrait, player }
     }
 
     private struct MoveBody: Encodable {

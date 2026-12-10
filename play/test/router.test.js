@@ -132,6 +132,7 @@ test("making a game returns its links and a token; the room gets only the token'
     clock: { initial: 180, increment: 2 },
     days: null,
     look: null,
+    portrait: null,
     tokenHash: createHash("sha256").update(token).digest("hex"),
     playerHash: null,
   });
@@ -261,6 +262,11 @@ test("joining, with or without a token", async () => {
   assert.equal((await send(env, "POST", "/api/games/7KQ2XM/join", { body: {}, headers: { authorization: "Basic x" } })).status, 401);
   assert.equal((await send(env, "POST", "/api/games/7KQ2XM/join", { body: { name: ["Sam"] } })).status, 400);
   assert.equal(called("join").length, 2);
+  // A Vault portrait goes along by name; anything else becomes null (no portrait).
+  await send(env, "POST", "/api/games/7KQ2XM/join", { body: { name: "Sam", portrait: "wolf" } });
+  assert.equal(called("join")[2][2].portrait, "wolf");
+  await send(env, "POST", "/api/games/7KQ2XM/join", { body: { name: "Sam", portrait: "https://x.example/me.jpg" } });
+  assert.equal(called("join")[3][2].portrait, null);
 });
 
 test("the live address takes only WebSockets", async () => {

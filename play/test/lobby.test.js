@@ -26,7 +26,7 @@ function seek(lobby, id, { player = id, rating = 1200, games = 0, clock = BLITZ,
 
 test("a seek needs a name and a player key, and has a clock or none", () => {
   const ok = parseSeekInput({ name: "  Alex  ", clock: BLITZ, player: KEY, look: "gilded" }, { isKey: isToken });
-  assert.deepEqual(ok, { ok: true, value: { name: "Alex", clock: BLITZ, days: null, look: "gilded", player: KEY } });
+  assert.deepEqual(ok, { ok: true, value: { name: "Alex", clock: BLITZ, days: null, look: "gilded", portrait: null, player: KEY } });
   assert.deepEqual(parseSeekInput({ name: "A", clock: null, player: KEY }, { isKey: isToken }).value.clock, null);
   assert.equal(parseSeekInput({ name: "A", clock: { initial: 5 }, player: KEY }, { isKey: isToken }).ok, false);
   assert.equal(parseSeekInput({ name: "A", clock: BLITZ, player: "nope" }, { isKey: isToken }).ok, false);

@@ -25,7 +25,7 @@
 // Every function takes the time (`now`) as an argument, so tests can run the
 // lobby through minutes in milliseconds.
 
-import { cleanLook, parseClock, parseDays } from "./game.js";
+import { cleanLook, cleanPortrait, parseClock, parseDays } from "./game.js";
 import { cleanName } from "./util.js";
 
 /** A waiting player who stops checking in for this long is gone. */
@@ -73,7 +73,10 @@ export function parseSeekInput(body, { needsClock = true, minClockSeconds = 60, 
       clock = parsed.clock;
     }
   }
-  return { ok: true, value: { name: cleanName(name), clock, days, look: cleanLook(input.look), player: input.player } };
+  return {
+    ok: true,
+    value: { name: cleanName(name), clock, days, look: cleanLook(input.look), portrait: cleanPortrait(input.portrait), player: input.player },
+  };
 }
 
 export function emptyLobby() {
@@ -163,10 +166,10 @@ export function bestOpponent(lobby, { clock, days = null, playerHash, rating }, 
  * Adds a waiting player. Their earlier seek of the same kind (a second phone, a lost check-in) is dropped:
  * a player waits once for a game now and once for a daily game.
  */
-export function addSeek(lobby, { id, tokenHash, playerHash, name, rating, games, clock, days = null, look }, now) {
+export function addSeek(lobby, { id, tokenHash, playerHash, name, portrait = null, rating, games, clock, days = null, look }, now) {
   dropSeeks(lobby, playerHash, Boolean(days));
   if (Object.keys(lobby.seeks).length >= MAX_SEEKS) return { ok: false, error: "rate_limited", message: "The lobby is full right now. Try again in a minute." };
-  const seek = { id, tokenHash, playerHash, name, rating, games, clock, days: days ?? null, look, createdAt: now, seenAt: now, match: null };
+  const seek = { id, tokenHash, playerHash, name, portrait: portrait ?? null, rating, games, clock, days: days ?? null, look, createdAt: now, seenAt: now, match: null };
   lobby.seeks[id] = seek;
   return { ok: true, seek };
 }

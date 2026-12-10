@@ -96,10 +96,10 @@ export class GameRoom extends DurableObject {
   // Calls from the router
 
   /** Starts a new game under this code. Returns { inUse: true } if the code already has one. */
-  async create({ code, name, side, clock, days = null, look, tokenHash, playerHash = null }) {
+  async create({ code, name, side, clock, days = null, look, portrait = null, tokenHash, playerHash = null }) {
     if (this.game) return { inUse: true };
     const now = Date.now();
-    this.game = rules.createGame({ code, name, side, clock, days, look, tokenHash, playerHash, now });
+    this.game = rules.createGame({ code, name, side, clock, days, look, portrait, tokenHash, playerHash, now });
     await this.#settle({ changed: true, notices: [] });
     return { seat: this.game.creator, game: this.#view() };
   }
@@ -127,7 +127,7 @@ export class GameRoom extends DurableObject {
   }
 
   /** Takes the open seat, or with a valid token for this game just returns that seat. */
-  async join({ token = null, name = null, playerHash = null } = {}) {
+  async join({ token = null, name = null, playerHash = null, portrait = undefined } = {}) {
     // Hash before looking at the game, so nothing can change it in between.
     const tokenHash = token ? await hashToken(token) : null;
     const fresh = token ? null : newToken();
@@ -139,10 +139,11 @@ export class GameRoom extends DurableObject {
       if (!seat) return refuse("unauthorized", BAD_TOKEN);
       const out = rules.tick(this.game, now);
       if (rules.setSeatPlayer(this.game, seat, playerHash, now).changed) out.changed = true;
+      if (rules.setSeatPortrait(this.game, seat, portrait, now).changed) out.changed = true;
       await this.#settle(out);
       return reply(200, { seat, token, game: this.#view() });
     }
-    const out = rules.join(this.game, { name, tokenHash: freshHash, playerHash }, now);
+    const out = rules.join(this.game, { name, tokenHash: freshHash, playerHash, portrait: portrait ?? null }, now);
     await this.#settle(out);
     if (!out.ok) return refuse(out.error, out.message, this.#view());
     // The friend who made the game hears they've sat down.
