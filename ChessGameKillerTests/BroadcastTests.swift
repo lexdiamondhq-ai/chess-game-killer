@@ -165,12 +165,14 @@ final class BroadcastTests: XCTestCase {
 
     // MARK: The Cub's forest
 
-    func testOnlyTheCubAndTheAshenKingHaveAScene() {
+    func testEveryRivalHasHisOwnScene() {
         XCTAssertEqual(BroadcastHall(.grandmaster), .ashenKing)
         XCTAssertEqual(BroadcastHall(.beginner), .cub)
-        for level in MatchController.Level.allCases where level != .grandmaster && level != .beginner {
-            XCTAssertNil(BroadcastHall(level), "\(level)")
-        }
+        XCTAssertEqual(BroadcastHall(.novice), .apprentice)
+        XCTAssertEqual(BroadcastHall(.casual), .hunter)
+        XCTAssertEqual(BroadcastHall(.club), .berserker)
+        XCTAssertEqual(BroadcastHall(.expert), .lionheart)
+        XCTAssertEqual(Set(MatchController.Level.allCases.compactMap { BroadcastHall($0) }).count, BroadcastHall.allCases.count)
     }
 
     func testTheCubIsUpsetWhenHeLosesAPiece() {
@@ -230,6 +232,98 @@ final class BroadcastTests: XCTestCase {
                 XCTAssertLessThanOrEqual(board.width, 490 * layout.scale + 0.5, "Clear of the Cub's fox hood")
                 XCTAssertLessThanOrEqual(board.maxY, layout.y(aspect < 1.1 ? 520 : 440) + 0.5, "Above the pieces on the stump")
                 XCTAssertGreaterThan(board.width / 9, 18, "Squares a finger can find")
+            }
+        }
+    }
+
+    // MARK: The other rivals' scenes
+
+    private static let painted: [BroadcastHall] = [.apprentice, .hunter, .berserker, .lionheart]
+
+    func testEveryFilmTheOtherRivalsScenesAskForIsInTheApp() {
+        for hall in Self.painted {
+            for clip in BroadcastScript.clips(in: hall) {
+                XCTAssertNotNil(Bundle.main.url(forResource: clip.resource, withExtension: "mp4"), "\(clip.resource).mp4 is missing")
+                XCTAssertTrue(clip.resource.hasPrefix("broadcast-\(hall.rawValue)-"), clip.resource)
+            }
+            XCTAssertNotNil(BroadcastStage.still(for: hall), "\(hall)'s still is missing")
+            for mask in hall.masks {
+                XCTAssertNotNil(Bundle.main.path(forResource: mask, ofType: "png"), "\(mask).png is missing")
+            }
+            for name in hall.answers {
+                XCTAssertTrue(BroadcastScript.clips(in: hall).contains(.king(name, in: hall)), "\(hall) \(name)")
+            }
+        }
+    }
+
+    func testTheHuntersHorseAnswersEachLostPieceInTurnAndHeIsUpsetAfter() {
+        var script = BroadcastScript(hall: .hunter)
+        let answers = (0..<4).map { _ in script.answer() }
+        XCTAssertEqual(answers, ["horse-shake", "horse-stamp", "horse-stomp", "horse-shake"])
+        let cue = BroadcastScript.playerMoved(uci: "e4d5", color: .white, captured: .pawn, endsGame: false,
+                                              in: .hunter, answer: "horse-stamp")
+        XCTAssertEqual(cue.reach, .knight("strike", in: .hunter))
+        XCTAssertEqual(cue.then, .knight("pleased", in: .hunter))
+        XCTAssertEqual(cue.storm, .king("horse-stamp", in: .hunter))
+        XCTAssertEqual(cue.stormThen, .king("upset", in: .hunter))
+        XCTAssertNil(cue.knightStorm)
+        XCTAssertEqual(cue.stormAfter, BroadcastClip.knight("strike", in: .hunter).touch ?? -1, accuracy: 0.001)
+    }
+
+    func testTheBerserkersBullStampsAtEveryLostPiece() {
+        var script = BroadcastScript(hall: .berserker)
+        XCTAssertEqual((0..<3).map { _ in script.answer() }, ["bull", "bull", "bull"])
+    }
+
+    func testTheApprenticeIsSimplyUpset() {
+        let cue = BroadcastScript.playerMoved(uci: "e4d5", color: .white, captured: .knight, endsGame: false, in: .apprentice)
+        XCTAssertEqual(cue.storm, .king("upset", in: .apprentice))
+        XCTAssertNil(cue.stormThen)
+    }
+
+    func testTheLionheartsLightningLightsBothSidesOnceTheKnightsHandIsBack() {
+        var script = BroadcastScript(hall: .lionheart)
+        XCTAssertEqual((0..<4).map { _ in script.answer() }, ["lightning", "upset", "flames", "upset"], "Now and then, not every time")
+        let cue = BroadcastScript.playerMoved(uci: "e4d5", color: .white, captured: .rook, endsGame: false,
+                                              in: .lionheart, answer: "lightning")
+        XCTAssertEqual(cue.storm, .king("lightning", in: .lionheart))
+        XCTAssertEqual(cue.knightStorm, .knight("lightning", in: .lionheart))
+        XCTAssertNil(cue.then, "The lightning takes the knight's next film")
+        let strike = BroadcastClip.knight("strike", in: .lionheart)
+        XCTAssertGreaterThan(cue.stormAfter, strike.touch ?? 0, "His hand has set the piece down")
+        XCTAssertLessThan(cue.stormAfter, strike.handover, "Before his own film moves on")
+        XCTAssertGreaterThan(cue.kingWaits, cue.stormAfter + 3, "The Lionheart lets the lightning fade first")
+    }
+
+    func testTheOtherScenesPlayLikeTheForest() {
+        for hall in Self.painted {
+            XCTAssertTrue(hall.rivalEndingsShowBoth)
+            XCTAssertFalse(hall.hasSky)
+            XCTAssertNil(BroadcastScript.ending(playerWon: true, in: hall)?.knight)
+            XCTAssertEqual(BroadcastClip.king("think", in: hall).frames, 240)
+            for clip in BroadcastScript.clips(in: hall) where ["near", "far", "strike"].contains(clip.name) {
+                XCTAssertNotNil(clip.touch, clip.resource)
+                XCTAssertNil(clip.strip)
+            }
+            XCTAssertTrue(hall.result(playerWon: true).hasSuffix("is beaten"))
+            var script = BroadcastScript(hall: hall)
+            var last: [BroadcastClip.Figure: BroadcastClip] = [:]
+            for _ in 0..<8 {
+                for figure in [BroadcastClip.Figure.king, .knight] {
+                    let clip = script.idle(figure)
+                    XCTAssertNotEqual(clip, last[figure])
+                    XCTAssertFalse(clip.isReach || clip.holds)
+                    last[figure] = clip
+                }
+            }
+            for size in [CGSize(width: 874, height: 402), CGSize(width: 956, height: 440), CGSize(width: 667, height: 375)] {
+                let layout = BroadcastLayout(size: size, hall: hall)
+                for aspect in [CGFloat(1.01), 1.3] {
+                    let board = layout.boardFrame(aspect: aspect)
+                    XCTAssertEqual(board.midX, size.width / 2, accuracy: 0.5)
+                    XCTAssertLessThanOrEqual(board.width, 490 * layout.scale + 0.5, "Clear of the two heads")
+                    XCTAssertGreaterThan(board.width / 9, 18, "Squares a finger can find")
+                }
             }
         }
     }
@@ -348,6 +442,13 @@ final class BroadcastTests: XCTestCase {
             cub.start(MatchController.Setup(level: .beginner, timeControl: .blitz5))
             for move in Showcase.moves.prefix(10) { _ = cub.game.playEngineMove(move) }
             try picture(BroadcastView(match: cub, theme: .named(.gilded)), "broadcast-cub-\(tilt.rawValue)")
+            for (level, hall) in [(MatchController.Level.novice, BroadcastHall.apprentice), (.casual, .hunter),
+                                  (.club, .berserker), (.expert, .lionheart)] {
+                let rival = MatchController(engine: nil, sounds: nil)
+                rival.start(MatchController.Setup(level: level, timeControl: .blitz5))
+                for move in Showcase.moves.prefix(10) { _ = rival.game.playEngineMove(move) }
+                try picture(BroadcastView(match: rival, theme: .named(.gilded)), "broadcast-\(hall.rawValue)-\(tilt.rawValue)")
+            }
         }
     }
 

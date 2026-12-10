@@ -85,8 +85,10 @@ struct GameTips: View {
         guard shown == nil, !blocked, !Welcome.isUnderTest, match.hasStarted, !match.isOver else { return }
         let facingKing = match.setup.opponent == .computer && match.setup.level == .grandmaster
         let facingCub = match.setup.opponent == .computer && match.setup.level == .beginner
+        let facingScene = match.setup.opponent == .computer && !facingKing && !facingCub
+            && BroadcastHall(match.setup.level) != nil
         let tip = TipBook.next(playerMoves: playerMoves, justUndid: justUndid, facingKing: facingKing,
-                               facingCub: facingCub)
+                               facingCub: facingCub, facingScene: facingScene)
         justUndid = false
         guard let tip else { return }
         TipBook.markSeen(tip)

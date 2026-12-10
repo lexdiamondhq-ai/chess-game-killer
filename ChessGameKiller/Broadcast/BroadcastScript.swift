@@ -9,13 +9,14 @@ import Foundation
 /// still pose, so any one can follow any other. This file is the script: which film each
 /// figure plays for each moment of the game, and when. It knows nothing of video.
 ///
-/// The same script plays the Cub's forest (`BroadcastHall`): there the rival's seat is the
-/// Cub's, and the storm that answers a capture is his upset face.
+/// The same script plays the Cub's forest and the other rivals' scenes (`BroadcastHall`): there
+/// the rival's seat is theirs, and what answers a capture is their upset face, or their animal,
+/// or the sky (`BroadcastHall.answers`).
 ///
 /// The films live in Broadcast/Films as `broadcast-<figure>-<name>.mp4`.
 struct BroadcastClip: Hashable {
     enum Figure: String {
-        /// The rival's seat: the Ashen King, or the Cub in his forest.
+        /// The rival's seat: the Ashen King, or the rival in his own scene.
         case king
         /// The player's challenger. Only the Wolf Knight has been filmed so far.
         case knight
@@ -35,8 +36,9 @@ struct BroadcastClip: Hashable {
     /// The film's name in the bundle, without ".mp4".
     var resource: String { "broadcast-\(hall.stem(figure))-\(name)" }
 
-    /// Its length in frames, at 24 a second: five seconds, but for the forest's ten-second breath.
-    var frames: Int { hall == .cub && name == "think" ? 240 : 120 }
+    /// Its length in frames, at 24 a second: five seconds, but for a painted scene's ten-second
+    /// breath.
+    var frames: Int { hall != .ashenKing && name == "think" ? 240 : 120 }
 
     /// Seconds in when the next film is started: eight frames before the end (see
     /// `BroadcastScript.handover`).
@@ -64,6 +66,28 @@ struct BroadcastClip: Hashable {
         case (.cub, .knight, "near"): return 2.5
         // His hard move is his long reach for now (three takes of his own failed).
         case (.cub, .knight, "far"), (.cub, .knight, "strike"): return 2.4
+        // Measured on each film: where the hand is furthest out over the board. The knight's
+        // hard move is his long reach but for the Berserker's battlefield, where his own took.
+        case (.apprentice, .king, "near"), (.apprentice, .king, "strike"): return 2.5
+        case (.apprentice, .king, "far"): return 2.3
+        case (.apprentice, .knight, "near"): return 1.4
+        case (.apprentice, .knight, "far"), (.apprentice, .knight, "strike"): return 2.0
+        case (.hunter, .king, "near"): return 2.5
+        case (.hunter, .king, "far"): return 1.8
+        case (.hunter, .king, "strike"): return 2.0
+        case (.hunter, .knight, "near"): return 2.2
+        case (.hunter, .knight, "far"), (.hunter, .knight, "strike"): return 1.5
+        case (.berserker, .king, "near"): return 2.5
+        case (.berserker, .king, "far"): return 2.2
+        case (.berserker, .king, "strike"): return 2.4
+        case (.berserker, .knight, "near"): return 2.0
+        case (.berserker, .knight, "far"): return 2.1
+        case (.berserker, .knight, "strike"): return 1.7
+        case (.lionheart, .king, "near"): return 2.3
+        case (.lionheart, .king, "far"): return 2.2
+        case (.lionheart, .king, "strike"): return 1.9
+        case (.lionheart, .knight, "near"): return 1.75
+        case (.lionheart, .knight, "far"), (.lionheart, .knight, "strike"): return 1.9
         default: return nil
         }
     }
@@ -134,6 +158,12 @@ struct BroadcastCue: Equatable {
     /// The King's storm, and how long after the reach it starts.
     var storm: BroadcastClip?
     var stormAfter: Double = BroadcastScript.stormDelay
+    /// What the rival plays after the storm, in place of an idle film: his upset face after his
+    /// animal's answer.
+    var stormThen: BroadcastClip?
+    /// The challenger's half of the storm, started with it (the lightning in the Lionheart's hall
+    /// lights both sides).
+    var knightStorm: BroadcastClip?
     /// Seconds from now until the King is free to make his own move.
     var kingWaits: Double = 0
 }
@@ -162,12 +192,16 @@ struct BroadcastScript {
     /// The challenger's flinch when the King takes one of the player's pieces.
     static let wince = BroadcastClip.knight("wince")
 
+    /// The lightning through the Lionheart's roof has struck and faded this long into its film.
+    static let lightningSettles: Double = 3.6
+
     /// The Cub's upset face when he loses a piece takes about this long to settle.
     static let upsetSettles: Double = 3.0
 
     let hall: BroadcastHall
     private var kingTurn = 0
     private var knightTurn = 0
+    private var answerTurn = 0
 
     init(hall: BroadcastHall = .ashenKing) {
         self.hall = hall
@@ -185,6 +219,14 @@ struct BroadcastScript {
         }
     }
 
+    /// What the rival answers his next lost piece with (`BroadcastHall.answers`), in turn.
+    mutating func answer() -> String {
+        let answers = hall.answers
+        guard !answers.isEmpty else { return "upset" }
+        defer { answerTurn += 1 }
+        return answers[answerTurn % answers.count]
+    }
+
     /// The film a figure opens on: the challenger thinking, the King leaning in.
     static func opening(_ figure: BroadcastClip.Figure, in hall: BroadcastHall = .ashenKing) -> BroadcastClip {
         figure == .king ? .king("lean", in: hall) : .knight("think", in: hall)
@@ -200,19 +242,29 @@ struct BroadcastScript {
     /// The player's move has landed on the board: the challenger makes it at the table. A
     /// capture is a hard move, and the storm answers once the piece is down, unless the move
     /// ended the game.
-    /// In the forest the Cub's face answers instead: he is upset as the piece goes down.
+    /// In the painted scenes the rival answers instead (`answer`, from `BroadcastHall.answers`):
+    /// his upset face as the piece goes down, or his animal, then his upset face. Lightning that
+    /// lights both sides waits for the challenger's hand to be back, and plays on both.
     static func playerMoved(uci: String, color: Piece.Color, captured: Piece.Kind?, endsGame: Bool,
-                            in hall: BroadcastHall = .ashenKing) -> BroadcastCue {
+                            in hall: BroadcastHall = .ashenKing, answer: String? = nil) -> BroadcastCue {
         guard let captured else {
             let reach = BroadcastClip.knight(isFar(uci: uci, by: color) ? "far" : "near", in: hall)
             return BroadcastCue(reach: reach, kingWaits: reach.touch ?? 0)
         }
         guard !endsGame else { return BroadcastCue(reach: .knight("strike", in: hall)) }
-        if hall == .cub {
+        if hall != .ashenKing {
             let strike = BroadcastClip.knight("strike", in: hall)
             let touch = strike.touch ?? 0
-            return BroadcastCue(reach: strike, then: .knight("pleased", in: hall), storm: .king("upset", in: hall),
-                                stormAfter: touch, kingWaits: touch + upsetSettles)
+            let answer = answer ?? hall.answers.first ?? "upset"
+            if hall.answersOnBothSides.contains(answer) {
+                // Just before his strike hands over, so his own film never moves on first.
+                let after = Double(strike.frames - 10) / 24
+                return BroadcastCue(reach: strike, storm: .king(answer, in: hall), stormAfter: after,
+                                    knightStorm: .knight(answer, in: hall), kingWaits: after + lightningSettles)
+            }
+            return BroadcastCue(reach: strike, then: .knight("pleased", in: hall), storm: .king(answer, in: hall),
+                                stormAfter: touch, stormThen: answer == "upset" ? nil : .king("upset", in: hall),
+                                kingWaits: touch + upsetSettles)
         }
         let loss = BroadcastLoss(captured)
         return BroadcastCue(reach: loss.strike, then: loss.after, storm: loss.storm,
@@ -259,12 +311,13 @@ struct BroadcastScript {
                           "near", "far", "strike", "pleased", "win", "lose"].map { BroadcastClip.knight($0) }
             let storms = BroadcastLoss.allCases.flatMap { [$0.storm, $0.strike, $0.after] }
             return king + knight + storms
-        case .cub:
-            let cub = ["think", "lean", "nod", "near", "far", "strike", "pleased", "upset", "win", "lose"]
-                .map { BroadcastClip.king($0, in: .cub) }
+        default:
+            let rival = ["think", "lean", "nod", "near", "far", "strike", "pleased", "upset", "win", "lose"]
+            let answers = hall.answers.reduce(into: [String]()) { if !rival.contains($1), !$0.contains($1) { $0.append($1) } }
             let knight = ["think", "nod", "lean", "near", "far", "strike", "pleased", "wince"]
-                .map { BroadcastClip.knight($0, in: .cub) }
-            return cub + knight
+            let rivalClips: [BroadcastClip] = (rival + answers).map { BroadcastClip.king($0, in: hall) }
+            let knightClips: [BroadcastClip] = (knight + hall.answersOnBothSides.sorted()).map { BroadcastClip.knight($0, in: hall) }
+            return rivalClips + knightClips
         }
     }
 }
