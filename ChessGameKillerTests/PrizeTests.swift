@@ -62,16 +62,13 @@ final class PrizeTests: XCTestCase {
         XCTAssertEqual(ArmyMoreRow.words(2), "+ 2 more in Your army")
     }
 
-    func testTheArmysThreeCardsShowOnceAndNeverInTests() {
-        let defaults = try! XCTUnwrap(UserDefaults(suiteName: "army-explainer-\(UUID())"))
-        XCTAssertEqual(ArmyExplainer.pages.count, 3)
+    func testTheArmysFilmShipsAndShowsOnceAndNeverInTests() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "army-explainer-\(UUID())"))
+        XCTAssertNotNil(ArmyExplainer.url, "army-film.mp4 is in the app")
         XCTAssertFalse(ArmyExplainer.shouldShow(defaults, underTest: true), "Never in tests")
         XCTAssertTrue(ArmyExplainer.shouldShow(defaults, underTest: false))
         ArmyExplainer.markSeen(defaults)
         XCTAssertFalse(ArmyExplainer.shouldShow(defaults, underTest: false), "Once")
-        for page in ArmyExplainer.pages {
-            XCTAssertFalse(page.line.contains("\u{2014}"), "No dashes in Leo's lines")
-        }
     }
 
     func testGoodNewsTicksBadNewsWarnsAndTheRestIsQuiet() {

@@ -194,17 +194,9 @@ REEL_LINES = [
     "Honours even. A fair result.",
 ]
 
-# What Leo reads on the army's three cards. Keep in step with ArmyExplainer.pages in
-# ChessGameKiller/Army/ArmyExplainer.swift.
-ARMY_LINES = [
-    "Your sixteen pieces are your army. Each one remembers every game it plays.",
-    "Win with them and they earn XP. After each game, the piece that did the most is your Piece of the Match.",
-    "With enough XP, a piece earns a name. Then a battle scar. Then a gold name.",
-]
-
 
 def lesson_lines() -> list[str]:
-    """Every lesson, reel and army-card line, in Leo's words."""
+    """Every lesson and reel line, in Leo's words."""
     course = json.loads((CONTENT / "course.json").read_text())
     order = [lesson for unit in course["units"] for lesson in unit["lessons"]]
     lines: list[str] = []
@@ -213,7 +205,7 @@ def lesson_lines() -> list[str]:
         for line in spoken_lines(lesson):
             if line not in lines:
                 lines.append(line)
-    for line in REEL_LINES + ARMY_LINES:
+    for line in REEL_LINES:
         if line not in lines:
             lines.append(line)
     return lines

@@ -357,7 +357,7 @@ struct ArmyView: View {
                     .presentationDetents([.medium, .large])
             }
             .fullScreenCover(isPresented: $explaining) {
-                ArmyExplainerView(theme: theme, color: color)
+                ArmyFilmView { explaining = false }
             }
             // The first time the army opens, before any game has shown what it is.
             .task {
