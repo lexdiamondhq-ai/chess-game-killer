@@ -78,8 +78,12 @@ final class LiveGameTests: XCTestCase {
             XCTAssertNotNil(UIImage(named: rival.portraitName), "\(rival.portraitName) is missing")
         }
         for piece in ["wK", "wQ", "wR", "wB", "wN", "wP", "bK", "bQ", "bR", "bB", "bN", "bP"] {
-            XCTAssertNotNil(UIImage(named: "flat-" + piece), "flat-\(piece) is missing")
+            XCTAssertNotNil(UIImage(named: "noir-mini-" + piece), "noir-mini-\(piece) is missing")
         }
+        for kind in ["K", "Q", "R", "B", "N", "P"] {
+            XCTAssertNotNil(UIImage(named: "noir-mini-shadow-" + kind), "noir-mini-shadow-\(kind) is missing")
+        }
+        XCTAssertNotNil(UIImage(named: "noir-mini-squares"))
     }
 
     // MARK: Today's Move
@@ -180,6 +184,15 @@ final class LiveGameTests: XCTestCase {
                                              title: "Mate in one", side: "White to play",
                                              resets: Date.now.addingTimeInterval(6 * 3600 + 42 * 60))
         try render(card(DailyActivityLockView(puzzle: puzzle, state: .init(streak: 27))), "zz-live-daily")
+
+        // The other small boards in Noir: from Black's side, the home screen widget's diagram,
+        // and the tiny Chess DNA and Lessons boards.
+        try render(card(LiveGameBoard(fen: fen, flipped: true, lastMove: "g8f6").frame(width: 150).padding(12)),
+                   "zz-live-board-black")
+        try render(card(DailyDiagram(fen: puzzle.fen, flipped: false).frame(width: 140).padding(12)), "zz-live-widget-diagram")
+        let motifs: [TacticalMiniBoard.Motif] = [.fork, .opening, .backRank, .safety, .endgame, .vision]
+        try render(card(HStack(spacing: 10) { ForEach(0..<motifs.count, id: \.self) { TacticalMiniBoard(motif: motifs[$0], size: 48) } }
+                        .padding(12)), "zz-live-dna-minis")
     }
 
     private func lockScreen(_ state: LiveState) -> some View {

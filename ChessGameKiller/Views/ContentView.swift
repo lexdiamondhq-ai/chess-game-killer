@@ -519,7 +519,9 @@ struct ContentView: View {
         case .analyze:
             AnalyzeSheet(
                 theme: theme,
-                currentFEN: match.hasStarted ? match.game.fen : nil,
+                // Not the game on the board while the Ashen King is still playing it: he
+                // allows no engine lines (Alex, 2026-12-10).
+                currentFEN: match.hasStarted && (match.setup.level.allowsHelp || match.isOver) ? match.game.fen : nil,
                 engine: StockfishEngine.shared,
                 session: analyzer,
                 rival: fromHereSetup.rival.name,
@@ -1272,12 +1274,15 @@ struct ContentView: View {
                 // height it is offered, which pushed the dock up and squeezed the board to nothing.
                 Color.clear.frame(width: CoachOrb.orbSize + 12, height: 1)
                 HStack(spacing: 0) {
-                    DockButton(title: "Undo", symbol: Glyphs.undo, theme: theme) {
-                        withAnimation(Motion.tap) { match.undo() }
+                    // The Ashen King allows no takebacks and no hints (Alex, 2026-12-10).
+                    if match.setup.level.allowsHelp {
+                        DockButton(title: "Undo", symbol: Glyphs.undo, theme: theme) {
+                            withAnimation(Motion.tap) { match.undo() }
+                        }
+                        .disabled(!match.canUndo)
                     }
-                    .disabled(!match.canUndo)
                     // Off in the New Game box means off: no button to peek with (Alex, 2026-11-12).
-                    if !hintsHidden {
+                    if !hintsHidden, match.setup.level.allowsHelp {
                         DockButton(title: "Hints", symbol: showBestMoves ? Glyphs.hints : Glyphs.hintsOff,
                                    isOn: showBestMoves, theme: theme) {
                             showBestMoves.toggle()
@@ -1312,7 +1317,8 @@ struct ContentView: View {
                          // The victory theme gives way to the next rival's film.
                          SoundPlayer.shared.stopAll(fade: 0.4)
                          router.present(.nextRivalFilm(level: level, setup: match.setup))
-                     })
+                     },
+                     showArmy: { router.present(.army) })
                 .padding(.horizontal, coachExpanded ? 0 : 6)
         }
         .frame(minHeight: least)

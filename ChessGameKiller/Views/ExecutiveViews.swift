@@ -20,8 +20,8 @@ struct ExecutivePlate: View {
     @ScaledMetric(relativeTo: .footnote) private var scaledStatusHeight: CGFloat = 16
     /// The status row's height. It stops growing where the line's type does.
     private var statusHeight: CGFloat { min(scaledStatusHeight, 21) * lineScale }
-    /// A rival speaks in its own letters: blood red for the Ashen King,
-    /// tarnished silver for the rest (Alex, 2026-11-08; `RivalLetters`).
+    /// A rival speaks in its own letters: cold bone for the Ashen King,
+    /// tarnished silver for the rest (Alex, 2026-12-10; `RivalLetters`).
     private var speaksInBlood: Bool { isComputer && !inDock }
     private var voice: RivalLetters.Voice { .init(match.setup.level) }
     /// The rival's card shows its film and weather behind it on the dark looks; the light looks

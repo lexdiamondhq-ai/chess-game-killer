@@ -34,13 +34,41 @@ final class PrizeTests: XCTestCase {
         let coin = RivalCoinWon(level: .beginner, beaten: 1)
 
         let prizes = Prize.all(rating: rating, hero: hero, news: [freed, named, scarred], coin: coin)
-        XCTAssertEqual(prizes, [.rating(rating), .hero(hero), .army(freed), .army(named), .coin(coin)],
-                       "The rating, the Piece of the Match, the army's two biggest pieces of news, then the coin")
-        XCTAssertEqual(prizes.map(\.id),
-                       ["rating", "hero-queen", "army-kingsKnight-RESCUED", "army-queen-VETERAN", "coin-0"])
+        XCTAssertEqual(prizes, [.rating(rating), .army(named), .armyMore(2), .coin(coin)],
+                       "The rating, one card from the army (the piece that earned its name, which is also the Piece of the Match), one line for the rest, then the coin")
+        XCTAssertEqual(prizes.map(\.id), ["rating", "army-queen-VETERAN", "army-more", "coin-0"])
         XCTAssertEqual(Set(prizes.map(\.id)).count, prizes.count, "Each prize is told apart from the others")
         XCTAssertEqual(Prize.all(rating: nil, hero: hero, news: [], coin: nil), [.hero(hero)])
         XCTAssertEqual(Prize.all(rating: nil, hero: nil, news: [], coin: nil), [], "A game can end with nothing to hand over")
+    }
+
+    // MARK: One card from the army (Alex, 2026-12-09)
+
+    func testTheArmyGivesOneCardAndOneLineForTheRest() {
+        let scarred = ArmyNews(slot: .ePawn, rank: .elite, name: "Vesper")
+        let freed = ArmyNews(slot: .kingsKnight, rank: .recruit, name: "Your kingside knight", kind: .rescued(rival: "The Cub"))
+        XCTAssertEqual(Prize.army(hero: hero, news: [scarred, freed]), [.hero(hero), .armyMore(2)],
+                       "With nothing that must be seen, the Piece of the Match is the card")
+        XCTAssertEqual(Prize.army(hero: nil, news: [scarred, freed]), [.army(scarred), .armyMore(1)],
+                       "With no Piece of the Match, the biggest news")
+        let taken = ArmyNews(slot: .kingsRook, rank: .veteran, name: "Brand", kind: .captured(rival: "The Cub"))
+        XCTAssertEqual(Prize.army(hero: hero, news: [scarred, taken]), [.army(taken), .armyMore(2)],
+                       "A piece taken prisoner is the card, and the Piece of the Match is counted in the line")
+        XCTAssertEqual(Prize.army(hero: hero, news: []), [.hero(hero)], "No line when there is nothing more")
+        XCTAssertEqual(Prize.army(hero: nil, news: []), [])
+        XCTAssertEqual(Prize.armyMore(2).feel, .quiet)
+        XCTAssertTrue(Prize.armyMore(2).isArmy)
+        XCTAssertFalse(Prize.coin(RivalCoinWon(level: .club, beaten: 3)).isArmy)
+        XCTAssertEqual(ArmyMoreRow.words(2), "+ 2 more in Your army")
+    }
+
+    func testTheArmysFilmShipsAndShowsOnceAndNeverInTests() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "army-explainer-\(UUID())"))
+        XCTAssertNotNil(ArmyExplainer.url, "army-film.mp4 is in the app")
+        XCTAssertFalse(ArmyExplainer.shouldShow(defaults, underTest: true), "Never in tests")
+        XCTAssertTrue(ArmyExplainer.shouldShow(defaults, underTest: false))
+        ArmyExplainer.markSeen(defaults)
+        XCTAssertFalse(ArmyExplainer.shouldShow(defaults, underTest: false), "Once")
     }
 
     func testGoodNewsTicksBadNewsWarnsAndTheRestIsQuiet() {
@@ -357,7 +385,8 @@ final class PrizeTests: XCTestCase {
         let coin = try XCTUnwrap(RivalCoinWon(by: saved, among: vault.games, remembered: before.beaten))
         XCTAssertEqual(coin, RivalCoinWon(level: .beginner, beaten: 1))
         let prizes = Prize.all(rating: rating, hero: army.lastHero, news: news, coin: coin)
-        XCTAssertEqual(prizes.map(\.id), ["rating", "hero-queen", "army-queen-VETERAN", "coin-0"])
+        XCTAssertEqual(prizes.map(\.id), ["rating", "army-queen-VETERAN", "coin-0"],
+                       "One card for the queen: it earned its name and was the Piece of the Match")
         XCTAssertEqual(news.first?.headline, "Your queen earned a name: Talon")
     }
 }

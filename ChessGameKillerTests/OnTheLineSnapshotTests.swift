@@ -72,6 +72,24 @@ final class OnTheLineSnapshotTests: XCTestCase {
             }
     }
 
+    /// After a game, the army gives one card and one quiet line for the rest (Alex picked "keep
+    /// it, tidy it", 2026-12-09). Saved as army-after-game.png.
+    func testTheArmysOneCardAfterAGame() throws {
+        let army = veterans()
+        let hero = try XCTUnwrap(army.lastHero)
+        let theme = BoardTheme.named(.gilded)
+        let summary = VStack(spacing: 10) {
+            PieceOfTheMatchCard(hero: hero, color: .white, theme: theme)
+            ArmyMoreRow(count: 2, theme: theme, open: {})
+        }
+        .padding(16)
+        .frame(maxHeight: .infinity)
+        .background(Color(white: 0.13))
+        .environment(\.colorScheme, .dark)
+        .environment(army)
+        try snapshot("army-after-game", view: summary)
+    }
+
     private func snapshot(_ name: String, view: some View, wait: TimeInterval = 2) throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let window = UIWindow(windowScene: scene)

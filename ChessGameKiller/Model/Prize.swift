@@ -2,12 +2,15 @@ import Foundation
 
 /// One thing a finished game gave the player. The end-of-game summary hands them over one at a
 /// time, in this order (Alex picked "prizes one at a time", 2026-11-28): what the game did to
-/// the rating, the Piece of the Match, what the army earned, a rival's coin for the Trophy
-/// Hall, and the marks earned against him (`RivalMark`).
+/// the rating, one card from the army, a rival's coin for the Trophy Hall, and the marks earned
+/// against him (`RivalMark`). The army gives one card at most, and a quiet line for the rest
+/// (Alex picked "keep it, tidy it", 2026-12-09: the extra cards were too much).
 enum Prize: Equatable, Identifiable {
     case rating(RatingChange)
     case hero(MatchHero)
     case army(ArmyNews)
+    /// The army's other news from this game, this many items: a quiet line that opens the army.
+    case armyMore(Int)
     case coin(RivalCoinWon)
     case mark(RivalMarkWon)
 
@@ -17,8 +20,17 @@ enum Prize: Equatable, Identifiable {
         case .rating: return "rating"
         case .hero(let hero): return "hero-\(hero.slot.rawValue)"
         case .army(let news): return "army-\(news.id)"
+        case .armyMore: return "army-more"
         case .coin(let coin): return "coin-\(coin.level.rawValue)"
         case .mark(let won): return "mark-\(won.level.rawValue)-\(won.mark.rawValue)"
+        }
+    }
+
+    /// A card or line from the army.
+    var isArmy: Bool {
+        switch self {
+        case .hero, .army, .armyMore: return true
+        case .rating, .coin, .mark: return false
         }
     }
 
@@ -37,21 +49,41 @@ enum Prize: Equatable, Identifiable {
         case .rating(let change): return change.rose ? .gift : .quiet
         case .hero, .coin, .mark: return .gift
         case .army(let news): return news.isBadNews ? .blow : .gift
+        case .armyMore: return .quiet
         }
     }
-
-    /// The army's news is this many rows at most, biggest first, so the summary stays a summary.
-    static let newsRows = 2
 
     /// One game's prizes, in the order they are handed over.
     static func all(rating: RatingChange?, hero: MatchHero?, news: [ArmyNews], coin: RivalCoinWon?,
                     marks: [RivalMarkWon] = []) -> [Prize] {
         var prizes: [Prize] = []
         if let rating { prizes.append(.rating(rating)) }
-        if let hero { prizes.append(.hero(hero)) }
-        for item in news.prefix(newsRows) { prizes.append(.army(item)) }
+        prizes += army(hero: hero, news: news)
         if let coin { prizes.append(.coin(coin)) }
         for mark in marks { prizes.append(.mark(mark)) }
+        return prizes
+    }
+
+    /// The army's part: one card, then one quiet line for everything else. The card is news the
+    /// player has to see (a piece taken prisoner, or one that has just earned its name and can be
+    /// renamed right there), else the Piece of the Match, else the biggest news. The Piece of the
+    /// Match is not counted again when the card is news about the same piece.
+    static func army(hero: MatchHero?, news: [ArmyNews]) -> [Prize] {
+        let mustSee = news.first { $0.isBadNews || ($0.kind == .promoted && $0.rank == .veteran) }
+        var prizes: [Prize] = []
+        var rest = 0
+        if let mustSee {
+            prizes.append(.army(mustSee))
+            rest = news.count - 1
+            if let hero, hero.slot != mustSee.slot { rest += 1 }
+        } else if let hero {
+            prizes.append(.hero(hero))
+            rest = news.count
+        } else if let first = news.first {
+            prizes.append(.army(first))
+            rest = news.count - 1
+        }
+        if rest > 0 { prizes.append(.armyMore(rest)) }
         return prizes
     }
 }
