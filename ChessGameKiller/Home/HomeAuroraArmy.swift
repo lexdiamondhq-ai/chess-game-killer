@@ -124,8 +124,10 @@ struct HomeAuroraArmy: View {
             Text(record.name ?? slot.title)
                 .font(.custom(Self.nameFont, size: named ? 19 : 16))
                 .foregroundStyle(nameColor)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
+                // Never cut (Alex, 2026-12-10): a long name the player gave takes a second line.
+                .lineLimit(2)
+                .minimumScaleFactor(0.75)
+                .fixedSize(horizontal: false, vertical: true)
             Text(rankWords)
                 .font(.system(size: 10, weight: .semibold))
                 .tracking(0.5)

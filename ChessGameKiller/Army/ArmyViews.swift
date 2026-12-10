@@ -415,11 +415,20 @@ struct ArmyView: View {
         .trainingCard(theme)
     }
 
-    /// The army lined up as it starts: pawns in front, the back rank behind.
+    /// The army lined up as it starts, four to a row so every name reads in full (Alex,
+    /// 2026-12-10: eight to a row cut them to "Halcy…"): the pawns in two rows in front, then
+    /// the back rank in two rows behind, a fine gold line between them.
     private var formation: some View {
-        VStack(spacing: 10) {
-            row(Self.pawns)
-            row(Self.backRank)
+        VStack(spacing: 14) {
+            row(Array(Self.pawns.prefix(4)))
+            row(Array(Self.pawns.dropFirst(4)))
+            LinearGradient(colors: [theme.trainingAccent.opacity(0), theme.trainingAccent.opacity(0.5),
+                                    theme.trainingAccent.opacity(0)],
+                           startPoint: .leading, endPoint: .trailing)
+                .frame(height: 1)
+                .padding(.horizontal, 24)
+            row(Array(Self.backRank.prefix(4)))
+            row(Array(Self.backRank.dropFirst(4)))
         }
         .padding(.vertical, 16)
         .padding(.horizontal, 8)
@@ -427,7 +436,7 @@ struct ArmyView: View {
     }
 
     private func row(_ slots: [ArmySlot]) -> some View {
-        HStack(spacing: 0) {
+        HStack(alignment: .top, spacing: 0) {
             ForEach(slots) { slot in
                 Button { selected = slot } label: { cell(slot) }
                     .buttonStyle(.plain)
@@ -442,8 +451,8 @@ struct ArmyView: View {
         let captor = store.captor(of: slot)
         let heldBy: String = captor.map { ", held by \($0.rival.name)" } ?? ""
         return VStack(spacing: 4) {
-            PieceImage(piece: piece, theme: theme, size: 36, heirloom: store.heirloom(for: slot))
-                .modifier(VeteranAura(rank: record.rank, piece: piece, theme: theme, size: 36, onBoard: false))
+            PieceImage(piece: piece, theme: theme, size: 44, heirloom: store.heirloom(for: slot))
+                .modifier(VeteranAura(rank: record.rank, piece: piece, theme: theme, size: 44, onBoard: false))
                 .opacity(captor == nil ? 1 : 0.35)
                 .overlay(alignment: .bottomTrailing) {
                     if let captor {
@@ -454,10 +463,14 @@ struct ArmyView: View {
                             .background(.ultraThinMaterial, in: Circle())
                     }
                 }
+            // A whole name, never cut: two lines for a long one the player gave.
             Text(record.name ?? " ")
-                .font(.app(.caption2, weight: .bold))
-                .lineLimit(1)
+                .font(.app(.caption, weight: .bold))
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
                 .minimumScaleFactor(0.85)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 2)
                 .foregroundStyle(record.rank.pageColor(for: piece, theme: theme))
             RankPips(rank: record.rank, color: record.rank.pageColor(for: piece, theme: theme))
         }

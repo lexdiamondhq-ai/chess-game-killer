@@ -90,6 +90,38 @@ final class OnTheLineSnapshotTests: XCTestCase {
         try snapshot("army-after-game", view: summary)
     }
 
+    /// Every piece named, long names too, four to a row so none is cut (Alex, 2026-12-10:
+    /// "Halcy…"). Then the army's introduction on Home, and the "?" beside Your army. Saved as
+    /// army-names-grid.png, army-home-intro(-light).png and army-you-panel.png.
+    func testTheArmysNamesReadInFullAndHomeIntroducesIt() throws {
+        let army = veterans()
+        let names = ["Halcyon", "Kestrel", "Tempest", "Vesper", "Eclipse", "Gambit", "Orion", "Cipher",
+                     "Lumen", "Merlin", "Talon", "Zephyr", "Sir Reginald", "Obsidian", "Nightshade", "Bastion"]
+        for (slot, name) in zip(ArmySlot.allCases, names) { army.rename(slot, to: name) }
+        try snapshot("army-names-grid", view: ArmyView(theme: .named(.gilded), color: .white).environment(army))
+        for dark in [true, false] {
+            let palette = HomeAuroraPalette(dark: dark)
+            let card = VStack {
+                HomeAuroraSection(title: "Next game", palette: palette)
+                HomeAuroraArmyIntro(palette: palette, watch: {})
+                    .padding(.horizontal, 16)
+                Spacer()
+            }
+            .padding(.top, 60)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(palette.sheet)
+            try snapshot(dark ? "army-home-intro" : "army-home-intro-light", view: card)
+        }
+        let tone = HomeTone.of(.gilded)
+        let panel = HomeYouPanel(tone: tone, piecesLine: "16 pieces · 3 veterans", gamesLine: "12 games",
+                                 actions: HomeActions(), fromTop: true, close: {})
+            .padding(.horizontal, 16)
+            .padding(.top, 60)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .background(tone.canvas)
+        try snapshot("army-you-panel", view: panel)
+    }
+
     private func snapshot(_ name: String, view: some View, wait: TimeInterval = 2) throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let window = UIWindow(windowScene: scene)

@@ -653,6 +653,8 @@ struct HomeYouPanel: View {
 
     @AccessibilityFocusState private var titleFocused: Bool
     @GestureState private var drag: CGFloat = 0
+    /// The army's film, from the "?" beside Your army (Alex, 2026-12-10).
+    @State private var watchingArmyFilm = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -680,7 +682,9 @@ struct HomeYouPanel: View {
                     HomeLinkRow(glyph: Glyphs.challenge, stone: .sapphire, title: "Friends", detail: friendsLine, tone: tone) { go(friends) }
                     HomeHairline(tone: tone, inset: 54)
                 }
-                HomeLinkRow(glyph: Glyphs.army, stone: .ruby, title: "Your army", detail: piecesLine, tone: tone) { go(actions.army) }
+                HomeLinkRow(glyph: Glyphs.army, stone: .ruby, title: "Your army", detail: piecesLine, tone: tone,
+                            help: ArmyExplainer.url == nil ? nil : { watchingArmyFilm = true },
+                            helpLabel: "How the army works") { go(actions.army) }
                 HomeHairline(tone: tone, inset: 54)
                 HomeLinkRow(glyph: Glyphs.games, stone: .jade, title: "Your games", detail: gamesLine, tone: tone) { go(actions.rewind) }
                 HomeHairline(tone: tone, inset: 54)
@@ -711,6 +715,9 @@ struct HomeYouPanel: View {
         .accessibilityAddTraits(.isModal)
         .accessibilityAction(.escape, close)
         .onAppear { titleFocused = true }
+        .fullScreenCover(isPresented: $watchingArmyFilm) {
+            ArmyFilmView { watchingArmyFilm = false }
+        }
     }
 
     /// Closes the panel, then opens what was picked.
