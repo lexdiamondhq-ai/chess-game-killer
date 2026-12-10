@@ -5,8 +5,8 @@ import XCTest
 ///
 /// The app opens on a game against the Cub one move from mate (`-showcaseMoves`), with the
 /// showcase's saved games and an army that has fought no game (`-showcaseArmy fresh`), so the
-/// prizes are the same every time: the rating, the queen as Piece of the Match, her new name,
-/// and the Cub's coin. The unit tests check which prizes a game gives; this checks what only the
+/// prizes are the same every time: the rating, the queen's new name (she is also the Piece of
+/// the Match, so the army gives that one card), and the Cub's coin. The unit tests check which prizes a game gives; this checks what only the
 /// real app can show: the board takes the mating move from two taps, the summary opens by
 /// itself, each prize arrives, the row's pencil opens Rename, a typed name lands on the row,
 /// and the part of the summary that stands over the board still takes a touch.
@@ -37,7 +37,7 @@ final class PrizesTapTests: TapTestCase {
         touch(buttons(startingWith: "f7,"), "The pawn on f7")
 
         // The king goes over, the summary opens by itself, and the prizes come one at a time.
-        // The queen's name is the third of the four.
+        // The queen's name is the second of the three.
         let row = buttons(containing: "earned a name")
         expectTouchable(row, "The summary never handed over the queen's new name")
         note("The prizes")
@@ -56,13 +56,12 @@ final class PrizesTapTests: TapTestCase {
         note("Rename, with a name typed")
         alert.buttons["Save"].tap()
 
-        // The row says the new name, and so does the Piece of the Match above it.
+        // The row says the new name.
         let renamed = app.buttons.matching(NSPredicate(format: "label CONTAINS 'earned a name' AND label CONTAINS 'Zed'"))
         expectTouchable(renamed, "Saving the new name did not change the row")
         note("After the rename")
 
-        // With four prizes the summary stands over the foot of the board, its handle at the
-        // very top: a touch up there still belongs to the summary, and folds it away.
+        // The summary's handle, at its very top, takes a touch and folds it away.
         touch(buttons("Close the coach"), "The summary's handle")
         expectTouchable(buttons("Flip"), "A touch on the handle, over the board, did not fold the summary away")
         note("The summary folded away")
