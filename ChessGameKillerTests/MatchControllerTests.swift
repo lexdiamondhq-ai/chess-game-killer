@@ -143,6 +143,22 @@ final class MatchControllerTests: XCTestCase {
         XCTAssertFalse(match.hints[0].san.isEmpty)
     }
 
+    func testTheAshenKingAllowsNoTakebacksOrHints() async {
+        let match = MatchController(engine: FakeEngine(), sounds: nil)
+        match.startTapping(.init(opponent: .computer, playerColor: .white, level: .grandmaster))
+        tapMove(match, "e2e4")
+        tapMove(match, "e7e5")
+        await waitUntil("the engine has looked") { match.evaluation != nil }
+        XCTAssertFalse(match.canUndo, "the King allows no takebacks")
+        match.undo()
+        XCTAssertEqual(match.game.plyCount, 2)
+        match.showBestMoves = true
+        XCTAssertTrue(match.hints.isEmpty, "and no hints")
+        XCTAssertFalse(match.hadHelp)
+        XCTAssertFalse(MatchController.Level.grandmaster.allowsHelp)
+        XCTAssertTrue(MatchController.Level.allCases.filter { $0 != .grandmaster }.allSatisfy(\.allowsHelp))
+    }
+
     func testHidingBestMovesClearsTheHints() async {
         let match = MatchController(engine: FakeEngine(), sounds: nil)
         match.startTapping()
@@ -743,6 +759,12 @@ final class MatchControllerTests: XCTestCase {
         XCTAssertFalse(MatchController.rivalTakesDraw(evaluation: .mate(3), rival: .white))
         XCTAssertTrue(MatchController.rivalTakesDraw(evaluation: .mate(-3), rival: .white))
         XCTAssertFalse(MatchController.rivalTakesDraw(evaluation: nil, rival: .white))
+        // The Ashen King takes a draw only when he is worse.
+        let king = MatchController.Level.grandmaster.drawAcceptMargin
+        XCTAssertFalse(MatchController.rivalTakesDraw(evaluation: .centipawns(0), rival: .black, margin: king))
+        XCTAssertFalse(MatchController.rivalTakesDraw(evaluation: .centipawns(-30), rival: .black, margin: king))
+        XCTAssertTrue(MatchController.rivalTakesDraw(evaluation: .centipawns(40), rival: .black, margin: king))
+        XCTAssertEqual(MatchController.Level.club.drawAcceptMargin, MatchController.drawAcceptMargin)
     }
 
     func testCheckmatingTheRivalPlaysTheVictoryTheme() async {

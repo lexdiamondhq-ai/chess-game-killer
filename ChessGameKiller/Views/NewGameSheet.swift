@@ -290,7 +290,11 @@ struct NewGameSheet: View {
             }
             rowDivider
 
-            HintsRow(isOn: $draftHints, theme: theme)
+            if draftLevel.allowsHelp {
+                HintsRow(isOn: $draftHints, theme: theme)
+            } else {
+                NoHelpRow(theme: theme)
+            }
 
             if army != nil {
                 rowDivider
@@ -370,9 +374,12 @@ struct NewGameSheet: View {
 
     // MARK: On the line
 
+    /// Hints will be on in this game. Never against the Ashen King, who allows none.
+    private var hintsCount: Bool { draftHints && draftLevel.allowsHelp }
+
     /// The stake that will count: the one picked, if it is still allowed with these choices.
     private var stake: ArmySlot? {
-        guard let army, let draftStake, !draftHints,
+        guard let army, let draftStake, !hintsCount,
               army.canStake(draftStake, against: draftLevel) else { return nil }
         return draftStake
     }
@@ -420,7 +427,7 @@ struct NewGameSheet: View {
         if army.stakeable.isEmpty {
             return "Pieces earn a name at Veteran (25 XP). Named pieces can go on the line."
         }
-        if draftHints {
+        if hintsCount {
             return "Turn hints off to put a piece on the line."
         }
         return nil
@@ -828,6 +835,38 @@ private struct MatchRowButton<Icon: View>: View {
 }
 
 /// Hints on or off, as a switch right on the row: no unfolding, one tap.
+/// In place of the Hints switch against the Ashen King: his one rule (Alex, 2026-12-10).
+private struct NoHelpRow: View {
+    let theme: BoardTheme
+
+    var body: some View {
+        HStack(spacing: 12) {
+            GlyphTile(theme: theme) { Glyph(name: Glyphs.hintsOff, size: 22) }
+            VStack(alignment: .leading, spacing: 2) {
+                Text("HINTS")
+                    .font(.app(.caption2, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .tracking(1.2)
+                Text("The King allows no takebacks.")
+                    .font(.app(.callout, weight: .bold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
+                Text("No Undo, no hints and no engine lines in this game.")
+                    .font(.app(.caption))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.leading, 12)
+        .padding(.trailing, 14)
+        .frame(minHeight: 60)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("new-game-no-help")
+    }
+}
+
 private struct HintsRow: View {
     @Binding var isOn: Bool
     let theme: BoardTheme

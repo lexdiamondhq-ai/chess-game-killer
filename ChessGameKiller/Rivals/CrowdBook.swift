@@ -70,12 +70,23 @@ enum CrowdBook {
     static func minimumGames(for source: CrowdSource) -> Int {
         switch source {
         case .lichess: return 40
-        case .masters: return 12
+        // The Ashen King keeps to lines the masters know well (Alex, 2026-12-10: "make the
+        // Ashen King more difficult"): with only a dozen games, one master's slip was his book.
+        case .masters: return 30
         }
     }
 
     /// A move nobody much plays is never the crowd's: under this share it is left out.
     static let minimumShare = 0.05
+
+    /// The least share a move needs to be played from `source`. The Ashen King plays only the
+    /// masters' main moves, never a sideline one of them once tried.
+    static func minimumShare(for source: CrowdSource) -> Double {
+        switch source {
+        case .lichess: return minimumShare
+        case .masters: return 0.15
+        }
+    }
 
     /// The crowd's move from `position`: drawn in proportion to how often real players chose
     /// it, so the most played move comes most often but a game never repeats itself exactly.
@@ -87,7 +98,8 @@ enum CrowdBook {
         let total = position.games
         guard total >= minimumGames(for: source) else { return nil }
         let ranked = position.moves.sorted { $0.games > $1.games }
-        let options = ranked.filter { Double($0.games) / Double(total) >= minimumShare }
+        let floor = minimumShare(for: source)
+        let options = ranked.filter { Double($0.games) / Double(total) >= floor }
         guard !options.isEmpty else { return nil }
         let weights = options.map { Double($0.games) * max(0, weight($0.san)) }
         let sum = weights.reduce(0, +)

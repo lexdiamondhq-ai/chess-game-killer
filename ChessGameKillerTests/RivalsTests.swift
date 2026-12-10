@@ -75,12 +75,23 @@ final class RivalsTests: XCTestCase {
     func testARarePositionIsLeftToStockfish() {
         let rare = CrowdPosition(moves: [.init(uci: "e2e4", san: "e4", games: 12)])
         XCTAssertNil(CrowdBook.vote(from: rare, source: .lichess(ratings: [1000]), pick: 0))
-        XCTAssertNotNil(CrowdBook.vote(from: rare, source: .masters, pick: 0), "masters' games are rarer, and enough")
+        // The Ashen King keeps to lines the masters know well (Alex, 2026-12-10).
+        XCTAssertNil(CrowdBook.vote(from: rare, source: .masters, pick: 0), "a dozen games is too few for the King")
+        let known = CrowdPosition(moves: [.init(uci: "e2e4", san: "e4", games: 30)])
+        XCTAssertNotNil(CrowdBook.vote(from: known, source: .masters, pick: 0), "masters' games are rarer, and 30 is enough")
+    }
+
+    func testTheAshenKingPlaysOnlyTheMastersMainMoves() {
+        // c4, at 10%, is a sideline: the Lichess crowd plays it now and then, the King never.
+        for pick in stride(from: 0.0, to: 1.0, by: 0.01) {
+            let san = CrowdBook.vote(from: opening, source: .masters, pick: pick)?.san
+            XCTAssertTrue(san == "e4" || san == "d4", "the King played \(san ?? "nothing")")
+        }
     }
 
     func testAWeightLeansTheCrowdsDraw() throws {
         let lean: (String) -> Double = { $0 == "c4" ? 20 : 1 }
-        let vote = try XCTUnwrap(CrowdBook.vote(from: opening, source: .masters, pick: 0.5, weight: lean))
+        let vote = try XCTUnwrap(CrowdBook.vote(from: opening, source: .lichess(ratings: [2000]), pick: 0.5, weight: lean))
         XCTAssertEqual(vote.san, "c4")
     }
 
