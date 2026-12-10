@@ -191,51 +191,16 @@ struct DailyWidgetView: View {
     }
 }
 
-/// A position printed like a newspaper diagram: flat squares, the classic pieces, a fine rule round
-/// the edge. Reads the piece placement straight from the FEN, so it needs no chess library.
+/// A position on the home screen widget, drawn like every small board: Noir's marble and the
+/// Floating Cut-outs (LiveGameBoard). Reads the piece placement straight from the FEN, so it
+/// needs no chess library.
 struct DailyDiagram: View {
     let fen: String
     /// Black at the bottom, for a puzzle Black solves.
     let flipped: Bool
 
     var body: some View {
-        GeometryReader { geo in
-            let side = min(geo.size.width, geo.size.height)
-            let square = side / 8
-            let cells = Self.cells(fen)
-            VStack(spacing: 0) {
-                ForEach(0..<8, id: \.self) { row in
-                    HStack(spacing: 0) {
-                        ForEach(0..<8, id: \.self) { column in
-                            cell(row: row, column: column, cells: cells, square: square)
-                        }
-                    }
-                }
-            }
-            .frame(width: side, height: side)
-            .overlay { Rectangle().strokeBorder(DailyPalette.ink.opacity(0.35), lineWidth: 0.5) }
-        }
-        .aspectRatio(1, contentMode: .fit)
-        .environment(\.layoutDirection, .leftToRight)
-    }
-
-    private func cell(row: Int, column: Int, cells: [String?], square: CGFloat) -> some View {
-        // Row 0 is the top of the picture: rank 8 for White at the bottom, rank 1 for Black.
-        let rank = flipped ? row : 7 - row
-        let file = flipped ? 7 - column : column
-        let isLight = (rank + file) % 2 == 1
-        let piece = cells[(7 - rank) * 8 + file]
-        return ZStack {
-            Rectangle().fill(isLight ? DailyPalette.light : DailyPalette.dark)
-            if let piece {
-                Image(piece)
-                    .resizable()
-                    .interpolation(.high)
-                    .scaledToFit()
-                    .padding(square * 0.04)
-            }
-        }
-        .frame(width: square, height: square)
+        LiveGameBoard(fen: fen, flipped: flipped, corner: 4)
     }
 
     /// The 64 squares from a FEN's placement, rank 8 first, a1 last of its rank: each "wK", "bP"… or nil.
