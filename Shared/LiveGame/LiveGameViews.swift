@@ -31,8 +31,8 @@ extension LiveGameAttributes {
 }
 
 /// The board small, in Noir (Alex, 2026-12-10: every small board looks like the Noir board):
-/// Noir's cream and black marble with the Floating Cut-outs, each with its soft shadow, as the
-/// flat board draws them, and the last move's two squares washed in gold. Its pictures are
+/// Noir's cream and black (marble in the app, its plain colors on the Lock Screen) with the
+/// Floating Cut-outs, each with its soft shadow, as the flat board draws them, and the last move's two squares washed in gold. Its pictures are
 /// NoirMini.xcassets, beside this file, so the widget extension has them too.
 struct LiveGameBoard: View {
     let fen: String
@@ -44,6 +44,12 @@ struct LiveGameBoard: View {
 
     /// Noir's champagne, for the hairline round the board.
     static let champagne = Color(red: 0.812, green: 0.733, blue: 0.573)
+    /// Noir's cream and black marble, as plain colors (the stone's own average).
+    static let lightStone = Color(red: 0.765, green: 0.706, blue: 0.592)
+    static let darkStone = Color(red: 0.086, green: 0.086, blue: 0.094)
+    /// Drawn by the widget extension (Lock Screen, Dynamic Island, home screen widget), where
+    /// only the small piece pictures are safe.
+    static let inWidget = Bundle.main.bundleURL.pathExtension == "appex"
     /// The board's gold wash on the last move's squares.
     static let wash = Color(red: 0.851, green: 0.663, blue: 0.169).opacity(0.38)
 
@@ -54,12 +60,26 @@ struct LiveGameBoard: View {
             let cells = DailyDiagram.cells(fen)
             let marked = Self.marked(lastMove)
             ZStack(alignment: .topLeading) {
-                // Seen from Black's side the stone turns too, as on the game board.
-                Image("noir-mini-squares")
-                    .resizable()
-                    .interpolation(.high)
-                    .rotationEffect(flipped ? .degrees(180) : .zero)
-                    .frame(width: side, height: side)
+                // Noir's two stones as plain colors first: the Lock Screen draws a large picture
+                // as a flat grey box (Alex's phone, 2026-12-10), so the widget keeps to these.
+                VStack(spacing: 0) {
+                    ForEach(0..<8, id: \.self) { row in
+                        HStack(spacing: 0) {
+                            ForEach(0..<8, id: \.self) { column in
+                                Rectangle().fill((row + column) % 2 == 0 ? Self.lightStone : Self.darkStone)
+                                    .frame(width: square, height: square)
+                            }
+                        }
+                    }
+                }
+                if !Self.inWidget {
+                    // In the app, the marble itself. Seen from Black's side the stone turns too.
+                    Image("noir-mini-squares")
+                        .resizable()
+                        .interpolation(.high)
+                        .rotationEffect(flipped ? .degrees(180) : .zero)
+                        .frame(width: side, height: side)
+                }
                 ForEach(Array(marked), id: \.self) { index in
                     Rectangle().fill(Self.wash)
                         .frame(width: square, height: square)
