@@ -43,45 +43,78 @@ struct HomeKnightBranchMenu: View {
     let close: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
     @AppStorage("haptics") private var hapticsOn = true
     @State private var grown = false
+    @State private var closing = false
     @State private var budded = 0
+
+    private struct VineDoor: Identifiable {
+        let index: Int
+        let door: HomeKnightDoor
+        let end: CGPoint
+        let vine: LivingVine
+        let scale: CGFloat
+        var id: HomeKnightDoor { door }
+    }
+
+    private func layoutVines(width: CGFloat) -> [VineDoor] {
+        let scale = min(1, width / 402)
+        return doors.enumerated().map { index, door in
+            let rawX = knight.x + door.spot.width * scale
+            let clampedX = min(max(rawX, 54), max(54, width - 54))
+            let end = CGPoint(x: clampedX, y: knight.y + door.spot.height * scale)
+            let vine = LivingVine(index: index, knight: knight, to: end, scale: scale)
+            return VineDoor(index: index, door: door, end: end, vine: vine, scale: scale)
+        }
+    }
 
     var body: some View {
         GeometryReader { geo in
-            let scale = min(1, geo.size.width / 402)
-            ZStack(alignment: .topLeading) {
-                // The room dims and the knight glows, as in the picture Alex picked.
-                Color(hex: 0x080502).opacity(0.72)
-                    .ignoresSafeArea()
-                    .contentShape(Rectangle())
-                    .onTapGesture(perform: close)
-                Circle()
-                    .fill(RadialGradient(colors: [Color(hex: 0xE6C06A).opacity(0.22), Color(hex: 0xE6C06A).opacity(0)],
-                                         center: .center, startRadius: 0, endRadius: 140))
-                    .frame(width: 280, height: 280)
-                    .position(knight)
-                    .allowsHitTesting(false)
-                ForEach(Array(doors.enumerated()), id: \.element) { index, door in
-                    let end = CGPoint(x: knight.x + door.spot.width * scale, y: knight.y + door.spot.height * scale)
-                    let delay = reduceMotion ? 0 : Double(index) * 0.07
-                    // Each vine leaves the orb from its own spot and grows out to its door
-                    // (Alex, 2026-11-15: "coming out of the orb separately ... like actual vines").
-                    LivingVineView(vine: LivingVine(index: index, knight: knight, to: end, scale: scale),
-                                   progress: grown ? 1 : 0)
-                        .animation(reduceMotion ? .easeOut(duration: 0.15) : .easeOut(duration: 0.5).delay(delay), value: grown)
+            let entries = layoutVines(width: geo.size.width)
+            TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion || !grown || closing || scenePhase != .active)) { context in
+                let t = context.date.timeIntervalSinceReferenceDate
+                ZStack(alignment: .topLeading) {
+                    // The room dims and the knight glows, as in the picture Alex picked.
+                    Color(hex: 0x080502).opacity(grown ? 0.72 : 0)
+                        .ignoresSafeArea()
+                        .contentShape(Rectangle())
+                        .onTapGesture(perform: dismiss)
+                        .animation(reduceMotion ? .easeOut(duration: 0.14) : .easeOut(duration: 0.24), value: grown)
+                    Circle()
+                        .fill(RadialGradient(colors: [Color(hex: 0xE6C06A).opacity(grown ? 0.22 : 0), Color(hex: 0xE6C06A).opacity(0)],
+                                             center: .center, startRadius: 0, endRadius: 140))
+                        .frame(width: 280, height: 280)
+                        .position(knight)
                         .allowsHitTesting(false)
-                    doorButton(door)
-                        .scaleEffect(grown ? 1 : 0.2, anchor: .center)
-                        .opacity(grown ? 1 : 0)
-                        .animation(reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.36, dampingFraction: 0.7).delay(delay + 0.3), value: grown)
-                        .position(end)
+                        .animation(Motion.change, value: grown)
+                    ForEach(entries) { entry in
+                        let openDelay = reduceMotion ? 0 : Double(entry.index) * 0.06
+                        let closeDelay = reduceMotion ? 0 : Double(entries.count - 1 - entry.index) * 0.03
+                        let vineAnim: Animation = closing
+                            ? (reduceMotion ? .easeOut(duration: 0.14) : Motion.retract.delay(closeDelay))
+                            : (reduceMotion ? .easeOut(duration: 0.15) : .easeOut(duration: 0.48).delay(openDelay))
+                        let doorAnim: Animation = closing
+                            ? (reduceMotion ? .easeOut(duration: 0.12) : .easeIn(duration: 0.15))
+                            : (reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.36, dampingFraction: 0.7).delay(openDelay + 0.28))
+                        let swayDegrees = (reduceMotion || !grown || closing) ? 0 : sin(t * 1.4 + Double(entry.index) * 1.7) * 0.55
+
+                        LivingVineView(vine: entry.vine, progress: grown ? 1 : 0)
+                            .rotationEffect(.degrees(swayDegrees), anchor: UnitPoint(x: knight.x / max(geo.size.width, 1),
+                                                                                  y: knight.y / max(geo.size.height, 1)))
+                            .animation(vineAnim, value: grown)
+                            .allowsHitTesting(false)
+                        doorButton(entry.door)
+                            .scaleEffect(grown ? 1 : 0.2, anchor: .center)
+                            .opacity(grown ? 1 : 0)
+                            .animation(doorAnim, value: grown)
+                            .position(entry.end)
+                    }
+                    // The knight stays lit above the dimmed room, morphing into an engraved Close coin.
+                    knightCoin
+                        .position(knight)
+                        .onTapGesture(perform: dismiss)
                 }
-                // The knight stays lit above the dimmed room, over the vines' roots; a tap on it
-                // folds them away.
-                knightCoin
-                    .position(knight)
-                    .onTapGesture(perform: close)
             }
         }
         .onAppear {
@@ -92,14 +125,36 @@ struct HomeKnightBranchMenu: View {
         .accessibilityElement(children: .contain)
         // VoiceOver stays on the menu's doors while it is open, as on the Rooms and You panels.
         .accessibilityAddTraits(.isModal)
-        .accessibilityAction(.escape, close)
+        .accessibilityAction(.escape, dismiss)
+    }
+
+    private func dismiss() {
+        guard !closing else { return }
+        closing = true
+        grown = false
+        let waitMs = reduceMotion ? 130 : 250
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(waitMs))
+            close()
+        }
     }
 
     private var knightCoin: some View {
         VStack(spacing: 1) {
-            AnalyzeKnightGlyph()
-                .frame(width: 23, height: 28)
-            Text("Play")
+            ZStack {
+                AnalyzeKnightGlyph()
+                    .frame(width: 23, height: 28)
+                    .opacity(grown ? 0 : 1)
+                    .rotationEffect(.degrees(grown ? 60 : 0))
+                    .scaleEffect(grown ? 0.55 : 1)
+                Image(systemName: "xmark")
+                    .font(.system(size: 19, weight: .bold))
+                    .opacity(grown ? 1 : 0)
+                    .rotationEffect(.degrees(grown ? 0 : -60))
+                    .scaleEffect(grown ? 1 : 0.55)
+            }
+            .frame(height: 28)
+            Text(grown ? "Close" : "Play")
                 .font(.system(size: 10, weight: .semibold))
         }
         .foregroundStyle(Color(hex: 0x2A1C08))
@@ -113,6 +168,7 @@ struct HomeKnightBranchMenu: View {
         .overlay(Circle().strokeBorder(Color(hex: 0xF6DC93).opacity(0.8), lineWidth: 1.5).padding(-3))
         .shadow(color: Color(hex: 0xE6C06A).opacity(0.45), radius: 16)
         .contentShape(Circle())
+        .animation(Motion.change, value: grown)
         .accessibilityLabel("Close")
         .accessibilityAddTraits(.isButton)
     }
@@ -217,10 +273,13 @@ struct LivingVine: Equatable {
         [(k: 34, side: 1, radius: 3 * scale), (k: 82, side: -1, radius: 2.3 * scale)]
     }
 
-    /// How grown a leaf or tendril at sample `k` is, when the vine has grown to `progress`.
+    /// How grown a leaf or tendril at sample `k` is, with a gentle organic unfurl overshoot.
     func bloom(_ k: Int, progress: CGFloat) -> CGFloat {
         let u = CGFloat(k) / CGFloat(Self.samples)
-        return min(max((progress - u) * 6, 0), 1)
+        let t = min(max((progress - u) * 5.2, 0), 1)
+        guard t > 0 else { return 0 }
+        guard t < 1 else { return 1 }
+        return 1 - pow(1 - t, 3) + sin(t * .pi) * 0.14
     }
 
     /// The tapered stem, as far as it has grown.

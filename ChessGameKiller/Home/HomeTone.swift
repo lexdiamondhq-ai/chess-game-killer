@@ -359,8 +359,19 @@ struct HomeLinkRow: View {
 
     var body: some View {
         if let help {
-            HStack(spacing: 0) {
-                row(chevron: false)
+            Button(action: action) {
+                HStack(spacing: 14) {
+                    rowContent
+                    // Reserves horizontal space for the sibling `?` help button so the text never collides.
+                    Color.clear.frame(width: 36, height: 44)
+                    chevronMark
+                }
+                .padding(.vertical, 13)
+                .frame(minHeight: 56)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(HomePressStyle())
+            .overlay(alignment: .trailing) {
                 Button(action: help) {
                     Image(systemName: "questionmark")
                         .font(.system(size: 12, weight: .bold))
@@ -371,14 +382,8 @@ struct HomeLinkRow: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(HomePressStyle())
+                .padding(.trailing, 14)
                 .accessibilityLabel(helpLabel)
-                Button(action: action) {
-                    chevronMark
-                        .frame(width: 20, height: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityHidden(true)
             }
         } else {
             row(chevron: true)
@@ -391,26 +396,31 @@ struct HomeLinkRow: View {
             .foregroundStyle(tone.ink3)
     }
 
+    @ViewBuilder
+    private var rowContent: some View {
+        if let glyph, let stone {
+            JewelIcon(symbol: glyph, stone: stone, size: 40)
+        } else if let glyph {
+            Glyph(name: glyph, size: iconSize)
+                .foregroundStyle(tone.ink2)
+                .frame(width: iconSize + 6)
+        }
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.display(.body, weight: .semibold))
+                .foregroundStyle(tone.ink)
+            Text(detail)
+                .font(.app(.subheadline))
+                .foregroundStyle(tone.ink2)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
     private func row(chevron: Bool) -> some View {
         Button(action: action) {
             HStack(spacing: 14) {
-                if let glyph, let stone {
-                    JewelIcon(symbol: glyph, stone: stone, size: 40)
-                } else if let glyph {
-                    Glyph(name: glyph, size: iconSize)
-                        .foregroundStyle(tone.ink2)
-                        .frame(width: iconSize + 6)
-                }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                        .font(.display(.body, weight: .semibold))
-                        .foregroundStyle(tone.ink)
-                    Text(detail)
-                        .font(.app(.subheadline))
-                        .foregroundStyle(tone.ink2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                rowContent
                 if chevron {
                     chevronMark
                 }

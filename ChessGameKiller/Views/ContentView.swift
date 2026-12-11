@@ -822,7 +822,10 @@ struct ContentView: View {
             }
             return
         }
-        endWelcomeAtHome()
+        withAnimation(.easeInOut(duration: 0.35)) { showingWelcome = false }
+        syncCoachSettings()
+        match.start(choice.setup())
+        leaveHome()
     }
 
     /// Lands cleanly on Home after the welcome or intro film.
@@ -891,10 +894,10 @@ struct ContentView: View {
         }
     }
 
-    /// The window's light: Welcome's cream backdrop stays light, the board home's room follows
-    /// Light/Middle/Dark while it shows, and the board's look rules everywhere else.
+    /// The window's light: Welcome follows the chosen home room's light or dark obsidian, the
+    /// home's room follows Light/Middle/Dark while it shows, and the board's look rules elsewhere.
     private var windowScheme: ColorScheme? {
-        if showingWelcome && !showingIntroFilm { return .light }
+        if showingWelcome && !showingIntroFilm { return homeTone.scheme }
         if showingHome, homeLit, boardSheet || stageHome { return homeTone.scheme }
         return theme.isDark ? .dark : nil
     }
