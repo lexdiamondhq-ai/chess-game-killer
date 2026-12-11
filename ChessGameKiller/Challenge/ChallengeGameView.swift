@@ -879,10 +879,13 @@ struct FriendPlate: View {
     let seat: FriendSeat
     let theme: BoardTheme
     @ObservedObject private var portraits = PortraitStore.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var delayingCheck = false
 
     private var isMe: Bool { seat == game.seat }
     private var color: Piece.Color { seat.color }
     private var accent: Color { theme.challengeAccent }
+    private var showsCheck: Bool { inCheck && !delayingCheck }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
@@ -949,7 +952,20 @@ struct FriendPlate: View {
         }
         .animation(.spring(response: 0.35, dampingFraction: 0.7), value: game.bubbles[seat])
         .animation(.snappy(duration: 0.3), value: isActive)
-        .animation(.snappy(duration: 0.3), value: inCheck)
+        .animation(.snappy(duration: 0.3), value: showsCheck)
+        .onChange(of: inCheck) { old, now in
+            if !now || reduceMotion || Welcome.isUnderTest {
+                delayingCheck = false
+            } else if !old {
+                delayingCheck = true
+            }
+        }
+        .task(id: delayingCheck) {
+            guard delayingCheck else { return }
+            try? await Task.sleep(for: .seconds(0.28))
+            guard !Task.isCancelled else { return }
+            delayingCheck = false
+        }
         .accessibilityElement(children: .combine)
     }
 
@@ -995,11 +1011,11 @@ struct FriendPlate: View {
                 .foregroundStyle(.secondary)
         } else {
             HStack(spacing: 6) {
-                if inCheck {
+                if showsCheck {
                     CheckTag(color: theme.check)
                         .transition(.scale.combined(with: .opacity))
                 }
-                if isActive && !inCheck {
+                if isActive && !showsCheck {
                     Text(statusText)
                         .font(theme.challengeFont(12, .semibold))
                         .foregroundStyle(Polish.onMetal)
@@ -1094,6 +1110,8 @@ private struct FriendCaptures: View {
             .interpolation(.high)
             .scaledToFit()
             .frame(width: Self.size, height: Self.size)
+            .shadow(color: (!theme.glows && by.opposite == .white) ? Color.black.opacity(0.32) : .clear,
+                    radius: 0.8, y: 0.5)
     }
 }
 
@@ -1335,7 +1353,7 @@ private struct FriendBubbleLabel: View {
         }
         // Hugs short words; a long message wraps at 230 points.
         .frame(maxWidth: 230, alignment: .leading)
-        .fixedSize()
+        .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, 11)
         .padding(.vertical, 6)
         .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white))

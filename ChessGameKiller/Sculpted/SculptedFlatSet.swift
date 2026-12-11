@@ -81,6 +81,7 @@ enum SculptedFlatSet {
         let grown = Float(growth(of: kind))
         let shadow = SCNNode(geometry: SCNPlane(width: width, height: width))
         shadow.geometry?.materials = [shadowMaterial(kind)]
+        shadow.name = shadowName
         shadow.eulerAngles.x = -.pi / 2
         shadow.position = SCNVector3(shadowOffset.x * grown, 0.0018, shadowOffset.y * grown)
         // With the contact shadows: under the board's marks and every piece.
@@ -138,6 +139,9 @@ enum SculptedFlatSet {
 
     /// The shape's node inside a piece made by `makePiece`.
     private static let shapeName = "cutout-shape"
+    /// The grounded shadow node inside a piece made by `makePiece`.
+    static let shadowName = "cutout-shadow"
+    static let shadowRestY: Float = 0.0018
 
     /// Dims one piece's picture with its board's studio for a game's ending
     /// (`SculptedBoardScene.dim`): the pictures light themselves, so they follow by hand, about

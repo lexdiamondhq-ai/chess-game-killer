@@ -38,6 +38,9 @@ struct BoardView: View {
     @State private var shownEnding: BoardEnding?
     /// How close the flat board has come in on a mated king (`TorchFinale.zoom`); 1 otherwise.
     @State private var torchZoom: CGFloat = 1
+    @State private var draggingSquare: Square?
+    @State private var dragPoint: CGPoint?
+    @State private var dragHoverSquare: Square?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var game: GameModel { match.game }
@@ -330,13 +333,50 @@ struct BoardView: View {
                 }
             }
         }
-        // One tap for the whole board, read where the finger landed: a tall piece's head
+        // One tap or drag for the whole board, read where the finger landed: a tall piece's head
         // is drawn over the square behind it.
         .contentShape(Rectangle())
-        .gesture(SpatialTapGesture().onEnded { value in
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { value in handleFlatDragChanged(value, size: size) }
+                .onEnded { value in handleFlatDragEnded(value, size: size) }
+        )
+    }
+
+    private func handleFlatDragChanged(_ value: DragGesture.Value, size: CGFloat) {
+        guard browsing == nil, !match.isOver, game.pendingPromotion == nil else { return }
+        if draggingSquare == nil {
+            guard hypot(value.translation.width, value.translation.height) >= 8 else { return }
+            guard let start = tappedSquare(at: value.startLocation, size: size),
+                  let piece = game.piece(at: start),
+                  piece.color == game.sideToMove,
+                  game.humanColors.contains(piece.color) else { return }
+            draggingSquare = start
+            if game.selected != start {
+                match.tap(start)
+            }
+        }
+        if draggingSquare != nil {
+            dragPoint = value.location
+            dragHoverSquare = tappedSquare(at: value.location, size: size)
+        }
+    }
+
+    private func handleFlatDragEnded(_ value: DragGesture.Value, size: CGFloat) {
+        guard draggingSquare != nil else {
             guard let tapped = tappedSquare(at: value.location, size: size) else { return }
             withAnimation(.snappy(duration: 0.22)) { match.tap(tapped) }
-        })
+            return
+        }
+        let drop = tappedSquare(at: value.location, size: size)
+        withAnimation(.snappy(duration: 0.22)) {
+            draggingSquare = nil
+            dragPoint = nil
+            dragHoverSquare = nil
+            if let drop, game.targets.contains(drop) {
+                match.tap(drop)
+            }
+        }
     }
 
     private func squareView(_ square: Square, column: Int, row: Int, size: CGFloat, lit: Set<Square>) -> some View {
@@ -393,9 +433,18 @@ struct BoardView: View {
                 }
             }
 
-            // Where the selected piece can go: a dot on empty squares, corner wedges on captures.
+            // Where the selected piece can go: a dot on empty squares, corner wedges on captures (including en passant).
             if isTarget {
-                MoveDot(occupied: occupant != nil, hint: hintedTarget, color: theme.hint, glow: theme.hintGlow, size: size)
+                let isEnPassant = game.selected.flatMap { sel in
+                    game.piece(at: sel)?.kind == .pawn && sel.fileIndex != square.fileIndex && occupant == nil
+                } ?? false
+                MoveDot(occupied: occupant != nil || isEnPassant, hint: hintedTarget,
+                        color: theme.hint, glow: theme.hintGlow, size: size)
+            }
+            if isTarget && dragHoverSquare == square {
+                RoundedRectangle(cornerRadius: size * 0.14, style: .continuous)
+                    .strokeBorder(theme.hint, lineWidth: max(2, size * 0.06))
+                    .allowsHitTesting(false)
             }
         }
         .frame(width: size, height: size)
@@ -466,29 +515,33 @@ struct BoardView: View {
             ForEach(game.pieces) { placed in
                 let place = cell(of: placed.square)
                 let lean = fallPose(of: placed, column: place.column)
+                let isDragged = draggingSquare == placed.square
+                let dragPos = dragPoint.map { CGPoint(x: $0.x, y: $0.y - size * 0.24) }
                 PieceImage(piece: placed.piece, theme: theme, size: size, onBoard: true, heirloom: heirloom(of: placed))
                     // Once the game is decided, the losing king lies on its side.
                     .rotationEffect(lean.angle, anchor: lean.pivot)
-                    .scaleEffect(game.selected == placed.square || match.heldSquare == placed.square ? PieceImage.liftedScale : 1)
+                    .scaleEffect(isDragged ? 1.18 : (game.selected == placed.square || match.heldSquare == placed.square ? PieceImage.liftedScale : 1))
+                    .shadow(color: isDragged ? .black.opacity(0.32) : .clear, radius: size * 0.14, y: size * 0.12)
                     // A move waiting for its ✓ stands there faintly, not yet played.
                     .opacity(match.heldSquare == placed.square ? 0.6 : 1)
                     // The piece the hint would move rises in a thin gold halo.
-                    .modifier(HintHalo(on: match.bestHint?.from == placed.square && match.heldSquare != placed.square,
+                    .modifier(HintHalo(on: match.bestHint?.from == placed.square && match.heldSquare != placed.square && !isDragged,
                                        size: size))
-                    .position(center(of: placed.square, size: size))
+                    .position(isDragged ? (dragPos ?? center(of: placed.square, size: size)) : center(of: placed.square, size: size))
                     // Nearer rows draw last, so tall 3D pieces overlap the ones behind them, and
                     // left to right within a row, so each soft shadow falls on the board, not on a piece.
-                    .zIndex(Double(place.row) * 8 + Double(place.column))
+                    .zIndex(isDragged ? 200 : Double(place.row) * 8 + Double(place.column))
                     .transition(.asymmetric(
                         insertion: .opacity.combined(with: .scale(scale: 0.6)),
-                        removal: .opacity.animation(.easeOut(duration: 0.12))
+                        removal: .identity
                     ))
             }
         }
         .frame(width: size * 8, height: size * 8)
         // The computer's moves arrive without a tap, so animate every change here: the same
         // smooth glide, with no bounce at the end, as the other boards (`PieceGlide`).
-        .animation(PieceGlide.move, value: game.pieces)
+        .animation(draggingSquare == nil ? PieceGlide.move : nil, value: game.pieces)
+        .animation(nil, value: dragPoint)
         .animation(.snappy(duration: 0.45), value: flipped)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
@@ -510,7 +563,11 @@ struct BoardView: View {
     private func dotsOverPieces(size: CGFloat) -> some View {
         ZStack(alignment: .topLeading) {
             ForEach(Array(game.targets), id: \.self) { target in
-                MoveDot(occupied: game.piece(at: target) != nil, hint: hintedTargets[target], color: theme.hint, size: size)
+                let occupant = game.piece(at: target)
+                let isEnPassant = game.selected.flatMap { sel in
+                    game.piece(at: sel)?.kind == .pawn && sel.fileIndex != target.fileIndex && occupant == nil
+                } ?? false
+                MoveDot(occupied: occupant != nil || isEnPassant, hint: hintedTargets[target], color: theme.hint, size: size)
                     .frame(width: size, height: size)
                     .position(center(of: target, size: size))
             }
@@ -565,10 +622,13 @@ struct BoardView: View {
 
     /// Each taken piece falls where it stood, away from the piece that took it.
     private func captures(size: CGFloat) -> some View {
-        ZStack(alignment: .topLeading) {
+        let strikeDelay = (game.lastPlayed.map { Self.flatLandingDelay(for: $0, in: game) } ?? 0) * 0.45
+        return ZStack(alignment: .topLeading) {
             ForEach(game.captureEvents) { event in
+                let isLatest = event.id == game.captureEvents.last?.id
                 CaptureFall(piece: event.piece, theme: theme, size: size, seed: event.id,
-                            away: CaptureFall.direction(of: event, flipped: flipped))
+                            away: CaptureFall.direction(of: event, flipped: flipped),
+                            delay: isLatest ? strikeDelay : 0)
                     .position(center(of: event.piece.square, size: size))
             }
         }
@@ -783,6 +843,8 @@ struct CaptureFall: View {
     let seed: Int
     /// Which way it falls on screen: 1 to the right, -1 to the left.
     var away: CGFloat? = nil
+    /// Delay before impact/fall begins, matching a sliding attacker's strike on the flat board.
+    var delay: TimeInterval = 0
     /// Holds the fall this many seconds in, for pictures of it; nil plays it.
     var frozenAt: TimeInterval? = nil
 
@@ -802,11 +864,11 @@ struct CaptureFall: View {
             pose(at: frozenAt)
         } else {
             TimelineView(.animation(minimumInterval: nil, paused: done)) { timeline in
-                pose(at: timeline.date.timeIntervalSince(start))
+                pose(at: timeline.date.timeIntervalSince(start) - delay)
             }
             .task {
-                // The dust has settled 0.76 s in.
-                try? await Task.sleep(for: .seconds(reduceMotion ? 0.2 : 0.76))
+                // The dust has settled 0.76 s after impact.
+                try? await Task.sleep(for: .seconds(delay + (reduceMotion ? 0.2 : 0.76)))
                 done = true
             }
         }
@@ -1175,6 +1237,9 @@ struct PromotionPicker: View {
 
     @AppStorage("sculpted3D") private var sculpted3D = true
     @AppStorage(BoardTilt.storageKey) private var tilt = BoardTilt.tilted
+    @AppStorage("haptics") private var hapticsOn = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var revealed = false
 
     private let kinds: [(kind: Piece.Kind, name: String)] = [
         (.queen, "Queen"), (.rook, "Rook"), (.bishop, "Bishop"), (.knight, "Knight"),
@@ -1182,6 +1247,9 @@ struct PromotionPicker: View {
 
     private static let gold = Color(hex: 0xE9CF8F)
     private static let rim = Color(hex: 0xC9A95C)
+
+    private var accentColor: Color { theme.glows ? (theme.accent ?? Self.gold) : Self.gold }
+    private var rimColor: Color { theme.glows ? accentColor.opacity(0.68) : Self.rim }
 
     /// The 3D board, flat from above: its pieces are the cut-outs, so the card's are too.
     private var cutouts: Bool {
@@ -1212,6 +1280,9 @@ struct PromotionPicker: View {
             card
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onAppear {
+            revealed = true
+        }
     }
 
     private var card: some View {
@@ -1219,14 +1290,23 @@ struct PromotionPicker: View {
             Text("PROMOTE TO")
                 .font(.custom("Cinzel-Bold", size: squareSize * 0.27))
                 .tracking(squareSize * 0.06)
-                .foregroundStyle(Self.gold)
+                .foregroundStyle(accentColor)
                 .accessibilityHidden(true)
             HStack(spacing: squareSize * 0.24) {
-                ForEach(kinds, id: \.kind) { choice in
-                    Button { choose(choice.kind) } label: { slot(choice.kind, name: choice.name) }
-                        .buttonStyle(PromotionChoiceStyle())
-                        .accessibilityLabel("Promote to \(choice.name)")
-                        .accessibilityAction(.escape) { cancel?() }
+                ForEach(Array(kinds.enumerated()), id: \.element.kind) { index, choice in
+                    let animated = !Welcome.isUnderTest && !reduceMotion
+                    Button {
+                        if hapticsOn { HandTap.light.play() }
+                        choose(choice.kind)
+                    } label: {
+                        slot(choice.kind, name: choice.name)
+                    }
+                    .buttonStyle(PromotionChoiceStyle())
+                    .opacity(revealed || !animated ? 1 : 0)
+                    .offset(y: (revealed || !animated) ? 0 : squareSize * 0.14)
+                    .animation(animated ? Motion.stagger(index, base: 0.04) : nil, value: revealed)
+                    .accessibilityLabel("Promote to \(choice.name)")
+                    .accessibilityAction(.escape) { cancel?() }
                 }
             }
         }
@@ -1239,7 +1319,14 @@ struct PromotionPicker: View {
                                      startPoint: .top, endPoint: .bottom))
                 .overlay {
                     RoundedRectangle(cornerRadius: squareSize * 0.38, style: .continuous)
-                        .strokeBorder(Self.rim, lineWidth: 1.5)
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: [.white.opacity(0.28), rimColor, rimColor.opacity(0.45)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            ),
+                            lineWidth: 1.4
+                        )
                 }
                 .shadow(color: .black.opacity(0.7), radius: squareSize * 0.5, y: squareSize * 0.2)
         }
@@ -1257,11 +1344,11 @@ struct PromotionPicker: View {
                                                           : [Color(hex: 0xFBF3DF), Color(hex: 0xD9C79D)],
                                          center: UnitPoint(x: 0.4, y: 0.3), startRadius: 0, endRadius: coin * 0.62))
                 Circle()
-                    .strokeBorder(first ? Self.gold : Self.rim, lineWidth: first ? 2.5 : 1.5)
+                    .strokeBorder(first ? accentColor : rimColor, lineWidth: first ? 2.5 : 1.5)
                 piece(kind)
             }
             .frame(width: coin, height: coin)
-            .shadow(color: first ? Self.gold.opacity(0.55) : .black.opacity(0.5),
+            .shadow(color: first ? accentColor.opacity(0.55) : .black.opacity(0.5),
                     radius: first ? squareSize * 0.22 : squareSize * 0.1, y: first ? 0 : squareSize * 0.05)
             Text(name)
                 .font(.app(size: squareSize * 0.24, weight: .medium))

@@ -88,9 +88,9 @@ struct SculptedCamera: Equatable {
 
     /// The camera as a finale leaves it, leaned in on `point` from here: a little nearer, looking
     /// mostly at it (`SculptedBoardScene` leans the real camera the same way).
-    func leaned(toward point: SIMD3<Float>) -> SculptedCamera {
-        let eye = self.eye + (point - self.eye) * 0.22
-        let target = self.target + (point - self.target) * 0.6
+    func leaned(toward point: SIMD3<Float>, amount: Float = 1) -> SculptedCamera {
+        let eye = self.eye + (point - self.eye) * (0.22 * amount)
+        let target = self.target + (point - self.target) * (0.6 * amount)
         let offset = eye - target
         let distance = max(simd_length(offset), 0.001)
         var leaned = self
