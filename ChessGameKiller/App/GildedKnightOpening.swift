@@ -13,6 +13,8 @@ import SwiftUI
 struct GildedKnightOpening: View {
     /// Called once the picture has faded away (or was tapped away).
     var finished: () -> Void = {}
+    /// Called the moment the dissolve begins so Home's live stage wakes up underneath without a pop.
+    var onDissolveStart: () -> Void = {}
     /// Optional frozen timestamp (seconds) for deterministic tests and previews.
     var frozenAt: TimeInterval? = nil
 
@@ -23,7 +25,12 @@ struct GildedKnightOpening: View {
     @State private var startedAt: Date?
     /// 1 while the opening covers Home, 0 once dissolved.
     @State private var cover = 1.0
-    @State private var done = false
+    /// True once dissolve begins (animations keep running smoothly underneath the fade).
+    @State private var dissolving = false
+    /// True only after the dissolve completes, pausing the timeline right before unmount.
+    @State private var ended = false
+    /// Same-day repeat opens play the crisp 1.15s Ember Flash instead of the full 3.85s hold.
+    @State private var abbreviated = false
 
     /// The choreography beats, in seconds from launch.
     enum Beat {
@@ -33,10 +40,15 @@ struct GildedKnightOpening: View {
         static let titleLength = 0.70
         static let dissolves = 3.35
         static let dissolveLength = 0.50
+        /// Abbreviated "Ember Flash" timings for same-day repeat launches.
+        static let quickDissolves = 0.80
+        static let quickDissolveLength = 0.35
         /// With Reduce Motion: brief settled hold, then a plain dissolve.
         static let stillDissolve = 0.40
         static let skipLength = 0.25
     }
+
+    static let lastFullDayKey = "opening.lastFullDay"
 
     static let heroImageName = "GildedKnightHero"
     static let filigreeImageName = "GildedKnightFiligree"
@@ -72,20 +84,23 @@ struct GildedKnightOpening: View {
     private static let pedestalBaseY: CGFloat = 0.888
 
     private var isPaused: Bool {
-        frozenAt != nil || done || reduceMotion || scenePhase != .active
+        frozenAt != nil || ended || reduceMotion || scenePhase != .active
     }
 
     var body: some View {
         TimelineView(.animation(paused: isPaused)) { context in
-            let time = currentTime(at: context.date)
+            let elapsed = currentTime(at: context.date)
+            let time = abbreviated ? elapsed * (3.10 / Beat.quickDissolves) : elapsed
             GeometryReader { geo in
-                stage(at: time, in: geo.size)
+                stage(at: time, in: geo.size, safeArea: geo.safeAreaInsets, elapsed: elapsed)
             }
         }
         .ignoresSafeArea()
+        .scaleEffect(reduceMotion ? 1 : 1 + 0.06 * (1 - cover))
+        .blur(radius: reduceMotion ? 0 : 7 * (1 - cover))
         .opacity(cover)
         .contentShape(Rectangle())
-        .allowsHitTesting(frozenAt == nil && !done)
+        .allowsHitTesting(frozenAt == nil && !dissolving)
         .onTapGesture { finish(after: Beat.skipLength) }
         .accessibilityHidden(true)
         .task { await runTimeline() }
@@ -102,7 +117,7 @@ struct GildedKnightOpening: View {
         return max(0, date.timeIntervalSince(startedAt))
     }
 
-    private func stage(at time: TimeInterval, in size: CGSize) -> some View {
+    private func stage(at time: TimeInterval, in size: CGSize, safeArea: EdgeInsets, elapsed: TimeInterval) -> some View {
         let knightSize = min(size.width * 0.86, size.height * 0.45)
         let centerY = size.height * 0.50
         let pedestalY = centerY + (Self.pedestalBaseY - 0.5) * knightSize
@@ -113,7 +128,10 @@ struct GildedKnightOpening: View {
             mirrorFloor(at: time, knightSize: knightSize, centerY: centerY, pedestalY: pedestalY, push: push, size: size)
             heroKnight(at: time, knightSize: knightSize, centerY: centerY, push: push, size: size)
             goldMotes(at: time, knightSize: knightSize, centerY: centerY, size: size)
-            titleWords(at: time, in: size)
+            titleWords(at: time, in: size, safeArea: safeArea)
+            if frozenAt == nil && !reduceMotion && !abbreviated && !dissolving {
+                skipHint(elapsed: elapsed, in: size, safeArea: safeArea)
+            }
         }
         .frame(width: size.width, height: size.height)
         .background(Color.black)
@@ -459,21 +477,36 @@ struct GildedKnightOpening: View {
             }
         }
         .blendMode(.screen)
+        .mask {
+            LinearGradient(
+                stops: [
+                    .init(color: .clear, location: 0.0),
+                    .init(color: .clear, location: 0.24),
+                    .init(color: .white, location: 0.34),
+                    .init(color: .white, location: 0.82),
+                    .init(color: .clear, location: 0.94)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        }
         .allowsHitTesting(false)
     }
 
     /// "Beauty / of Chess" in Royal script: Cormorant Garamond, "of" in its italic, rising above
     /// the awakened knight over a hairline gold rule.
-    private func titleWords(at time: TimeInterval, in size: CGSize) -> some View {
+    private func titleWords(at time: TimeInterval, in size: CGSize, safeArea: EdgeInsets) -> some View {
         let rise = Self.easeOut(min(max((time - Beat.titleRises) / Beat.titleLength, 0), 1))
         let yOffset = 10 * (1 - rise)
+        let mainSize = min(50, max(38, size.width * 0.12))
+        let titleY = max(safeArea.top + 66, size.height * 0.165) + yOffset
 
         return VStack(spacing: 10) {
             VStack(spacing: -6) {
                 Text("Beauty")
-                (Text("of ").font(.custom(Self.titleItalicFont, size: 40)) + Text("Chess"))
+                (Text("of ").font(.custom(Self.titleItalicFont, size: mainSize * 0.80)) + Text("Chess"))
             }
-            .font(.custom(Self.titleFont, size: 50))
+            .font(.custom(Self.titleFont, size: mainSize))
             .tracking(0.5)
             .foregroundStyle(
                 LinearGradient(
@@ -492,8 +525,18 @@ struct GildedKnightOpening: View {
         .shadow(color: .black.opacity(0.75), radius: 10, y: 2)
         .multilineTextAlignment(.center)
         .frame(width: size.width)
-        .position(x: size.width / 2, y: size.height * 0.165 + yOffset)
+        .position(x: size.width / 2, y: titleY)
         .opacity(rise)
+    }
+
+    private func skipHint(elapsed: TimeInterval, in size: CGSize, safeArea: EdgeInsets) -> some View {
+        let hintAlpha = Self.smoothstep(1.25, 1.80, elapsed) * 0.42
+        return Text("TAP TO SKIP")
+            .font(.system(size: 10.5, weight: .semibold))
+            .tracking(1.6)
+            .foregroundStyle(Color(hex: 0xF5F0E6).opacity(hintAlpha))
+            .position(x: size.width / 2, y: size.height - max(safeArea.bottom + 24, 34))
+            .allowsHitTesting(false)
     }
 
     private func runTimeline() async {
@@ -502,31 +545,49 @@ struct GildedKnightOpening: View {
             try? await Task.sleep(for: .milliseconds(150))
             return finish(after: Beat.stillDissolve)
         }
-        startedAt = .now
-        if SoundPlayer.shared.isEnabled, let url = Self.audioURL,
-           let player = try? AVAudioPlayer(contentsOf: url) {
-            player.volume = 0.85
-            player.prepareToPlay()
-            player.play()
-            audioPlayer = player
+        let today = Self.dayStamp()
+        let defaults = UserDefaults.standard
+        let quick = defaults.string(forKey: Self.lastFullDayKey) == today
+        if !quick {
+            defaults.set(today, forKey: Self.lastFullDayKey)
         }
-        try? await Task.sleep(for: .seconds(Beat.dissolves))
-        guard !done else { return }
-        finish(after: Beat.dissolveLength)
+        abbreviated = quick
+        startedAt = .now
+        if SoundPlayer.shared.isEnabled, let url = Self.audioURL {
+            try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
+            if let player = try? AVAudioPlayer(contentsOf: url) {
+                player.volume = quick ? 0.55 : 0.85
+                player.prepareToPlay()
+                player.play()
+                audioPlayer = player
+            }
+        }
+        let holdDuration = quick ? Beat.quickDissolves : Beat.dissolves
+        let fadeDuration = quick ? Beat.quickDissolveLength : Beat.dissolveLength
+        try? await Task.sleep(for: .seconds(holdDuration))
+        guard !dissolving else { return }
+        finish(after: fadeDuration)
     }
 
-    /// Dissolves into Home over `length` seconds, then hands over.
+    /// Dissolves into Home over `length` seconds, waking Home's live stage underneath immediately.
     private func finish(after length: Double) {
-        guard !done else { return }
-        done = true
-        audioPlayer?.setVolume(0, fadeDuration: min(0.20, length))
+        guard !dissolving else { return }
+        dissolving = true
+        onDissolveStart()
+        audioPlayer?.setVolume(0, fadeDuration: min(0.24, length))
         withAnimation(.easeInOut(duration: length)) { cover = 0 }
         Task {
             try? await Task.sleep(for: .seconds(length))
+            ended = true
             audioPlayer?.stop()
             audioPlayer = nil
             finished()
         }
+    }
+
+    private static func dayStamp(date: Date = .now) -> String {
+        let components = Calendar.current.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", components.year ?? 0, components.month ?? 0, components.day ?? 0)
     }
 
     private static func smoothstep(_ edge0: Double, _ edge1: Double, _ x: Double) -> Double {

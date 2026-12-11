@@ -44,8 +44,6 @@ struct HomeAuroraArmyIntro: View {
                         .foregroundStyle(palette.ink2)
                         .fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 6) {
-                        Image(systemName: "play.fill")
-                            .font(.system(size: 10, weight: .bold))
                         Text("Watch")
                             .font(.system(size: 13, weight: .bold))
                         Text("· \(Self.length)")
@@ -53,10 +51,10 @@ struct HomeAuroraArmyIntro: View {
                             .opacity(0.75)
                     }
                     .lineLimit(1)
-                    .foregroundStyle(Color(hex: 0x2A1E0F))
-                    .padding(.horizontal, 12)
+                    .foregroundStyle(Polish.onMetal)
+                    .padding(.horizontal, 13)
                     .frame(height: 30)
-                    .background(Capsule().fill(HomeAuroraPalette.goldButton))
+                    .background(PolishedFill(shape: Capsule()))
                     .padding(.top, 2)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

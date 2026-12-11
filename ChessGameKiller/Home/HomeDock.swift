@@ -375,7 +375,7 @@ struct HomeShortcutsPanel: View {
     var armyNote: String? = nil
 
     @AccessibilityFocusState private var titleFocused: Bool
-    @GestureState private var drag: CGFloat = 0
+    @State private var dragOffset: CGFloat = 0
     @ScaledMetric(relativeTo: .caption2) private var orb: CGFloat = 46
 
     var body: some View {
@@ -387,13 +387,26 @@ struct HomeShortcutsPanel: View {
                     .frame(maxWidth: .infinity)
                     .padding(.bottom, 2)
                     .accessibilityHidden(true)
-                Text("Rooms")
-                    .font(HomeType.section)
-                    .foregroundStyle(tone.ink)
-                    .padding(.leading, 6)
-                    .padding(.bottom, 4)
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityFocused($titleFocused)
+                HStack(alignment: .center) {
+                    Text("Rooms")
+                        .font(HomeType.section)
+                        .foregroundStyle(tone.ink)
+                        .padding(.leading, 6)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityFocused($titleFocused)
+                    Spacer(minLength: 0)
+                    Button(action: close) {
+                        Image(systemName: "xmark")
+                            .font(.app(.body, weight: .semibold))
+                            .foregroundStyle(tone.ink2)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(HomePressStyle())
+                    .accessibilityLabel("Close")
+                    .padding(.trailing, -6)
+                }
+                .padding(.bottom, 2)
             } else {
                 Text("Face a rival")
                     .font(.app(.footnote, weight: .semibold))
@@ -427,16 +440,17 @@ struct HomeShortcutsPanel: View {
         .padding(.top, 14)
         .padding(.bottom, 12)
         .homePane(RoundedRectangle(cornerRadius: HomeMetrics.cardRadius, style: .continuous), tone: tone)
-        .offset(y: drag)
-        .animation(.spring(response: 0.3, dampingFraction: 0.85), value: drag == 0)
+        .offset(y: dragOffset)
         .gesture(DragGesture(minimumDistance: 8)
-            .updating($drag) { value, state, _ in
-                if asRooms { state = max(0, value.translation.height) }
+            .onChanged { value in
+                if asRooms { dragOffset = max(0, value.translation.height) }
             }
             .onEnded { value in
                 guard asRooms else { return }
                 if value.translation.height > 70 || value.predictedEndTranslation.height > 160 {
                     close()
+                } else {
+                    withAnimation(Motion.drawer) { dragOffset = 0 }
                 }
             })
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
@@ -652,7 +666,7 @@ struct HomeYouPanel: View {
     var friendsLine = ""
 
     @AccessibilityFocusState private var titleFocused: Bool
-    @GestureState private var drag: CGFloat = 0
+    @State private var dragOffset: CGFloat = 0
     @ObservedObject private var portraits = PortraitStore.shared
     @State private var pickingPortrait = false
     /// The army's film, from the "?" beside Your army (Alex, 2026-12-10).
@@ -660,6 +674,15 @@ struct HomeYouPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
+            if !fromTop {
+                Capsule()
+                    .fill(tone.ink.opacity(0.25))
+                    .frame(width: 38, height: 4)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 4)
+                    .padding(.bottom, 2)
+                    .accessibilityHidden(true)
+            }
             HStack(alignment: .center) {
                 Text("You")
                     .font(HomeType.section)
@@ -703,16 +726,19 @@ struct HomeYouPanel: View {
         .padding(.top, 8)
         .padding(.bottom, 4)
         .homePane(RoundedRectangle(cornerRadius: HomeMetrics.cardRadius, style: .continuous), tone: tone)
-        .offset(y: fromTop ? min(drag, 0) : max(drag, 0))
-        .animation(.spring(response: 0.3, dampingFraction: 0.85), value: drag == 0)
+        .offset(y: fromTop ? min(dragOffset, 0) : max(dragOffset, 0))
         .gesture(
             DragGesture(minimumDistance: 12)
-                .updating($drag) { value, state, _ in
-                    state = value.translation.height
+                .onChanged { value in
+                    dragOffset = fromTop ? min(value.translation.height, 0) : max(value.translation.height, 0)
                 }
                 .onEnded { value in
                     let away = fromTop ? value.predictedEndTranslation.height < -60 : value.predictedEndTranslation.height > 60
-                    if away { close() }
+                    if away {
+                        close()
+                    } else {
+                        withAnimation(Motion.drawer) { dragOffset = 0 }
+                    }
                 }
         )
         .accessibilityElement(children: .contain)

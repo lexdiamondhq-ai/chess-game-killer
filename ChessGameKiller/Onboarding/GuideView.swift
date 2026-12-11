@@ -34,41 +34,7 @@ struct GuideView: View {
                         HouseRuleRow(rule: rule, accent: accent)
                     }
                 }
-                Button {
-                    TipBook.resetAll()
-                    tipsReset = true
-                } label: {
-                    // The icons share one width, so the three links' words start on one edge.
-                    Label {
-                        Text(tipsReset ? "Tips will show again" : "Show tips again")
-                    } icon: {
-                        Image(systemName: tipsReset ? "checkmark" : "lightbulb").frame(width: 26)
-                    }
-                    .font(.app(.body, weight: .semibold))
-                }
-                .disabled(tipsReset)
-                Button {
-                    replayWelcome()
-                } label: {
-                    Label {
-                        Text("Replay the welcome")
-                    } icon: {
-                        Image(systemName: "sparkles").frame(width: 26)
-                    }
-                    .font(.app(.body, weight: .semibold))
-                }
-                if IntroFilm.url != nil {
-                    Button {
-                        watchingIntro = true
-                    } label: {
-                        Label {
-                            Text("Watch the intro")
-                        } icon: {
-                            Image(systemName: "film").frame(width: 26)
-                        }
-                        .font(.app(.body, weight: .semibold))
-                    }
-                }
+                actionsGroup
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 16)
@@ -80,6 +46,58 @@ struct GuideView: View {
         }
         .navigationTitle("How it works")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var actionsGroup: some View {
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        return VStack(spacing: 0) {
+            actionRow(
+                title: tipsReset ? "Tips will show again" : "Show tips again",
+                symbol: tipsReset ? "checkmark" : "lightbulb",
+                disabled: tipsReset
+            ) {
+                TipBook.resetAll()
+                withAnimation(Motion.change) { tipsReset = true }
+            }
+            Divider().opacity(0.14).padding(.leading, 40)
+            actionRow(title: "Replay the welcome", symbol: "sparkles", disabled: false) {
+                replayWelcome()
+            }
+            if IntroFilm.url != nil {
+                Divider().opacity(0.14).padding(.leading, 40)
+                actionRow(title: "Watch the intro", symbol: "film", disabled: false) {
+                    watchingIntro = true
+                }
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background { GlassSurface(shape: shape) }
+    }
+
+    private func actionRow(title: String, symbol: String, disabled: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: symbol)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(disabled ? .secondary : accent)
+                    .frame(width: 26)
+                Text(title)
+                    .font(.app(.body, weight: .semibold))
+                    .foregroundStyle(disabled ? .secondary : .primary)
+                Spacer(minLength: 0)
+                if !disabled {
+                    Image(systemName: "chevron.forward")
+                        .font(.app(.footnote, weight: .semibold))
+                        .foregroundStyle(.tertiary)
+                }
+            }
+            .frame(minHeight: 48)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(HomeStagePress())
+        .disabled(disabled)
     }
 
     private func group<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {

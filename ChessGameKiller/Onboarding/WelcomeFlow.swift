@@ -18,11 +18,14 @@ struct WelcomeFlow: View {
     @AppStorage("sculpted3D") private var sculpted3D = true
     @AppStorage(HomeLayout.key) private var sheet = HomeLayout.defaultOn
     @AppStorage(HomeToneMode.key) private var toneMode = HomeToneMode.defaultMode
+    @AppStorage("haptics") private var hapticsOn = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let pages = 4
     /// The way the last page turn went, so the pages slide the right way.
     @State private var forward = true
+    @State private var stageSettled = true
+    @State private var previewTilt: Double = 0
 
     init(canStartGame: Bool = true, page: Int = 0,
          finish: @escaping (_ play: Bool, _ choice: WelcomeChoice) -> Void) {
@@ -76,6 +79,15 @@ struct WelcomeFlow: View {
         .environment(\.colorScheme, tone?.scheme ?? .dark)
         .tint(accent)
         .animation(reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.45, dampingFraction: 0.88), value: page)
+        .sensoryFeedback(.selection, trigger: choice.experience) { _, _ in hapticsOn }
+        .sensoryFeedback(.selection, trigger: choice.look) { _, _ in hapticsOn }
+        .onChange(of: page) { _, _ in
+            guard !reduceMotion, !Welcome.isUnderTest else { return }
+            stageSettled = false
+            withAnimation(Motion.hero) {
+                stageSettled = true
+            }
+        }
     }
 
     /// Pages come in from the side you are heading to: Back slides the way you came.
@@ -221,10 +233,13 @@ struct WelcomeFlow: View {
         VStack(alignment: .leading, spacing: 22) {
             heading("How much chess have you played?", "This picks your first rival. You can change it before any game.")
             VStack(spacing: 10) {
-                ForEach(Experience.allCases) { level in
+                ForEach(Array(Experience.allCases.enumerated()), id: \.element.id) { index, level in
                     ExperienceCard(level: level, isSelected: choice.experience == level, accent: accent) {
                         withAnimation(.snappy) { choice.experience = level }
                     }
+                    .offset(y: stageSettled ? 0 : CGFloat(6 + index * 3))
+                    .opacity(stageSettled ? 1 : 0.72)
+                    .animation(Motion.stagger(index, base: 0.04), value: stageSettled)
                 }
             }
         }
@@ -235,12 +250,21 @@ struct WelcomeFlow: View {
             heading("Pick your board", "More looks wait in Settings.")
             BoardPreview(theme: theme, showBest: false, size: 230,
                          threeD: sculpted3D && SculptedAssets.shared.isLoaded)
+                .rotation3DEffect(.degrees(previewTilt), axis: (x: 0, y: 1, z: 0), perspective: 0.45)
                 .frame(maxWidth: .infinity)
                 .animation(.easeInOut(duration: 0.3), value: choice.look)
             HStack(spacing: 10) {
                 ForEach(Welcome.looks, id: \.self) { id in
                     LookChip(look: .named(id), isSelected: choice.look == id, accent: accent) {
                         withAnimation(.easeInOut(duration: 0.3)) { choice.look = id }
+                        guard !reduceMotion else { return }
+                        withAnimation(.spring(response: 0.22, dampingFraction: 0.68)) {
+                            previewTilt = 7
+                        } completion: {
+                            withAnimation(.spring(response: 0.36, dampingFraction: 0.78)) {
+                                previewTilt = 0
+                            }
+                        }
                     }
                 }
             }
@@ -251,8 +275,11 @@ struct WelcomeFlow: View {
         VStack(alignment: .leading, spacing: 22) {
             heading("Three things to know", "Before they cost you anything.")
             VStack(alignment: .leading, spacing: 18) {
-                ForEach(HouseRule.onWelcome) { rule in
+                ForEach(Array(HouseRule.onWelcome.enumerated()), id: \.element.id) { index, rule in
                     HouseRuleRow(rule: rule, accent: accent)
+                        .offset(y: stageSettled ? 0 : CGFloat(6 + index * 4))
+                        .opacity(stageSettled ? 1 : 0.72)
+                        .animation(Motion.stagger(index, base: 0.05), value: stageSettled)
                 }
             }
             Text("All of this is in Settings under How it works.")
@@ -347,19 +374,24 @@ private struct ExperienceCard: View {
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 20, weight: .semibold))
                     .foregroundStyle(isSelected ? accent : Color.primary.opacity(0.3))
+                    .contentTransition(.symbolEffect(.replace))
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
             .glassPane(shape, tint: isSelected ? accent.opacity(0.18) : nil)
-            .overlay { shape.strokeBorder(isSelected ? accent : .clear, lineWidth: 1.5) }
+            .overlay {
+                if isSelected {
+                    PolishedEdge(shape: shape, edge: .lit)
+                }
+            }
             .contentShape(shape)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(HomeStagePress(ticks: false))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 
-/// A look's name on glass, under the preview.
+/// A look's name and board swatch on glass, under the preview.
 private struct LookChip: View {
     let look: BoardTheme
     let isSelected: Bool
@@ -368,32 +400,77 @@ private struct LookChip: View {
 
     var body: some View {
         Button(action: select) {
-            Text(look.name)
-                .font(.app(.subheadline, weight: .semibold))
-                .foregroundStyle(isSelected ? accent : Color.primary)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 11)
-                .glassPane(Capsule(), tint: isSelected ? accent.opacity(0.18) : nil)
-                .overlay { Capsule().strokeBorder(isSelected ? accent.opacity(0.7) : .clear, lineWidth: 1) }
-                .contentShape(Capsule())
+            HStack(spacing: 7) {
+                boardSwatch
+                Text(look.name)
+                    .font(.app(.subheadline, weight: .semibold))
+                    .foregroundStyle(isSelected ? accent : Color.primary)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 11)
+            .glassPane(Capsule(), tint: isSelected ? accent.opacity(0.18) : nil)
+            .overlay {
+                if isSelected {
+                    PolishedEdge(shape: Capsule(), edge: .lit)
+                }
+            }
+            .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(HomeStagePress(ticks: false))
         .accessibilityLabel("\(look.name) board")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
+
+    private var boardSwatch: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                look.light
+                look.dark
+            }
+            HStack(spacing: 0) {
+                look.dark
+                look.light
+            }
+        }
+        .frame(width: 14, height: 14)
+        .clipShape(RoundedRectangle(cornerRadius: 3.5, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 3.5, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.24), lineWidth: 0.6)
+        }
+        .accessibilityHidden(true)
+    }
 }
 
-/// A rule: its icon, a short title and the one-line why.
+/// A rule: its icon inside a gold-rimmed medallion, a short title and the one-line why.
 struct HouseRuleRow: View {
     let rule: HouseRule
     let accent: Color
 
+    @Environment(\.colorScheme) private var scheme
+
     var body: some View {
+        let dark = scheme == .dark
         HStack(alignment: .top, spacing: 14) {
-            Image(systemName: rule.symbol)
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(accent)
-                .frame(width: 30)
+            ZStack {
+                Circle()
+                    .fill(RadialGradient(
+                        colors: [
+                            accent.opacity(dark ? 0.22 : 0.14),
+                            dark ? Color(hex: 0x16171C) : Color.white
+                        ],
+                        center: UnitPoint(x: 0.35, y: 0.3),
+                        startRadius: 0,
+                        endRadius: 22
+                    ))
+                Circle()
+                    .strokeBorder(accent.opacity(dark ? 0.45 : 0.50), lineWidth: 0.9)
+                Image(systemName: rule.symbol)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(accent)
+            }
+            .frame(width: 36, height: 36)
+            .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(rule.title)
                     .font(.display(.headline, weight: .semibold))

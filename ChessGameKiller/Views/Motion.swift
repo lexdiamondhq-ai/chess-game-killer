@@ -13,4 +13,14 @@ enum Motion {
     static let scene: Animation = .easeInOut(duration: 0.35)
     /// A button sinking under the finger and coming back.
     static let press: Animation = .spring(response: 0.25, dampingFraction: 0.8)
+    /// Hero arrivals and cascading section reveals.
+    static let hero: Animation = .spring(response: 0.52, dampingFraction: 0.84)
+    /// Drawer settle (Rooms, You panels).
+    static let drawer: Animation = .spring(response: 0.38, dampingFraction: 0.86)
+    /// Crisp collapse or retraction back into its anchor.
+    static let retract: Animation = .easeIn(duration: 0.24)
+    /// Staggered hero cadence for cascading rows or sections.
+    static func stagger(_ index: Int, base: Double = 0.045) -> Animation {
+        hero.delay(Double(index) * base)
+    }
 }

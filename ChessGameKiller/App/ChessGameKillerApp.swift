@@ -99,18 +99,26 @@ struct LaunchFade: ViewModifier {
     /// Tests and screenshots start on the app itself. The tap tests pass `-openingOff YES`, so
     /// their first tap reaches Home instead of skipping the opening.
     @State private var covered = GildedKnightOpening.showsOnLaunch
+    @State private var filmActive = GildedKnightOpening.showsOnLaunch
     @Environment(AppRouter.self) private var router: AppRouter?
 
     func body(content: Content) -> some View {
         content
-            .onChange(of: covered, initial: true) { _, active in
+            .onChange(of: filmActive, initial: true) { _, active in
                 router?.launchFilmActive = active
             }
             .overlay {
                 // The Gilded Knight (`GildedKnightOpening`) rises out of the black launch screen,
-                // plays, and dissolves into Home on every open.
+                // plays, and dissolves into Home on every open. Home's live stage wakes as soon as
+                // dissolve begins so the reveal never freezes then jerks.
                 if covered {
-                    GildedKnightOpening(finished: { covered = false })
+                    GildedKnightOpening(
+                        finished: {
+                            covered = false
+                            filmActive = false
+                        },
+                        onDissolveStart: { filmActive = false }
+                    )
                 }
             }
     }

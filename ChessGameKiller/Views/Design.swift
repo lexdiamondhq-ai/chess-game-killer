@@ -136,6 +136,7 @@ struct GildedSegments<Value: Hashable>: View {
     let theme: BoardTheme
 
     @Namespace private var marker
+    @AppStorage("haptics") private var hapticsOn = true
 
     var body: some View {
         let gilded: Bool = theme.screenTone != nil
@@ -181,6 +182,7 @@ struct GildedSegments<Value: Hashable>: View {
         .glassPane(Capsule())
         .accessibilityElement(children: .contain)
         .accessibilityLabel(title)
+        .sensoryFeedback(.selection, trigger: selection) { _, _ in hapticsOn }
     }
 }
 
