@@ -112,7 +112,7 @@ def master(audio: bytes) -> bytes:
     gain = max(-12.0, min(12.0, MASTER_LUFS - measured[0])) if measured else 0.0
     chain = MASTER.format(gain=gain, limit=10 ** (MASTER_PEAK_DB / 20))
     result = subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "mp3", "-i", "pipe:0", "-af", chain,
-                             "-ar", "44100", "-b:a", "128k", "-f", "mp3", "pipe:1"],
+                             "-ar", "44100", "-ac", "1", "-b:a", "64k", "-f", "mp3", "pipe:1"],
                             input=audio, capture_output=True)
     if result.returncode != 0 or not result.stdout:
         print(f"ffmpeg couldn't master a line, keeping it raw: {result.stderr.decode(errors='replace')[:200]}")
