@@ -320,6 +320,63 @@ enum BoardKnightLines {
         path.closeSubpath()
         return path
     }
+
+    private static let rimLengths: (cumulative: [CGFloat], total: CGFloat) = {
+        guard rim.count >= 2 else { return ([0], 0) }
+        var cumulative: [CGFloat] = [0]
+        cumulative.reserveCapacity(rim.count + 1)
+        var running: CGFloat = 0
+        for i in 0..<rim.count {
+            let a = rim[i]
+            let b = rim[(i + 1) % rim.count]
+            running += hypot(b.x - a.x, b.y - a.y)
+            cumulative.append(running)
+        }
+        return (cumulative, max(running, 0.0001))
+    }()
+
+    /// Uniform arc-length parameterized segment along `rim`, wrapping cleanly across the seam.
+    static func rimSegmentPath(from start: Double, length: Double) -> Path {
+        let total = rimLengths.total
+        guard total > 0, rim.count >= 2 else { return Path() }
+        let clampedLength = min(max(length, 0), 1)
+        guard clampedLength > 0 else { return Path() }
+        let s = start - floor(start)
+        let d0 = CGFloat(s) * total
+        let d1 = CGFloat(s + clampedLength) * total
+        if d1 <= total {
+            return slicePath(fromDistance: d0, toDistance: d1)
+        }
+        var path = slicePath(fromDistance: d0, toDistance: total)
+        path.addPath(slicePath(fromDistance: 0, toDistance: d1 - total))
+        return path
+    }
+
+    private static func slicePath(fromDistance startDist: CGFloat, toDistance endDist: CGFloat) -> Path {
+        let cum = rimLengths.cumulative
+        let count = rim.count
+        var path = Path()
+        guard count >= 2, endDist > startDist else { return path }
+        var started = false
+        for i in 0..<count {
+            let segStart = cum[i]
+            let segEnd = cum[i + 1]
+            let segLen = segEnd - segStart
+            guard segLen > 0.00001, segEnd > startDist, segStart < endDist else { continue }
+            let a = rim[i]
+            let b = rim[(i + 1) % count]
+            let t0 = max(0, (startDist - segStart) / segLen)
+            let t1 = min(1, (endDist - segStart) / segLen)
+            let p0 = CGPoint(x: a.x + (b.x - a.x) * t0, y: a.y + (b.y - a.y) * t0)
+            let p1 = CGPoint(x: a.x + (b.x - a.x) * t1, y: a.y + (b.y - a.y) * t1)
+            if !started {
+                path.move(to: p0)
+                started = true
+            }
+            path.addLine(to: p1)
+        }
+        return path
+    }
 }
 
 /// The whole line art: outline, gold stripes and trim, eye, nostril and base tiers.
@@ -340,18 +397,14 @@ struct BoardKnightArt: Shape {
     }
 }
 
-/// A stretch of the outline from `start` (0 to 1 around it), wrapping past the ear tip.
+/// A stretch of the outline from `start` (0 to 1 around it by true arc length), wrapping past the ear tip.
 struct BoardKnightRimSegment: Shape {
     var start: Double
     var length: Double
 
     func path(in rect: CGRect) -> Path {
-        let rim = BoardKnightLines.rimPath.applying(BoardKnightLines.transform(into: rect))
-        let end = start + length
-        guard end > 1 else { return rim.trimmedPath(from: start, to: end) }
-        var path = rim.trimmedPath(from: start, to: 1)
-        path.addPath(rim.trimmedPath(from: 0, to: end - 1))
-        return path
+        BoardKnightLines.rimSegmentPath(from: start, length: length)
+            .applying(BoardKnightLines.transform(into: rect))
     }
 }
 
@@ -412,19 +465,28 @@ struct LateFadeIn: ViewModifier {
 /// spark running round it, and no big glow.
 struct KnightTraceMark: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        TimelineView(.animation(paused: reduceMotion)) { context in
-            let phase = reduceMotion ? 0 : (context.date.timeIntervalSinceReferenceDate / 3.2)
+        let dark = scheme == .dark
+        let outline = dark ? Color(hex: 0xE8C27A).opacity(0.42) : Polish.goldInk(dark: false).opacity(0.45)
+        let tail = dark ? Color(hex: 0xE8C27A).opacity(0.88) : Polish.goldBase(dark: false)
+        let head = dark ? Color(hex: 0xFFF2CC) : Polish.goldCatch(dark: false)
+
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion || scenePhase != .active)) { context in
+            let phase = reduceMotion ? 0 : (context.date.timeIntervalSinceReferenceDate / 3.0)
                 .truncatingRemainder(dividingBy: 1)
             ZStack {
                 BoardKnightArt()
-                    .stroke(Color.primary.opacity(0.75),
-                            style: StrokeStyle(lineWidth: 1.2, lineCap: .round, lineJoin: .round))
+                    .stroke(outline,
+                            style: StrokeStyle(lineWidth: 1.25, lineCap: .round, lineJoin: .round))
                 if !reduceMotion {
                     BoardKnightRimSegment(start: phase, length: 0.16)
-                        .stroke(Color.primary, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
-                        .shadow(color: .white.opacity(0.7), radius: 2)
+                        .stroke(tail, style: StrokeStyle(lineWidth: 1.75, lineCap: .round, lineJoin: .round))
+                    BoardKnightRimSegment(start: phase + 0.11, length: 0.05)
+                        .stroke(head, style: StrokeStyle(lineWidth: 2.3, lineCap: .round, lineJoin: .round))
+                        .shadow(color: Color(hex: 0xE8C27A).opacity(0.8), radius: 2.5)
                 }
             }
         }

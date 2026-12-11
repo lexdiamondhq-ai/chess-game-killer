@@ -170,6 +170,7 @@ struct HomeAuroraView: View {
     let tone: HomeTone
     let info: HomeAuroraInfo
     let actions: HomeAuroraActions
+    var rises: Bool = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
@@ -199,7 +200,21 @@ struct HomeAuroraView: View {
     @AppStorage(ArmyExplainer.key) private var armyFilmSeen = false
     @State private var watchingArmyFilm = false
     @State private var knightCenter: CGPoint?
+    @State private var unfoldedKnightCenter: CGPoint?
+    @State private var lockedKnightOrigin: CGPoint?
+    @State private var boardDive: CGFloat = 0
+    @State private var diving = false
+    @State private var sectionsEntered = false
     private static let pageTop = "home.pageTop"
+
+    init(tone: HomeTone, info: HomeAuroraInfo, actions: HomeAuroraActions, rises: Bool = false) {
+        self.tone = tone
+        self.info = info
+        self.actions = actions
+        self.rises = rises
+        let immediate = !rises || Welcome.isUnderTest || UIAccessibility.isReduceMotionEnabled
+        _sectionsEntered = State(initialValue: immediate)
+    }
 
     private var palette: HomeAuroraPalette { HomeAuroraPalette(mode: tone.mode) }
     private var stage: HomeStageInfo { info.stage }
@@ -247,7 +262,7 @@ struct HomeAuroraView: View {
                                 .contentShape(Rectangle())
                                 .onTapGesture {
                                     // With no game of the day the board shows the next game, and plays it.
-                                    if stage.masterpiece != nil { openMasterpiece() } else { actions.stage.play() }
+                                    if stage.masterpiece != nil { openMasterpiece() } else { diveAndRun(actions.stage.play) }
                                 }
                                 .accessibilityElement()
                                 .accessibilityAddTraits(.isButton)
@@ -299,7 +314,12 @@ struct HomeAuroraView: View {
                     HomeAuroraTabBar(palette: palette, analyze: actions.stage.analyze, today: { toTop += 1 },
                                      learn: actions.stage.learn, rooms: actions.stage.rooms, you: actions.stage.you,
                                      play: openKnightMenu,
-                                     knightAt: { knightCenter = $0 }, fold: barFolded)
+                                     knightAt: { pt in
+                                         knightCenter = pt
+                                         if barFolded == 0 { unfoldedKnightCenter = pt }
+                                     },
+                                     fold: barFolded,
+                                     menuOpen: knightMenuOpen)
                         // Both ends come in toward the middle, like an accordion closing.
                         .padding(.horizontal, 16 + geo.size.width * 0.07 * barFolded)
                         .padding(.bottom, 8)
@@ -322,8 +342,8 @@ struct HomeAuroraView: View {
                         // stays there and tappable the whole time.
                 }
                 // Holding the gold knight grows gilded branches out to four doors (Alex, 2026-11-14).
-                if knightMenuOpen, let knightCenter {
-                    HomeKnightBranchMenu(knight: knightCenter, doors: HomeKnightDoor.list(online: actions.friend != nil),
+                if knightMenuOpen, let knightOrigin = lockedKnightOrigin ?? unfoldedKnightCenter ?? knightCenter {
+                    HomeKnightBranchMenu(knight: knightOrigin, doors: HomeKnightDoor.list(online: actions.friend != nil),
                                          pick: pickKnightDoor, close: closeKnightMenu)
                         .transition(.opacity)
                         .zIndex(5)
@@ -342,11 +362,24 @@ struct HomeAuroraView: View {
                     .accessibilityIdentifier("homeMusicProbe")
             }
         }
-        .onAppear { SoundBoss.shared.homeIsUp(true) }
+        .onAppear {
+            SoundBoss.shared.homeIsUp(true)
+            if !sectionsEntered {
+                withAnimation(Motion.hero) { sectionsEntered = true }
+            }
+        }
+        .onChange(of: homeCovered) { wasCovered, covered in
+            guard wasCovered && !covered else { return }
+            if !sectionsEntered {
+                withAnimation(Motion.hero) { sectionsEntered = true }
+            }
+        }
         .onDisappear {
             SoundBoss.shared.homeIsUp(false)
             // Back on Home, the board stands one move behind the clock again and plays it.
             boardFrame = nil
+            boardDive = 0
+            diving = false
         }
         .task(id: "\(reduceMotion)-\(stage.masterpiece?.game.id ?? "")") { await playThrough() }
         // A scroll that stops partway would leave the bar half folded: once it has rested a
@@ -427,7 +460,7 @@ struct HomeAuroraView: View {
                                // the board (Alex, 2026-11-07). The clay board keeps its own even light.
                                light: nil,
                                leaning: upNext.inProgress && upNext.yourMove, plinth: nil,
-                               still: animationsPaused, dive: 0,
+                               still: animationsPaused, dive: boardDive,
                                // Far enough back that the turning board's corners never reach
                                // the view's edge: nothing cuts it off (Alex, 2026-11-08).
                                pullBack: 5)
@@ -446,8 +479,13 @@ struct HomeAuroraView: View {
 
     private var header: some View {
         HStack(spacing: 8) {
-            (Text("Beauty ") + Text("of").italic().foregroundColor(palette.goldInk) + Text(" Chess"))
-                .font(.system(size: 22, weight: .medium, design: .serif))
+            (Text("Beauty ")
+                .font(.custom(GildedKnightOpening.titleFont, size: 25))
+             + Text("of ")
+                .font(.custom(GildedKnightOpening.titleItalicFont, size: 23))
+                .foregroundColor(palette.goldInk)
+             + Text("Chess")
+                .font(.custom(GildedKnightOpening.titleFont, size: 25)))
                 .foregroundStyle(palette.ink)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
@@ -491,37 +529,46 @@ struct HomeAuroraView: View {
                                      open: actions.open, invite: actions.friend)
                     .padding(.horizontal, 16)
                     .padding(.top, 14)
+                    .staggeredEntrance(shown: sectionsEntered, index: 0, reduceMotion: reduceMotion)
             } else if let friend = actions.friend {
                 HomeAuroraFriendRow(people: info.people, palette: palette, open: friend,
                                     challenge: actions.challengeFriend)
                     .padding(.horizontal, 16)
                     .padding(.top, 14)
+                    .staggeredEntrance(shown: sectionsEntered, index: 0, reduceMotion: reduceMotion)
             }
             // The Face a rival coins are gone: the rival you're on stands big in the Next game
             // card instead (Alex, 2026-11-08). No All rivals link in the corner (Alex,
             // 2026-11-10): the card swipes through them, and Rivals is in Rooms.
             HomeAuroraSection(title: "Next game", palette: palette)
+                .staggeredEntrance(shown: sectionsEntered, index: 1, reduceMotion: reduceMotion)
             gameRow
+                .staggeredEntrance(shown: sectionsEntered, index: 1, reduceMotion: reduceMotion)
             // The army's introduction, until its film has been watched once (Alex, 2026-12-10).
             if ArmyExplainer.showsHomeCard(seen: armyFilmSeen) {
                 HomeAuroraArmyIntro(palette: palette) { watchingArmyFilm = true }
                     .padding(.horizontal, 16)
                     .padding(.top, 14)
                     .transition(.opacity.combined(with: .scale(scale: 0.97)))
+                    .staggeredEntrance(shown: sectionsEntered, index: 2, reduceMotion: reduceMotion)
             }
             // For today right under Next game, Your Chess DNA after it (Alex, 2026-12-05: "maybe
             // swap for today and DNA section").
             HomeAuroraSection(title: "For today", palette: palette)
+                .staggeredEntrance(shown: sectionsEntered, index: 2, reduceMotion: reduceMotion)
             VStack(spacing: 10) {
                 todayRows
             }
             .padding(.horizontal, 16)
+            .staggeredEntrance(shown: sectionsEntered, index: 3, reduceMotion: reduceMotion)
             // Chess DNA is still a selling point (Alex, 2026-11-09), so it stays on Home, last.
             if let dna = info.dna {
                 HomeAuroraSection(title: "Your Chess DNA", palette: palette,
                                   note: dna.gamesRead > 0 ? ChessDNAView.basis(dna) : nil)
+                    .staggeredEntrance(shown: sectionsEntered, index: 4, reduceMotion: reduceMotion)
                 HomeAuroraDNA(dna: dna, palette: palette, action: actions.chessDNA)
                     .padding(.horizontal, 16)
+                    .staggeredEntrance(shown: sectionsEntered, index: 4, reduceMotion: reduceMotion)
             }
             // The page ends there: no carved sign-off under it (Alex, 2026-11-27: "Let's delete
             // these"), only as much room as the bottom bar and the fade above it need, so the
@@ -593,6 +640,7 @@ struct HomeAuroraView: View {
         let ladder = RivalLadder.live()
         let levels: [MatchController.Level] = MatchController.Level.allCases
         let shown: MatchController.Level = rivalShown ?? upNext.level
+        let allowDepth = !reduceMotion
         return VStack(spacing: 12) {
             ScrollViewReader { proxy in
                 ScrollView(.horizontal) {
@@ -602,6 +650,11 @@ struct HomeAuroraView: View {
                             rivalCard(level, card: card, upNext: upNext, ladder: ladder,
                                       weatherMoves: !animationsPaused && abs(level.rawValue - shown.rawValue) <= 1)
                                 .containerRelativeFrame(.horizontal)
+                                .scrollTransition(.interactive, axis: .horizontal) { content, phase in
+                                    content
+                                        .scaleEffect(!allowDepth || phase.isIdentity ? 1 : 0.955)
+                                        .opacity(phase.isIdentity ? 1 : 0.80)
+                                }
                                 .id(level)
                         }
                     }
@@ -686,19 +739,20 @@ struct HomeAuroraView: View {
 
     private func number(_ value: String, label: String, thumps: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            VStack(spacing: 1) {
+            VStack(spacing: 2) {
                 Text(value)
                     .font(.system(size: 17, weight: .regular, design: .serif))
                     .foregroundStyle(palette.ink)
                     .monospacedDigit()
                     .lineLimit(1)
                 Text(label.uppercased())
-                    .font(.system(size: 7.5, weight: .bold))
-                    .tracking(1.2)
+                    .font(.system(size: 9, weight: .semibold))
+                    .tracking(0.9)
                     .foregroundStyle(palette.goldInk)
+                    .lineLimit(1)
             }
-            .frame(minWidth: 40)
-            .padding(.horizontal, 7)
+            .frame(minWidth: 44, minHeight: 44)
+            .padding(.horizontal, 6)
             .contentShape(Rectangle())
         }
         .buttonStyle(HomeStagePress(ticks: !thumps))
@@ -782,25 +836,44 @@ struct HomeAuroraView: View {
     }
 
     private func openKnightMenu() {
-        // The vines grow from the full-size knight, so a folded bar opens out first.
+        // The vines grow from the full-size knight, so a folded bar opens out first and we lock
+        // the anchor at the unfolded origin so vines never drift mid-growth.
         if barFolded > 0 { withAnimation(Self.barSettle) { barFolded = 0 } }
+        lockedKnightOrigin = unfoldedKnightCenter ?? knightCenter
         // The note above the bar would lie over the Quick play door.
         actions.knightMenuOpened()
         withAnimation(.easeOut(duration: 0.18)) { knightMenuOpen = true }
     }
 
     private func closeKnightMenu() {
-        withAnimation(.easeOut(duration: 0.2)) { knightMenuOpen = false }
+        lockedKnightOrigin = nil
+        withAnimation(.easeOut(duration: 0.18)) { knightMenuOpen = false }
     }
 
     private func pickKnightDoor(_ door: HomeKnightDoor) {
-        // Picking a door fades the menu away as closing it does, rather than cutting it off.
+        // Picking a door fades the menu away cleanly before launching.
         closeKnightMenu()
         switch door {
-        case .quickPlay: actions.quickPlay()
+        case .quickPlay: diveAndRun(actions.quickPlay)
         case .todaysMove: actions.stage.dailyMove()
         case .puzzles: actions.puzzles()
         case .friend: actions.friend?()
+        }
+    }
+
+    private func diveAndRun(_ action: @escaping () -> Void) {
+        guard !diving, !reduceMotion, !Welcome.isUnderTest, SculptedAssets.shared.isLoaded else {
+            action()
+            return
+        }
+        diving = true
+        withAnimation(.easeInOut(duration: 0.36)) { boardDive = 1 }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(210))
+            action()
+            try? await Task.sleep(for: .milliseconds(450))
+            boardDive = 0
+            diving = false
         }
     }
 
@@ -837,7 +910,11 @@ struct HomeAuroraView: View {
         case .game:
             if let game = card.game { actions.open(game) }
         case .next:
-            actions.stage.play()
+            if card.upNext?.inProgress == true {
+                diveAndRun(actions.stage.play)
+            } else {
+                actions.stage.play()
+            }
         case .today:
             actions.stage.dailyMove()
         case .masterpiece:
@@ -1027,8 +1104,14 @@ struct HomeAuroraNextRival: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity)
-        // A warm gold light from the frame's corner, as on your finest move.
-        .auroraCard(shape, palette: palette, glow: palette.gold)
+        .background {
+            if palette.dark {
+                ObsidianHeroSurface(shape: shape, spotlight: palette.gold)
+            }
+        }
+        // Dark uses ObsidianHeroSurface directly; light & middle keep warm stone/porcelain glow.
+        .auroraCard(shape, palette: palette, glow: palette.dark ? nil : palette.gold,
+                    fill: palette.dark ? 0 : 1)
     }
 
     /// "1000 · No clock · You're White".
@@ -1047,14 +1130,12 @@ struct HomeAuroraNextRival: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
         }
-        .foregroundStyle(solid ? Color(hex: 0x2A1E0F) : palette.goldInk)
+        .foregroundStyle(solid ? Polish.onMetal : palette.goldInk)
         .padding(.horizontal, solid ? 13 : 11)
         .frame(height: 28)
         .background {
             if solid {
-                Capsule().fill(HomeAuroraPalette.goldButton)
-                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.35), lineWidth: 0.75))
-                    .shadow(color: palette.gold.opacity(0.3), radius: 8, y: 3)
+                PolishedFill(shape: Capsule())
             }
         }
         .overlay { if !solid { Capsule().strokeBorder(palette.gold.opacity(0.7), lineWidth: 1) } }
@@ -1913,11 +1994,11 @@ struct HomeSky: Equatable {
     var left: Color { Color(hex: leftHex) }
     var right: Color { Color(hex: rightHex) }
 
-    /// The light Home always wore, amethyst from the left and rose from the right: now the dusk.
-    static let evening = HomeSky(leftHex: 0x8B6CFF, rightHex: 0xF0708A, stars: 0)
-    static let night = HomeSky(leftHex: 0x3A4FB4, rightHex: 0x5B47B0, stars: 1)
-    static let dawn = HomeSky(leftHex: 0xFFA46E, rightHex: 0xF0708A, stars: 0)
-    static let noon = HomeSky(leftHex: 0xF2C25E, rightHex: 0xE89A52, stars: 0)
+    /// Obsidian dusk & night tones: warm champagne amber from the left balanced by cool architectural slate.
+    static let evening = HomeSky(leftHex: 0x4A3C2A, rightHex: 0x282E42, stars: 0)
+    static let night = HomeSky(leftHex: 0x1D2842, rightHex: 0x2B243B, stars: 1)
+    static let dawn = HomeSky(leftHex: 0xC88A56, rightHex: 0x4C556E, stars: 0)
+    static let noon = HomeSky(leftHex: 0xD8B064, rightHex: 0x8F7248, stars: 0)
 
     /// The sky's set points through the day, by the hour: it rests at each and slides between.
     static let marks: [(hour: Double, sky: HomeSky)] = [
@@ -2061,11 +2142,14 @@ struct HomeAuroraTabBar: View {
     /// How far the bar has folded in as the page scrolls, 0 (open) to 1 (folded to about 85
     /// percent). Everything shrinks together and the words stay (Alex picked C, 2026-11-26).
     var fold: CGFloat = 0
+    var menuOpen: Bool = false
     static let space = "home.aurora"
     /// The two round buttons beside the tabs.
     static let coin: CGFloat = 58
     /// A finger is on the gold knight: it gives a little, like every other button here.
     @State private var knightPressed = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var sheenShift: CGFloat = -1.3
 
     /// A size between fully open and fully folded.
     private func folded(_ open: CGFloat, _ shut: CGFloat) -> CGFloat {
@@ -2087,15 +2171,20 @@ struct HomeAuroraTabBar: View {
             }
             .padding(.horizontal, 4)
             .frame(height: folded(64, 54))
-            .background {
-                Capsule()
-                    .fill(.ultraThinMaterial)
-                    .overlay(Capsule().fill(palette.dark ? Color(hex: 0x14161E).opacity(0.85) : Color.white.opacity(0.92)))
-                    .overlay { PolishedEdge(shape: Capsule(), edge: .card, dark: palette.dark) }
-                    .shadow(color: .black.opacity(palette.dark ? 0.5 : 0.14), radius: 20, y: 10)
-            }
+            .background { GlassSurface(shape: Capsule(), tint: palette.dark ? Color(hex: 0x12141A) : nil) }
             analyzeButton
             knight
+        }
+        .task(id: reduceMotion) {
+            guard !reduceMotion, !Welcome.isUnderTest else { return }
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(5.5))
+                guard !Task.isCancelled else { break }
+                sheenShift = -1.3
+                withAnimation(.easeInOut(duration: 1.05)) {
+                    sheenShift = 1.4
+                }
+            }
         }
     }
 
@@ -2112,13 +2201,7 @@ struct HomeAuroraTabBar: View {
             .scaleEffect(coinScale)
             .foregroundStyle(palette.dark ? Color(hex: 0xE8C27A) : Color(hex: 0x8A5F1E))
             .frame(width: coinSize, height: coinSize)
-            .background {
-                Circle()
-                    .fill(.ultraThinMaterial)
-                    .overlay(Circle().fill(palette.dark ? Color(hex: 0x14161E).opacity(0.85) : Color.white.opacity(0.92)))
-                    .overlay { PolishedEdge(shape: Circle(), edge: .lit, dark: palette.dark) }
-                    .shadow(color: .black.opacity(palette.dark ? 0.5 : 0.16), radius: 14, y: 8)
-            }
+            .background { GlassSurface(shape: Circle(), tint: palette.dark ? Color(hex: 0x12141A) : nil) }
             .contentShape(Circle())
         }
         .buttonStyle(HomeStagePress())
@@ -2126,29 +2209,52 @@ struct HomeAuroraTabBar: View {
         .accessibilityHint("Scan a board from a photo, or set one up")
     }
 
-    /// The gold coin itself: the Gilded knight over the word Play.
+    /// The gold coin itself: the Gilded knight over Play, morphing smoothly into a close mark while open.
     private var knightFace: some View {
-                VStack(spacing: 1) {
-                    // The Gilded knight, a touch larger so its mane stripes read (Alex, 2026-11-10).
-                    AnalyzeKnightGlyph()
-                        .frame(width: 23, height: 28)
-                    Text("Play")
-                        .font(.system(size: 10, weight: .semibold))
-                }
-                    .scaleEffect(coinScale)
-                    .foregroundStyle(Color(hex: 0x2A1C08))
-                    .frame(width: coinSize, height: coinSize)
-                    .background {
-                        Circle().fill(RadialGradient(stops: [.init(color: Color(hex: 0xFFF1CC), location: 0),
-                                                             .init(color: Color(hex: 0xE8C27A), location: 0.45),
-                                                             .init(color: Color(hex: 0xA66F25), location: 1)],
-                                                     center: UnitPoint(x: 0.32, y: 0.26), startRadius: 0,
-                                                     endRadius: 37 * coinScale))
-                    }
-                    .overlay(Circle().strokeBorder(Color.white.opacity(0.35), lineWidth: 1))
-                    // The Play coin glows a little in its own gold.
-                    .shadow(color: Color(hex: 0xE8C27A).opacity(0.35), radius: 10)
-                    .shadow(color: .black.opacity(palette.dark ? 0.5 : 0.18), radius: 14, y: 8)
+        VStack(spacing: 1) {
+            ZStack {
+                AnalyzeKnightGlyph()
+                    .frame(width: 23, height: 28)
+                    .opacity(menuOpen ? 0 : 1)
+                    .rotationEffect(.degrees(menuOpen ? 60 : 0))
+                    .scaleEffect(menuOpen ? 0.55 : 1)
+                Image(systemName: "xmark")
+                    .font(.system(size: 19, weight: .bold))
+                    .opacity(menuOpen ? 1 : 0)
+                    .rotationEffect(.degrees(menuOpen ? 0 : -60))
+                    .scaleEffect(menuOpen ? 1 : 0.55)
+            }
+            .frame(height: 28)
+            Text(menuOpen ? "Close" : "Play")
+                .font(.system(size: 10, weight: .semibold))
+        }
+        .scaleEffect(coinScale)
+        .foregroundStyle(Color(hex: 0x2A1C08))
+        .frame(width: coinSize, height: coinSize)
+        .background {
+            Circle().fill(RadialGradient(stops: [.init(color: Color(hex: 0xFFF1CC), location: 0),
+                                                 .init(color: Color(hex: 0xE8C27A), location: 0.45),
+                                                 .init(color: Color(hex: 0xA66F25), location: 1)],
+                                         center: UnitPoint(x: 0.32, y: 0.26), startRadius: 0,
+                                         endRadius: 37 * coinScale))
+        }
+        .overlay {
+            LinearGradient(
+                colors: [.clear, Color.white.opacity(0.42), .clear],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            .frame(width: coinSize * 0.45, height: coinSize * 1.6)
+            .rotationEffect(.degrees(22))
+            .offset(x: sheenShift * coinSize)
+            .clipShape(Circle())
+            .allowsHitTesting(false)
+        }
+        .overlay(Circle().strokeBorder(Color.white.opacity(0.35), lineWidth: 1))
+        // The Play coin glows a little in its own gold.
+        .shadow(color: Color(hex: 0xE8C27A).opacity(0.35), radius: 10)
+        .shadow(color: .black.opacity(palette.dark ? 0.5 : 0.18), radius: 14, y: 8)
+        .animation(Motion.change, value: menuOpen)
     }
 
     /// The gold knight carries its name like the tabs do: Play, opening the vine menu.
@@ -2259,24 +2365,32 @@ struct HomeTabIcon: View {
                     }, with: .color(.black), style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
                 }
             case .you:
-                // A crowned shield, engraved.
-                context.stroke(Path { p in
+                // A crowned shield, engraved with subtle weight to balance Today & Learn.
+                let shield = Path { p in
                     p.move(to: CGPoint(x: 5, y: 7)); p.addLine(to: CGPoint(x: 21, y: 7)); p.addLine(to: CGPoint(x: 21, y: 13))
                     p.addCurve(to: CGPoint(x: 13, y: 23), control1: CGPoint(x: 21, y: 18), control2: CGPoint(x: 17, y: 21))
                     p.addCurve(to: CGPoint(x: 5, y: 13), control1: CGPoint(x: 9, y: 21), control2: CGPoint(x: 5, y: 18))
                     p.closeSubpath()
+                }
+                context.fill(shield, with: .color(color.opacity(0.18)))
+                context.stroke(shield, with: shading, style: line)
+                context.stroke(Path { p in
                     p.move(to: CGPoint(x: 9, y: 11)); p.addLine(to: CGPoint(x: 11, y: 9)); p.addLine(to: CGPoint(x: 13, y: 11))
                     p.addLine(to: CGPoint(x: 15, y: 9)); p.addLine(to: CGPoint(x: 17, y: 11)); p.addLine(to: CGPoint(x: 17, y: 13))
                     p.addLine(to: CGPoint(x: 9, y: 13)); p.closeSubpath()
                 }, with: shading, style: line)
             case .rooms:
-                // A castle gate, engraved.
-                context.stroke(Path { p in
+                // A castle gate, engraved with subtle weight to balance Today & Learn.
+                let gate = Path { p in
                     p.move(to: CGPoint(x: 4, y: 23))
                     for (x, y) in [(4, 9), (7, 9), (7, 6), (10, 6), (10, 9), (16, 9), (16, 6), (19, 6), (19, 9), (22, 9), (22, 23)] {
                         p.addLine(to: CGPoint(x: x, y: y))
                     }
                     p.closeSubpath()
+                }
+                context.fill(gate, with: .color(color.opacity(0.18)))
+                context.stroke(gate, with: shading, style: line)
+                context.stroke(Path { p in
                     p.move(to: CGPoint(x: 10, y: 23)); p.addLine(to: CGPoint(x: 10, y: 17))
                     p.addArc(center: CGPoint(x: 13, y: 17), radius: 3, startAngle: .degrees(180), endAngle: .degrees(0), clockwise: false)
                     p.addLine(to: CGPoint(x: 16, y: 23))
@@ -2337,5 +2451,13 @@ extension View {
     func auroraCard<S: InsettableShape>(_ shape: S, palette: HomeAuroraPalette, lit: Bool = false,
                                         glow: Color? = nil, fill: Double = 1) -> some View {
         modifier(HomeAuroraCardBack(shape: shape, palette: palette, lit: lit, glow: glow, fill: fill))
+    }
+
+    func staggeredEntrance(shown: Bool, index: Int, reduceMotion: Bool) -> some View {
+        let offsetY: CGFloat = (shown || reduceMotion) ? 0 : 14
+        return self
+            .opacity(shown ? 1 : 0)
+            .offset(y: offsetY)
+            .animation(reduceMotion ? .easeOut(duration: 0.15) : Motion.stagger(index), value: shown)
     }
 }

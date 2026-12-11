@@ -80,8 +80,7 @@ struct HomeAuroraFriendRow: View {
             .accessibilityLabel("Play a friend, \(Self.detail(people))")
             .accessibilityHint("Opens Play a friend")
         }
-        .padding(.leading, faces.isEmpty ? 12 : 21)
-        .padding(.trailing, 12)
+        .padding(.horizontal, 14)
         .frame(maxWidth: .infinity, minHeight: 58)
         .auroraCard(shape, palette: palette, fill: palette.dark ? 0.8 : 0.9)
         .sensoryFeedback(.impact(weight: .light), trigger: tapped) { _, new in hapticsOn && new != nil }

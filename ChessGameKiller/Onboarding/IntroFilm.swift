@@ -28,10 +28,13 @@ enum IntroFilm {
 /// the end over the film's last frame, which holds.
 struct IntroFilmView: View {
     let done: () -> Void
+    @AppStorage("haptics") private var hapticsOn = true
     @State private var player: AVPlayer?
+    @State private var videoReady = false
     @State private var showsBegin = false
     @State private var finished = false
     @State private var timeWatch: Any?
+    @State private var readyObserver: NSKeyValueObservation?
 
     private static let gold = Color(hex: 0xE8C27A)
     private static let paleGold = Color(hex: 0xF6E3B4)
@@ -39,7 +42,10 @@ struct IntroFilmView: View {
     var body: some View {
         Color.black
             .overlay {
-                if let player { RivalFilmLayer(player: player) }
+                if let player {
+                    RivalFilmLayer(player: player)
+                        .opacity(videoReady ? 1 : 0)
+                }
             }
             .ignoresSafeArea()
             .overlay(alignment: .topTrailing) {
@@ -62,6 +68,7 @@ struct IntroFilmView: View {
             }
             .preferredColorScheme(.dark)
             .statusBarHidden()
+            .sensoryFeedback(.impact(weight: .medium), trigger: finished) { _, ended in ended && hapticsOn }
             .onAppear(perform: start)
             .onDisappear(perform: stop)
             .onReceive(NotificationCenter.default.publisher(for: AVPlayerItem.didPlayToEndTimeNotification)
@@ -84,13 +91,10 @@ struct IntroFilmView: View {
                 .foregroundStyle(LinearGradient(colors: [Self.paleGold, Self.gold],
                                                 startPoint: .top, endPoint: .bottom))
                 .frame(maxWidth: .infinity, minHeight: 60)
-                .background(Capsule().fill(Color(hex: 0x14110D).opacity(0.92)))
-                .overlay(Capsule().strokeBorder(LinearGradient(colors: [Self.gold.opacity(0.7), Self.gold.opacity(0.3)],
-                                                               startPoint: .top, endPoint: .bottom),
-                                                lineWidth: 1))
-                .shadow(color: Self.gold.opacity(0.18), radius: 14, y: 4)
+                .glassPane(Capsule(), tint: Self.gold.opacity(0.14))
+                .overlay { PolishedEdge(shape: Capsule(), edge: .lit, dark: true) }
         }
-        .buttonStyle(HomeStagePress())
+        .buttonStyle(HomeStagePress(ticks: false))
         .accessibilityLabel("Begin")
     }
 
@@ -107,6 +111,13 @@ struct IntroFilmView: View {
         let made = AVPlayer(url: url)
         made.actionAtItemEnd = .pause
         made.preventsDisplaySleepDuringVideoPlayback = true
+        readyObserver = made.currentItem?.observe(\.status, options: [.initial, .new]) { item, _ in
+            if item.status == .readyToPlay {
+                Task { @MainActor in
+                    withAnimation(.easeOut(duration: 0.35)) { videoReady = true }
+                }
+            }
+        }
         timeWatch = made.addBoundaryTimeObserver(forTimes: [NSValue(time: CMTime(seconds: IntroFilm.beginAt,
                                                                                 preferredTimescale: 600))],
                                                  queue: .main) { MainActor.assumeIsolated { raiseBegin() } }
@@ -127,6 +138,8 @@ struct IntroFilmView: View {
     }
 
     private func stop() {
+        readyObserver?.invalidate()
+        readyObserver = nil
         if let timeWatch { player?.removeTimeObserver(timeWatch) }
         timeWatch = nil
         player?.pause()

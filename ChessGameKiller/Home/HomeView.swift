@@ -108,6 +108,7 @@ struct HomeView: View {
     @AppStorage(HomeToneMode.key) private var toneMode = HomeToneMode.defaultMode
     /// The game is starting or resuming: one start per visit, however many taps land.
     @State private var launched = false
+    private let rises: Bool
 
     enum YouOrigin { case top, bottom }
 
@@ -121,6 +122,7 @@ struct HomeView: View {
         self.match = match
         self.theme = theme
         self.actions = actions
+        self.rises = rises
         _you = State(initialValue: showsYou ? .bottom : nil)
         _shortcutsOpen = State(initialValue: showsShortcuts)
     }
@@ -232,11 +234,9 @@ struct HomeView: View {
         return "\(vault.games.count) \(graded) \(read) \(Trainer.dayString(.now))"
     }
 
-    /// Reads the games off the main thread for the week's finest move and your Chess DNA.
+    /// Reads the games off the main thread for your Chess DNA.
     private func readToday() async {
         let games: [SavedGame] = vault.games
-        finestMove = await Task.detached(priority: .utility) { HomeFinestMove.pick(games: games) }.value
-        HomeRecall.finestMove = finestMove
         let stats = puzzles.themeStats
         let played = puzzles.progress.played
         dna = await Task.detached(priority: .utility) {
@@ -530,7 +530,7 @@ extension HomeView {
            challengeFriend: { person in challenges?.challenge(person) },
            knightMenuOpened: { withAnimation(.easeOut(duration: 0.25)) { jewelTip = false } },
            road: { cover = .road })
-        return HomeAuroraView(tone: tone, info: auroraInfo, actions: auroraActions)
+        return HomeAuroraView(tone: tone, info: auroraInfo, actions: auroraActions, rises: rises)
             .environment(\.weatherRests, outerCovered || cover != nil)
             .task {
                 // Keeps whose move it is in games with people, and how many wait online, up to

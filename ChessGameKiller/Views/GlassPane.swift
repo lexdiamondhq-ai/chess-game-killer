@@ -46,6 +46,7 @@ struct GlassSurface<S: InsettableShape>: View {
 
     /// Light only on the board home's Light and Middle rooms: the frost brightens there instead.
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
         pane
@@ -57,16 +58,21 @@ struct GlassSurface<S: InsettableShape>: View {
 
     @ViewBuilder
     private var pane: some View {
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *) {
-            // Liquid Glass brings its own light, edge and shadow; nothing is drawn over it.
-            Color.clear.glassEffect(Self.liquidGlass(weight: weight, tint: tint), in: shape)
+        if reduceTransparency {
+            let dark: Bool = scheme != .light
+            shape.fill(dark ? Color(hex: 0x16171C) : Color(hex: 0xF7F4EE))
         } else {
+            #if compiler(>=6.2)
+            if #available(iOS 26.0, *) {
+                // Liquid Glass brings its own light, edge and shadow; nothing is drawn over it.
+                Color.clear.glassEffect(Self.liquidGlass(weight: weight, tint: tint), in: shape)
+            } else {
+                fallback
+            }
+            #else
             fallback
+            #endif
         }
-        #else
-        fallback
-        #endif
     }
 
     /// What the frost is washed with: deep smoked obsidian over a dark room, crisp porcelain over a light one.
@@ -110,14 +116,17 @@ struct GlassSurface<S: InsettableShape>: View {
                 ],
                 startPoint: .topLeading, endPoint: .bottomTrailing
             ))
-            shape.strokeBorder(
-                LinearGradient(colors: [
-                    .white.opacity(dark ? 0.22 : 0.85),
-                    .white.opacity(dark ? 0.05 : 0.15),
-                    .white.opacity(dark ? 0.11 : 0.32),
-                ], startPoint: .topLeading, endPoint: .bottomTrailing),
-                lineWidth: 0.75
-            )
+            // Regular panes wear `PolishedEdge(edge: .glass)` above; clear panes keep their own thin rim.
+            if weight == .clear {
+                shape.strokeBorder(
+                    LinearGradient(colors: [
+                        .white.opacity(dark ? 0.22 : 0.85),
+                        .white.opacity(dark ? 0.05 : 0.15),
+                        .white.opacity(dark ? 0.11 : 0.32),
+                    ], startPoint: .topLeading, endPoint: .bottomTrailing),
+                    lineWidth: 0.75
+                )
+            }
         }
     }
 }

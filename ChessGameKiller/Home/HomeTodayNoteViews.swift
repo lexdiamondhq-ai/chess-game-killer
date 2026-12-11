@@ -50,6 +50,9 @@ struct HomeAuroraTodayCard: View {
             .background {
                 if palette.dark {
                     ObsidianHeroSurface(shape: shape, spotlight: palette.gold)
+                        .overlay {
+                            if lit { PolishedEdge(shape: shape, edge: .lit, dark: true) }
+                        }
                 }
             }
             .auroraCard(shape, palette: palette, lit: lit && !palette.dark,
@@ -86,14 +89,12 @@ struct HomeAuroraTodayCard: View {
             Text(title)
                 .font(.system(size: 12, weight: .bold))
         }
-        .foregroundStyle(solid ? Color(hex: 0x2A1E0F) : palette.goldInk)
+        .foregroundStyle(solid ? Polish.onMetal : palette.goldInk)
         .padding(.horizontal, solid ? 13 : 11)
         .frame(height: 28)
         .background {
             if solid {
-                Capsule().fill(HomeAuroraPalette.goldButton)
-                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.35), lineWidth: 0.75))
-                    .shadow(color: palette.gold.opacity(0.3), radius: 8, y: 3)
+                PolishedFill(shape: Capsule())
             }
         }
         .overlay { if !solid { Capsule().strokeBorder(palette.gold.opacity(0.7), lineWidth: 1) } }
