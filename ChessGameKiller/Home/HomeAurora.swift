@@ -189,9 +189,9 @@ struct HomeAuroraView: View {
     @State private var boardFrame: Int?
     /// The rival in front on the Up next card, as you swipe through them. Nil: the one up next.
     @State private var rivalShown: MatchController.Level?
-    /// How far the bottom bar has folded in, 0 to 1: it squeezes in as you scroll down and
-    /// opens back out as you scroll up (Alex picked C, 2026-11-26).
-    @State private var barFolded: CGFloat = 0
+    /// How far the bottom bar has slid away, 0 (all there) to 1 (gone below the screen): it
+    /// slides down as you scroll down and back up as you scroll up (Alex picked A, 2026-12-10).
+    @State private var barHidden: CGFloat = 0
     /// Counts the taps on Today, each of which scrolls the page back to its top.
     @State private var toTop = 0
     /// The gold knight's ironwork menu is out, and where the knight sits for its branches.
@@ -200,7 +200,7 @@ struct HomeAuroraView: View {
     @AppStorage(ArmyExplainer.key) private var armyFilmSeen = false
     @State private var watchingArmyFilm = false
     @State private var knightCenter: CGPoint?
-    @State private var unfoldedKnightCenter: CGPoint?
+    @State private var restingKnightCenter: CGPoint?
     @State private var lockedKnightOrigin: CGPoint?
     @State private var boardDive: CGFloat = 0
     @State private var diving = false
@@ -270,7 +270,7 @@ struct HomeAuroraView: View {
                                 .onGeometryChange(for: CGFloat.self) { proxy in
                                     -proxy.frame(in: .scrollView).minY
                                 } action: { value in
-                                    foldBar(from: pulled, to: value,
+                                    hideBar(from: pulled, to: value,
                                             tuckStart: boardHeight + 18 - headerHeight - 6)
                                     pulled = value
                                 }
@@ -316,12 +316,10 @@ struct HomeAuroraView: View {
                                      play: openKnightMenu,
                                      knightAt: { pt in
                                          knightCenter = pt
-                                         if barFolded == 0 { unfoldedKnightCenter = pt }
+                                         if barHidden == 0 { restingKnightCenter = pt }
                                      },
-                                     fold: barFolded,
                                      menuOpen: knightMenuOpen)
-                        // Both ends come in toward the middle, like an accordion closing.
-                        .padding(.horizontal, 16 + geo.size.width * 0.07 * barFolded)
+                        .padding(.horizontal, 16)
                         .padding(.bottom, 8)
                         .background(alignment: .bottom) {
                             // The cards fade into the room before they reach the bar, so nothing
@@ -334,15 +332,17 @@ struct HomeAuroraView: View {
                                 .ignoresSafeArea(edges: .bottom)
                                 .allowsHitTesting(false)
                         }
-                        // The bar no longer vanishes as you read down the page (Alex,
-                        // 2026-11-26: "instead of disappearing, let's just have it get smaller,
-                        // go from out to in, like an accordion"). From where the header tucks
-                        // away it folds in to about 85 percent, words and all, following your
-                        // finger, and opens back out the moment you scroll up. Every button
-                        // stays there and tappable the whole time.
+                        // The whole bar slides down off the screen as you read down the page, and
+                        // back up the moment you scroll up (Alex, 2026-12-10, picked A: "add back
+                        // in the disappearance of the bottom row when scrolling"). It replaces the
+                        // accordion fold from 2026-11-26. With Reduce Motion it fades instead.
+                        .offset(y: reduceMotion ? 0 : (HomeAuroraTabBar.coin + 40 + geo.safeAreaInsets.bottom) * barHidden)
+                        .opacity(reduceMotion ? 1 - Double(barHidden) : 1)
+                        .allowsHitTesting(barHidden < 0.5)
+                        .accessibilityHidden(barHidden >= 1)
                 }
                 // Holding the gold knight grows gilded branches out to four doors (Alex, 2026-11-14).
-                if knightMenuOpen, let knightOrigin = lockedKnightOrigin ?? unfoldedKnightCenter ?? knightCenter {
+                if knightMenuOpen, let knightOrigin = lockedKnightOrigin ?? restingKnightCenter ?? knightCenter {
                     HomeKnightBranchMenu(knight: knightOrigin, doors: HomeKnightDoor.list(online: actions.friend != nil),
                                          pick: pickKnightDoor, close: closeKnightMenu)
                         .transition(.opacity)
@@ -382,27 +382,27 @@ struct HomeAuroraView: View {
             diving = false
         }
         .task(id: "\(reduceMotion)-\(stage.masterpiece?.game.id ?? "")") { await playThrough() }
-        // A scroll that stops partway would leave the bar half folded: once it has rested a
-        // moment it settles fully open or fully folded.
-        .task(id: barFolded) {
-            guard barFolded > 0, barFolded < 1 else { return }
+        // A scroll that stops partway would leave the bar half off the screen: once it has
+        // rested a moment it settles all the way back or all the way gone.
+        .task(id: barHidden) {
+            guard barHidden > 0, barHidden < 1 else { return }
             try? await Task.sleep(for: .milliseconds(220))
             guard !Task.isCancelled else { return }
-            withAnimation(Self.barSettle) { barFolded = barFolded < 0.5 ? 0 : 1 }
+            withAnimation(Self.barSettle) { barHidden = barHidden < 0.5 ? 0 : 1 }
         }
     }
 
-    /// The bar opening or settling on its own: a soft spring, like bellows.
+    /// The bar coming back or settling on its own: a soft spring.
     private static let barSettle: Animation = .spring(response: 0.38, dampingFraction: 0.86)
 
-    /// Scrolling down past where the header tucks away folds the bar in over about 80 points;
-    /// any scroll up, or a return above that point, opens it straight back out.
-    private func foldBar(from old: CGFloat, to new: CGFloat, tuckStart: CGFloat) {
+    /// Scrolling down past where the header tucks away slides the bar off over about 80 points,
+    /// following your finger; any scroll up, or a return above that point, brings it straight back.
+    private func hideBar(from old: CGFloat, to new: CGFloat, tuckStart: CGFloat) {
         let delta: CGFloat = new - old
         if new <= tuckStart || delta < -2 {
-            if barFolded > 0 { withAnimation(Self.barSettle) { barFolded = 0 } }
+            if barHidden > 0 { withAnimation(Self.barSettle) { barHidden = 0 } }
         } else if delta > 0 {
-            barFolded = min(1, barFolded + delta / 80)
+            barHidden = min(1, barHidden + delta / 80)
         }
     }
 
@@ -836,10 +836,10 @@ struct HomeAuroraView: View {
     }
 
     private func openKnightMenu() {
-        // The vines grow from the full-size knight, so a folded bar opens out first and we lock
-        // the anchor at the unfolded origin so vines never drift mid-growth.
-        if barFolded > 0 { withAnimation(Self.barSettle) { barFolded = 0 } }
-        lockedKnightOrigin = unfoldedKnightCenter ?? knightCenter
+        // The vines grow from the knight where it sits with the bar all there, so a bar that has
+        // slid away comes back first and the anchor stays put while the vines grow.
+        if barHidden > 0 { withAnimation(Self.barSettle) { barHidden = 0 } }
+        lockedKnightOrigin = restingKnightCenter ?? knightCenter
         // The note above the bar would lie over the Quick play door.
         actions.knightMenuOpened()
         withAnimation(.easeOut(duration: 0.18)) { knightMenuOpen = true }
@@ -2139,9 +2139,6 @@ struct HomeAuroraTabBar: View {
     var play: () -> Void = {}
     /// Where the gold knight's center sits, in Home's own space, for the menu's vines.
     var knightAt: (CGPoint) -> Void = { _ in }
-    /// How far the bar has folded in as the page scrolls, 0 (open) to 1 (folded to about 85
-    /// percent). Everything shrinks together and the words stay (Alex picked C, 2026-11-26).
-    var fold: CGFloat = 0
     var menuOpen: Bool = false
     static let space = "home.aurora"
     /// The two round buttons beside the tabs.
@@ -2151,18 +2148,8 @@ struct HomeAuroraTabBar: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var sheenShift: CGFloat = -1.3
 
-    /// A size between fully open and fully folded.
-    private func folded(_ open: CGFloat, _ shut: CGFloat) -> CGFloat {
-        let f: CGFloat = min(max(fold, 0), 1)
-        return open + (shut - open) * f
-    }
-    /// The two round buttons, as wide as the fold allows.
-    private var coinSize: CGFloat { folded(Self.coin, 50) }
-    /// How much the words and marks inside the round buttons shrink with them.
-    private var coinScale: CGFloat { coinSize / Self.coin }
-
     var body: some View {
-        HStack(spacing: folded(8, 7)) {
+        HStack(spacing: 8) {
             HStack(spacing: 0) {
                 tab("Today", icon: .today, on: true, action: today)
                 tab("Learn", icon: .learn, on: false, action: learn)
@@ -2170,7 +2157,7 @@ struct HomeAuroraTabBar: View {
                 tab("You", icon: .you, on: false, thumps: true, action: you)
             }
             .padding(.horizontal, 4)
-            .frame(height: folded(64, 54))
+            .frame(height: 64)
             .background { GlassSurface(shape: Capsule(), tint: palette.dark ? Color(hex: 0x12141A) : nil) }
             analyzeButton
             knight
@@ -2198,9 +2185,8 @@ struct HomeAuroraTabBar: View {
                 Text("Analyze")
                     .font(.system(size: 9.5, weight: .semibold))
             }
-            .scaleEffect(coinScale)
             .foregroundStyle(palette.dark ? Color(hex: 0xE8C27A) : Color(hex: 0x8A5F1E))
-            .frame(width: coinSize, height: coinSize)
+            .frame(width: Self.coin, height: Self.coin)
             .background { GlassSurface(shape: Circle(), tint: palette.dark ? Color(hex: 0x12141A) : nil) }
             .contentShape(Circle())
         }
@@ -2228,15 +2214,14 @@ struct HomeAuroraTabBar: View {
             Text(menuOpen ? "Close" : "Play")
                 .font(.system(size: 10, weight: .semibold))
         }
-        .scaleEffect(coinScale)
         .foregroundStyle(Color(hex: 0x2A1C08))
-        .frame(width: coinSize, height: coinSize)
+        .frame(width: Self.coin, height: Self.coin)
         .background {
             Circle().fill(RadialGradient(stops: [.init(color: Color(hex: 0xFFF1CC), location: 0),
                                                  .init(color: Color(hex: 0xE8C27A), location: 0.45),
                                                  .init(color: Color(hex: 0xA66F25), location: 1)],
                                          center: UnitPoint(x: 0.32, y: 0.26), startRadius: 0,
-                                         endRadius: 37 * coinScale))
+                                         endRadius: 37))
         }
         .overlay {
             LinearGradient(
@@ -2244,9 +2229,9 @@ struct HomeAuroraTabBar: View {
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
-            .frame(width: coinSize * 0.45, height: coinSize * 1.6)
+            .frame(width: Self.coin * 0.45, height: Self.coin * 1.6)
             .rotationEffect(.degrees(22))
-            .offset(x: sheenShift * coinSize)
+            .offset(x: sheenShift * Self.coin)
             .clipShape(Circle())
             .allowsHitTesting(false)
         }
@@ -2287,21 +2272,19 @@ struct HomeAuroraTabBar: View {
                      action: @escaping () -> Void) -> some View {
         Button(action: action) {
             // The icons stand out (Alex, 2026-11-08): larger, in full ink, the selected one in gold.
-            VStack(spacing: folded(3, 2)) {
+            VStack(spacing: 3) {
                 HomeTabIcon(kind: icon,
                             color: on ? (palette.dark ? Color(hex: 0xE8C27A) : Color(hex: 0xB7832E)) : palette.ink.opacity(0.82))
-                    .frame(width: folded(27, 23), height: folded(27, 23))
+                    .frame(width: 27, height: 27)
                 Text(title)
                     .font(.system(size: 11, weight: .semibold))
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
-                    // Scaled rather than resized, so the words shrink smoothly with the bar.
-                    .scaleEffect(folded(1, 0.84))
-                    .frame(height: folded(14, 12))
+                    .frame(height: 14)
             }
             .foregroundStyle(on ? palette.ink : palette.ink2)
             .frame(maxWidth: .infinity)
-            .frame(height: folded(52, 44))
+            .frame(height: 52)
             .background(Capsule().fill(on ? palette.glassHi : .clear))
             // The tab you're on wears a fine gold rim.
             .overlay { if on { PolishedEdge(shape: Capsule(), edge: .pill, dark: palette.dark) } }
