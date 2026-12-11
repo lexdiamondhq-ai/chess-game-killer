@@ -71,8 +71,11 @@ struct SculptedBoardView: View {
 
     @AppStorage("haptics") private var hapticsOn = true
     @Environment(ArmyStore.self) private var army: ArmyStore?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(Heirloom.settingKey) private var showsHeirloom = true
     @State private var stage = SculptedStage()
+    @State private var draggingSquare: Square?
+    @State private var dragHoverSquare: Square?
 
     private var game: GameModel { match.game }
     private var flipped: Bool { match.isBoardFlipped }
@@ -97,8 +100,20 @@ struct SculptedBoardView: View {
                     .accessibilityHidden(true)
                 Color.clear
                     .contentShape(Rectangle())
-                    .gesture(SpatialTapGesture().onEnded { value in tap(at: value.location) })
+                    .gesture(
+                        DragGesture(minimumDistance: 0)
+                            .onChanged { value in handleDragChanged(value) }
+                            .onEnded { value in handleDragEnded(value) }
+                    )
                     .accessibilityHidden(true)
+                if let hover = dragHoverSquare, game.targets.contains(hover) {
+                    let frame = camera.frame(of: hover, in: size)
+                    RoundedRectangle(cornerRadius: frame.width * 0.14, style: .continuous)
+                        .strokeBorder(theme.hint, lineWidth: max(2, frame.width * 0.06))
+                        .frame(width: frame.width, height: frame.height)
+                        .position(x: frame.midX, y: frame.midY)
+                        .allowsHitTesting(false)
+                }
                 if browsing == nil {
                     squareElements(camera: camera, size: size)
                     // Called once the checking piece has landed, with the red under the king.
@@ -115,13 +130,25 @@ struct SculptedBoardView: View {
                     // A checkmate: the torch on the fallen king (`TorchFinale`), seen through
                     // the camera as it ends up once it has leaned in on him (seated, from above,
                     // it stays put).
-                    if let finale = match.torchFinale {
+                    if !floating, let finale = match.torchFinale {
                         let view = framing.lying ? camera : camera.leaned(toward: SculptedCamera.position(of: finale.king))
-                        TorchFinaleLayer(finale: finale, delay: match.finaleStart,
-                                         unit: view.frame(of: finale.king, in: size).width,
-                                         project: { point in
-                                             view.screenPoint(SIMD3(Float(point.x) - 4, 0, 4 - Float(point.y)), in: size)
-                                         }, skip: { [match] in match.skipFinale() })
+                        let kingPos = SculptedCamera.position(of: finale.king)
+                        let dynamicLean = !framing.lying && !reduceMotion && match.endingIsLive
+                        TorchFinaleLayer(
+                            finale: finale,
+                            delay: match.finaleStart,
+                            unit: view.frame(of: finale.king, in: size).width,
+                            project: { point in
+                                view.screenPoint(SIMD3(Float(point.x) - 4, 0, 4 - Float(point.y)), in: size)
+                            },
+                            projectAt: dynamicLean ? { point, time in
+                                let leanFrac = Float(min(max((0.8 + time) / 1.6, 0), 1))
+                                let u = leanFrac * leanFrac * (3 - 2 * leanFrac)
+                                let cam = camera.leaned(toward: kingPos, amount: u)
+                                return cam.screenPoint(SIMD3(Float(point.x) - 4, 0, 4 - Float(point.y)), in: size)
+                            } : nil,
+                            skip: { [match] in match.skipFinale() }
+                        )
                         .id(match.gameNumber)
                         .frame(width: size.width, height: size.height)
                         .transition(.opacity)
@@ -225,6 +252,42 @@ struct SculptedBoardView: View {
         }
         guard let square = stage.scene(for: look).square(at: point) else { return }
         withAnimation(.snappy(duration: 0.22)) { match.tap(square) }
+    }
+
+    private func handleDragChanged(_ value: DragGesture.Value) {
+        guard browsing == nil, !match.isOver, game.pendingPromotion == nil else { return }
+        let scene = stage.scene(for: look)
+        if draggingSquare == nil {
+            guard hypot(value.translation.width, value.translation.height) >= 10 else { return }
+            guard let start = scene.square(at: value.startLocation),
+                  let piece = game.piece(at: start),
+                  piece.color == game.sideToMove,
+                  game.humanColors.contains(piece.color) else { return }
+            draggingSquare = start
+            if game.selected != start {
+                match.tap(start)
+            }
+        }
+        if let active = draggingSquare {
+            scene.updateDrag(pieceAt: active, to: value.location)
+            dragHoverSquare = scene.square(at: value.location)
+        }
+    }
+
+    private func handleDragEnded(_ value: DragGesture.Value) {
+        let scene = stage.scene(for: look)
+        guard let active = draggingSquare else {
+            tap(at: value.location)
+            return
+        }
+        draggingSquare = nil
+        dragHoverSquare = nil
+        if let drop = scene.square(at: value.location), game.targets.contains(drop) {
+            scene.endDrag(pieceAt: active, committed: true)
+            withAnimation(.snappy(duration: 0.22)) { match.tap(drop) }
+        } else {
+            scene.endDrag(pieceAt: active, committed: false)
+        }
     }
 
     // MARK: VoiceOver

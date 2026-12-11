@@ -168,6 +168,8 @@ final class SculptedBoardScene {
     private let rig = SCNNode()
     private let piecesNode = SCNNode()
     private let marksNode = SCNNode()
+    private let staticMarksNode = SCNNode()
+    private let selectionMarksNode = SCNNode()
     private let labelsNode = SCNNode()
     /// All there is around the squares: the glass frame, the fine line inside it, and the
     /// board's shadows on whatever is behind the view. A floating board has none of it.
@@ -228,6 +230,10 @@ final class SculptedBoardScene {
     private var checkShowsAt: Date?
     /// When the red under a mated king gives way to the finale's glow.
     private var checkFadesAt: Date?
+    /// Key representing static marks (lastMove, hints, check, coach marks/arrows) so selection taps
+    /// only touch `selectionMarksNode` instead of restarting breathing rings.
+    private var staticMarksKey: String?
+    private var lastShiveredCheckMove: LastMove?
 
     private var nodes: [Int: PieceNode] = [:]
     private var state: SculptedBoardState?
@@ -260,6 +266,8 @@ final class SculptedBoardScene {
         buildCamera()
         buildLights()
         buildBoard()
+        marksNode.addChildNode(staticMarksNode)
+        marksNode.addChildNode(selectionMarksNode)
         for node in [piecesNode, marksNode, labelsNode, effectsNode] {
             scene.rootNode.addChildNode(node)
         }
@@ -339,6 +347,57 @@ final class SculptedBoardScene {
             return placed.square
         }
         return camera.square(at: point, in: size)
+    }
+
+    /// Intersects a screen-space view point with the `y = 0` board plane for live piece dragging.
+    func boardPoint(at point: CGPoint) -> SIMD3<Float>? {
+        let near = SIMD3<Float>(view.unprojectPoint(SCNVector3(Float(point.x), Float(point.y), 0)))
+        let far = SIMD3<Float>(view.unprojectPoint(SCNVector3(Float(point.x), Float(point.y), 1)))
+        let dir = far - near
+        guard abs(dir.y) > 0.0001 else { return nil }
+        let t = -near.y / dir.y
+        guard t > 0 else { return nil }
+        let hit = near + dir * t
+        return SIMD3<Float>(min(max(hit.x, -4.4), 4.4), 0, min(max(hit.z, -4.4), 4.4))
+    }
+
+    /// Moves a piece live under the user's finger while dragging across the 3D board.
+    func updateDrag(pieceAt square: Square, to viewPoint: CGPoint) {
+        guard let placed = state?.pieces.first(where: { $0.square == square }),
+              let node = nodes[placed.id],
+              let hit = boardPoint(at: viewPoint) else { return }
+        node.root.removeAction(forKey: "pose")
+        node.root.removeAction(forKey: "travel")
+        node.root.simdPosition = hit
+        let y: Float = Self.travelLift + (node.flat ? 0.10 : 0.18)
+        node.model.simdTransform = Self.pose(y: y, axis: SIMD3(1, 0, 0), angle: 0, scale: 1, yaw: node.rest)
+        if node.flat, let shadow = node.model.childNode(withName: SculptedFlatSet.shadowName, recursively: false) {
+            shadow.simdPosition.y = SculptedFlatSet.shadowRestY - y
+            shadow.opacity = 0.42
+        }
+        node.contact.opacity = 0.38
+        boostFrameRate(for: 0.2)
+    }
+
+    /// Ends a live drag: leaves position in place when committed so `animateMove` glides straight
+    /// into the destination, or springs cleanly home when dropped off-target.
+    func endDrag(pieceAt square: Square, committed: Bool) {
+        guard let placed = state?.pieces.first(where: { $0.square == square }),
+              let node = nodes[placed.id] else { return }
+        if committed {
+            node.root.removeAction(forKey: "pose")
+            return
+        }
+        let home = SculptedCamera.position(of: square)
+        let start = node.root.simdPosition
+        let duration = 0.14
+        let back = SCNAction.customAction(duration: duration) { root, elapsed in
+            let u = Ease.slowEnd(Float(Double(elapsed) / duration))
+            root.simdPosition = start + (home - start) * u
+        }
+        node.root.runAction(.sequence([back, .run { $0.simdPosition = home }]), forKey: "travel")
+        settle(node, lifted: node.lifted)
+        boostFrameRate(for: duration + 0.05)
     }
 
     /// The picture as it is now, for tests and screenshots.
@@ -769,6 +828,10 @@ final class SculptedBoardScene {
             isCapture($0, in: new, old: old) && ($0.piece.kind == .queen || $0.piece.kind == .rook)
         }
 
+        let isCastle = !bulk && moved.count == 2 && moved.contains { placed in
+            placed.piece.kind == .king && oldByID[placed.id].map { abs(placed.square.fileIndex - $0.square.fileIndex) == 2 } ?? false
+        }
+
         for placed in moved {
             guard let node = nodes[placed.id], let before = oldByID[placed.id] else { continue }
             let capturing = placed.id == lead?.id && removed.contains { isCapture($0, in: new, old: old) }
@@ -776,6 +839,11 @@ final class SculptedBoardScene {
                 from: before.square, to: placed.square, knight: placed.piece.kind == .knight,
                 capturing: capturing, lifted: node.lifted, dramatic: capturing && bigCapture
             )
+            let isCastlingRook = isCastle && placed.piece.kind == .rook
+            if isCastlingRook, !UIAccessibility.isReduceMotionEnabled {
+                timing.hop = 0.32
+            }
+            let delay = isCastlingRook && !UIAccessibility.isReduceMotionEnabled ? 0.12 : 0
             let promoting = placed.id == promotion?.pawnID
             // A pawn about to turn into its new piece doesn't rock as it lands.
             if promoting { timing.wobble = 0 }
@@ -786,7 +854,8 @@ final class SculptedBoardScene {
             node.piece = placed.piece
             node.lifted = false
             animateMove(node, to: placed.square, timing: timing,
-                        dust: bulk ? 0 : (capturing ? (bigCapture ? 1.6 : 1.2) : 1))
+                        dust: bulk ? 0 : (capturing ? (bigCapture ? 1.6 : 1.2) : 1),
+                        delay: delay)
             if promoting, let successor = promotion?.successor {
                 nodes[placed.id] = nil
                 vanish(node, after: timing.touchdown, duration: 0.14, key: "promotion")
@@ -912,7 +981,7 @@ final class SculptedBoardScene {
         var flight: Double { touchdown }
     }
 
-    private func animateMove(_ node: PieceNode, to square: Square, timing: MoveTiming, dust: Float = 1) {
+    private func animateMove(_ node: PieceNode, to square: Square, timing: MoveTiming, dust: Float = 1, delay: Double = 0) {
         let start = node.root.simdPosition
         let end = SculptedCamera.position(of: square)
         let startY = node.model.simdPosition.y
@@ -923,6 +992,8 @@ final class SculptedBoardScene {
         let axis = local(simd_cross(SculptedCamera.up, direction), in: node)
         let yaw = node.rest
         let model = node.model
+        let isFlatPiece = node.flat
+        let flatShadow = isFlatPiece ? model.childNode(withName: SculptedFlatSet.shadowName, recursively: false) : nil
         let lift = Self.travelLift
         let t = timing
         // A king that began to stand up this very moment keeps rising as it is carried home.
@@ -932,17 +1003,14 @@ final class SculptedBoardScene {
 
         let peak = lift + t.hop
         let flight = t.flight
-        // One unbroken movement, like a hand carrying the piece: it starts to rise before it starts
-        // across, never stops at the top, and is coming down as it arrives. Across, it eases in and
-        // out (smootherstep); up, it follows a soft arch, or for a big capture peaks late and slams.
-        // The way across runs on its own ("travel"), apart from the lift and lean ("pose"): a
-        // selection change mid-flight (a move held for its ✓ lifts the piece at once) replaces
-        // the pose, and must never leave the piece stranded on the square it came from.
         let travel = SCNAction.customAction(duration: flight) { root, elapsed in
             let u = Float(min(Double(elapsed) / max(flight, 0.001), 1))
             root.simdPosition = start + offset * Ease.smoother(u)
         }
-        node.root.runAction(.sequence([travel, .run { $0.simdPosition = end }]), forKey: "travel")
+        let travelSeq = SCNAction.sequence(
+            (delay > 0 ? [.wait(duration: delay)] : []) + [travel, .run { $0.simdPosition = end }]
+        )
+        node.root.runAction(travelSeq, forKey: "travel")
         let action = SCNAction.customAction(duration: t.total) { _, elapsed in
             let time = Double(elapsed)
             var y: Float = 0
@@ -951,24 +1019,32 @@ final class SculptedBoardScene {
                 let u = Float(time / flight)
                 let arch = t.slam ? sin(.pi * pow(u, 1.6)) : pow(max(0, sin(.pi * u)), 1.3)
                 y = startY * (1 - Ease.smooth(u)) + peak * arch
-                tilt = t.lean * sin(.pi * u)
-            } else {
+                tilt = isFlatPiece ? 0 : t.lean * sin(.pi * u)
+            } else if !isFlatPiece {
                 let u = Float((time - flight) / max(t.wobble, 0.001))
                 tilt = 2.2 * .pi / 180 * exp(-4 * u) * sin(3 * .pi * u)
             }
             let pose = Self.pose(y: y, axis: axis, angle: tilt, scale: 1, yaw: yaw)
             model.simdTransform = lie.map { $0.lean(at: time, within: riseTime) * pose } ?? pose
+            if let flatShadow {
+                flatShadow.simdPosition.y = SculptedFlatSet.shadowRestY - y
+                flatShadow.opacity = CGFloat(max(0.45, 1.0 - y * 1.4))
+            }
         }
-        node.root.runAction(action, forKey: "pose")
-        node.contact.runAction(.sequence([
-            .fadeOpacity(to: 0.45, duration: flight * 0.35),
-            .wait(duration: flight * 0.25),
-            .fadeOpacity(to: 1, duration: flight * 0.4),
-        ]), forKey: "contact")
-        boostFrameRate(for: t.total)
+        let poseSeq = delay > 0 ? SCNAction.sequence([.wait(duration: delay), action]) : action
+        node.root.runAction(poseSeq, forKey: "pose")
+        let contactSeq = SCNAction.sequence(
+            (delay > 0 ? [.wait(duration: delay)] : []) + [
+                .fadeOpacity(to: 0.45, duration: flight * 0.35),
+                .wait(duration: flight * 0.25),
+                .fadeOpacity(to: 1, duration: flight * 0.4),
+            ]
+        )
+        node.contact.runAction(contactSeq, forKey: "contact")
+        boostFrameRate(for: delay + t.total)
         if dust > 0 {
             // A soft puff of dust as it touches down.
-            DispatchQueue.main.asyncAfter(deadline: .now() + t.touchdown) { [weak self] in
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay + t.touchdown) { [weak self] in
                 self?.puff(at: end, strength: dust, radius: node.baseRadius)
             }
         }
@@ -1283,6 +1359,7 @@ final class SculptedBoardScene {
         let resting = camera
         let pose = Self.leaned(resting, toward: point)
         let duration = 1.6 * Self.motionScale
+        boostFrameRate(for: duration)
         let lean = SCNAction.customAction(duration: duration) { node, elapsed in
             let u = Ease.smooth(Float(Double(elapsed) / duration))
             node.simdPosition = resting.eye + (pose.eye - resting.eye) * u
@@ -1301,7 +1378,8 @@ final class SculptedBoardScene {
     }
 
     /// The taken piece tips away from the attacker about the far edge of its foot,
-    /// slides a little and shrinks to nothing before the attacker lands.
+    /// slides a little and shrinks to nothing before the attacker lands. Flat cut-outs slide
+    /// away cleanly in-plane instead of clipping through the board.
     private func topple(_ node: PieceNode, awayFrom origin: SIMD3<Float>, timing: MoveTiming) {
         let offset = node.root.simdPosition - origin
         let flat = SIMD3<Float>(offset.x, 0, offset.z)
@@ -1311,24 +1389,36 @@ final class SculptedBoardScene {
         let pivot = direction * node.baseRadius
         let yaw = node.rest
         let model = node.model
+        let isFlatPiece = node.flat
         let start = timing.lift + timing.travel * 0.12
         let tip = max(timing.travel * 0.55, 0.16)
         let shrinkFrom = timing.travel * 0.3
         let shrink = max(timing.travel * 0.55, 0.16)
         let total = max(tip, shrinkFrom + shrink)
+        boostFrameRate(for: start + total)
 
         let fall = SCNAction.customAction(duration: total) { _, elapsed in
             let time = Double(elapsed)
             let u = Ease.slowStart(Float(min(time / tip, 1)))
-            let angle = 70 * .pi / 180 * u
-            let slide = 0.12 * u
             let s = 1 - Ease.smooth(Float(min(max((time - shrinkFrom) / shrink, 0), 1)))
-            let turn = simd_quatf(angle: angle, axis: axis)
-            var transform = matrix_identity_float4x4
-            transform = Self.translation(pivot) * simd_float4x4(turn) * Self.translation(-pivot)
-            transform = transform * Self.translation(direction * slide)
-            transform = transform * Self.scale(max(s, 0.0001)) * yaw
-            model.simdTransform = transform
+            if isFlatPiece {
+                let slide = 0.24 * u
+                let spin = 0.32 * u
+                var transform = Self.translation(direction * slide)
+                transform = transform * simd_float4x4(simd_quatf(angle: spin, axis: SculptedCamera.up))
+                transform = transform * Self.scale(max(0.55 + 0.45 * s, 0.0001)) * yaw
+                model.simdTransform = transform
+                model.opacity = CGFloat(s)
+            } else {
+                let angle = 70 * .pi / 180 * u
+                let slide = 0.12 * u
+                let turn = simd_quatf(angle: angle, axis: axis)
+                var transform = matrix_identity_float4x4
+                transform = Self.translation(pivot) * simd_float4x4(turn) * Self.translation(-pivot)
+                transform = transform * Self.translation(direction * slide)
+                transform = transform * Self.scale(max(s, 0.0001)) * yaw
+                model.simdTransform = transform
+            }
         }
         node.root.runAction(.sequence([.wait(duration: start), fall, .removeFromParentNode()]), forKey: "pose")
         node.contact.runAction(.sequence([.wait(duration: start), .fadeOut(duration: tip * 0.8)]))
@@ -1375,11 +1465,18 @@ final class SculptedBoardScene {
         let to = lifted ? Self.selectionLift : 0
         let model = node.model
         let yaw = node.rest
+        let isFlatPiece = node.flat
+        let flatShadow = isFlatPiece ? model.childNode(withName: SculptedFlatSet.shadowName, recursively: false) : nil
         let duration = lifted ? 0.14 : 0.12
         let action = SCNAction.customAction(duration: duration) { _, elapsed in
             let u = Float(Double(elapsed) / duration)
             let e = lifted ? Ease.slowEnd(u) : Ease.smooth(u)
-            model.simdTransform = Self.pose(y: from + (to - from) * e, axis: SIMD3(1, 0, 0), angle: 0, scale: 1, yaw: yaw)
+            let y = from + (to - from) * e
+            model.simdTransform = Self.pose(y: y, axis: SIMD3(1, 0, 0), angle: 0, scale: 1, yaw: yaw)
+            if let flatShadow {
+                flatShadow.simdPosition.y = SculptedFlatSet.shadowRestY - y
+                flatShadow.opacity = CGFloat(max(0.45, 1.0 - y * 1.4))
+            }
         }
         if lifted, !UIAccessibility.isReduceMotionEnabled {
             // A held piece hovers, bobbing gently, until it is played or let go.
@@ -1387,6 +1484,10 @@ final class SculptedBoardScene {
             let bob = SCNAction.customAction(duration: period) { _, elapsed in
                 let y = to + 0.022 * sin(Float(Double(elapsed) / period) * 2 * .pi)
                 model.simdTransform = Self.pose(y: y, axis: SIMD3(1, 0, 0), angle: 0, scale: 1, yaw: yaw)
+                if let flatShadow {
+                    flatShadow.simdPosition.y = SculptedFlatSet.shadowRestY - y
+                    flatShadow.opacity = CGFloat(max(0.45, 1.0 - y * 1.4))
+                }
             }
             node.root.runAction(.sequence([action, .repeatForever(bob)]), forKey: "pose")
         } else {
@@ -1397,6 +1498,10 @@ final class SculptedBoardScene {
 
     private func setPose(_ node: PieceNode, y: Float, scale: Float = 1) {
         node.model.simdTransform = Self.pose(y: y, axis: SIMD3(1, 0, 0), angle: 0, scale: scale, yaw: node.rest)
+        if node.flat, let flatShadow = node.model.childNode(withName: SculptedFlatSet.shadowName, recursively: false) {
+            flatShadow.simdPosition.y = SculptedFlatSet.shadowRestY - y
+            flatShadow.opacity = CGFloat(max(0.45, 1.0 - y * 1.4))
+        }
     }
 
     /// A direction on the board turned into the piece's own frame.
@@ -1546,84 +1651,115 @@ final class SculptedBoardScene {
     // MARK: Marks on the stone
 
     private func updateMarks(_ new: SculptedBoardState) {
-        marksNode.childNodes.forEach { $0.removeFromParentNode() }
-        let occupied = Set(new.pieces.map(\.square))
-        if let last = new.lastMove {
-            for square in [last.from, last.to] {
-                addMark(lastMoveMark, at: square, height: 0.0015)
-            }
-        }
-        // The coach's best move in a spotlight: every other square dims (under the pieces,
-        // the selection and the move marks), its two squares glow and the target breathes.
         let best = new.hints.first(where: \.isBest)
-        let spotlightKey = best.map { "\($0.from)\($0.to)" }
-        let spotlightIsNew = spotlightKey != shownSpotlight
-        shownSpotlight = spotlightKey
-        if let best {
-            for index in 0..<64 {
-                guard let square = Square(rawValue: index), square != best.from, square != best.to else { continue }
-                addMark(spotlightDimMark, at: square, height: 0.0016, fade: spotlightIsNew, fadeTime: 0.35)
-            }
-            addMark(spotlightGlowMark, at: best.from, height: 0.00165, fade: spotlightIsNew, fadeTime: 0.35)
-            addMark(spotlightGlowMark, at: best.to, height: 0.00165, fade: spotlightIsNew, fadeTime: 0.35)
-            // Over the move marks, so the best capture's ring wins over the plain capture corners.
-            let ring = addMark(spotlightRingMark, at: best.to, height: 0.0025, order: 16)
-            if !UIAccessibility.isReduceMotionEnabled {
-                ring.runAction(.repeatForever(.sequence([
-                    .fadeOpacity(to: 0.55, duration: 0.9),
-                    .fadeOpacity(to: 1, duration: 0.9),
-                ])))
-            }
-        }
-        updateHintHalo(new)
-        if let selected = new.selected {
-            addMark(selectedMark, at: selected, height: 0.0017)
-        }
-        if let king = new.checkedKing {
-            // A new check shows as the checking piece lands.
-            let shows = max(checkShowsAt?.timeIntervalSinceNow ?? 0, 0)
-            // Once the game is decided, it gives way to the finale's glow as the king goes over.
-            let fades: TimeInterval? = new.finale == nil ? nil : (checkFadesAt?.timeIntervalSinceNow ?? 0)
-            if fades.map({ $0 > shows }) ?? true {
-                let glow = addMark(checkMark, at: king, height: 0.0019)
-                // A crisp red ring around the square, so the check reads at a glance.
-                let ring = addMark(checkRingMark, at: king, height: 0.0021)
-                let marks: [(node: SCNNode, low: CGFloat, beat: TimeInterval)] = [(glow, 0.35, 0.42), (ring, 0.55, 0.7)]
-                for mark in marks {
-                    var steps: [SCNAction] = []
-                    if shows > 0 {
-                        mark.node.opacity = 0
-                        steps.append(.wait(duration: shows))
-                        steps.append(.fadeIn(duration: 0.14))
-                    }
-                    if let fades {
-                        steps.append(.wait(duration: max(fades - shows - (shows > 0 ? 0.14 : 0), 0)))
-                        steps.append(.fadeOut(duration: 0.5))
-                    } else if !UIAccessibility.isReduceMotionEnabled {
-                        // The square under a king in check throbs.
-                        steps.append(.repeatForever(.sequence([
-                            .fadeOpacity(to: mark.low, duration: mark.beat),
-                            .fadeOpacity(to: 1, duration: mark.beat),
-                        ])))
-                    }
-                    if !steps.isEmpty {
-                        mark.node.runAction(.sequence(steps))
-                    }
+        let newStaticKey = [
+            new.lastMove.map { "\($0.from)\($0.to)" } ?? "-",
+            new.checkedKing.map { "\($0)" } ?? "-",
+            new.hints.map { "\($0.from)\($0.to)\($0.isBest ? "!" : "")" }.sorted().joined(),
+            new.coachMarks.map { "\($0.square)\($0.color)" }.sorted().joined(),
+            new.coachArrows.map { "\($0.from)\($0.to)\($0.color)\($0.dashed)\($0.analysis)\($0.best)" }.sorted().joined(),
+            new.finale == nil ? "live" : "end",
+            new.framing.lying ? "flat" : "stand",
+        ].joined(separator: "|")
+
+        if newStaticKey != staticMarksKey {
+            staticMarksKey = newStaticKey
+            staticMarksNode.childNodes.forEach { $0.removeFromParentNode() }
+            if let last = new.lastMove {
+                for square in [last.from, last.to] {
+                    addMark(lastMoveMark, at: square, height: 0.0015, to: staticMarksNode)
                 }
             }
+            let spotlightKey = best.map { "\($0.from)\($0.to)" }
+            let spotlightIsNew = spotlightKey != shownSpotlight
+            shownSpotlight = spotlightKey
+            if let best {
+                for index in 0..<64 {
+                    guard let square = Square(rawValue: index), square != best.from, square != best.to else { continue }
+                    addMark(spotlightDimMark, at: square, height: 0.0016, fade: spotlightIsNew, fadeTime: 0.35, to: staticMarksNode)
+                }
+                addMark(spotlightGlowMark, at: best.from, height: 0.00165, fade: spotlightIsNew, fadeTime: 0.35, to: staticMarksNode)
+                addMark(spotlightGlowMark, at: best.to, height: 0.00165, fade: spotlightIsNew, fadeTime: 0.35, to: staticMarksNode)
+                let ring = addMark(spotlightRingMark, at: best.to, height: 0.0025, order: 16, to: staticMarksNode)
+                if !UIAccessibility.isReduceMotionEnabled {
+                    ring.runAction(.repeatForever(.sequence([
+                        .fadeOpacity(to: 0.55, duration: 0.9),
+                        .fadeOpacity(to: 1, duration: 0.9),
+                    ])))
+                }
+            }
+            if let king = new.checkedKing {
+                let shows = max(checkShowsAt?.timeIntervalSinceNow ?? 0, 0)
+                let fades: TimeInterval? = new.finale == nil ? nil : (checkFadesAt?.timeIntervalSinceNow ?? 0)
+                if fades.map({ $0 > shows }) ?? true {
+                    let glow = addMark(checkMark, at: king, height: 0.0019, to: staticMarksNode)
+                    let ring = addMark(checkRingMark, at: king, height: 0.0021, to: staticMarksNode)
+                    let marks: [(node: SCNNode, low: CGFloat, beat: TimeInterval)] = [(glow, 0.35, 0.42), (ring, 0.55, 0.7)]
+                    for mark in marks {
+                        var steps: [SCNAction] = []
+                        if shows > 0 {
+                            mark.node.opacity = 0
+                            steps.append(.wait(duration: shows))
+                            steps.append(.fadeIn(duration: 0.14))
+                        }
+                        if let fades {
+                            steps.append(.wait(duration: max(fades - shows - (shows > 0 ? 0.14 : 0), 0)))
+                            steps.append(.fadeOut(duration: 0.5))
+                        } else if !UIAccessibility.isReduceMotionEnabled {
+                            steps.append(.repeatForever(.sequence([
+                                .fadeOpacity(to: mark.low, duration: mark.beat),
+                                .fadeOpacity(to: 1, duration: mark.beat),
+                            ])))
+                        }
+                        if !steps.isEmpty {
+                            mark.node.runAction(.sequence(steps))
+                        }
+                    }
+                    if new.finale == nil, !UIAccessibility.isReduceMotionEnabled,
+                       new.lastMove != lastShiveredCheckMove,
+                       let kingPlaced = new.pieces.first(where: { $0.square == king }),
+                       let kingNode = nodes[kingPlaced.id],
+                       new.selected != king {
+                        lastShiveredCheckMove = new.lastMove
+                        let base = SculptedCamera.position(of: king)
+                        let amp: CGFloat = 0.032
+                        let shiver = SCNAction.sequence([
+                            .wait(duration: shows),
+                            .moveBy(x: amp, y: 0, z: 0, duration: 0.04),
+                            .moveBy(x: -amp * 2, y: 0, z: 0, duration: 0.06),
+                            .moveBy(x: amp * 1.6, y: 0, z: 0, duration: 0.06),
+                            .moveBy(x: -amp * 0.6, y: 0, z: 0, duration: 0.05),
+                            .run { $0.simdPosition = base },
+                        ])
+                        kingNode.root.runAction(shiver, forKey: "shiver")
+                    }
+                }
+            } else {
+                lastShiveredCheckMove = nil
+            }
+            addCoachMarks(new)
         }
-        // Where the selected piece can go; the coach's best move gets a halo.
+
+        selectionMarksNode.childNodes.forEach { $0.removeFromParentNode() }
+        let occupied = Set(new.pieces.map(\.square))
+        updateHintHalo(new)
+        if let selected = new.selected {
+            addMark(selectedMark, at: selected, height: 0.0017, to: selectionMarksNode)
+        }
+        let selectedPiece = new.selected.flatMap { sel in new.pieces.first(where: { $0.square == sel })?.piece }
         var hintedTargets: [Square: Bool] = [:]
         if let best, best.from == new.selected {
             hintedTargets[best.to] = true
         }
         for target in new.targets {
-            let kind = TargetKind(capture: occupied.contains(target), hint: hintedTargets[target])
+            let isEnPassant = selectedPiece?.kind == .pawn
+                && new.selected.map { target.fileIndex != $0.fileIndex } ?? false
+                && !occupied.contains(target)
+            let kind = TargetKind(capture: occupied.contains(target) || isEnPassant, hint: hintedTargets[target])
             for (index, layer) in targetLayers(kind).enumerated() {
-                addMark(layer, at: target, height: 0.0023, order: 11 + index, fade: true)
+                addMark(layer, at: target, height: 0.0023, order: 11 + index, fade: true, to: selectionMarksNode)
             }
         }
-        addCoachMarks(new)
     }
 
     // MARK: The coach's squares and arrows
@@ -1640,8 +1776,8 @@ final class SculptedBoardScene {
         for mark in new.coachMarks where seenMarks.insert(mark).inserted {
             let fresh = !shownCoachMarks.contains(mark)
             let layers = coachSquareLayers(mark.color)
-            addMark(layers.fill, at: mark.square, height: 0.0018, fade: fresh, fadeTime: 0.25)
-            addMark(layers.ring, at: mark.square, height: 0.0018, fade: fresh, fadeTime: 0.25)
+            addMark(layers.fill, at: mark.square, height: 0.0018, fade: fresh, fadeTime: 0.25, to: staticMarksNode)
+            addMark(layers.ring, at: mark.square, height: 0.0018, fade: fresh, fadeTime: 0.25, to: staticMarksNode)
         }
         var seenArrows: Set<SculptedCoachArrow> = []
         for arrow in new.coachArrows where seenArrows.insert(arrow).inserted && arrow.from != arrow.to {
@@ -1665,7 +1801,7 @@ final class SculptedBoardScene {
                     } else {
                         node.opacity = part.alpha
                     }
-                    marksNode.addChildNode(node)
+                    staticMarksNode.addChildNode(node)
                 }
             }
         }
@@ -1837,7 +1973,7 @@ final class SculptedBoardScene {
 
     @discardableResult
     private func addMark(_ geometry: SCNGeometry, at square: Square, height: Float, order: Int = 10, fade: Bool = false,
-                         fadeTime: TimeInterval = 0.14) -> SCNNode {
+                         fadeTime: TimeInterval = 0.14, to parent: SCNNode? = nil) -> SCNNode {
         let node = SCNNode(geometry: geometry)
         node.simdPosition = SculptedCamera.position(of: square) + SIMD3(0, height, 0)
         node.simdOrientation = Self.flat
@@ -1847,7 +1983,7 @@ final class SculptedBoardScene {
             node.opacity = 0
             node.runAction(.fadeIn(duration: fadeTime))
         }
-        marksNode.addChildNode(node)
+        (parent ?? staticMarksNode).addChildNode(node)
         return node
     }
 
@@ -1952,6 +2088,7 @@ final class SculptedBoardScene {
             return
         }
         let duration = 0.85
+        boostFrameRate(for: duration)
         let from = flipped ? Float(0) : .pi
         let rig = rig
         let walk = SCNAction.customAction(duration: duration) { node, elapsed in
@@ -2004,6 +2141,7 @@ final class SculptedBoardScene {
             return
         }
         let duration = 0.45
+        boostFrameRate(for: duration)
         let lens = cameraNode.camera
         let move = SCNAction.customAction(duration: duration) { node, elapsed in
             let u = Ease.smooth(Float(Double(elapsed) / duration))
@@ -2158,9 +2296,7 @@ final class SculptedBoardScene {
     /// walnut & warm ivory-maple architectural slab with even studio daylight.
     private func applyWalnutSlab(_ enabled: Bool) {
         if enabled {
-            if look.squares == SculptedLook.gilded.squares {
-                squaresNode?.geometry?.materials = [assets.walnutSquaresMaterial()]
-            }
+            squaresNode?.geometry?.materials = [assets.walnutSquaresMaterial()]
             keyLight?.type = .directional
             keyLight?.intensity = Self.walnutSlabKeyIntensity * (1 - 0.5 * hush)
             keyLight?.color = UIColor(red: 1.0, green: 0.975, blue: 0.935, alpha: 1)

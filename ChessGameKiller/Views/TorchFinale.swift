@@ -11,6 +11,8 @@ import SwiftUI
 struct TorchFinale: Equatable {
     /// Where the mated king stands (and lies).
     let king: Square
+    /// The mated king is the player's own (defeat) rather than an opponent's (victory).
+    let yours: Bool
     /// The line under "Checkmate".
     let line: String
 
@@ -31,6 +33,7 @@ struct TorchFinale: Equatable {
     /// `yours`: the king that fell is the person's own (not in a game where one phone plays both sides).
     init(king: Square, yours: Bool) {
         self.king = king
+        self.yours = yours
         self.line = yours ? "Your king has fallen." : "The king has fallen."
     }
 }
@@ -47,6 +50,8 @@ struct TorchFinaleLayer: View {
     let delay: TimeInterval
     let unit: CGFloat
     let project: (BoardPoint) -> CGPoint
+    /// Optional time-varying projection so the 3D spotlight tracks the leaning camera smoothly.
+    var projectAt: ((BoardPoint, Double) -> CGPoint)? = nil
     /// The person tapped to skip it.
     var skip: () -> Void = {}
     /// Pictures and tests hold the finale still this many seconds in.
@@ -58,11 +63,20 @@ struct TorchFinaleLayer: View {
     @State private var skipped = false
     @State private var finished = false
 
-    private static let ember = Color(hex: 0xFFB45A)
-    private static let emberGlow = Color(hex: 0xFF8A2A)
-    private static let torch = Color(hex: 0xFFB259)
     private static let night = Color(hex: 0x050302)
-    private static let stone = Color(hex: 0xE9D3A4)
+    private static let victoryTorch = Color(hex: 0xF5D076)
+    private static let victoryEmber = Color(hex: 0xF6DF9F)
+    private static let victoryEmberGlow = Color(hex: 0xD4AF37)
+    private static let defeatTorch = Color(hex: 0xFF7B3B)
+    private static let defeatEmber = Color(hex: 0xFFB067)
+    private static let defeatEmberGlow = Color(hex: 0xD93829)
+    private static let victoryStone = Color(hex: 0xF0DFB8)
+    private static let defeatStone = Color(hex: 0xE9D3A4)
+
+    private var ember: Color { finale.yours ? Self.defeatEmber : Self.victoryEmber }
+    private var emberGlow: Color { finale.yours ? Self.defeatEmberGlow : Self.victoryEmberGlow }
+    private var torch: Color { finale.yours ? Self.defeatTorch : Self.victoryTorch }
+    private var stone: Color { finale.yours ? Self.defeatStone : Self.victoryStone }
 
     var body: some View {
         TimelineView(.animation(paused: frozenAt != nil || skipped || finished || scenePhase != .active)) { context in
@@ -130,19 +144,21 @@ struct TorchFinaleLayer: View {
         return 1 + 0.12 * wave
     }
 
-    /// Where the king is on this layer.
-    private var kingPoint: CGPoint {
-        project(BoardPoint(x: CGFloat(finale.king.fileIndex) + 0.5, y: CGFloat(finale.king.rankIndex) + 0.5))
+    /// Where the king is on this layer at `time`.
+    private func kingPoint(at time: TimeInterval) -> CGPoint {
+        let boardPoint = BoardPoint(x: CGFloat(finale.king.fileIndex) + 0.5, y: CGFloat(finale.king.rankIndex) + 0.5)
+        return projectAt?(boardPoint, time) ?? project(boardPoint)
     }
 
     private func draw(in canvas: inout GraphicsContext, size: CGSize, at time: TimeInterval) {
         guard time >= 0 else { return }
-        let king = kingPoint
+        let king = kingPoint(at: time)
         let whole = Path(CGRect(origin: .zero, size: size))
         let dark = Self.ease(time / TorchFinale.darkTime)
         let breath = flicker(at: time)
+        let nightStrength: Double = finale.yours ? 0.93 : 0.88
         // The torch pool, a little wider as it breathes.
-        let pool = unit * 1.55 * CGFloat(breath)
+        let pool = unit * 1.62 * CGFloat(breath)
 
         // 1. Night falls over everything but a pool of light around the king.
         canvas.fill(whole, with: .radialGradient(
@@ -150,19 +166,19 @@ struct TorchFinaleLayer: View {
                 .init(color: Self.night.opacity(0), location: 0),
                 .init(color: Self.night.opacity(0.10 * dark), location: 0.18),
                 .init(color: Self.night.opacity(0.62 * dark), location: 0.42),
-                .init(color: Self.night.opacity(0.90 * dark), location: 1),
+                .init(color: Self.night.opacity(nightStrength * dark), location: 1),
             ]),
             center: king, startRadius: 0, endRadius: max(pool * 3.6, unit * 4)
         ))
 
-        // 2. The torch: warm light on the fallen king, breathing.
+        // 2. The torch: warm champagne-gold on victory, crimson-amber ember light on defeat.
         var light = canvas
         light.blendMode = .plusLighter
         light.fill(whole, with: .radialGradient(
             Gradient(colors: [
-                Self.torch.opacity(0.30 * dark * breath),
-                Self.torch.opacity(0.12 * dark * breath),
-                Self.torch.opacity(0),
+                torch.opacity(0.32 * dark * breath),
+                torch.opacity(0.13 * dark * breath),
+                torch.opacity(0),
             ]),
             center: CGPoint(x: king.x, y: king.y - unit * 0.15), startRadius: 0, endRadius: pool
         ))
@@ -186,8 +202,8 @@ struct TorchFinaleLayer: View {
             let r = max(1.0, unit * (index.isMultiple(of: 3) ? 0.045 : 0.03))
             let halo = CGRect(x: x - r * 2.6, y: y - r * 2.6, width: r * 5.2, height: r * 5.2)
             let core = CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)
-            light.fill(Path(ellipseIn: halo), with: .color(Self.emberGlow.opacity(0.30 * alpha)))
-            light.fill(Path(ellipseIn: core), with: .color(Self.ember.opacity(alpha)))
+            light.fill(Path(ellipseIn: halo), with: .color(emberGlow.opacity(0.30 * alpha)))
+            light.fill(Path(ellipseIn: core), with: .color(ember.opacity(alpha)))
         }
     }
 
@@ -195,17 +211,17 @@ struct TorchFinaleLayer: View {
     /// from the king, so it never covers him.
     private func words(at time: TimeInterval, in size: CGSize) -> some View {
         let shown = Self.easeOut((time - TorchFinale.wordsAt) / 0.6)
-        let kingHigh = kingPoint.y < size.height / 2
+        let kingHigh = kingPoint(at: time).y < size.height / 2
         let y = size.height * (kingHigh ? 0.74 : 0.26)
         return VStack(spacing: max(4, unit * 0.12)) {
             Text("Checkmate")
                 .textCase(.uppercase)
                 .font(.custom(CastleStyle.titleFont, size: max(20, unit * 0.62)))
                 .tracking(max(4, unit * 0.13))
-                .foregroundStyle(Self.stone)
+                .foregroundStyle(stone)
                 // Cut into the stone: a dark lip under the letters, and the torch's warmth on them.
                 .shadow(color: Color(hex: 0x2A1C0C), radius: 0, y: 2)
-                .shadow(color: Self.torch.opacity(0.45), radius: 14)
+                .shadow(color: torch.opacity(0.45), radius: 14)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
             Text(finale.line)

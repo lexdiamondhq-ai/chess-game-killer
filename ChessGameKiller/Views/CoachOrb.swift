@@ -107,14 +107,25 @@ struct CoachOrb: View {
         }
     }
 
+    @State private var heldAt: Date?
+
     // MARK: Opening and closing
 
-    /// A tap opens the panel. A hold goes straight to Talk it through on the player's turn, and
-    /// opens the panel like a tap any other time. The hold is tried first, so a tap waits for it to fail.
+    /// A tap opens the panel immediately on release. A hold goes straight to Talk it through
+    /// on the player's turn, without delaying quick taps.
     private var orbGesture: some Gesture {
-        LongPressGesture(minimumDuration: 0.45)
-            .onEnded { _ in holdToTalk() }
-            .exclusively(before: TapGesture().onEnded { _ in expand() })
+        TapGesture()
+            .onEnded {
+                if let heldAt, Date.now.timeIntervalSince(heldAt) < 1.5 {
+                    self.heldAt = nil
+                    return
+                }
+                expand()
+            }
+            .simultaneously(with: LongPressGesture(minimumDuration: 0.45).onEnded { _ in
+                heldAt = .now
+                holdToTalk()
+            })
     }
 
     private func holdToTalk() {
@@ -306,9 +317,12 @@ private struct OrbFace: View {
                     Text(text).font(.app(size: 22, weight: .heavy))
                 }
             }
+            .id(review.id)
             .foregroundStyle(review.grade.color(on: theme))
             .shadow(color: theme.glows ? review.grade.color(on: theme).opacity(0.9) : .clear, radius: 8)
             .contentTransition(.symbolEffect(.replace))
+            .transition(.scale(scale: 0.65).combined(with: .opacity))
+            .animation(.spring(response: 0.32, dampingFraction: 0.72), value: review.id)
         } else {
             Image(systemName: "sparkles")
                 .font(.system(size: 22, weight: .semibold))
@@ -477,6 +491,7 @@ private struct CoachPanel: View {
     @State private var draftName = ""
     @State private var confirmingResign = false
     @State private var pickingPortrait = false
+    @State private var panelDrag: CGFloat = 0
 
     /// This game's Piece of the Match, once the game is over and counted.
     private var hero: MatchHero? {
@@ -498,8 +513,17 @@ private struct CoachPanel: View {
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 8)
+                    .onChanged { value in
+                        let dy = value.translation.height
+                        panelDrag = dy > 0 ? dy : dy * 0.2
+                    }
                     .onEnded { value in
-                        if value.translation.height > 40 { close() }
+                        if value.translation.height > 44 || value.predictedEndTranslation.height > 110 {
+                            panelDrag = 0
+                            close()
+                        } else {
+                            withAnimation(Motion.drawer) { panelDrag = 0 }
+                        }
                     }
             )
             if match.isOver {
@@ -525,6 +549,8 @@ private struct CoachPanel: View {
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 12)
+        .offset(y: panelDrag)
+        .onDisappear { panelDrag = 0 }
         .animation(.snappy(duration: 0.3), value: match.hints)
         .animation(.snappy(duration: 0.3), value: match.isComputerThinking)
         .onChange(of: memory, initial: true) { _, _ in weighPrizes() }

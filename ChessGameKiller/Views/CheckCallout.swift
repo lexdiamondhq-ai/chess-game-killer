@@ -17,17 +17,36 @@ struct CheckCallout: View {
                 .foregroundStyle(color)
                 .frame(width: 15, height: 15)
                 .background(Circle().fill(ink))
-            Text(mate ? "Checkmate" : "Check")
-                .font(.system(size: 13.5, weight: .bold))
+            Text(mate ? "CHECKMATE" : "CHECK")
+                .font(.system(size: 12.5, weight: .bold))
+                .tracking(0.8)
                 .foregroundStyle(ink)
                 .fixedSize()
         }
         .padding(.leading, 5)
         .padding(.trailing, 10)
         .padding(.vertical, 4)
-        .background(Capsule().fill(color))
-        .overlay(Capsule().strokeBorder(.white.opacity(0.35), lineWidth: 0.75))
-        .shadow(color: .black.opacity(0.35), radius: 6, y: 2)
+        .background(
+            Capsule().fill(
+                LinearGradient(
+                    colors: [color, color.opacity(0.86)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            )
+        )
+        .overlay(
+            Capsule().strokeBorder(
+                LinearGradient(
+                    colors: [.white.opacity(0.5), .white.opacity(0.14)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                ),
+                lineWidth: 0.75
+            )
+        )
+        .shadow(color: color.opacity(0.32), radius: 8, y: 2)
+        .shadow(color: .black.opacity(0.38), radius: 5, y: 2)
         .accessibilityHidden(true)
     }
 

@@ -918,13 +918,19 @@ struct ContentView: View {
     /// The board, the players and the dock inside the navigation bar, sized to the screen.
     private var gameScreen: some View {
         GeometryReader { screen in
-            if hallOpen, screen.size.width > screen.size.height {
-                // The phone is on its side against the Ashen King or the Cub: his scene.
-                BroadcastView(match: match, theme: theme)
-                    .transition(.opacity)
-            } else {
+            let showBroadcast = hallOpen && screen.size.width > screen.size.height
+            ZStack {
                 uprightGame(screen)
+                    .opacity(showBroadcast ? 0 : 1)
+                    .allowsHitTesting(!showBroadcast)
+                    .accessibilityHidden(showBroadcast)
+                if showBroadcast {
+                    // The phone is on its side against the Ashen King or the Cub: his scene.
+                    BroadcastView(match: match, theme: theme)
+                        .transition(.opacity)
+                }
             }
+            .animation(Motion.scene, value: showBroadcast)
         }
     }
 
