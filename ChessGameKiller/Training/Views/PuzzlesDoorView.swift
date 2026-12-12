@@ -24,26 +24,26 @@ struct PuzzlesDoorView: View {
                          detail: "Three minutes, three strikes. They get harder as you go.",
                          value: puzzles.progress.rushBest > 0 ? "Best \(puzzles.progress.rushBest)" : nil, theme: theme)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(TrainingPressStyle())
             Button { cover = .shield } label: {
                 TrainRow(symbol: "shield.lefthalf.filled", title: "Blunder Shield",
                          detail: "Two moves, and one is a trap. Pick the safe one before the ring runs out. Your own game mistakes come first.",
                          value: puzzles.progress.shieldBest > 0 ? "Best \(puzzles.progress.shieldBest)" : nil, theme: theme)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(TrainingPressStyle())
             Button { open(.cycles, needs: .puzzleCycles) } label: {
                 TrainRow(symbol: "arrow.triangle.2.circlepath", title: "Cycles",
                          detail: "The Woodpecker method: the same puzzles, faster every round, until the patterns are instant.",
                          value: Premium.shared.opens(.puzzleCycles) ? puzzles.cycleStatus : "Premium", theme: theme)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(TrainingPressStyle())
             Button { open(.review, needs: .puzzleReview) } label: {
                 TrainRow(symbol: "clock.arrow.circlepath", title: "Review",
                          detail: "Puzzles you missed come back just before you'd forget them.",
                          value: reviewValue,
                          badge: Premium.shared.opens(.puzzleReview) ? puzzles.reviewsDue : 0, theme: theme)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(TrainingPressStyle())
             Text("Puzzles come from the Lichess database, free for everyone.")
                 .font(.app(.footnote))
                 .foregroundStyle(Color.faintInk)

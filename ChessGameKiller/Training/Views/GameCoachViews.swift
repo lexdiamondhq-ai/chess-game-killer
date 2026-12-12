@@ -260,14 +260,20 @@ struct ThinkWithMeSheet: View {
         .screenScheme(theme)
     }
 
+    /// Red breathes first, then yellow, then green: the order the questions are asked in.
+    private func breathDelay(_ color: TrainingColor) -> Double {
+        switch color {
+        case .red: return 0.3
+        case .yellow: return 0.72
+        default: return 1.14
+        }
+    }
+
     private func light(_ color: TrainingColor, title: String, lines: [String]) -> some View {
         let tint = color.color(on: theme)
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
-                Circle()
-                    .fill(tint)
-                    .frame(width: 14, height: 14)
-                    .shadow(color: theme.glows ? tint : .clear, radius: 6)
+                FiberJewel(color: tint, size: 14, breath: theme.glows ? breathDelay(color) : nil)
                 Text(title)
                     .font(.app(.headline))
             }

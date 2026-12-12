@@ -532,6 +532,7 @@ private struct ThemePicker: View {
     let onPick: (PuzzleTheme) -> Void
 
     @State private var counts: [String: Int] = [:]
+    @Environment(\.dismiss) private var dismiss
     private let columns = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
 
     var body: some View {
@@ -553,6 +554,13 @@ private struct ThemePicker: View {
             .background { TrainingBackdrop(theme: theme) }
             .navigationTitle("Puzzle themes")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                // A way out that keeps the theme already chosen; before, only a swipe down did.
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                        .font(.app(.body, weight: .semibold))
+                }
+            }
         }
         .tint(theme.trainingAccent)
         .screenScheme(theme)
@@ -595,17 +603,12 @@ private struct ThemePicker: View {
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .trainingCard(theme, tint: isSelected ? accent : nil, cornerRadius: 18)
-            .overlay {
-                if isSelected {
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .strokeBorder(accent, lineWidth: 1.5)
-                }
-            }
+            .trainingCard(theme, cornerRadius: 18)
+            .trainingChosen(isSelected, theme: theme, cornerRadius: 18)
             // The glass takes no touches, so the whole tile is named as the target.
             .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(TrainingPressStyle())
         .disabled(counts[option.id] == 0)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }

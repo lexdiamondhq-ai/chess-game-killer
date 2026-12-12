@@ -454,16 +454,11 @@ private struct CycleSetupView: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, 14)
             .padding(.horizontal, 6)
-            .trainingCard(theme, tint: selected ? accent : nil, cornerRadius: 18)
-            .overlay {
-                if selected {
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .strokeBorder(accent, lineWidth: 1.5)
-                }
-            }
+            .trainingCard(theme, cornerRadius: 18)
+            .trainingChosen(selected, theme: theme, cornerRadius: 18)
             .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(TrainingPressStyle())
         .accessibilityLabel("\(option.name): \(option.count) puzzles, \(option.firstCycle) the first time through")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -518,22 +513,94 @@ private extension PuzzleCycleSize {
 private struct CycleIllustration: View {
     let theme: BoardTheme
 
+    @State private var grown: CGFloat = Welcome.isUnderTest ? 1 : 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private static let full: CGFloat = 84
+    private static let width: CGFloat = 26
+    private static let gap: CGFloat = 16
+
+    private func height(_ index: Int) -> CGFloat { Self.full / CGFloat(1 << index) }
+
     var body: some View {
-        let accent = theme.trainingFill
-        HStack(alignment: .bottom, spacing: 14) {
-            ForEach(0..<4, id: \.self) { index in
-                VStack(spacing: 6) {
-                    RoundedRectangle(cornerRadius: 5, style: .continuous)
-                        .fill(accent.opacity(1 - Double(index) * 0.2))
-                        .frame(width: 26, height: 80 / CGFloat(1 << index))
+        let accent: Color = theme.trainingAccent
+        let dark: Bool = theme.screenIsDark
+        VStack(spacing: 6) {
+            HStack(alignment: .bottom, spacing: Self.gap) {
+                ForEach(0..<4, id: \.self) { index in
+                    pillar(index, accent: accent, dark: dark)
+                }
+            }
+            .frame(height: Self.full + 8, alignment: .bottom)
+            .overlay { thread(accent: accent) }
+            // The floor the pillars stand on: a fine gold rule fading at both ends.
+            Capsule()
+                .fill(LinearGradient(colors: [accent.opacity(0), accent.opacity(0.55), accent.opacity(0)],
+                                     startPoint: .leading, endPoint: .trailing))
+                .frame(width: 4 * Self.width + 3 * Self.gap + 36, height: 1)
+            HStack(spacing: Self.gap) {
+                ForEach(0..<4, id: \.self) { index in
                     Text("\(index + 1)")
                         .font(.app(.caption2, weight: .semibold).monospacedDigit())
                         .foregroundStyle(.secondary)
+                        .frame(width: Self.width)
                 }
             }
         }
-        .shadow(color: theme.glows ? accent.opacity(0.5) : .clear, radius: 10)
+        .shadow(color: theme.glows ? accent.opacity(0.4) : .clear, radius: 10)
+        .onAppear {
+            guard grown < 1 else { return }
+            guard !reduceMotion else {
+                grown = 1
+                return
+            }
+            withAnimation(.spring(response: 0.9, dampingFraction: 0.82).delay(0.15)) { grown = 1 }
+        }
         .accessibilityHidden(true)
+    }
+
+    /// One cycle's time as a small gold pillar: lit from above, deeper at its foot, each one
+    /// rising a beat after the last.
+    private func pillar(_ index: Int, accent: Color, dark: Bool) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
+        let stagger: CGFloat = CGFloat(index) * 0.16
+        let rise: CGFloat = min(1, max(0, (grown - stagger) / (1 - 0.48)))
+        let fade: Double = 1 - Double(index) * 0.14
+        return shape
+            .fill(LinearGradient(colors: [accent.opacity(fade), accent.opacity(fade * (dark ? 0.5 : 0.62))],
+                                 startPoint: .top, endPoint: .bottom))
+            .overlay { shape.strokeBorder(Color.white.opacity(dark ? 0.22 : 0.4), lineWidth: 0.6) }
+            .overlay(alignment: .top) {
+                Capsule().fill(Color.white.opacity(0.5)).frame(width: Self.width - 12, height: 1).padding(.top, 2)
+            }
+            .frame(width: Self.width, height: max(2, height(index) * rise))
+    }
+
+    /// A fine thread through the pillars' tops, drawn after they rise: the time falling away.
+    private func thread(accent: Color) -> some View {
+        Canvas { context, size in
+            var path = Path()
+            let total: CGFloat = 4 * Self.width + 3 * Self.gap
+            let left: CGFloat = (size.width - total) / 2
+            for index in 0..<4 {
+                let x: CGFloat = left + CGFloat(index) * (Self.width + Self.gap) + Self.width / 2
+                let y: CGFloat = size.height - height(index) - 7
+                let point = CGPoint(x: x, y: y)
+                if index == 0 {
+                    path.move(to: point)
+                } else {
+                    let before: CGFloat = left + CGFloat(index - 1) * (Self.width + Self.gap) + Self.width / 2
+                    let beforeY: CGFloat = size.height - height(index - 1) - 7
+                    let mid: CGFloat = (before + x) / 2
+                    path.addCurve(to: point, control1: CGPoint(x: mid, y: beforeY), control2: CGPoint(x: mid, y: y))
+                }
+            }
+            let shown: CGFloat = max(0, (grown - 0.55) / 0.45)
+            let drawn = path.trimmedPath(from: 0, to: shown)
+            context.stroke(drawn, with: .color(accent.opacity(0.7)),
+                           style: StrokeStyle(lineWidth: 1, lineCap: .round, dash: [2, 4]))
+        }
+        .allowsHitTesting(false)
     }
 }
 

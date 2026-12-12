@@ -8,6 +8,7 @@ struct CoordinatesView: View {
     @State private var drill: CoordinatesDrill
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("haptics") private var hapticsOn = true
     @AppStorage("sculpted3D") private var sculpted3D = true
     @AppStorage(BoardTilt.storageKey) private var tilt = BoardTilt.tilted
@@ -159,19 +160,41 @@ struct CoordinatesView: View {
                     .accessibilityLabel("\(round.score) found")
             }
             .font(.app(.headline).monospacedDigit())
+            // A found square lifts away, and the one waiting slides up into its place and grows,
+            // as the next one arrives behind it: the eye is led to the new target, never jumped.
             HStack(alignment: .firstTextBaseline, spacing: 14) {
                 Text(round.target.notation)
                     .font(.app(size: 64, weight: .bold).monospacedDigit())
+                    .id(round.target)
+                    .transition(promote)
                 Text(round.upcoming.notation)
                     .font(.app(size: 26, weight: .semibold).monospacedDigit())
                     .foregroundStyle(.secondary)
                     .opacity(0.7)
+                    .id(round.upcoming)
+                    .transition(arrive)
             }
             .lineLimit(1)
             .minimumScaleFactor(0.6)
+            .animation(.snappy(duration: 0.26), value: round.target)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Find \(round.target.notation). Next, \(round.upcoming.notation).")
         }
+    }
+
+    /// The big square: it comes in from where the small one waited, growing, and leaves upward.
+    private var promote: AnyTransition {
+        guard !reduceMotion else { return .opacity }
+        return .asymmetric(
+            insertion: .scale(scale: 0.42, anchor: .trailing).combined(with: .offset(x: 26)).combined(with: .opacity),
+            removal: .offset(y: -22).combined(with: .scale(scale: 0.9)).combined(with: .opacity)
+        )
+    }
+
+    /// The small square: it drifts in from the right as the last one is promoted.
+    private var arrive: AnyTransition {
+        guard !reduceMotion else { return .opacity }
+        return .asymmetric(insertion: .offset(x: 18).combined(with: .opacity), removal: .opacity)
     }
 
     /// After a round: the score, and a new best when it is one.
@@ -256,16 +279,11 @@ struct CoordinatesView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
             .frame(maxWidth: .infinity)
-            .trainingCard(theme, tint: selected ? accent : nil, cornerRadius: 18)
-            .overlay {
-                if selected {
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .strokeBorder(accent, lineWidth: 1.5)
-                }
-            }
+            .trainingCard(theme, cornerRadius: 18)
+            .trainingChosen(selected, theme: theme, cornerRadius: 18)
             .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(TrainingPressStyle())
         .accessibilityLabel("Play as \(side.displayName). \(record)")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }

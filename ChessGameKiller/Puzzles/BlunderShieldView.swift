@@ -134,7 +134,7 @@ struct BlunderShieldView: View {
             }
         } else {
             Spacer()
-            ProgressView()
+            KnightWait(size: 44)
             Spacer()
         }
     }
@@ -301,7 +301,7 @@ private struct ShieldCard: View {
             .overlay(alignment: .topTrailing) { mark }
             .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(TrainingPressStyle())
         .disabled(session.stage != .choosing)
         .opacity(faded ? 0.55 : 1)
         .accessibilityLabel("\(option.san), \(option.words)")

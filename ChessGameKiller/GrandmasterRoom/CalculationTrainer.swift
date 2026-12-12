@@ -168,6 +168,10 @@ struct CalculationView: View {
     /// The answer just given took the streak past the best one (a tie isn't a new best).
     @State private var beatBest = false
     @State private var runner: CalcRunner?
+    /// The blindfold's mist over the board: 0 clear, 1 drawn. It closes before the pieces go
+    /// and lifts after they are back, so they are never seen to blink out or in.
+    @State private var veil: Double = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("sculpted3D") private var sculpted3D = true
     @AppStorage(BoardTilt.storageKey) private var tilt = BoardTilt.tilted
 
@@ -196,7 +200,7 @@ struct CalculationView: View {
                                 .padding(.horizontal, 16)
                             buttons(runner).padding(.horizontal, 16)
                         } else if puzzles.library == nil {
-                            ProgressView("Loading puzzles…").padding(.top, 40)
+                            KnightWaitPage(title: "Loading puzzles…").padding(.top, 40)
                         }
                     }
                     .padding(.bottom, 12)
@@ -241,10 +245,11 @@ struct CalculationView: View {
                     flipped: flipped,
                     hints: runner.hints,
                     selected: runner.from,
-                    onTap: { square in runner.tap(square) },
+                    onTap: { square in tap(square, runner) },
                     framing: framing
                 )
                 .frame(width: width, height: DrillBoard.height3D(side: width, framing: framing))
+                .overlay { BlindfoldVeil(amount: veil, tint: theme.trainingAccent) }
                 HStack(spacing: 8) {
                     turn
                     Spacer(minLength: 0)
@@ -253,11 +258,12 @@ struct CalculationView: View {
                 .frame(width: side)
             }
         } else {
+            // The square tapped first stays lit here too, as it does on the 3D board.
             PositionBoard(draft: runner.draft, theme: theme, flipped: flipped,
-                          hints: runner.hints) { square in
-                runner.tap(square)
-            }
+                          hints: runner.hints, onTap: { square in tap(square, runner) },
+                          selected: runner.from)
             .frame(width: side, height: side)
+            .overlay { BlindfoldVeil(amount: veil, tint: theme.trainingAccent) }
             HStack(spacing: 8) {
                 turn
                 Spacer(minLength: 0)
@@ -273,11 +279,8 @@ struct CalculationView: View {
             GildedSegments(title: "Moves ahead", selection: $depth,
                            options: [(value: 1, label: "Short"), (value: 2, label: "Medium"), (value: 3, label: "Long")],
                            theme: theme)
-            Toggle(isOn: $blindfold) {
-                Label("Blindfold", systemImage: "eye.slash.fill")
-                    .font(.app(.subheadline, weight: .semibold))
-            }
-            .toggleStyle(.button)
+            GildedToggle(title: "Blindfold", symbol: blindfold ? "eye.slash.fill" : "eye.fill",
+                         isOn: $blindfold, theme: theme)
         }
     }
 
@@ -306,10 +309,14 @@ struct CalculationView: View {
     private func buttons(_ runner: CalcRunner) -> some View {
         switch runner.phase {
         case .memorize:
-            Button("I've got it") { withAnimation(.snappy) { runner.memorized() } }
+            Button("I've got it") { blind(runner) }
                 .buttonStyle(TrainingButtonStyle(theme: theme))
+                .disabled(veil > 0)
         case .solving:
-            Button("Show me") { withAnimation(.snappy) { runner.giveUp() } }
+            Button("Show me") {
+                unveil(runner)
+                withAnimation(.snappy) { runner.giveUp() }
+            }
                 .buttonStyle(TrainingButtonStyle(theme: theme, prominent: false))
         case .right, .wrong:
             HStack {
@@ -322,11 +329,67 @@ struct CalculationView: View {
         }
     }
 
+    /// The mist closes over the board, the pieces go under it, and it thins to a clear board.
+    private func blind(_ runner: CalcRunner) {
+        guard !reduceMotion else {
+            withAnimation(.snappy) { runner.memorized() }
+            return
+        }
+        withAnimation(.easeIn(duration: 0.24)) { veil = 1 }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(260))
+            runner.memorized()
+            withAnimation(.easeOut(duration: 0.6)) { veil = 0 }
+        }
+    }
+
+    /// The answer shows the position again: it comes back out of the mist, not in one blink.
+    private func unveil(_ runner: CalcRunner) {
+        guard runner.blindfold, runner.phase == .solving, !reduceMotion else { return }
+        veil = 0.9
+        withAnimation(.easeOut(duration: 0.7)) { veil = 0 }
+    }
+
+    private func tap(_ square: Square, _ runner: CalcRunner) {
+        let wasSolving: Bool = runner.phase == .solving && runner.from != nil
+        if wasSolving { unveil(runner) }
+        runner.tap(square)
+        // Only an answer lifts the mist; picking the first square, or putting it back, does not.
+        if wasSolving, runner.phase == .solving {
+            veil = 0
+        }
+    }
+
     private func restart() {
         guard let library = puzzles.library else { return }
         let made = CalcRunner(library: library, depth: depth, blindfold: blindfold,
                               rating: max(900, puzzles.progress.rating - 200 * (depth - 1)))
         made.next()
         runner = made
+    }
+}
+
+/// The blindfold's mist: a soft-edged haze over the board with a closed eye in gold at its heart.
+/// It only ever shows for a moment, while the pieces leave or come back.
+private struct BlindfoldVeil: View {
+    let amount: Double
+    let tint: Color
+
+    var body: some View {
+        ZStack {
+            Rectangle()
+                .fill(.ultraThinMaterial)
+                .mask {
+                    RadialGradient(colors: [.black, .black.opacity(0.85), .clear],
+                                   center: .center, startRadius: 0, endRadius: 260)
+                }
+            Image(systemName: "eye.slash.fill")
+                .font(.system(size: 30, weight: .semibold))
+                .foregroundStyle(tint)
+                .scaleEffect(0.85 + 0.15 * amount)
+        }
+        .opacity(amount)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }

@@ -143,6 +143,7 @@ struct ChessDNAView: View {
     var body: some View {
         TrainScreen(theme: theme, title: "Your Chess DNA",
                     intro: "\(Coach.current.name) builds this from every game and puzzle you play, and updates it after each one.") {
+            constellation
             styleCard
             TrainSectionTitle(text: "Getting better")
             growthCard
@@ -175,6 +176,53 @@ struct ChessDNAView: View {
     }
 
     static func footnote(_ dna: ChessDNA) -> String { dna.basisNote }
+
+    // MARK: Constellation
+
+    /// The star chart from the card before this page, kept as the page's hero and drawn larger:
+    /// it opens out as the page arrives, and the leak's star breathes. Before, the page dropped
+    /// it for four thin bars, and the player lost the picture they had just tapped.
+    private var constellation: some View {
+        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+        return VStack(spacing: 10) {
+            HStack(alignment: .center) {
+                Text("YOUR CONSTELLATION")
+                    .eyebrow()
+                    .foregroundStyle(Color(hex: 0xE2BE78))
+                Spacer()
+                Text(Self.basis(dna))
+                    .font(.app(.caption2, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(Color(hex: 0xF2E8D6).opacity(0.76))
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4)
+                    .background(Capsule().fill(Color.white.opacity(0.07)))
+                    .overlay { Capsule().strokeBorder(Color(hex: 0xFFF0D2).opacity(0.16), lineWidth: 0.6) }
+            }
+            DNAConstellationRadar(dna: dna, height: 236)
+            if let line = constellationLine {
+                Text(line)
+                    .font(.app(.footnote))
+                    .foregroundStyle(Color(hex: 0xE8DECE).opacity(0.72))
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity)
+        .obsidianHero(shape)
+        .environment(\.colorScheme, .dark)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(constellationLine ?? "Your six areas as a star chart.")
+    }
+
+    /// One line under the chart saying how to read it.
+    private var constellationLine: String? {
+        if let leak = dna.leak {
+            return "Each point is one part of your game. The red star is your leak: \(leak.area.title.lowercased())."
+        }
+        return dna.hasStyle ? "Each point is one part of your game. The further out, the stronger."
+                            : "Each point is one part of your game. It sharpens as \(Coach.current.name) reads more."
+    }
 
     // MARK: Style
 
@@ -253,7 +301,7 @@ struct ChessDNAView: View {
                      title: "\(pick.line.name) · \(pick.playerIsWhite ? "White" : "Black")",
                      detail: pick.reason, theme: theme)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(TrainingPressStyle())
     }
 }
 
@@ -317,6 +365,11 @@ struct DNATraitBar: View {
     let theme: BoardTheme
     let compact: Bool
 
+    /// 0 with the dot resting on the typical player's mark, 1 at the player's own place: the
+    /// bar sweeps out from the middle as the card arrives.
+    @State private var swept: CGFloat = Welcome.isUnderTest ? 1 : 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack {
@@ -352,7 +405,8 @@ struct DNATraitBar: View {
     private var track: some View {
         GeometryReader { geo in
             let width: CGFloat = geo.size.width
-            let value: CGFloat = CGFloat(trait.value ?? 0.5)
+            let own: CGFloat = CGFloat(trait.value ?? 0.5)
+            let value: CGFloat = 0.5 + (own - 0.5) * swept
             let dot: CGFloat = 12
             let x: CGFloat = (width - dot) * value
             ZStack(alignment: .leading) {
@@ -375,6 +429,14 @@ struct DNATraitBar: View {
             .frame(height: dot)
         }
         .frame(height: 12)
+        .onAppear {
+            guard swept < 1 else { return }
+            guard !reduceMotion else {
+                swept = 1
+                return
+            }
+            withAnimation(.spring(response: 0.8, dampingFraction: 0.74).delay(0.35)) { swept = 1 }
+        }
     }
 }
 

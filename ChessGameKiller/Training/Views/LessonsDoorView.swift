@@ -127,10 +127,7 @@ struct HabitCard: View {
                 ForEach(Array(library.course.habit.enumerated()), id: \.offset) { index, light in
                     let color = colors[index % colors.count].color(on: theme)
                     HStack(alignment: .top, spacing: 12) {
-                        Circle()
-                            .fill(color)
-                            .frame(width: 10, height: 10)
-                            .shadow(color: color.opacity(0.55), radius: 5)
+                        FiberJewel(color: color, size: 10, breath: Double(index) * 0.42)
                             .padding(.top, 5)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(light.question)
@@ -142,7 +139,7 @@ struct HabitCard: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
-                    .transition(.opacity)
+                    .transition(.opacity.combined(with: .offset(y: -6)))
                 }
                 if let first = library.lessons.first {
                     Button {
@@ -159,38 +156,23 @@ struct HabitCard: View {
         .environment(\.colorScheme, .dark)
     }
 
+    /// The light rail: the three jewels on their fiber, the habit's name set on the line like an
+    /// engraved plate, and the fiber running on into the dark.
     private var fiberOpticBar: some View {
-        HStack(spacing: 14) {
-            ZStack(alignment: .leading) {
-                Capsule()
-                    .fill(LinearGradient(
-                        colors: [Color(hex: 0xE54D5E).opacity(0.75), Color(hex: 0xF0B94B).opacity(0.85),
-                                 Color(hex: 0x3FC77E).opacity(0.8), Color(hex: 0xE8C684).opacity(0.12)],
-                        startPoint: .leading, endPoint: .trailing
-                    ))
-                    .frame(height: 1.3)
-                HStack(spacing: 24) {
-                    jewelNode(Color(hex: 0xE54D5E))
-                    jewelNode(Color(hex: 0xF0B94B))
-                    jewelNode(Color(hex: 0x3FC77E))
-                    Text("CORE HABIT")
-                        .font(.system(size: 9, weight: .bold))
-                        .tracking(1.6)
-                        .foregroundStyle(Color(hex: 0xE8C684).opacity(0.82))
-                        .padding(.horizontal, 8)
-                        .background(Color(hex: 0x181512))
-                }
-            }
+        HStack(spacing: 10) {
+            TrafficLightRail(theme: theme)
+            Text("CORE HABIT")
+                .font(.system(size: 9, weight: .bold))
+                .tracking(1.6)
+                .foregroundStyle(Color(hex: 0xE8C684).opacity(0.82))
+                .fixedSize()
+            Capsule()
+                .fill(LinearGradient(colors: [Color(hex: 0xE8C684).opacity(0.42), Color(hex: 0xE8C684).opacity(0)],
+                                     startPoint: .leading, endPoint: .trailing))
+                .frame(height: 1)
         }
+        .frame(height: 16)
         .accessibilityHidden(true)
-    }
-
-    private func jewelNode(_ color: Color) -> some View {
-        ZStack {
-            Circle().fill(color.opacity(0.32)).frame(width: 14, height: 14).blur(radius: 2.5)
-            Circle().fill(color).frame(width: 8.5, height: 8.5)
-            Circle().fill(Color.white.opacity(0.75)).frame(width: 2.4, height: 2.4).offset(x: -1.5, y: -1.5)
-        }
     }
 }
 
@@ -448,10 +430,7 @@ struct UnitCard: View {
             Spacer(minLength: 4)
             if hasDrills {
                 Button("Practice") { practice(skill) }
-                    .font(.app(.caption, weight: .bold))
-                    .buttonStyle(.bordered)
-                    .buttonBorderShape(.capsule)
-                    .tint(color)
+                    .buttonStyle(TrainingPillStyle(theme: theme))
             }
         }
         .accessibilityElement(children: .combine)

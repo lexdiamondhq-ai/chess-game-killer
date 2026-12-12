@@ -32,7 +32,7 @@ struct GamesDoorView: View {
                     } label: {
                         ChessDNACard(dna: dna, theme: theme)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(TrainingPressStyle())
                 } else {
                     ChessDNACard(dna: dna, theme: theme, opens: false)
                 }

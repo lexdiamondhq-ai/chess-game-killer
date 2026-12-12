@@ -263,6 +263,111 @@ extension View {
     }
 }
 
+/// The one ring a chosen card wears: a single gold line with a breath of light outside it, drawn
+/// in as the choice lands. Cards used to wear two lines here, the card's own tinted edge and a
+/// second ring over it, which read as a smudged double border.
+private struct TrainingChosenRim: ViewModifier {
+    let chosen: Bool
+    let theme: BoardTheme
+    let cornerRadius: CGFloat
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        let glow: Color = theme.trainingAccent.opacity(chosen ? (theme.screenIsDark ? 0.3 : 0.16) : 0)
+        content
+            .overlay {
+                shape
+                    .strokeBorder(theme.trainingFill, lineWidth: 1.5)
+                    .opacity(chosen ? 1 : 0)
+                    .allowsHitTesting(false)
+            }
+            .shadow(color: glow, radius: 9)
+            .animation(Motion.change, value: chosen)
+    }
+}
+
+extension View {
+    /// Marks a card as the chosen one of its group. Give the card no tint of its own.
+    func trainingChosen(_ chosen: Bool, theme: BoardTheme, cornerRadius: CGFloat = 18) -> some View {
+        modifier(TrainingChosenRim(chosen: chosen, theme: theme, cornerRadius: cornerRadius))
+    }
+}
+
+extension BoardTheme {
+    /// Text on a fill of the training accent: dark on a dark page's bright metal, white on a
+    /// light page's deeper one. Talk it through is a training room and reads its colors here.
+    var onTrainingAccent: Color { screenIsDark ? Color.black.opacity(0.88) : Color.white }
+}
+
+/// A small control under the finger (a round icon, a short pill): it sinks and dims, no tick.
+struct TrainingTapStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.965 : 1)
+            .opacity(configuration.isPressed ? 0.85 : 1)
+            .animation(Motion.press, value: configuration.isPressed)
+    }
+}
+
+/// A training card under the finger: it sinks a touch and dims a hair, then springs back, with a
+/// light tick. For whole cards and rows that open something (doors, rows, the vine, a choice).
+struct TrainingPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        TrainingPressBody(label: configuration.label, pressed: configuration.isPressed)
+    }
+}
+
+private struct TrainingPressBody<Content: View>: View {
+    let label: Content
+    let pressed: Bool
+    @AppStorage("haptics") private var hapticsOn = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let scale: CGFloat = pressed && !reduceMotion ? 0.972 : 1
+        label
+            .scaleEffect(scale)
+            .opacity(pressed ? 0.88 : 1)
+            .animation(Motion.press, value: pressed)
+            .sensoryFeedback(.impact(weight: .light), trigger: pressed) { _, down in down && hapticsOn }
+    }
+}
+
+/// A small pill beside a row ("Practice"): smoked obsidian glass with a fine gold rim and a lit
+/// top edge on the dark looks, champagne enamel on the light ones. It sinks under the finger.
+struct TrainingPillStyle: ButtonStyle {
+    let theme: BoardTheme
+
+    func makeBody(configuration: Configuration) -> some View {
+        let dark: Bool = theme.screenIsDark
+        let pressed: Bool = configuration.isPressed
+        let ink: Color = dark ? Color(hex: 0xF2DCA6) : theme.trainingAccent
+        let top: Color = dark ? Color(hex: 0x24211C) : Color(hex: 0xFBF4E4)
+        let foot: Color = dark ? Color(hex: 0x131210) : Color(hex: 0xF1E6CF)
+        let rim: Color = dark ? Color(hex: 0xE8C684).opacity(0.62) : theme.trainingAccent.opacity(0.5)
+        configuration.label
+            .font(.app(.caption, weight: .bold))
+            .foregroundStyle(ink)
+            .padding(.horizontal, 13)
+            .padding(.vertical, 7)
+            .background { Capsule().fill(LinearGradient(colors: [top, foot], startPoint: .top, endPoint: .bottom)) }
+            .overlay { Capsule().strokeBorder(rim, lineWidth: 0.9) }
+            .overlay(alignment: .top) {
+                Capsule()
+                    .fill(Color.white.opacity(dark ? 0.16 : 0.5))
+                    .frame(height: 0.75)
+                    .padding(.horizontal, 10)
+                    .padding(.top, 1.2)
+                    .allowsHitTesting(false)
+            }
+            .shadow(color: .black.opacity(dark ? 0.35 : 0.1), radius: pressed ? 1 : 3, y: pressed ? 0.5 : 1.5)
+            .scaleEffect(pressed ? 0.95 : 1)
+            .opacity(pressed ? 0.85 : 1)
+            .animation(Motion.press, value: pressed)
+            .contentShape(Capsule())
+    }
+}
+
 /// A big rounded button: the app's gold button, or its clear glass one when not prominent
 /// (a tint fills it instead, for an answer's color). On the older home, the board's accent:
 /// solid on the executive looks, Neon's glowing gradient on Neon.
@@ -460,6 +565,128 @@ struct ProgressRing: View {
                 .rotationEffect(.degrees(-90))
         }
         .animation(.snappy, value: progress)
+    }
+}
+
+/// A fiber-optic jewel: a small cut stone lit from inside, with a soft halo that breathes and a
+/// pin of light on its shoulder. Unlit it is a dim bead on the rail. The Traffic Light's lamps
+/// are these wherever the habit is shown (the Lessons card, Think with me, Talk it through).
+struct FiberJewel: View {
+    let color: Color
+    var size: CGFloat = 8.5
+    var lit = true
+    /// Seconds before this jewel's slow breath begins, so a row of them breathes as a wave.
+    /// nil keeps the halo still.
+    var breath: Double?
+
+    @State private var breathing = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let halo: Double = lit ? (breathing ? 0.5 : 0.26) : 0
+        // The halo grows by scale, never by size: the system moves it without a redraw.
+        let spread: CGFloat = breathing ? 1.22 : 1
+        // The stone's cut: light pooled on its upper shoulder, a deeper foot.
+        let cut = RadialGradient(colors: [Color.white.opacity(0.38), Color.white.opacity(0), Color.black.opacity(0.2)],
+                                 center: UnitPoint(x: 0.36, y: 0.32), startRadius: 0, endRadius: size * 0.62)
+        ZStack {
+            Circle()
+                .fill(color.opacity(halo))
+                .frame(width: size * 1.6, height: size * 1.6)
+                .blur(radius: size * 0.3)
+                .scaleEffect(spread)
+            Circle()
+                .fill(color)
+                .overlay { Circle().fill(cut) }
+                .frame(width: size, height: size)
+                .opacity(lit ? 1 : 0.28)
+                .saturation(lit ? 1 : 0.6)
+            Circle()
+                .fill(Color.white.opacity(lit ? 0.78 : 0.2))
+                .frame(width: size * 0.28, height: size * 0.28)
+                .offset(x: -size * 0.18, y: -size * 0.18)
+        }
+        .frame(width: size, height: size)
+        .scaleEffect(lit ? 1 : 0.86)
+        .onAppear(perform: startBreath)
+        .accessibilityHidden(true)
+    }
+
+    private func startBreath() {
+        guard let breath, !reduceMotion, !Welcome.isUnderTest, !breathing else { return }
+        withAnimation(.easeInOut(duration: 1.9).repeatForever(autoreverses: true).delay(breath)) {
+            breathing = true
+        }
+    }
+}
+
+/// The Traffic Light as a rail of light: three jewels on a fine fiber that wake red, then yellow,
+/// then green as the card arrives, a gleam running down the fiber with them, and then breathe in
+/// the same order. Still, and fully lit, with Reduce Motion.
+struct TrafficLightRail: View {
+    let theme: BoardTheme
+    var size: CGFloat = 8.5
+    var spacing: CGFloat = 24
+    /// The bright set, for a card that is always dark.
+    var bright = true
+
+    @State private var woke: Int = Welcome.isUnderTest ? 3 : 0
+    @State private var gleam: CGFloat = Welcome.isUnderTest ? 1 : 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var colors: [Color] {
+        [TrainingColor.red, .yellow, .green].map { bright ? $0.boardColor(on: theme) : $0.color(on: theme) }
+    }
+
+    var body: some View {
+        let tints: [Color] = colors
+        let fiber = LinearGradient(colors: [tints[0].opacity(0.75), tints[1].opacity(0.85), tints[2].opacity(0.8)],
+                                   startPoint: .leading, endPoint: .trailing)
+        HStack(spacing: spacing) {
+            ForEach(0..<3, id: \.self) { index in
+                FiberJewel(color: tints[index], size: size, lit: woke > index, breath: 1.2 + Double(index) * 0.42)
+            }
+        }
+        .background {
+            Capsule()
+                .fill(fiber)
+                .frame(height: 1.3)
+                .opacity(0.35 + 0.65 * Double(woke) / 3)
+                .overlay { gleamMark }
+        }
+        .task { await wake() }
+        .accessibilityHidden(true)
+    }
+
+    /// A short bright bead that runs the fiber once, just ahead of the waking jewels.
+    private var gleamMark: some View {
+        GeometryReader { box in
+            let run: CGFloat = box.size.width
+            Capsule()
+                .fill(LinearGradient(colors: [.white.opacity(0), .white.opacity(0.9), .white.opacity(0)],
+                                     startPoint: .leading, endPoint: .trailing))
+                .frame(width: 18, height: 1.6)
+                .offset(x: -9 + run * gleam, y: (box.size.height - 1.6) / 2)
+                .opacity(gleam > 0 && gleam < 1 ? 1 : 0)
+        }
+        .allowsHitTesting(false)
+    }
+
+    private func wake() async {
+        guard woke < 3 else { return }
+        guard !reduceMotion else {
+            woke = 3
+            return
+        }
+        try? await Task.sleep(for: .milliseconds(260))
+        withAnimation(.easeInOut(duration: 0.85)) { gleam = 1 }
+        for index in 1...3 {
+            guard !Task.isCancelled else { break }
+            withAnimation(Motion.hero) { woke = index }
+            try? await Task.sleep(for: .milliseconds(270))
+        }
+        // Left the screen mid-wake: next time it is simply lit.
+        if woke < 3 { woke = 3 }
     }
 }
 

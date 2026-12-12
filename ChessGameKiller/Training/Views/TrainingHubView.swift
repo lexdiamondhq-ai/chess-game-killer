@@ -210,7 +210,7 @@ struct TrainingHubView: View {
                 NavigationLink(value: door) {
                     DoorTile(door: door, status: status(of: door), badge: badge(of: door), theme: theme)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(TrainingPressStyle())
             }
         }
     }
