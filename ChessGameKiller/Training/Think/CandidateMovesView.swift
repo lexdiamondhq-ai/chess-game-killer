@@ -338,11 +338,14 @@ private struct CandidateVerdictCard: View {
                     .font(.app(.headline))
                 Spacer()
                 TrainingChip(text: "+\(report.points)", symbol: "star.fill", color: theme.trainingAccent)
+                    .homeRise(report.rows.count + 2)
                     .accessibilityLabel("\(report.points) \(report.points == 1 ? "point" : "points")")
             }
             VStack(spacing: 10) {
-                ForEach(report.rows) { row in
+                // The verdict is read out a line at a time: winner first, then the rest.
+                ForEach(Array(report.rows.enumerated()), id: \.element.id) { index, row in
                     VerdictRow(row: row, theme: theme)
+                        .homeRise(index + 1)
                 }
             }
             Text(scoring)

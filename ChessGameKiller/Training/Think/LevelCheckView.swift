@@ -289,16 +289,19 @@ private struct LevelBandScale: View {
     let band: LevelBand
     let theme: BoardTheme
 
+    /// How far the light has climbed: one step per band, up to the player's own.
+    @State private var reached: Int = Welcome.isUnderTest ? LevelBand.expert.rawValue : -1
+    @State private var landed: Bool = Welcome.isUnderTest
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         VStack(spacing: 6) {
             HStack(spacing: 4) {
                 ForEach(LevelBand.allCases) { item in
-                    Capsule()
-                        .fill(item == band ? theme.trainingFill
-                              : Polish.track(dark: theme.screenIsDark, strong: item.rawValue < band.rawValue))
-                        .frame(height: 6)
+                    segment(item)
                 }
             }
+            .frame(height: 12)
             HStack {
                 Text(LevelBand.beginner.name)
                 Spacer()
@@ -308,6 +311,38 @@ private struct LevelBandScale: View {
             .foregroundStyle(.secondary)
         }
         .frame(maxWidth: 280)
+        .task { await climb() }
         .accessibilityHidden(true)
+    }
+
+    /// The bands below the player's fill in quietly, one after another; their own lands in gold,
+    /// a little taller, with a soft glow.
+    private func segment(_ item: LevelBand) -> some View {
+        let own: Bool = item == band
+        let lit: Bool = item.rawValue <= min(reached, band.rawValue)
+        let gold: Bool = own && lit
+        let track: Color = Polish.track(dark: theme.screenIsDark, strong: lit && !own)
+        let glow: Color = theme.trainingAccent.opacity(gold && landed ? 0.55 : 0)
+        return Capsule()
+            .fill(gold ? AnyShapeStyle(theme.trainingFill) : AnyShapeStyle(track))
+            .frame(height: gold && landed ? 9 : 6)
+            .shadow(color: glow, radius: 6)
+    }
+
+    private func climb() async {
+        guard reached < band.rawValue else { return }
+        guard !reduceMotion else {
+            reached = band.rawValue
+            landed = true
+            return
+        }
+        try? await Task.sleep(for: .milliseconds(350))
+        for step in 0...band.rawValue {
+            guard !Task.isCancelled else { break }
+            withAnimation(Motion.change) { reached = step }
+            try? await Task.sleep(for: .milliseconds(140))
+        }
+        reached = max(reached, band.rawValue)
+        withAnimation(.spring(response: 0.4, dampingFraction: 0.6)) { landed = true }
     }
 }
