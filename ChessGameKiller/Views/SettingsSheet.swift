@@ -290,20 +290,37 @@ struct SettingsSheet: View {
 
     // MARK: Pieces of the screen
 
-    /// The chosen board with a piece tapped, its moves and hints as they look in a game.
+    /// The chosen board with a piece tapped, its moves and hints as they look in a game, as a
+    /// close-up strip: the board as wide as the card, only the near rows in view, fading into the
+    /// glass above (Alex picked C, 2026-12-12: "not a fan of the small board here").
     private var preview: some View {
-        VStack(spacing: 14) {
-            BoardPreview(theme: theme, showBest: showBestMoves, size: 172,
-                         threeD: theme.sculptedLook != nil && sculpted3D, pieceSet: pieceSet)
-                .padding(.top, 6)
-            Text("Live preview")
-                .eyebrow()
-                .textCase(.uppercase)
-                .foregroundStyle(theme.trainingAccent)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 18)
-        .background(SettingsCard(theme: theme, selected: false, color: accent))
+        let threeD = theme.sculptedLook != nil && sculpted3D
+        // Width over height of the whole board, as the Board view row below sets it.
+        let aspect = threeD ? tilt.framing.aspect : 1
+        // How much of the board's height the strip shows: the king's rows and the pieces in front.
+        let shown: CGFloat = 0.4
+        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        return Color.clear
+            .aspectRatio(aspect / shown, contentMode: .fit)
+            .frame(maxWidth: .infinity)
+            .overlay {
+                GeometryReader { geo in
+                    let width = geo.size.width
+                    BoardPreview(theme: theme, showBest: showBestMoves, size: width / aspect,
+                                 threeD: threeD, pieceSet: pieceSet)
+                        .frame(width: width, height: width / aspect)
+                        .frame(width: width, height: geo.size.height, alignment: .bottom)
+                }
+                .mask {
+                    LinearGradient(stops: [.init(color: .clear, location: 0),
+                                           .init(color: .black, location: 0.42)],
+                                   startPoint: .top, endPoint: .bottom)
+                }
+            }
+            .background(SettingsCard(theme: theme, selected: false, color: accent))
+            .clipShape(shape)
+            .overlay { shape.strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5) }
+            .animation(.snappy(duration: 0.3), value: tilt)
     }
 
     private var reactionsSubtitle: String {

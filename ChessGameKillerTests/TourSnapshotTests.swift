@@ -193,6 +193,22 @@ final class TourSnapshotTests: XCTestCase {
         window.isHidden = true
     }
 
+    /// The preview at the top of Settings is a close-up strip as wide as the card (Alex picked
+    /// C, 2026-12-12): the near rows of the board, Tilted and Flat, on two boards.
+    func testTheSettingsPreviewStrip() throws {
+        let defaults = UserDefaults.standard
+        defaults.set(PieceSet.stone.rawValue, forKey: PieceSet.storageKey)
+        for (board, view) in [(BoardTheme.ID.noir, BoardTilt.flat), (.noir, .tilted), (.gilded, .tilted), (.classic, .flat)] {
+            defaults.set(board.rawValue, forKey: "boardTheme")
+            defaults.set(view.rawValue, forKey: BoardTilt.storageKey)
+            let window = try show(SettingsSheet(), wait: 3)
+            try save(window, "settings-pieces-strip-\(board.rawValue)-\(view.rawValue)")
+            window.isHidden = true
+        }
+        defaults.set(BoardTheme.ID.gilded.rawValue, forKey: "boardTheme")
+        defaults.set(BoardTilt.tilted.rawValue, forKey: BoardTilt.storageKey)
+    }
+
     /// The game-over card as a scoreboard (Alex's pick A, 2026-11-24): the score carved between
     /// the two sides, the numbers on one gold line, one gold Rematch and quiet words under it.
     func testTheGameOverScoreboard() throws {
