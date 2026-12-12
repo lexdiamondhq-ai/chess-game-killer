@@ -29,8 +29,6 @@ struct GildedKnightOpening: View {
     @State private var dissolving = false
     /// True only after the dissolve completes, pausing the timeline right before unmount.
     @State private var ended = false
-    /// Same-day repeat opens play the crisp 1.15s Ember Flash instead of the full 3.85s hold.
-    @State private var abbreviated = false
 
     /// The choreography beats, in seconds from launch.
     enum Beat {
@@ -40,15 +38,10 @@ struct GildedKnightOpening: View {
         static let titleLength = 0.70
         static let dissolves = 3.35
         static let dissolveLength = 0.50
-        /// Abbreviated "Ember Flash" timings for same-day repeat launches.
-        static let quickDissolves = 0.80
-        static let quickDissolveLength = 0.35
         /// With Reduce Motion: brief settled hold, then a plain dissolve.
         static let stillDissolve = 0.40
         static let skipLength = 0.25
     }
-
-    static let lastFullDayKey = "opening.lastFullDay"
 
     static let heroImageName = "GildedKnightHero"
     static let filigreeImageName = "GildedKnightFiligree"
@@ -90,7 +83,7 @@ struct GildedKnightOpening: View {
     var body: some View {
         TimelineView(.animation(paused: isPaused)) { context in
             let elapsed = currentTime(at: context.date)
-            let time = abbreviated ? elapsed * (3.10 / Beat.quickDissolves) : elapsed
+            let time = elapsed
             GeometryReader { geo in
                 stage(at: time, in: geo.size, safeArea: geo.safeAreaInsets, elapsed: elapsed)
             }
@@ -129,7 +122,7 @@ struct GildedKnightOpening: View {
             heroKnight(at: time, knightSize: knightSize, centerY: centerY, push: push, size: size)
             goldMotes(at: time, knightSize: knightSize, centerY: centerY, size: size)
             titleWords(at: time, in: size, safeArea: safeArea)
-            if frozenAt == nil && !reduceMotion && !abbreviated && !dissolving {
+            if frozenAt == nil && !reduceMotion && !dissolving {
                 skipHint(elapsed: elapsed, in: size, safeArea: safeArea)
             }
         }
@@ -545,28 +538,19 @@ struct GildedKnightOpening: View {
             try? await Task.sleep(for: .milliseconds(150))
             return finish(after: Beat.stillDissolve)
         }
-        let today = Self.dayStamp()
-        let defaults = UserDefaults.standard
-        let quick = defaults.string(forKey: Self.lastFullDayKey) == today
-        if !quick {
-            defaults.set(today, forKey: Self.lastFullDayKey)
-        }
-        abbreviated = quick
         startedAt = .now
         if SoundPlayer.shared.isEnabled, let url = Self.audioURL {
             try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
             if let player = try? AVAudioPlayer(contentsOf: url) {
-                player.volume = quick ? 0.55 : 0.85
+                player.volume = 0.85
                 player.prepareToPlay()
                 player.play()
                 audioPlayer = player
             }
         }
-        let holdDuration = quick ? Beat.quickDissolves : Beat.dissolves
-        let fadeDuration = quick ? Beat.quickDissolveLength : Beat.dissolveLength
-        try? await Task.sleep(for: .seconds(holdDuration))
+        try? await Task.sleep(for: .seconds(Beat.dissolves))
         guard !dissolving else { return }
-        finish(after: fadeDuration)
+        finish(after: Beat.dissolveLength)
     }
 
     /// Dissolves into Home over `length` seconds, waking Home's live stage underneath immediately.
@@ -583,11 +567,6 @@ struct GildedKnightOpening: View {
             audioPlayer = nil
             finished()
         }
-    }
-
-    private static func dayStamp(date: Date = .now) -> String {
-        let components = Calendar.current.dateComponents([.year, .month, .day], from: date)
-        return String(format: "%04d-%02d-%02d", components.year ?? 0, components.month ?? 0, components.day ?? 0)
     }
 
     private static func smoothstep(_ edge0: Double, _ edge1: Double, _ x: Double) -> Double {
