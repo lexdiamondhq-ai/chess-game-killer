@@ -186,6 +186,65 @@ struct GildedSegments<Value: Hashable>: View {
     }
 }
 
+/// One switch in the same family as `GildedSegments`: a glass capsule that turns to the small
+/// gold capsule when on ("Blindfold"). It stands in for the system's grey toggle button, which
+/// looked borrowed from another app beside the gold segments.
+struct GildedToggle: View {
+    let title: String
+    let symbol: String
+    @Binding var isOn: Bool
+    let theme: BoardTheme
+
+    @AppStorage("haptics") private var hapticsOn = true
+
+    var body: some View {
+        let gilded: Bool = theme.screenTone != nil
+        let accent: Color = theme.trainingAccent
+        let ink: AnyShapeStyle = isOn ? (gilded ? AnyShapeStyle(Polish.onMetal) : AnyShapeStyle(Color.primary))
+                                      : AnyShapeStyle(Color.quietInk)
+        Button {
+            withAnimation(.snappy(duration: 0.2)) { isOn.toggle() }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: symbol)
+                    .font(.system(size: 12, weight: .semibold))
+                    .contentTransition(.symbolEffect(.replace))
+                Text(title)
+                    .font(.app(.subheadline, weight: .semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .foregroundStyle(ink)
+            .padding(.horizontal, 12)
+            .frame(maxHeight: .infinity)
+            .background {
+                if isOn {
+                    Group {
+                        if gilded {
+                            PolishedFill(shape: Capsule(), quiet: true)
+                        } else {
+                            Capsule()
+                                .fill(accent.opacity(0.22))
+                                .overlay { Capsule().strokeBorder(accent.opacity(0.5), lineWidth: 0.75) }
+                        }
+                    }
+                    .transition(.scale(scale: 0.86).combined(with: .opacity))
+                }
+            }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .padding(2)
+        .frame(height: 32)
+        .glassPane(Capsule())
+        .fixedSize(horizontal: true, vertical: false)
+        .accessibilityLabel(title)
+        .accessibilityValue(isOn ? "On" : "Off")
+        .accessibilityAddTraits(.isToggle)
+        .sensoryFeedback(.selection, trigger: isOn) { _, _ in hapticsOn }
+    }
+}
+
 // MARK: - Labels
 
 /// A group's label: a few carved gold capitals and a fine gold rule running off to the right,
