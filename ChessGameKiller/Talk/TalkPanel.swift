@@ -175,12 +175,12 @@ struct TalkPanel: View {
             .glassPane(shape)
             .background(alignment: .bottom) {
                 // G1: a warm light rises behind the dock as the panel opens, then rests low.
-                TalkRisingGlow(color: theme.challengeAccent)
+                TalkRisingGlow(color: theme.trainingAccent)
             }
             .background {
                 if theme.glows {
                     // Neon's dock glows in its accent, behind the glass, as on the game screen.
-                    shape.fill(theme.challengeAccent.opacity(0.16))
+                    shape.fill(theme.trainingAccent.opacity(0.16))
                         .blur(radius: 18)
                 }
             }
@@ -225,7 +225,7 @@ struct TalkPanel: View {
 
     private var talkControls: some View {
         let listening: Bool = session.phase == .listening
-        let hintColor: Color = listening ? theme.challengeAccent : Color.secondary
+        let hintColor: Color = listening ? theme.trainingAccent : Color.secondary
         return VStack(spacing: 12) {
             if session.phase == .ready {
                 TalkStarterChips(theme: theme, pick: startWith)
@@ -385,7 +385,7 @@ struct TalkPanel: View {
                     .overlay { Circle().strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.75) }
                     .contentShape(Circle())
             }
-            .buttonStyle(ChallengePressStyle())
+            .buttonStyle(TrainingTapStyle())
             .accessibilityLabel("Cancel")
             field
             sendButton
@@ -425,7 +425,7 @@ struct TalkPanel: View {
         } label: {
             Image(systemName: "arrow.up")
                 .font(.system(size: 17, weight: .bold))
-                .foregroundStyle(gilded ? Polish.onMetal : theme.onChallengeAccent)
+                .foregroundStyle(gilded ? Polish.onMetal : theme.onTrainingAccent)
                 .frame(width: 44, height: 44)
                 .background {
                     if gilded {
@@ -433,13 +433,13 @@ struct TalkPanel: View {
                         PolishedFill(shape: Circle(), quiet: true)
                     } else {
                         Circle()
-                            .fill(theme.challengeAccent)
+                            .fill(theme.trainingAccent)
                             .overlay { Circle().strokeBorder(Color.white.opacity(0.25), lineWidth: 0.75) }
                     }
                 }
                 .contentShape(Circle())
         }
-        .buttonStyle(ChallengePressStyle())
+        .buttonStyle(TrainingTapStyle())
         .disabled(!ready)
         .opacity(ready ? 1 : 0.4)
         .accessibilityLabel("Send to \(Coach.current.name)")
@@ -591,7 +591,7 @@ struct TalkPanel: View {
                 TrainingBackdrop(theme: theme)
                     .ignoresSafeArea()
             }
-            .tint(theme.challengeAccent)
+            .tint(theme.trainingAccent)
             .screenScheme(theme)
             // A swipe down mid-sentence shouldn't close the panel.
             .interactiveDismissDisabled(session.phase == .listening)
@@ -678,9 +678,12 @@ private struct TalkPanelTalkButton: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .title2) private var scaledSize: CGFloat = 64
+    /// The quiet room's breath: while nobody speaks, a faint ring leaves the button and fades,
+    /// slowly, so the mic reads as awake and waiting.
+    @State private var breathing = false
 
     var body: some View {
-        let accent: Color = theme.challengeAccent
+        let accent: Color = theme.trainingAccent
         let gilded: Bool = theme.screenTone != nil
         let size: CGFloat = min(max(scaledSize, 60), 76)
         let glow: Double = listening ? 0.6 : 0.28
@@ -688,7 +691,12 @@ private struct TalkPanelTalkButton: View {
         let lift: CGFloat = listening ? 0 : 3
         // The ring is the disc's own metal: on a light page the ink's gold is a flat bronze beside it.
         let ringGold: Color = gilded ? theme.trainingFill : accent
+        let idle: Bool = !listening && !pressed
         ZStack {
+            Circle()
+                .strokeBorder(ringGold.opacity(0.55), lineWidth: 1)
+                .scaleEffect(breathing ? 1.34 : 1.02)
+                .opacity(idle ? (breathing ? 0 : 0.5) : 0)
             Circle()
                 .fill(accent.opacity(0.18))
                 .scaleEffect(haloScale)
@@ -710,13 +718,17 @@ private struct TalkPanelTalkButton: View {
             .shadow(color: accent.opacity(glow), radius: radius, y: lift)
             Image(systemName: "mic.fill")
                 .font(.system(size: size * 0.36, weight: .semibold))
-                .foregroundStyle(gilded ? Polish.onMetal : theme.onChallengeAccent)
+                .foregroundStyle(gilded ? Polish.onMetal : theme.onTrainingAccent)
         }
         .frame(width: size, height: size)
         .scaleEffect(buttonScale)
         .animation(.spring(response: 0.32, dampingFraction: 0.7), value: listening)
         .animation(.spring(response: 0.2, dampingFraction: 0.8), value: pressed)
         .animation(levelAnimation, value: session.level)
+        .onAppear {
+            guard !reduceMotion, !Welcome.isUnderTest, !breathing else { return }
+            withAnimation(.easeOut(duration: 2.6).repeatForever(autoreverses: false).delay(0.8)) { breathing = true }
+        }
     }
 
     /// How loud the voice is, from 0 to 1.
@@ -797,7 +809,7 @@ private struct TalkPanelButtonBody: View {
                 // The one thing to do next is cut from the main button's gold, as on every screen.
                 PolishedFill(shape: shape, quiet: true)
             } else {
-                shape.fill(theme.challengeAccent)
+                shape.fill(theme.trainingAccent)
                     .overlay { shape.strokeBorder(Color.white.opacity(0.25), lineWidth: 0.75) }
             }
         case .quiet:
@@ -808,7 +820,7 @@ private struct TalkPanelButtonBody: View {
 
     private var foreground: Color {
         switch kind {
-        case .primary: return theme.screenTone != nil ? Polish.onMetal : theme.onChallengeAccent
+        case .primary: return theme.screenTone != nil ? Polish.onMetal : theme.onTrainingAccent
         case .quiet: return Color.primary
         }
     }

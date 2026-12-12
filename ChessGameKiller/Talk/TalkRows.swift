@@ -34,7 +34,7 @@ enum TalkPanelPalette {
         switch tone {
         case .good: return Color(hex: 0x34D399)
         case .bad: return Color(hex: 0xFF4D6D)
-        case .info: return theme.challengeAccent
+        case .info: return theme.trainingAccent
         }
     }
 }
@@ -185,7 +185,7 @@ struct TalkPanelConversation: View {
                     .transition(arrival)
             }
             if session.phase == .failed, session.outOfTalks {
-                PremiumLimitCard(feature: .talk, accent: theme.challengeAccent,
+                PremiumLimitCard(feature: .talk, accent: theme.trainingAccent,
                                  gilded: theme.screenTone != nil, onOffer: onOffer)
                     .id(Self.problemID)
                     .transition(arrival)
@@ -277,7 +277,7 @@ private struct TalkPanelPlayerBubble: View {
     let theme: BoardTheme
 
     var body: some View {
-        let accent: Color = theme.challengeAccent
+        let accent: Color = theme.trainingAccent
         let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
         let words: String = text.trimmingCharacters(in: .whitespacesAndNewlines)
         HStack(spacing: 0) {
@@ -351,7 +351,7 @@ private struct TalkPanelLeoBubble: View {
     }
 
     private func stopButton(_ stop: @escaping () -> Void) -> some View {
-        let accent: Color = theme.challengeAccent
+        let accent: Color = theme.trainingAccent
         return Button(action: stop) {
             HStack(spacing: 7) {
                 TalkPanelSpeakingBars(color: accent)
@@ -364,7 +364,7 @@ private struct TalkPanelLeoBubble: View {
             .background(accent.opacity(0.14), in: Capsule())
             .contentShape(Capsule())
         }
-        .buttonStyle(ChallengePressStyle())
+        .buttonStyle(TrainingTapStyle())
         .accessibilityLabel("Stop \(Coach.current.name)")
         .transition(.opacity)
     }
@@ -380,6 +380,10 @@ private struct TalkPanelVerdicts: View {
     let focus: TalkFocus?
     let theme: BoardTheme
     let select: (TalkFocus) -> Void
+
+    /// The lit row's glass is one piece that glides from row to row.
+    @Namespace private var selection
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: 10) {
@@ -434,6 +438,7 @@ private struct TalkPanelVerdicts: View {
         }
         .padding(6)
         .glassPane(RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .animation(reduceMotion ? .easeInOut(duration: 0.15) : Motion.change, value: focus)
     }
 
     /// One verdict: a button that lights it on the board when it has something to light.
@@ -446,7 +451,12 @@ private struct TalkPanelVerdicts: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 11)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background { TalkPanelSelection(isOn: lit) }
+            .background {
+                if lit {
+                    TalkPanelSelection(tint: theme.trainingAccent)
+                        .matchedGeometryEffect(id: "lit", in: selection)
+                }
+            }
             .contentShape(Rectangle())
         if tappable {
             Button {
@@ -509,13 +519,15 @@ private struct TalkPanelVerdicts: View {
 
 /// The soft glass behind the row the board is showing.
 private struct TalkPanelSelection: View {
-    let isOn: Bool
+    let tint: Color
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        let rim = LinearGradient(colors: [tint.opacity(0.5), tint.opacity(0.14)],
+                                 startPoint: .topLeading, endPoint: .bottomTrailing)
         shape
-            .fill(Color.primary.opacity(isOn ? 0.08 : 0))
-            .overlay { shape.strokeBorder(Color.primary.opacity(isOn ? 0.14 : 0), lineWidth: 0.75) }
+            .fill(Color.primary.opacity(0.07))
+            .overlay { shape.strokeBorder(rim, lineWidth: 0.75) }
     }
 }
 
@@ -562,7 +574,7 @@ private struct TalkPanelMoveRow: View {
                     Image(systemName: "lightbulb.fill")
                 }
                 .font(theme.talkFont(.footnote, .semibold))
-                .foregroundStyle(theme.challengeAccent)
+                .foregroundStyle(theme.trainingAccent)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 2)
             }
@@ -823,15 +835,15 @@ private struct TalkPanelTrafficLight: View {
 
     @ViewBuilder
     private var lamps: some View {
-        lamp("Threats", habits.threats)
-        lamp("Forcing", habits.forcing)
-        lamp("Safety", habits.safety)
+        lamp("Threats", habits.threats, order: 0)
+        lamp("Forcing", habits.forcing, order: 1)
+        lamp("Safety", habits.safety, order: 2)
     }
 
-    private func lamp(_ title: String, _ mark: TalkHabits.Mark) -> some View {
+    private func lamp(_ title: String, _ mark: TalkHabits.Mark, order: Int) -> some View {
         let lit: Bool = mark != TalkHabits.Mark.none
         return HStack(spacing: 8) {
-            TalkPanelLamp(mark: mark, glows: theme.glows)
+            TalkPanelLamp(mark: mark, order: order)
             Text(title)
                 .font(theme.talkFont(.subheadline, .semibold))
                 .foregroundStyle(lit ? HierarchicalShapeStyle.primary : HierarchicalShapeStyle.tertiary)
@@ -852,13 +864,17 @@ private struct TalkPanelTrafficLight: View {
     }
 }
 
-/// One lamp: lit green with a check, lit red with a mark, or a dim ring.
+/// One lamp: the same fiber-optic jewel as the Lessons card's Traffic Light, lit green with a
+/// check or red with a mark, or a dim ring. The three wake in turn and then breathe in turn.
 private struct TalkPanelLamp: View {
     let mark: TalkHabits.Mark
-    let glows: Bool
+    /// 0, 1 or 2: its place in the row, which sets when it wakes.
+    let order: Int
 
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .subheadline) private var size: CGFloat = 18
+    @State private var awake: Bool = Welcome.isUnderTest
 
     var body: some View {
         ZStack {
@@ -875,21 +891,26 @@ private struct TalkPanelLamp: View {
             }
         }
         .frame(width: size, height: size)
+        .onAppear {
+            guard !awake else { return }
+            guard !reduceMotion else {
+                awake = true
+                return
+            }
+            withAnimation(Motion.hero.delay(0.35 + Double(order) * 0.24)) { awake = true }
+        }
         .accessibilityHidden(true)
     }
 
     private func lit(_ color: Color, symbol: String) -> some View {
-        let glow: Double = glows ? 0.9 : 0.55
-        let radius: CGFloat = glows ? 8 : 5
         // The lamp's stone is deep on a light page and lit on a dark one; the glyph follows.
         let glyph: Color = scheme == .dark ? Color.black.opacity(0.78) : Color.white
         return ZStack {
-            Circle()
-                .fill(color)
-                .shadow(color: color.opacity(glow), radius: radius)
+            FiberJewel(color: color, size: size, lit: awake, breath: 1.4 + Double(order) * 0.42)
             Image(systemName: symbol)
                 .font(.system(size: size * 0.5, weight: .heavy))
                 .foregroundStyle(glyph)
+                .opacity(awake ? 1 : 0)
         }
     }
 }

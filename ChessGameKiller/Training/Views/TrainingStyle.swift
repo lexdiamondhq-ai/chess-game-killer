@@ -293,6 +293,22 @@ extension View {
     }
 }
 
+extension BoardTheme {
+    /// Text on a fill of the training accent: dark on a dark page's bright metal, white on a
+    /// light page's deeper one. Talk it through is a training room and reads its colors here.
+    var onTrainingAccent: Color { screenIsDark ? Color.black.opacity(0.88) : Color.white }
+}
+
+/// A small control under the finger (a round icon, a short pill): it sinks and dims, no tick.
+struct TrainingTapStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.965 : 1)
+            .opacity(configuration.isPressed ? 0.85 : 1)
+            .animation(Motion.press, value: configuration.isPressed)
+    }
+}
+
 /// A training card under the finger: it sinks a touch and dims a hair, then springs back, with a
 /// light tick. For whole cards and rows that open something (doors, rows, the vine, a choice).
 struct TrainingPressStyle: ButtonStyle {
@@ -301,8 +317,8 @@ struct TrainingPressStyle: ButtonStyle {
     }
 }
 
-private struct TrainingPressBody<Label: View>: View {
-    let label: Label
+private struct TrainingPressBody<Content: View>: View {
+    let label: Content
     let pressed: Bool
     @AppStorage("haptics") private var hapticsOn = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
