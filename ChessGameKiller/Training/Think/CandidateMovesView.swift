@@ -338,7 +338,6 @@ private struct CandidateVerdictCard: View {
                     .font(.app(.headline))
                 Spacer()
                 TrainingChip(text: "+\(report.points)", symbol: "star.fill", color: theme.trainingAccent)
-                    .homeRise(report.rows.count + 2)
                     .accessibilityLabel("\(report.points) \(report.points == 1 ? "point" : "points")")
             }
             VStack(spacing: 10) {
