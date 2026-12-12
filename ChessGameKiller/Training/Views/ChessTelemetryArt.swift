@@ -32,96 +32,43 @@ struct DNAConstellationRadar: View {
         }
     }
 
+    /// How tall the chart stands: 192 on a card, more as the hero of the Chess DNA page.
+    var height: CGFloat = 192
+
+    /// 0 folded at the center, 1 fully drawn: the shape opens out axis by axis.
+    @State private var bloom: CGFloat = Welcome.isUnderTest ? 1 : 0
+    /// The leak's star breathing, 0 to 1 and back.
+    @State private var pulse: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         let leakArea = dna.leak?.area
         let values = Self.axes.map { normalizedValue(for: $0.area) }
+        let leakIndex: Int? = Self.axes.firstIndex { $0.area == leakArea }
         ZStack {
-            Canvas { context, size in
-                let center = CGPoint(x: size.width / 2, y: size.height / 2)
-                let radius = min(size.width, size.height) * 0.34
-                let tickInnerMajor = radius + 7
-                let tickInnerMinor = radius + 9.5
-                let tickOuter = radius + 13
+            RadarInk(values: values, leakIndex: leakIndex, bloom: bloom, pulse: pulse)
 
-                // 60 horological degree ticks around outer orbital ring.
-                for step in 0..<60 {
-                    let angle = (Double(step) * 6.0 - 90.0) * .pi / 180.0
-                    let major = step % 5 == 0
-                    let r1 = major ? tickInnerMajor : tickInnerMinor
-                    var path = Path()
-                    path.move(to: CGPoint(x: center.x + cos(angle) * r1, y: center.y + sin(angle) * r1))
-                    path.addLine(to: CGPoint(x: center.x + cos(angle) * tickOuter, y: center.y + sin(angle) * tickOuter))
-                    context.stroke(path, with: .color(Color(hex: 0xEED094).opacity(major ? 0.44 : 0.16)),
-                                   lineWidth: major ? 1 : 0.6)
-                }
-
-                // 3 concentric hexagonal radar webs + 6 radial axis lines.
-                for ring in [1.0, 0.67, 0.34] {
-                    var hex = Path()
-                    for idx in 0..<6 {
-                        let pt = vertex(center: center, radius: radius * ring, index: idx)
-                        if idx == 0 { hex.move(to: pt) } else { hex.addLine(to: pt) }
-                    }
-                    hex.closeSubpath()
-                    context.stroke(hex, with: .color(Color(hex: 0xEBD2A2).opacity(0.16)), lineWidth: 0.8)
-                }
-                for idx in 0..<6 {
-                    var spoke = Path()
-                    spoke.move(to: center)
-                    spoke.addLine(to: vertex(center: center, radius: radius, index: idx))
-                    context.stroke(spoke, with: .color(Color(hex: 0xEBD2A2).opacity(0.14)), lineWidth: 0.75)
-                }
-
-                // Translucent golden Chess DNA polygon.
-                var poly = Path()
-                for idx in 0..<6 {
-                    let pt = vertex(center: center, radius: radius * values[idx], index: idx)
-                    if idx == 0 { poly.move(to: pt) } else { poly.addLine(to: pt) }
-                }
-                poly.closeSubpath()
-                context.fill(
-                    poly,
-                    with: .radialGradient(
-                        Gradient(colors: [Color(hex: 0xF8DC99).opacity(0.42), Color(hex: 0xC89238).opacity(0.11)]),
-                        center: center, startRadius: 4, endRadius: radius
-                    )
-                )
-                context.stroke(
-                    poly,
-                    with: .linearGradient(
-                        Gradient(colors: [Color(hex: 0xFFF2CC), Color(hex: 0xE5BC6E), Color(hex: 0xB98534)]),
-                        startPoint: CGPoint(x: center.x - radius, y: center.y - radius),
-                        endPoint: CGPoint(x: center.x + radius, y: center.y + radius)
-                    ),
-                    style: StrokeStyle(lineWidth: 1.65, lineJoin: .round)
-                )
-
-                // Luminous vertex stars (warm carnelian on primary leak axis).
-                for idx in 0..<6 {
-                    let pt = vertex(center: center, radius: radius * values[idx], index: idx)
-                    let isLeak = Self.axes[idx].area == leakArea
-                    let starColor = isLeak ? Color(hex: 0xE8865C) : Color(hex: 0xFFF2CC)
-                    let halo = CGRect(x: pt.x - 5.5, y: pt.y - 5.5, width: 11, height: 11)
-                    let core = CGRect(x: pt.x - 2.8, y: pt.y - 2.8, width: 5.6, height: 5.6)
-                    context.fill(Path(ellipseIn: halo), with: .color(starColor.opacity(0.28)))
-                    context.fill(Path(ellipseIn: core), with: .color(starColor))
-                }
-            }
-
-            // Crisp axis labels arranged around the orbital ring.
+            // Crisp axis labels arranged around the orbital ring, kept inside the card's edges
+            // on a narrow phone.
             GeometryReader { geo in
                 let center = CGPoint(x: geo.size.width / 2, y: geo.size.height / 2)
-                let labelRadius = min(geo.size.width, geo.size.height) * 0.48
+                let labelRadius: CGFloat = min(geo.size.width, geo.size.height) * 0.48
+                let reach: CGFloat = max(40, geo.size.width / 2 - 32)
                 ForEach(Array(Self.axes.enumerated()), id: \.offset) { idx, axis in
-                    let angle = (Double(idx) * 60.0 - 90.0) * .pi / 180.0
-                    let x = center.x + cos(angle) * (labelRadius + (idx == 0 || idx == 3 ? 0 : 12))
-                    let y = center.y + sin(angle) * labelRadius
-                    let isLeak = axis.area == leakArea
+                    let angle: Double = (Double(idx) * 60.0 - 90.0) * .pi / 180.0
+                    let side: CGFloat = labelRadius + (idx == 0 || idx == 3 ? 0 : 12)
+                    let dx: CGFloat = min(reach, max(-reach, CGFloat(cos(angle)) * side))
+                    let y: CGFloat = center.y + CGFloat(sin(angle)) * labelRadius
+                    let isLeak: Bool = axis.area == leakArea
+                    let shown: Double = min(1, max(0, Double(bloom) * 2.2 - Double(idx) * 0.16))
                     Text(axis.label)
                         .font(.system(size: 8.5, weight: .bold))
                         .tracking(1.3)
+                        .lineLimit(1)
+                        .fixedSize()
                         .foregroundStyle(isLeak ? Color(hex: 0xF09A74) : Color(hex: 0xEBDABE).opacity(0.76))
-                        .position(x: x, y: y)
+                        .opacity(shown)
+                        .position(x: center.x + dx, y: y)
                 }
             }
 
@@ -139,17 +86,145 @@ struct DNAConstellationRadar: View {
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(Color(hex: 0xF4D794))
                 } else {
-                    Text("\u{265E}")
-                        .font(.system(size: 19))
+                    // The app's own knight, drawn as a shape: the font's chess knight came out
+                    // soft, and as an emoji on some systems.
+                    Glyph(name: Glyphs.train, size: 17, weight: .semibold)
                         .foregroundStyle(Color(hex: 0xF4D794))
                 }
             }
+            .scaleEffect(0.7 + 0.3 * min(1, max(0, bloom * 2)))
         }
-        .frame(height: 192)
+        .frame(height: height)
+        .onAppear(perform: open)
         .accessibilityHidden(true)
     }
 
-    private func vertex(center: CGPoint, radius: Double, index: Int) -> CGPoint {
+    private func open() {
+        guard !reduceMotion, !Welcome.isUnderTest else {
+            bloom = 1
+            return
+        }
+        if bloom < 1 {
+            withAnimation(.spring(response: 1.1, dampingFraction: 0.78).delay(0.2)) { bloom = 1 }
+        }
+        guard dna.leak != nil, pulse == 0 else { return }
+        withAnimation(.easeInOut(duration: 1.7).repeatForever(autoreverses: true).delay(1.3)) { pulse = 1 }
+    }
+}
+
+/// The chart's drawn part: the dial's ticks, the web, the player's own shape and its stars. It is
+/// its own animatable view so the shape can open out and the leak's star can breathe, frame by frame.
+private struct RadarInk: View, Animatable {
+    let values: [Double]
+    let leakIndex: Int?
+    var bloom: CGFloat
+    var pulse: CGFloat
+
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(bloom, pulse) }
+        set {
+            bloom = newValue.first
+            pulse = newValue.second
+        }
+    }
+
+    /// How far axis `index` has opened: each a beat behind the one before it, clockwise.
+    private func opened(_ index: Int) -> Double {
+        let lag: Double = Double(index) * 0.07
+        let part: Double = (Double(bloom) - lag) / (1 - 0.35)
+        return min(1, max(0, part))
+    }
+
+    var body: some View {
+        Canvas { context, size in
+            let center = CGPoint(x: size.width / 2, y: size.height / 2)
+            let radius: Double = min(size.width, size.height) * 0.34
+            let tickInnerMajor: Double = radius + 7
+            let tickInnerMinor: Double = radius + 9.5
+            let tickOuter: Double = radius + 13
+            let dial: Double = min(1, Double(bloom) * 1.6)
+
+            // 60 horological degree ticks around outer orbital ring, lit round the dial in turn.
+            for step in 0..<60 {
+                let angle: Double = (Double(step) * 6.0 - 90.0) * .pi / 180.0
+                let major: Bool = step % 5 == 0
+                let r1: Double = major ? tickInnerMajor : tickInnerMinor
+                let lit: Double = min(1, max(0, dial * 60 - Double(step)))
+                guard lit > 0 else { continue }
+                var path = Path()
+                path.move(to: CGPoint(x: center.x + cos(angle) * r1, y: center.y + sin(angle) * r1))
+                path.addLine(to: CGPoint(x: center.x + cos(angle) * tickOuter, y: center.y + sin(angle) * tickOuter))
+                context.stroke(path, with: .color(Color(hex: 0xEED094).opacity((major ? 0.44 : 0.16) * lit)),
+                               lineWidth: major ? 1 : 0.6)
+            }
+
+            // 3 concentric hexagonal radar webs + 6 radial axis lines.
+            for ring in [1.0, 0.67, 0.34] {
+                var hex = Path()
+                for idx in 0..<6 {
+                    let pt = Self.vertex(center: center, radius: radius * ring, index: idx)
+                    if idx == 0 { hex.move(to: pt) } else { hex.addLine(to: pt) }
+                }
+                hex.closeSubpath()
+                context.stroke(hex, with: .color(Color(hex: 0xEBD2A2).opacity(0.16)), lineWidth: 0.8)
+            }
+            for idx in 0..<6 {
+                var spoke = Path()
+                spoke.move(to: center)
+                spoke.addLine(to: Self.vertex(center: center, radius: radius, index: idx))
+                context.stroke(spoke, with: .color(Color(hex: 0xEBD2A2).opacity(0.14)), lineWidth: 0.75)
+            }
+
+            // Translucent golden Chess DNA polygon, opening out from the crest.
+            var points: [CGPoint] = []
+            for idx in 0..<6 {
+                points.append(Self.vertex(center: center, radius: radius * values[idx] * opened(idx), index: idx))
+            }
+            var poly = Path()
+            for idx in 0..<6 {
+                if idx == 0 { poly.move(to: points[idx]) } else { poly.addLine(to: points[idx]) }
+            }
+            poly.closeSubpath()
+            context.fill(
+                poly,
+                with: .radialGradient(
+                    Gradient(colors: [Color(hex: 0xF8DC99).opacity(0.42), Color(hex: 0xC89238).opacity(0.11)]),
+                    center: center, startRadius: 4, endRadius: radius
+                )
+            )
+            context.stroke(
+                poly,
+                with: .linearGradient(
+                    Gradient(colors: [Color(hex: 0xFFF2CC), Color(hex: 0xE5BC6E), Color(hex: 0xB98534)]),
+                    startPoint: CGPoint(x: center.x - radius, y: center.y - radius),
+                    endPoint: CGPoint(x: center.x + radius, y: center.y + radius)
+                ),
+                style: StrokeStyle(lineWidth: 1.65, lineJoin: .round)
+            )
+
+            // Luminous vertex stars (warm carnelian on the primary leak axis, which breathes).
+            for idx in 0..<6 {
+                let pt = points[idx]
+                let isLeak: Bool = idx == leakIndex
+                let starColor: Color = isLeak ? Color(hex: 0xE8865C) : Color(hex: 0xFFF2CC)
+                let lit: Double = min(1, max(0, opened(idx) * 1.4 - 0.4))
+                let breath: Double = isLeak ? Double(pulse) : 0
+                let haloR: Double = 5.5 + breath * 5
+                let halo = CGRect(x: pt.x - haloR, y: pt.y - haloR, width: haloR * 2, height: haloR * 2)
+                let core = CGRect(x: pt.x - 2.8, y: pt.y - 2.8, width: 5.6, height: 5.6)
+                context.fill(Path(ellipseIn: halo), with: .color(starColor.opacity((0.28 - breath * 0.12) * lit)))
+                if isLeak {
+                    let ringR: Double = 7 + breath * 6
+                    let ring = CGRect(x: pt.x - ringR, y: pt.y - ringR, width: ringR * 2, height: ringR * 2)
+                    context.stroke(Path(ellipseIn: ring), with: .color(starColor.opacity((0.5 - breath * 0.45) * lit)),
+                                   lineWidth: 0.8)
+                }
+                context.fill(Path(ellipseIn: core), with: .color(starColor.opacity(lit)))
+            }
+        }
+    }
+
+    private static func vertex(center: CGPoint, radius: Double, index: Int) -> CGPoint {
         let angle = (Double(index) * 60.0 - 90.0) * .pi / 180.0
         return CGPoint(x: center.x + cos(angle) * radius, y: center.y + sin(angle) * radius)
     }
