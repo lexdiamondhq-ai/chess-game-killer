@@ -114,17 +114,22 @@ struct DNAConstellationRadar: View {
             let x: CGFloat = geo.size.width / 2 + CGFloat(cos(angle) * radius)
             let y: CGFloat = geo.size.height / 2 + CGFloat(sin(angle) * radius)
             let star: Color = Color(hex: 0xE8865C)
+            let beat: Double = Double(pulse)
+            let haloScale: CGFloat = 1 + 0.7 * pulse
+            let haloFade: Double = 1 - 0.5 * beat
+            let ringScale: CGFloat = 1 + 0.9 * pulse
+            let ringFade: Double = 0.5 - 0.45 * beat
             ZStack {
                 Circle()
                     .fill(star.opacity(0.22))
                     .frame(width: 14, height: 14)
-                    .scaleEffect(1 + 0.7 * pulse)
-                    .opacity(1 - 0.5 * pulse)
+                    .scaleEffect(haloScale)
+                    .opacity(haloFade)
                 Circle()
                     .strokeBorder(star, lineWidth: 0.8)
                     .frame(width: 14, height: 14)
-                    .scaleEffect(1 + 0.9 * pulse)
-                    .opacity(0.5 - 0.45 * pulse)
+                    .scaleEffect(ringScale)
+                    .opacity(ringFade)
             }
             .position(x: x, y: y)
             .opacity(settled ? 1 : 0)
