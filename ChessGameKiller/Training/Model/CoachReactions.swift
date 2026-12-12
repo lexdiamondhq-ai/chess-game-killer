@@ -155,14 +155,18 @@ final class CoachReactions: Reacting {
     /// A tap asking to hear the voice, so it plays out loud even with the ring switch on silent,
     /// like a video does (before, it played as a sound effect and silent mode hid it). The game's
     /// quiet sound effects come back once the hello is over.
-    func preview(_ coach: Coach) {
-        guard let line = lines?.lines(for: coach, .hello).first else { return }
+    /// Answers how long the hello runs, or nil when nothing plays, so the picker can show the
+    /// voice speaking for just that long.
+    @discardableResult
+    func preview(_ coach: Coach) -> TimeInterval? {
+        guard let line = lines?.lines(for: coach, .hello).first else { return nil }
         CoachVoice.shared.stop()
         let lesson = CoachVoice.shared.lessonAudioActive
         if !lesson { Self.setPreviewAudio(true) }
-        guard play(line, coach: coach), !lesson, let player else {
+        let playing: Bool = play(line, coach: coach)
+        guard playing, !lesson, let player else {
             if !lesson { Self.setPreviewAudio(false) }
-            return
+            return playing ? self.player?.duration : nil
         }
         previewEnd?.cancel()
         previewEnd = Task { @MainActor [weak self] in
@@ -171,6 +175,7 @@ final class CoachReactions: Reacting {
                   !CoachVoice.shared.lessonAudioActive else { return }
             Self.setPreviewAudio(false)
         }
+        return player.duration
     }
 
     /// Out loud on silent while a hello plays (mixing with any music), then back to the game's

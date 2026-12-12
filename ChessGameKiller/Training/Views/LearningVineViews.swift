@@ -87,7 +87,7 @@ struct VineCard: View {
             .trainingCard(theme, cornerRadius: 22)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(TrainingPressStyle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Your vine. \(countLine)" + (vine.bloom.map { ". In bloom: \($0.title)" } ?? ""))
         .accessibilityAddTraits(.isButton)

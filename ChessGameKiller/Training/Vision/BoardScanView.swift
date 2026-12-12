@@ -132,16 +132,11 @@ struct BoardScanView: View {
                     .foregroundStyle(selected ? accent : Polish.track(dark: theme.screenIsDark, strong: true))
             }
             .padding(14)
-            .trainingCard(theme, tint: selected ? accent : nil, cornerRadius: 18)
-            .overlay {
-                if selected {
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .strokeBorder(accent, lineWidth: 1.5)
-                }
-            }
+            .trainingCard(theme, cornerRadius: 18)
+            .trainingChosen(selected, theme: theme, cornerRadius: 18)
             .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(TrainingPressStyle())
         .accessibilityLabel([option.title, option.detail, best].compactMap { $0 }.joined(separator: ". "))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }

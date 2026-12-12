@@ -256,16 +256,11 @@ struct CoordinatesView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
             .frame(maxWidth: .infinity)
-            .trainingCard(theme, tint: selected ? accent : nil, cornerRadius: 18)
-            .overlay {
-                if selected {
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .strokeBorder(accent, lineWidth: 1.5)
-                }
-            }
+            .trainingCard(theme, cornerRadius: 18)
+            .trainingChosen(selected, theme: theme, cornerRadius: 18)
             .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(TrainingPressStyle())
         .accessibilityLabel("Play as \(side.displayName). \(record)")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }

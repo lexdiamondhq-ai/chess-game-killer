@@ -28,13 +28,13 @@ struct CalculationDoorView: View {
                          detail: "Name your best two or three moves before you choose. \(Coach.current.name) shows what you missed.",
                          value: roomsOpen ? (think.progress.rounds > 0 ? "Best \(think.progress.bestRound)" : nil) : "Premium", theme: theme)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(TrainingPressStyle())
             Button { open(.blindfold) } label: {
                 TrainRow(symbol: "eye.slash.fill", title: "See ahead",
                          detail: "The moves are read out but the pieces stay still. Play them in your head, then find the winner. Blindfold hides the pieces too.",
                          value: calculationBest > 1 ? "Best \(calculationBest)" : nil, theme: theme)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(TrainingPressStyle())
 
             TrainSectionTitle(text: "Board vision")
             Button { cover = .scan } label: {
@@ -42,13 +42,13 @@ struct CalculationDoorView: View {
                          detail: "Find every check, capture and threat. The Traffic Light, until it's automatic.",
                          value: vision.scanStatus, theme: theme)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(TrainingPressStyle())
             Button { cover = .coordinates } label: {
                 TrainRow(symbol: "square.grid.3x3.topleft.filled", title: "Coordinates",
                          detail: "Know every square at a glance. Thirty seconds, as many as you can.",
                          value: vision.coordinatesStatus, theme: theme)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(TrainingPressStyle())
 
             TrainSectionTitle(text: "Like a grandmaster")
             if roomsOpen {
@@ -57,10 +57,10 @@ struct CalculationDoorView: View {
                 } label: {
                     guessRow
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(TrainingPressStyle())
             } else {
                 Button { offer = .trainingRooms } label: { guessRow }
-                    .buttonStyle(.plain)
+                    .buttonStyle(TrainingPressStyle())
             }
         }
         .premiumOffer($offer)

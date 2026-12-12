@@ -595,17 +595,12 @@ private struct ThemePicker: View {
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .trainingCard(theme, tint: isSelected ? accent : nil, cornerRadius: 18)
-            .overlay {
-                if isSelected {
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .strokeBorder(accent, lineWidth: 1.5)
-                }
-            }
+            .trainingCard(theme, cornerRadius: 18)
+            .trainingChosen(isSelected, theme: theme, cornerRadius: 18)
             // The glass takes no touches, so the whole tile is named as the target.
             .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(TrainingPressStyle())
         .disabled(counts[option.id] == 0)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }

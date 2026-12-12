@@ -454,16 +454,11 @@ private struct CycleSetupView: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, 14)
             .padding(.horizontal, 6)
-            .trainingCard(theme, tint: selected ? accent : nil, cornerRadius: 18)
-            .overlay {
-                if selected {
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .strokeBorder(accent, lineWidth: 1.5)
-                }
-            }
+            .trainingCard(theme, cornerRadius: 18)
+            .trainingChosen(selected, theme: theme, cornerRadius: 18)
             .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(TrainingPressStyle())
         .accessibilityLabel("\(option.name): \(option.count) puzzles, \(option.firstCycle) the first time through")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
