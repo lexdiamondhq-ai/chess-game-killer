@@ -172,6 +172,19 @@ struct TacticalMiniBoard: View {
             case .calculation: return .vision
             }
         }
+
+        /// The picture for a lesson, from its skill in course.json, so each lesson row shows
+        /// its own idea instead of the same back-rank board.
+        static func forSkill(_ skill: String) -> Motif {
+            switch skill {
+            case "forks", "pins", "skewers", "discovered": return .fork
+            case "back-rank": return .backRank
+            case "opening": return .opening
+            case "threats", "safety": return .safety
+            case "queen-mate", "ladder-mate", "rook-mate": return .endgame
+            default: return .vision
+            }
+        }
     }
 
     let motif: Motif
