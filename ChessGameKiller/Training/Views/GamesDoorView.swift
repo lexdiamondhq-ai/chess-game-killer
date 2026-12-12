@@ -14,6 +14,7 @@ struct GamesDoorView: View {
     @State private var rewinding: SavedGame?
     @State private var showingAllGames = false
     @State private var offer: PremiumFeature?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Recent games shown here; the rest are a tap away.
     private static let recentCount = 3
@@ -73,8 +74,12 @@ struct GamesDoorView: View {
             let profile = await Task.detached(priority: .userInitiated) {
                 ChessDNA.make(games: games, puzzleStats: stats, puzzlesPlayed: played)
             }.value
-            dna = profile
-            report = profile.report
+            // The cards fade in and the page eases open to fit them, instead of jumping
+            // when the read of the games comes back.
+            withAnimation(reduceMotion ? nil : .smooth(duration: 0.4)) {
+                dna = profile
+                report = profile.report
+            }
             await puzzles.load()
         }
         .fullScreenCover(item: $session) { plan in

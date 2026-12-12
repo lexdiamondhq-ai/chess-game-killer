@@ -283,12 +283,16 @@ struct VineStem: View {
                 ForEach(Array(nodes.enumerated()), id: \.element.id) { index, node in
                     let p = points[index]
                     let right = p.x > w / 2
-                    let shown = grown >= Self.reach(index: index, count: nodes.count)
+                    let reach = Self.reach(index: index, count: nodes.count)
+                    let shown = grown >= reach
+                    let unfurl = reduceMotion ? nil : Self.unfurl(at: reach)
                     mark(node, at: p, right: right)
                         .scaleEffect(shown ? 1 : 0.2, anchor: right ? .leading : .trailing)
                         .opacity(shown ? 1 : 0)
+                        .animation(unfurl, value: shown)
                     label(node, at: p, right: right, width: w)
                         .opacity(shown ? 1 : 0)
+                        .animation(unfurl, value: shown)
                 }
             }
             .frame(width: w, height: height)
@@ -300,7 +304,7 @@ struct VineStem: View {
             if reduceMotion {
                 grown = 1
             } else {
-                withAnimation(.easeOut(duration: 1.6)) { grown = 1 }
+                withAnimation(.easeOut(duration: Self.growTime)) { grown = 1 }
                 withAnimation(.easeInOut(duration: 2.4).repeatForever(autoreverses: true).delay(1.2)) { breathe = true }
             }
         }
@@ -319,6 +323,16 @@ struct VineStem: View {
             let side: CGFloat = (count - 1 - i) % 2 == 0 ? -1 : 1
             return CGPoint(x: width / 2 + side * sway, y: CGFloat(i) * row + row / 2 + 6)
         }
+    }
+
+    /// How long the stem takes to grow in from the root.
+    static let growTime: Double = 1.6
+
+    /// Each leaf unfurls just as the growing stem reaches it, not all at once when the grow
+    /// starts: wait until the ease-out stem gets to `reach`, then a soft spring.
+    static func unfurl(at reach: CGFloat) -> Animation {
+        let wait = growTime * (1 - (1 - Double(min(max(reach, 0), 1))).squareRoot())
+        return .spring(response: 0.45, dampingFraction: 0.68).delay(wait)
     }
 
     /// How far the stem must have grown (it grows bottom to top) before node `index` appears.

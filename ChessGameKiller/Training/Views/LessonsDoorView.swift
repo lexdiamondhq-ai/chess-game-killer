@@ -372,7 +372,7 @@ struct UnitCard: View {
         return Group {
             if featured && !isDone {
                 HStack(spacing: 11) {
-                    TacticalMiniBoard(motif: .backRank, size: 46)
+                    TacticalMiniBoard(motif: .forSkill(lesson.skill), size: 46)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(lesson.title)
                             .font(.display(.callout, weight: .semibold))

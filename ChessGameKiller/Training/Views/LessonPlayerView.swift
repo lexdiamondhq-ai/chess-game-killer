@@ -50,6 +50,7 @@ struct LessonPlayerView: View {
     @State private var player: LessonPlayer?
     /// Shared with CoachVoice.isMuted.
     @AppStorage("coachVoiceMuted") private var muted = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var finished = false
 
     var body: some View {
@@ -110,6 +111,9 @@ struct LessonPlayerView: View {
                 controls(player)
                     .padding(.horizontal, 16)
                     .padding(.bottom, 8)
+                    // The play buttons and the learner's Hint / Show me trade places with a soft
+                    // cross-fade instead of popping when the lesson hands over a turn.
+                    .animation(reduceMotion ? nil : .snappy(duration: 0.3), value: player.phase == .task)
             }
             .frame(width: geo.size.width)
         }
@@ -296,6 +300,7 @@ struct LessonPlayerView: View {
                 .buttonStyle(TrainingButtonStyle(theme: theme, prominent: false))
             }
             .disabled(player.solved)
+            .transition(.opacity.combined(with: .scale(scale: 0.94)))
         } else {
             HStack(spacing: 28) {
                 roundButton("backward.fill", label: "Previous step", size: 46) { player.back() }
@@ -312,6 +317,7 @@ struct LessonPlayerView: View {
                 roundButton("forward.fill", label: "Next step", size: 46) { player.skip() }
             }
             .frame(maxWidth: .infinity)
+            .transition(.opacity.combined(with: .scale(scale: 0.94)))
         }
     }
 
@@ -375,6 +381,7 @@ struct LessonDoneCard: View {
     let done: () -> Void
 
     @State private var appeared = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The app-wide daily streak, when the app provides it.
     @Environment(DailyStore.self) private var daily: DailyStore?
 
@@ -448,7 +455,10 @@ struct LessonDoneCard: View {
             .trainingCard(theme, tint: green, cornerRadius: 28)
             .padding(24)
         }
-        .onAppear { appeared = true }
+        .onAppear {
+            // The halo blooms out behind the seal instead of snapping to full size.
+            withAnimation(reduceMotion ? nil : .spring(response: 0.55, dampingFraction: 0.62)) { appeared = true }
+        }
         .sensoryFeedback(.success, trigger: appeared) { _, _ in hapticsOn }
     }
 }
