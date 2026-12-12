@@ -532,6 +532,7 @@ private struct ThemePicker: View {
     let onPick: (PuzzleTheme) -> Void
 
     @State private var counts: [String: Int] = [:]
+    @Environment(\.dismiss) private var dismiss
     private let columns = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
 
     var body: some View {
@@ -553,6 +554,13 @@ private struct ThemePicker: View {
             .background { TrainingBackdrop(theme: theme) }
             .navigationTitle("Puzzle themes")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                // A way out that keeps the theme already chosen; before, only a swipe down did.
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                        .font(.app(.body, weight: .semibold))
+                }
+            }
         }
         .tint(theme.trainingAccent)
         .screenScheme(theme)
