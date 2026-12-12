@@ -584,15 +584,17 @@ struct FiberJewel: View {
 
     var body: some View {
         let halo: Double = lit ? (breathing ? 0.5 : 0.26) : 0
-        let spread: CGFloat = breathing ? 1.95 : 1.6
+        // The halo grows by scale, never by size: the system moves it without a redraw.
+        let spread: CGFloat = breathing ? 1.22 : 1
         // The stone's cut: light pooled on its upper shoulder, a deeper foot.
         let cut = RadialGradient(colors: [Color.white.opacity(0.38), Color.white.opacity(0), Color.black.opacity(0.2)],
                                  center: UnitPoint(x: 0.36, y: 0.32), startRadius: 0, endRadius: size * 0.62)
         ZStack {
             Circle()
                 .fill(color.opacity(halo))
-                .frame(width: size * spread, height: size * spread)
+                .frame(width: size * 1.6, height: size * 1.6)
                 .blur(radius: size * 0.3)
+                .scaleEffect(spread)
             Circle()
                 .fill(color)
                 .overlay { Circle().fill(cut) }

@@ -39,6 +39,8 @@ struct DNAConstellationRadar: View {
     @State private var bloom: CGFloat = Welcome.isUnderTest ? 1 : 0
     /// The leak's star breathing, 0 to 1 and back.
     @State private var pulse: CGFloat = 0
+    /// The shape has finished opening, so the leak's breath may show at its star.
+    @State private var settled: Bool = Welcome.isUnderTest
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -46,7 +48,10 @@ struct DNAConstellationRadar: View {
         let values = Self.axes.map { normalizedValue(for: $0.area) }
         let leakIndex: Int? = Self.axes.firstIndex { $0.area == leakArea }
         ZStack {
-            RadarInk(values: values, leakIndex: leakIndex, bloom: bloom, pulse: pulse)
+            RadarInk(values: values, leakIndex: leakIndex, bloom: bloom)
+            if let leakIndex {
+                leakBreath(index: leakIndex, value: values[leakIndex])
+            }
 
             // Crisp axis labels arranged around the orbital ring, kept inside the card's edges
             // on a narrow phone.
@@ -99,6 +104,34 @@ struct DNAConstellationRadar: View {
         .accessibilityHidden(true)
     }
 
+    /// The leak's star breathing: a ring that leaves the star and fades, over and over. It is two
+    /// plain circles moved by the system's own animation, not redrawn ink, so it costs nothing
+    /// while it runs (a chart redrawn every frame kept the whole page busy).
+    private func leakBreath(index: Int, value: Double) -> some View {
+        GeometryReader { geo in
+            let radius: Double = min(geo.size.width, geo.size.height) * 0.34 * value
+            let angle: Double = (Double(index) * 60.0 - 90.0) * .pi / 180.0
+            let x: CGFloat = geo.size.width / 2 + CGFloat(cos(angle) * radius)
+            let y: CGFloat = geo.size.height / 2 + CGFloat(sin(angle) * radius)
+            let star: Color = Color(hex: 0xE8865C)
+            ZStack {
+                Circle()
+                    .fill(star.opacity(0.22))
+                    .frame(width: 14, height: 14)
+                    .scaleEffect(1 + 0.7 * pulse)
+                    .opacity(1 - 0.5 * pulse)
+                Circle()
+                    .strokeBorder(star, lineWidth: 0.8)
+                    .frame(width: 14, height: 14)
+                    .scaleEffect(1 + 0.9 * pulse)
+                    .opacity(0.5 - 0.45 * pulse)
+            }
+            .position(x: x, y: y)
+            .opacity(settled ? 1 : 0)
+        }
+        .allowsHitTesting(false)
+    }
+
     private func open() {
         guard !reduceMotion, !Welcome.isUnderTest else {
             bloom = 1
@@ -108,24 +141,21 @@ struct DNAConstellationRadar: View {
             withAnimation(.spring(response: 1.1, dampingFraction: 0.78).delay(0.2)) { bloom = 1 }
         }
         guard dna.leak != nil, pulse == 0 else { return }
+        withAnimation(.easeIn(duration: 0.3).delay(1.2)) { settled = true }
         withAnimation(.easeInOut(duration: 1.7).repeatForever(autoreverses: true).delay(1.3)) { pulse = 1 }
     }
 }
 
 /// The chart's drawn part: the dial's ticks, the web, the player's own shape and its stars. It is
-/// its own animatable view so the shape can open out and the leak's star can breathe, frame by frame.
+/// its own animatable view so the shape can open out once, frame by frame, as the card arrives.
 private struct RadarInk: View, Animatable {
     let values: [Double]
     let leakIndex: Int?
     var bloom: CGFloat
-    var pulse: CGFloat
 
-    var animatableData: AnimatablePair<CGFloat, CGFloat> {
-        get { AnimatablePair(bloom, pulse) }
-        set {
-            bloom = newValue.first
-            pulse = newValue.second
-        }
+    var animatableData: CGFloat {
+        get { bloom }
+        set { bloom = newValue }
     }
 
     /// How far axis `index` has opened: each a beat behind the one before it, clockwise.
@@ -208,17 +238,9 @@ private struct RadarInk: View, Animatable {
                 let isLeak: Bool = idx == leakIndex
                 let starColor: Color = isLeak ? Color(hex: 0xE8865C) : Color(hex: 0xFFF2CC)
                 let lit: Double = min(1, max(0, opened(idx) * 1.4 - 0.4))
-                let breath: Double = isLeak ? Double(pulse) : 0
-                let haloR: Double = 5.5 + breath * 5
-                let halo = CGRect(x: pt.x - haloR, y: pt.y - haloR, width: haloR * 2, height: haloR * 2)
+                let halo = CGRect(x: pt.x - 5.5, y: pt.y - 5.5, width: 11, height: 11)
                 let core = CGRect(x: pt.x - 2.8, y: pt.y - 2.8, width: 5.6, height: 5.6)
-                context.fill(Path(ellipseIn: halo), with: .color(starColor.opacity((0.28 - breath * 0.12) * lit)))
-                if isLeak {
-                    let ringR: Double = 7 + breath * 6
-                    let ring = CGRect(x: pt.x - ringR, y: pt.y - ringR, width: ringR * 2, height: ringR * 2)
-                    context.stroke(Path(ellipseIn: ring), with: .color(starColor.opacity((0.5 - breath * 0.45) * lit)),
-                                   lineWidth: 0.8)
-                }
+                context.fill(Path(ellipseIn: halo), with: .color(starColor.opacity(0.28 * lit)))
                 context.fill(Path(ellipseIn: core), with: .color(starColor.opacity(lit)))
             }
         }
