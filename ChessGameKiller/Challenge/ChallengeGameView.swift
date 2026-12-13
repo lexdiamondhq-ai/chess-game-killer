@@ -193,7 +193,7 @@ struct ChallengeGameView: View {
             if let problem = game.loadProblem {
                 Image(systemName: "wifi.exclamationmark")
                     .font(.system(size: 24, weight: .semibold))
-                    .foregroundStyle(theme.challengeAccent)
+                    .foregroundStyle(theme.friendGameAccent)
                     .frame(width: 64, height: 64)
                     .challengeGlass(Circle())
                 Text(problem)
@@ -317,7 +317,7 @@ struct ChallengeGameView: View {
                 HStack(spacing: 10) {
                     Image(systemName: "rectangle.on.rectangle")
                         .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(theme.challengeAccent)
+                        .foregroundStyle(theme.friendGameAccent)
                     Text("This game is open somewhere else.")
                         .font(theme.challengeFont(14, .medium))
                         .lineLimit(2)
@@ -326,7 +326,7 @@ struct ChallengeGameView: View {
                         game.playHere()
                     }
                     .font(theme.challengeFont(14, .semibold))
-                    .foregroundStyle(theme.challengeAccent)
+                    .foregroundStyle(theme.friendGameAccent)
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 11)
@@ -364,7 +364,7 @@ struct ChallengeGameView: View {
             HStack(spacing: 10) {
                 Image(systemName: symbol)
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(urgent ? ChallengeColors.danger : theme.challengeAccent)
+                    .foregroundStyle(urgent ? ChallengeColors.danger : theme.friendGameAccent)
                 Text(text)
                     .font(theme.challengeFont(14, .medium))
                     .foregroundStyle(.primary)
@@ -481,7 +481,7 @@ struct ChallengeGameView: View {
     private var lobbyCard: some View {
         VStack(spacing: 14) {
             HStack(spacing: 10) {
-                WaitingDot(color: theme.challengeAccent)
+                WaitingDot(color: theme.friendGameAccent)
                 Text("Waiting for your friend to join")
                     .font(theme.challengeFont(15, .semibold))
                     .multilineTextAlignment(.center)
@@ -557,7 +557,7 @@ struct ChallengeGameView: View {
         // Worked out first, so the view below stays quick to type-check.
         let offered = rematchOffered
         let lineWeight: Font.Weight = offered ? .semibold : .regular
-        let lineColor: Color = offered ? theme.challengeAccent : .secondary
+        let lineColor: Color = offered ? theme.friendGameAccent : .secondary
         return VStack(spacing: 8) {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
@@ -884,7 +884,7 @@ struct FriendPlate: View {
 
     private var isMe: Bool { seat == game.seat }
     private var color: Piece.Color { seat.color }
-    private var accent: Color { theme.challengeAccent }
+    private var accent: Color { theme.friendGameAccent }
     private var showsCheck: Bool { inCheck && !delayingCheck }
 
     var body: some View {
@@ -1184,7 +1184,7 @@ struct FriendDaysBox: View {
                 Text(DailyDays.left(left))
                     .font(.system(size: 17, weight: .medium).monospacedDigit())
             }
-            .foregroundStyle(urgent ? ChallengeColors.danger : theme.challengeAccent)
+            .foregroundStyle(urgent ? ChallengeColors.danger : theme.friendGameAccent)
             .lineLimit(1)
             .padding(.horizontal, 11)
             .padding(.vertical, 6)
@@ -1384,6 +1384,7 @@ struct FriendChatSheet: View {
     let theme: BoardTheme
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
     @State private var draft = ""
     @State private var sending = false
     @FocusState private var writing: Bool
@@ -1398,6 +1399,9 @@ struct FriendChatSheet: View {
             messages
             inputRow
         }
+        // Cream like the game under it, and its words go by that page: the title and the box's
+        // hint are ink on cream even where the sheet is shown inside a dark room.
+        .environment(\.colorScheme, theme.glows ? colorScheme : .light)
         .preferredColorScheme(theme.glows ? nil : .light)
         .background { FriendMarble(theme: theme).ignoresSafeArea() }
         .presentationDetents([.medium, .large])

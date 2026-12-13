@@ -128,6 +128,18 @@ extension BoardTheme {
         return Polish.goldInk(dark: tone.scheme == .dark)
     }
 
+    /// The same ink on a page whose light or dark is fixed, whatever the home's tone: the game
+    /// against a person stays cream when the app is Dark, and a dark page's bright gold is
+    /// lost on cream (1.7:1 where the light page's ink is 5.6:1).
+    func accentInk(on scheme: ColorScheme) -> Color {
+        guard let tone = screenTone else { return accent ?? .accentColor }
+        if wearsOwnMetal(tone) {
+            if tone.scheme == scheme { return tone.metal }
+            return HomeTone.of(sculptedLook ?? .gilded, mode: scheme == .dark ? .dark : .light).metal
+        }
+        return Polish.goldInk(dark: scheme == .dark)
+    }
+
     /// The same metal for a small solid shape (the lit part of a bar, a switch that is on):
     /// a step lighter than the ink on a light page, where the ink would read as bronze.
     var trainingFill: Color {
