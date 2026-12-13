@@ -126,15 +126,21 @@ struct FamousGamesView: View {
                 .foregroundStyle(CastleStyle.gold)
                 .frame(width: 42, alignment: .leading)
             VStack(alignment: .leading, spacing: 3) {
-                Text(game.title)
+                // Every name in one size, White over Black: the pair used to shrink (three sizes
+                // down the list) and still lose its end, and left to wrap by itself it broke
+                // in the middle of a name.
+                Text(verbatim: "\(game.white) –\n\(game.black)")
                     .font(.app(.body, weight: .semibold))
                     .foregroundStyle(CastleStyle.ink)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .lineLimit(3)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel(game.title)
                 Text(game.blurb)
                     .font(.app(.caption))
                     .foregroundStyle(CastleStyle.ink2)
-                    .lineLimit(2)
+                    .lineLimit(3)
+                    .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 4)

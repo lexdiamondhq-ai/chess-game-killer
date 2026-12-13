@@ -177,7 +177,7 @@ struct BoardTheme: Identifiable {
         boardEdge: nil,
         boardShadows: [],
         isDark: true,
-        accent: Color(hex: 0xE2B577),
+        accent: Color(hex: 0xE8C27A),
         sculptedLook: .gilded,
         boardArt: "board-gilded",
         spritePieces: true,
@@ -218,7 +218,7 @@ struct BoardTheme: Identifiable {
         boardEdge: nil,
         boardShadows: [],
         isDark: true,
-        accent: Color(hex: 0xE2B577),
+        accent: Color(hex: 0xE8C27A),
         backdrop: [Color(hex: 0x2B2A2C), Color(hex: 0x070708)]
     )
 
@@ -255,7 +255,7 @@ struct BoardTheme: Identifiable {
         boardEdge: nil,
         boardShadows: [],
         isDark: true,
-        accent: Color(hex: 0xE2B577),
+        accent: Color(hex: 0xE8C27A),
         sculptedLook: .portoro,
         boardArt: "board-portoro",
         spritePieces: true,

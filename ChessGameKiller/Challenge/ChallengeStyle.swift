@@ -23,6 +23,10 @@ extension View {
 extension BoardTheme {
     /// The accent: the home's metal, or the look's own (the system's when a look has none).
     var challengeAccent: Color { trainingAccent }
+    /// The accent on the game against a person. Its page stays cream on every look but Neon
+    /// (see `ChallengeGameView.boardScheme`), so its gold words wear the light page's ink even
+    /// when the home is Dark. Neon's page follows the app, as its accent does.
+    var friendGameAccent: Color { glows ? challengeAccent : accentInk(on: .light) }
     /// Text on a fill of the accent: dark on a dark page's bright metal, white on a light page's deeper one.
     var onChallengeAccent: Color { screenIsDark ? Color.black.opacity(0.88) : Color.white }
     /// Rounded type on Neon, plain SF Pro on every other look.

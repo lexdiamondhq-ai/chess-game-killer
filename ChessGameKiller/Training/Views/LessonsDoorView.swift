@@ -111,7 +111,7 @@ struct HabitCard: View {
                         Spacer(minLength: 4)
                         Image(systemName: "chevron.down")
                             .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(Color(hex: 0xE8C684))
+                            .foregroundStyle(Polish.goldBase(dark: true))
                             .frame(width: 28, height: 28)
                             .background(Circle().fill(Color.white.opacity(0.08)))
                             .overlay { Circle().strokeBorder(Color(hex: 0xFFF0D2).opacity(0.18), lineWidth: 0.75) }
@@ -164,10 +164,10 @@ struct HabitCard: View {
             Text("CORE HABIT")
                 .font(.system(size: 9, weight: .bold))
                 .tracking(1.6)
-                .foregroundStyle(Color(hex: 0xE8C684).opacity(0.82))
+                .foregroundStyle(Polish.goldBase(dark: true).opacity(0.82))
                 .fixedSize()
             Capsule()
-                .fill(LinearGradient(colors: [Color(hex: 0xE8C684).opacity(0.42), Color(hex: 0xE8C684).opacity(0)],
+                .fill(LinearGradient(colors: [Polish.goldBase(dark: true).opacity(0.42), Polish.goldBase(dark: true).opacity(0)],
                                      startPoint: .leading, endPoint: .trailing))
                 .frame(height: 1)
         }

@@ -128,6 +128,18 @@ extension BoardTheme {
         return Polish.goldInk(dark: tone.scheme == .dark)
     }
 
+    /// The same ink on a page whose light or dark is fixed, whatever the home's tone: the game
+    /// against a person stays cream when the app is Dark, and a dark page's bright gold is
+    /// lost on cream (1.7:1 where the light page's ink is 5.6:1).
+    func accentInk(on scheme: ColorScheme) -> Color {
+        guard let tone = screenTone else { return accent ?? .accentColor }
+        if wearsOwnMetal(tone) {
+            if tone.scheme == scheme { return tone.metal }
+            return HomeTone.of(sculptedLook ?? .gilded, mode: scheme == .dark ? .dark : .light).metal
+        }
+        return Polish.goldInk(dark: scheme == .dark)
+    }
+
     /// The same metal for a small solid shape (the lit part of a bar, a switch that is on):
     /// a step lighter than the ink on a light page, where the ink would read as bronze.
     var trainingFill: Color {
@@ -344,7 +356,7 @@ struct TrainingPillStyle: ButtonStyle {
         let ink: Color = dark ? Color(hex: 0xF2DCA6) : theme.trainingAccent
         let top: Color = dark ? Color(hex: 0x24211C) : Color(hex: 0xFBF4E4)
         let foot: Color = dark ? Color(hex: 0x131210) : Color(hex: 0xF1E6CF)
-        let rim: Color = dark ? Color(hex: 0xE8C684).opacity(0.62) : theme.trainingAccent.opacity(0.5)
+        let rim: Color = dark ? Polish.goldBase(dark: true).opacity(0.62) : theme.trainingAccent.opacity(0.5)
         configuration.label
             .font(.app(.caption, weight: .bold))
             .foregroundStyle(ink)

@@ -10,7 +10,7 @@ struct CrowdVoteLine: View {
 
     @State private var filled = false
 
-    private var gold: Color { theme.accent ?? Color(hex: 0xD6B26A) }
+    private var gold: Color { theme.accent ?? Polish.goldBase(dark: true) }
 
     var body: some View {
         HStack(spacing: 7) {

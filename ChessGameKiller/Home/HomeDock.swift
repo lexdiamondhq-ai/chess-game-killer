@@ -552,7 +552,7 @@ struct HomeShortcutsPanel: View {
                 shape.strokeBorder(
                     LinearGradient(
                         colors: isFeatured
-                            ? [Color(hex: 0xE8C47E).opacity(0.55), Color.white.opacity(0.14)]
+                            ? [Polish.goldBase(dark: true).opacity(0.55), Color.white.opacity(0.14)]
                             : [Color.white.opacity(0.24), Color.white.opacity(0.08)],
                         startPoint: .topLeading, endPoint: .bottomTrailing
                     ),
@@ -783,7 +783,7 @@ struct HomeYouPanel: View {
         }
         .buttonStyle(HomeRowPressStyle(tone: tone))
         .accessibilityElement(children: .combine)
-        .sheet(isPresented: $pickingPortrait) { PortraitPicker() }
+        .sheet(isPresented: $pickingPortrait) { PortraitPicker(tone: tone) }
     }
 
     private var portraitLine: String {

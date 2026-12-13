@@ -298,6 +298,36 @@ final class ChallengeSnapshotTests: XCTestCase {
         center.dismiss()
     }
 
+    /// The game against a person stays cream in every tone, so its gold words ("Sam wants a
+    /// rematch", the days left, a banner's icon) must read on a white plate in every tone:
+    /// in Dark they wore the dark page's bright gold, 1.7:1 on white.
+    func testTheFriendGamesGoldReadsOnItsCreamPageInEveryTone() {
+        let before = defaults.object(forKey: HomeToneMode.key)
+        let layout = defaults.object(forKey: HomeLayout.key)
+        defer {
+            if let before { defaults.set(before, forKey: HomeToneMode.key) } else { defaults.removeObject(forKey: HomeToneMode.key) }
+            if let layout { defaults.set(layout, forKey: HomeLayout.key) } else { defaults.removeObject(forKey: HomeLayout.key) }
+        }
+        defaults.set(true, forKey: HomeLayout.key)
+        for mode in HomeToneMode.allCases {
+            defaults.set(mode.rawValue, forKey: HomeToneMode.key)
+            let ratio = Self.contrastOnWhite(BoardTheme.gilded.friendGameAccent)
+            XCTAssertGreaterThan(ratio, 4.5, "the friend game's gold on a white plate, home in \(mode.title)")
+        }
+    }
+
+    /// The contrast ratio of an opaque color against white.
+    private static func contrastOnWhite(_ ink: Color) -> Double {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        UIColor(ink).getRed(&r, green: &g, blue: &b, alpha: &a)
+        let linear: [Double] = [r, g, b].map { channel in
+            let c = Double(channel)
+            return c <= 0.03928 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+        }
+        let luminance = 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+        return 1.05 / (luminance + 0.05)
+    }
+
     // MARK: The list, and the way in
 
     func testFriendGamesList() throws {

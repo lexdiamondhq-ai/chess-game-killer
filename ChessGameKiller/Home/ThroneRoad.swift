@@ -86,7 +86,7 @@ struct ThroneRoadView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var shown = false
 
-    private let gold = Color(hex: 0xF0C76E)
+    private let gold = Polish.goldBase(dark: true)
     private let ink = Color(hex: 0xF2EEE6)
 
     var body: some View {

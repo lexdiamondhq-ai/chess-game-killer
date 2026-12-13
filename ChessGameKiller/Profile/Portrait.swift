@@ -196,14 +196,25 @@ struct MyPortraitCoin<Fallback: View>: View {
     }
 }
 
-/// Pick your portrait: your own photo, or one from the Vault.
+/// Pick your portrait: your own photo, or one from the Vault. It opens on the page it came from
+/// (`tone`): that page's backdrop and inks, where it used to be the system's plain sheet with
+/// one bright gold that was lost on cream.
 struct PortraitPicker: View {
+    /// The page it opens from. Nil keeps the system's plain page.
+    var tone: HomeTone? = nil
+
     @ObservedObject private var store = PortraitStore.shared
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var scheme
     @State private var photoItem: PhotosPickerItem?
     @State private var photoFailed = false
 
-    private let gold = Color(hex: 0xE2B86F)
+    private var dark: Bool { (tone?.scheme ?? scheme) == .dark }
+    /// Gold words: the deep ink on cream, the bright gold on a dark page.
+    private var gold: Color { Polish.goldInk(dark: dark) }
+    /// Gold rings and dashes: the solid gold, which stays gold in a thin line.
+    private var rim: Color { Polish.goldFill(dark: dark) }
+    private var quiet: Color { tone?.ink2 ?? Color.quietInk }
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 12), count: 4)
 
     var body: some View {
@@ -233,26 +244,38 @@ struct PortraitPicker: View {
                     }
                     Text(footnote)
                         .font(.app(.footnote))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(quiet)
                         .fixedSize(horizontal: false, vertical: true)
                     if store.choice != nil {
-                        Button("Remove portrait", role: .destructive) { store.clear() }
+                        // The app's ruby, as "Cancel challenge" wears, in place of the system's red.
+                        Button("Remove portrait") { store.clear() }
+                            .buttonStyle(.plain)
                             .font(.app(.subheadline, weight: .semibold))
+                            .foregroundStyle(ChallengeColors.danger)
                             .frame(maxWidth: .infinity)
                             .padding(.top, 4)
                     }
                 }
                 .padding(20)
             }
+            .background {
+                if let tone {
+                    HomeBackdrop(tone: tone, wash: false)
+                }
+            }
             .navigationTitle("Your portrait")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
+                        .tint(gold)
                 }
             }
         }
         .presentationDetents([.large])
+        // The page's own light or dark, title and all, as the page it came from wears.
+        .environment(\.colorScheme, tone?.scheme ?? scheme)
+        .preferredColorScheme(tone?.scheme)
         .onChange(of: photoItem) { _, item in
             guard let item else { return }
             Task {
@@ -276,12 +299,12 @@ struct PortraitPicker: View {
                 Circle()
                     .fill(Color.primary.opacity(0.06))
                     .frame(width: 112, height: 112)
-                    .overlay(Image(systemName: "person.fill").font(.system(size: 44)).foregroundStyle(.secondary))
-                    .overlay(Circle().strokeBorder(gold.opacity(0.5), lineWidth: 1))
+                    .overlay(Image(systemName: "person.fill").font(.system(size: 44)).foregroundStyle(quiet))
+                    .overlay(Circle().strokeBorder(rim.opacity(0.5), lineWidth: 1))
             }
             Text(currentTitle)
                 .font(.app(.subheadline, weight: .semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(quiet)
         }
         .accessibilityElement(children: .combine)
     }
@@ -305,7 +328,7 @@ struct PortraitPicker: View {
                     PortraitCoin(image: Image(uiImage: photo), size: 72, rim: false)
                 } else {
                     Circle()
-                        .strokeBorder(gold.opacity(0.8), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                        .strokeBorder(rim.opacity(0.8), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
                         .frame(width: 72, height: 72)
                         .overlay {
                             VStack(spacing: 2) {
@@ -328,9 +351,9 @@ struct PortraitPicker: View {
             .frame(width: 72, height: 72)
             .padding(3)
             .overlay {
-                Circle().strokeBorder(on ? gold : Color.clear, lineWidth: 2.5)
+                Circle().strokeBorder(on ? rim : Color.clear, lineWidth: 2.5)
             }
-            .shadow(color: on ? gold.opacity(0.5) : .clear, radius: 6)
+            .shadow(color: on ? rim.opacity(0.5) : .clear, radius: 6)
             .frame(maxWidth: .infinity)
             .contentShape(Circle())
     }

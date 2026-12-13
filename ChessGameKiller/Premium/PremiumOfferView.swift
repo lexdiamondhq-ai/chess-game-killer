@@ -282,7 +282,7 @@ private struct PremiumBenefitList: View {
         // Premium opens every rival (RivalLadder.opensEverything); the page now says so
         // (Alex, 2026-11-11, audit pick R4).
         Benefit(symbol: "shield.fill", title: "Every rival, from day one",
-                detail: "Face any of the five without beating the ones before."),
+                detail: "Face any of the six without beating the ones before."),
         // Every set of pieces is free for everyone; the boards are what Premium opens
         // (four free, ten in all), so the line promises only that (inspection, 2026-11-14).
         Benefit(symbol: "square.grid.3x3.fill", title: "Every board look",

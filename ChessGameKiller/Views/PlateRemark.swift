@@ -95,7 +95,7 @@ struct RivalWayLine: View {
     let theme: BoardTheme
     var scale: CGFloat = 1
 
-    private var gold: Color { theme.accent ?? Color(hex: 0xD6B26A) }
+    private var gold: Color { theme.accent ?? Polish.goldBase(dark: true) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {

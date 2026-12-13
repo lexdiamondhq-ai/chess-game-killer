@@ -82,7 +82,7 @@ struct HomeKnightBranchMenu: View {
                         .onTapGesture(perform: dismiss)
                         .animation(reduceMotion ? .easeOut(duration: 0.14) : .easeOut(duration: 0.24), value: grown)
                     Circle()
-                        .fill(RadialGradient(colors: [Color(hex: 0xE6C06A).opacity(grown ? 0.22 : 0), Color(hex: 0xE6C06A).opacity(0)],
+                        .fill(RadialGradient(colors: [Polish.goldBase(dark: true).opacity(grown ? 0.22 : 0), Polish.goldBase(dark: true).opacity(0)],
                                              center: .center, startRadius: 0, endRadius: 140))
                         .frame(width: 280, height: 280)
                         .position(knight)
@@ -166,7 +166,7 @@ struct HomeKnightBranchMenu: View {
                                          center: UnitPoint(x: 0.32, y: 0.26), startRadius: 0, endRadius: 37))
         }
         .overlay(Circle().strokeBorder(Color(hex: 0xF6DC93).opacity(0.8), lineWidth: 1.5).padding(-3))
-        .shadow(color: Color(hex: 0xE6C06A).opacity(0.45), radius: 16)
+        .shadow(color: Polish.goldBase(dark: true).opacity(0.45), radius: 16)
         .contentShape(Circle())
         .animation(Motion.change, value: grown)
         .accessibilityLabel("Close")
@@ -177,14 +177,14 @@ struct HomeKnightBranchMenu: View {
         Button { pick(door) } label: {
             VStack(spacing: 6) {
                 icon(door)
-                    .foregroundStyle(Color(hex: 0xE6C06A))
+                    .foregroundStyle(Polish.goldBase(dark: true))
                     .frame(width: 54, height: 54)
                     .background {
                         Circle().fill(RadialGradient(colors: [Color(hex: 0x3A2A16), Color(hex: 0x140D06)],
                                                      center: UnitPoint(x: 0.35, y: 0.3), startRadius: 0, endRadius: 40))
                     }
-                    .overlay(Circle().strokeBorder(Color(hex: 0xE6C06A), lineWidth: 1.7))
-                    .overlay(Circle().inset(by: 4).strokeBorder(Color(hex: 0xE6C06A).opacity(0.25), lineWidth: 0.7))
+                    .overlay(Circle().strokeBorder(Polish.goldBase(dark: true), lineWidth: 1.7))
+                    .overlay(Circle().inset(by: 4).strokeBorder(Polish.goldBase(dark: true).opacity(0.25), lineWidth: 0.7))
                     .shadow(color: .black.opacity(0.5), radius: 6, y: 3)
                 Text(door.title)
                     .font(.system(size: 11.5, weight: .semibold))

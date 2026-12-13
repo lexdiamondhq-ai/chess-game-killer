@@ -414,7 +414,7 @@ struct FriendDeskKey: View {
         .frame(maxWidth: .infinity, minHeight: 58)
         .background {
             if lit {
-                shape.fill(LinearGradient(colors: [Color(hex: 0xEDCB82), Color(hex: 0xC49543)],
+                shape.fill(LinearGradient(colors: [Polish.buttonMetal(nil).top, Polish.buttonMetal(nil).foot],
                                           startPoint: .top, endPoint: .bottom))
             } else {
                 shape.fill(LinearGradient(colors: [Color.white.opacity(0.07), Color.white.opacity(0.02)],

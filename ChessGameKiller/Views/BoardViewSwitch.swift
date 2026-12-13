@@ -78,7 +78,7 @@ struct BoardViewSwitch: View {
             .background {
                 if isOn && gilded {
                     Capsule()
-                        .fill(LinearGradient(colors: [Color(hex: 0xEDCB82), Color(hex: 0xC49543)],
+                        .fill(LinearGradient(colors: [Polish.buttonMetal(nil).top, Polish.buttonMetal(nil).foot],
                                              startPoint: .top, endPoint: .bottom))
                         .matchedGeometryEffect(id: "on", in: marker)
                 } else if isOn {
