@@ -128,8 +128,8 @@ final class ArmyQuestTests: XCTestCase {
             let page = VStack(spacing: 14) {
                 Spacer()
                 HomeAuroraRibbon(training: "8 min with Leo", army: champion, palette: palette, train: {}, help: {})
-                HomeAuroraRibbon(training: "Done today. Another round?", army: fresh, palette: palette, train: {}, help: {})
-                HomeAuroraRibbon(training: "Pick up where you stopped", army: nil, palette: palette, train: {})
+                HomeAuroraRibbon(training: "Done for today", army: fresh, palette: palette, train: {}, help: {})
+                HomeAuroraRibbon(training: "Keep learning", army: nil, palette: palette, train: {})
                 Spacer().frame(height: 120)
             }
             .padding(.horizontal, 16)

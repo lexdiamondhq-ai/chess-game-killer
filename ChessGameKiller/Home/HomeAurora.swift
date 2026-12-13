@@ -788,8 +788,9 @@ struct HomeAuroraView: View {
     }
 
     private var coachLine: String {
-        if stage.trainedToday { return "Done today. Another round?" }
-        guard let plan = stage.plan else { return "Pick up where you stopped" }
+        // Short enough for half the ribbon, beside Your army.
+        if stage.trainedToday { return "Done for today" }
+        guard let plan = stage.plan else { return "Keep learning" }
         return "\(plan.minutes) min with \(Coach.current.name)"
     }
 
