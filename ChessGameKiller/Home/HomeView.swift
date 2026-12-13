@@ -367,10 +367,11 @@ struct HomeView: View {
         case .online: challenges?.playOnline()
         case .friend: challenges?.compose()
         case .newGame: secondary(upNext)
-        case .rivals: cover = .hall(HallVisit(start: nil, intro: false))
-        case .games: actions.rewind()
+        // The big jumps go through Alex's kintsugi knight (2026-12-13).
+        case .rivals: KintsugiCurtain.play(.hero) { cover = .hall(HallVisit(start: nil, intro: false)) }
+        case .games: KintsugiCurtain.play(.fast, swap: actions.rewind)
         case .trophies, .famous, .dungeon:
-            if let room = kind.castleRoom { cover = .castle(room) }
+            if let room = kind.castleRoom { KintsugiCurtain.play(.hero) { cover = .castle(room) } }
         }
     }
 
@@ -398,7 +399,7 @@ struct HomeView: View {
     private var roomsArmy: HomeAuroraArmy {
         HomeAuroraArmy(army: army, color: upNext.playerColor, pieceTheme: pieceTheme, nextRival: upNext.level,
                        palette: HomeAuroraPalette(mode: tone.mode),
-                       open: { closeShortcuts(); actions.army() },
+                       open: { closeShortcuts(); KintsugiCurtain.play(.fast, swap: actions.army) },
                        play: { level in closeShortcuts(); playOtherRival(level) })
     }
 
@@ -513,7 +514,7 @@ extension HomeView {
                 if let plan { actions.trainToday(plan) } else { actions.train() }
             },
             learn: actions.train,
-            analyze: actions.analyze,
+            analyze: { KintsugiCurtain.play(.fast, swap: actions.analyze) },
             analyzePosition: actions.analyzePosition,
             you: { openYou(.bottom) },
             rooms: openShortcuts,
@@ -528,14 +529,14 @@ extension HomeView {
                 actions.resume()
             }
         }, playRival: { level in playOtherRival(level) }, options: { level in actions.playRival(level) }, rivals: { level in
-            cover = .hall(HallVisit(start: level, intro: false))
+            KintsugiCurtain.play(.hero) { cover = .hall(HallVisit(start: level, intro: false)) }
         }, chessDNA: actions.chessDNA, puzzles: actions.puzzles, replay: { id, ply in
             if let game = vault.game(id) { actions.openGame(game, ply) }
-        }, army: actions.army, armyQuest: { level in playOtherRival(level) },
+        }, army: { KintsugiCurtain.play(.fast, swap: actions.army) }, armyQuest: { level in playOtherRival(level) },
            friend: challenges.map { center in { center.compose() } },
            challengeFriend: { person in challenges?.challenge(person) },
            knightMenuOpened: { withAnimation(.easeOut(duration: 0.25)) { jewelTip = false } },
-           road: { cover = .road })
+           road: { KintsugiCurtain.play(.hero) { cover = .road } })
         return HomeAuroraView(tone: tone, info: auroraInfo, actions: auroraActions, rises: rises)
             .environment(\.weatherRests, outerCovered || cover != nil)
             .task {

@@ -806,6 +806,24 @@ final class HomeSnapshotTests: XCTestCase {
         window.isHidden = true
     }
 
+    /// Alex's kintsugi knight between screens (2026-12-13), held at four points of its move:
+    /// rising in, the seams lit and the ring opening, the veil at its darkest, lifting away.
+    func testTheKintsugiKnightBetweenScreens() throws {
+        let points: [Double] = [0.15, 0.35, 0.5, 0.8]
+        let study = HStack(spacing: 0) {
+            ForEach(points, id: \.self) { point in
+                ZStack {
+                    LinearGradient(colors: [Color(hex: 0x3A3326), Color(hex: 0x15120E)], startPoint: .top, endPoint: .bottom)
+                    KintsugiTransitionOverlay(mode: .hero, onMidpoint: {}, onComplete: {}, stillAt: point)
+                }
+                .clipped()
+            }
+        }
+        let window = try show(study, wait: 1)
+        try save(window, "study-kintsugi-knight")
+        window.isHidden = true
+    }
+
     /// Lightning strikes once in each stretch and is over before the next begins; between
     /// strikes nothing lights the sky.
     func testLightningStrikesOnceInEachStretch() {
