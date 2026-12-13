@@ -24,10 +24,12 @@ class TapTestCase: XCTestCase {
 
     /// Starts the app as a returning player: no welcome, no intro film, no opening animation, no tips, and Learn's and
     /// Chess DNA's films and the army's three cards already seen (a test that wants one passes `-learnFilmSeen NO` or
-    /// `-dnaFilmSeen NO`).
+    /// `-dnaFilmSeen NO`). A film that does play stays on its last picture until Skip (`-filmHolds YES`), so a slow
+    /// Mac can't lose a race with a 31-second film on its way to Skip.
     func launch(_ arguments: [String] = []) {
         let fresh = XCUIApplication()
-        var returning = ["-welcomeSeen", "YES", "-introFilmSeen", "YES", "-tipsOff", "YES", "-openingOff", "YES"]
+        var returning = ["-welcomeSeen", "YES", "-introFilmSeen", "YES", "-tipsOff", "YES", "-openingOff", "YES",
+                         "-filmHolds", "YES"]
         if !arguments.contains("-learnFilmSeen") { returning += ["-learnFilmSeen", "YES"] }
         if !arguments.contains("-dnaFilmSeen") { returning += ["-dnaFilmSeen", "YES"] }
         if !arguments.contains("-armyExplainerSeen") { returning += ["-armyExplainerSeen", "YES"] }

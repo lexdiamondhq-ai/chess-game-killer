@@ -52,6 +52,12 @@ struct LearnFilmView: View {
     @State private var player: AVPlayer?
     @State private var finished = false
 
+    /// The tap tests hold a film on its last picture until Skip (`-filmHolds YES`). On a slow
+    /// test Mac the robot can need longer than Chess DNA's 31 seconds to reach Skip; the film
+    /// had then gone by itself and the test failed with nothing wrong in the app (2026-12-13:
+    /// both tries, in two runs out of four on main). A normal launch never passes it.
+    static var holdsAtItsEnd: Bool { UserDefaults.standard.bool(forKey: "filmHolds") }
+
     var body: some View {
         Color.black
             .overlay {
@@ -69,7 +75,8 @@ struct LearnFilmView: View {
             .onDisappear(perform: stop)
             .onReceive(NotificationCenter.default.publisher(for: AVPlayerItem.didPlayToEndTimeNotification)
                 .receive(on: DispatchQueue.main)) { note in
-                if let item = note.object as? AVPlayerItem, item === player?.currentItem { finish() }
+                guard let item = note.object as? AVPlayerItem, item === player?.currentItem else { return }
+                if !Self.holdsAtItsEnd { finish() }
             }
             // Leaving the app pauses a film; coming back picks it up where it stopped.
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
