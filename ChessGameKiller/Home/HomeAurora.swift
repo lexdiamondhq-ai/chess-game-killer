@@ -519,16 +519,14 @@ struct HomeAuroraView: View {
                 .fill(palette.ink3)
                 .frame(width: 38, height: 4)
                 .padding(.top, 10)
-            // When games with people are under way, the Unified Friends Atelier merges
-            // Play a friend ("Invite") and Your games into one Smoked Liquid Glass card at the top
-            // of the sheet (with Your move highlighted directly in row 1). With zero active games,
-            // the slim Play a friend row stands alone.
+            // When games with people are under way, they stand at the top of the sheet as glass
+            // pedestals (Alex picked F, 2026-12-12), with Play a friend as the slim Invite case at
+            // the end of the row. The shelf keeps its own margins. With zero active games, the
+            // slim Play a friend row stands alone.
             let hasPeopleGames = !HomeAuroraGamesShelf.shown(info.games).isEmpty
             if hasPeopleGames {
                 HomeAuroraGamesShelf(games: info.games, people: info.people, palette: palette,
-                                     open: actions.open, invite: actions.friend)
-                    .padding(.horizontal, 16)
-                    .padding(.top, 14)
+                                     still: animationsPaused, open: actions.open, invite: actions.friend)
                     .staggeredEntrance(shown: sectionsEntered, index: 0, reduceMotion: reduceMotion)
             } else if let friend = actions.friend {
                 HomeAuroraFriendRow(people: info.people, palette: palette, open: friend,
