@@ -434,25 +434,46 @@ final class HomeSnapshotTests: XCTestCase {
         XCTAssertEqual(HomeAuroraGamesShelf.note(onlyTheirs), "Their move")
         XCTAssertEqual(HomeAuroraGamesShelf.subtitle(onlyTheirs), "1 active match")
 
-        // Two glass cases to a page, so a third game starts a second page and no case is cut off.
+        // Three glass cases to a page (Alex found two tall ones too large, 2026-12-13), so a
+        // fourth game starts a second page and no case is cut off.
         let fourth = FriendGame.sample(.sample(code: "DDDDDD", status: .waiting,
                                               clock: FriendClock(initial: 180, increment: 2), now: now), seat: .white)
         let fourGames = HomeCurrentGame.list(computerTurn, fen: start, friends: [theirs, yours, alsoYours, fourth])
-        XCTAssertEqual(HomeAuroraGamesShelf.perPage, 2)
+        XCTAssertEqual(HomeAuroraGamesShelf.perPage, 3)
         XCTAssertEqual(HomeAuroraGamesShelf.pages(fourGames).map { $0.map(\.id) },
-                       [["CCCCCC", "EEEEEE"], ["AAAAAA", "DDDDDD"]])
-        XCTAssertEqual(HomeAuroraGamesShelf.pages(all).map { $0.map(\.id) }, [["CCCCCC", "EEEEEE"], ["AAAAAA"]])
+                       [["CCCCCC", "EEEEEE", "AAAAAA"], ["DDDDDD"]])
+        XCTAssertEqual(HomeAuroraGamesShelf.pages(all).map { $0.map(\.id) }, [["CCCCCC", "EEEEEE", "AAAAAA"]])
         XCTAssertEqual(HomeAuroraGamesShelf.pages(onlyTheirs).count, 1)
         XCTAssertTrue(HomeAuroraGamesShelf.pages(alone).isEmpty)
+
+        // Every case is a third of its row. A full row leaves the slim Invite case its place at
+        // the end first; with one or two games the Invite case takes a place of its own, so the
+        // cases are a third of the whole row and never stretch to fill it.
+        let row: CGFloat = 361
+        let gaps: CGFloat = HomeAuroraGamesShelf.gap * 2
+        let slim: CGFloat = HomeAuroraGamesShelf.inviteWidth + HomeAuroraGamesShelf.gap
+        XCTAssertEqual(HomeAuroraGamesShelf.caseWidth(row: row, games: 3, invite: true), (row - slim - gaps) / 3,
+                       accuracy: 0.01)
+        XCTAssertEqual(HomeAuroraGamesShelf.caseWidth(row: row, games: 3, invite: true), 96, accuracy: 0.01)
+        XCTAssertEqual(HomeAuroraGamesShelf.caseWidth(row: row, games: 2, invite: true), (row - gaps) / 3,
+                       accuracy: 0.01)
+        XCTAssertEqual(HomeAuroraGamesShelf.caseWidth(row: row, games: 1, invite: true),
+                       HomeAuroraGamesShelf.caseWidth(row: row, games: 2, invite: true), accuracy: 0.01)
+        XCTAssertEqual(HomeAuroraGamesShelf.caseWidth(row: row, games: 3, invite: false), (row - gaps) / 3,
+                       accuracy: 0.01)
+        XCTAssertEqual(HomeAuroraGamesShelf.caseWidth(row: 0, games: 3, invite: true), 0,
+                       "A row with no width yet never gives a case a width below zero")
 
         let chris = FriendGame.sample(.sample(code: "CHRIS1", moves: ["e2e4", "c7c5"], black: "Chris", now: now),
                                       seat: .white)
         let chrisCurrent = HomeCurrentGame.friend(chris)
         XCTAssertEqual(HomeAuroraGamesShelf.displayName(for: chrisCurrent), "Chris")
         XCTAssertEqual(HomeAuroraGamesShelf.rowMeta(for: chrisCurrent), "Move 2 · 10+0")
+        XCTAssertEqual(HomeAuroraGamesShelf.caseMeta(for: chrisCurrent), "Move 2 · 10+0")
         let waitingCurrent = HomeCurrentGame.friend(fourth)
         XCTAssertEqual(HomeAuroraGamesShelf.displayName(for: waitingCurrent), "Open challenge")
         XCTAssertEqual(HomeAuroraGamesShelf.rowMeta(for: waitingCurrent), "Link sent · 3+2")
+        XCTAssertEqual(HomeAuroraGamesShelf.caseMeta(for: waitingCurrent), "Link sent · 3+2")
         var ratedState = FriendGameState.sample(code: "ONLINE", moves: ["e2e4", "e7e5"],
                                                 clock: FriendClock(initial: 180, increment: 2),
                                                 white: "Maya", black: "Alex", now: now)
@@ -460,6 +481,8 @@ final class HomeSnapshotTests: XCTestCase {
         ratedState.ratings = .init(white: .init(rating: 1342), black: .init(rating: 1262))
         let onlineCurrent = HomeCurrentGame.friend(FriendGame.sample(ratedState, seat: .black))
         XCTAssertEqual(HomeAuroraGamesShelf.rowMeta(for: onlineCurrent), "Online · 1342 · Move 2")
+        // A case a third of the row wide has no room for "Online": the rating says it.
+        XCTAssertEqual(HomeAuroraGamesShelf.caseMeta(for: onlineCurrent), "1342 · Move 2")
 
         // The piece in each glass case. A link nobody has taken is a pawn of your own color. A
         // game under way is the other side's piece in their color, never a pawn, and the same
@@ -482,23 +505,43 @@ final class HomeSnapshotTests: XCTestCase {
         }
     }
 
-    /// The glass pedestals by day: the same two cases on the Light page and on the Middle page,
-    /// one on your move and one link nobody has taken yet. (The Dark page is pictured on Home
-    /// itself, in zz-home-games-atelier-two and zz-home-games-shelf.)
+    /// The glass pedestals by day, in the three shapes a row can take. On the Light page: two
+    /// games (one on your move, one link nobody has taken yet) beside an Invite case as wide as
+    /// they are, then a full row of three with the slim Invite case at its end. On the Middle
+    /// page: four games, so three cases, the slim Invite case and the dots of a second page.
+    /// (The Dark page is pictured on Home itself, in zz-home-games-atelier-two and
+    /// zz-home-games-shelf.)
     func testTheGlassPedestalsByDay() throws {
         let now = Date().timeIntervalSince1970 * 1000
         let yours = FriendGame.sample(.sample(code: "CCCCCC", moves: ["e2e4"], white: "Sam", now: now), seat: .black)
         let waiting = FriendGame.sample(.sample(code: "DDDDDD", status: .waiting, now: now), seat: .white)
-        let games: [HomeCurrentGame] = HomeCurrentGame.sorted([yours, waiting].map(HomeCurrentGame.friend))
-        XCTAssertEqual(games.map(\.status), [.yourMove, .waiting])
-        let modes: [HomeToneMode] = [.light, .middle]
+        let theirs = FriendGame.sample(.sample(code: "AAAAAA", moves: ["d2d4", "g8f6", "c2c4"],
+                                              clock: FriendClock(initial: 300, increment: 0), black: "Jordan",
+                                              now: now), seat: .white)
+        var rated = FriendGameState.sample(code: "EEEEEE", moves: ["d2d4", "d7d5", "c2c4", "e7e6", "b1c3"],
+                                           clock: FriendClock(initial: 180, increment: 2), white: "Maya", black: "Alex",
+                                           now: now)
+        rated.rated = true
+        rated.ratings = .init(white: .init(rating: 1342), black: .init(rating: 1262))
+        let online = FriendGame.sample(rated, seat: .black)
+        let two: [HomeCurrentGame] = HomeCurrentGame.sorted([yours, waiting].map(HomeCurrentGame.friend))
+        let three: [HomeCurrentGame] = HomeCurrentGame.sorted([yours, theirs, waiting].map(HomeCurrentGame.friend))
+        let four: [HomeCurrentGame] = HomeCurrentGame.sorted([yours, online, theirs, waiting].map(HomeCurrentGame.friend))
+        XCTAssertEqual(two.map(\.status), [.yourMove, .waiting])
+        XCTAssertEqual(three.map(\.status), [.yourMove, .theirMove, .waiting])
+        XCTAssertEqual(HomeAuroraGamesShelf.pages(four).map(\.count), [3, 1])
+        let light = HomeAuroraPalette(mode: .light)
+        let middle = HomeAuroraPalette(mode: .middle)
         let view = VStack(spacing: 0) {
-            ForEach(modes) { mode in
-                let palette = HomeAuroraPalette(mode: mode)
-                HomeAuroraGamesShelf(games: games, palette: palette, open: { _ in }, invite: {})
-                    .padding(.bottom, 24)
-                    .background(palette.bg)
-            }
+            HomeAuroraGamesShelf(games: two, palette: light, open: { _ in }, invite: {})
+                .padding(.bottom, 16)
+                .background(light.bg)
+            HomeAuroraGamesShelf(games: three, palette: light, open: { _ in }, invite: {})
+                .padding(.bottom, 16)
+                .background(light.bg)
+            HomeAuroraGamesShelf(games: four, palette: middle, open: { _ in }, invite: {})
+                .padding(.bottom, 16)
+                .background(middle.bg)
             Spacer(minLength: 0)
         }
         let window = try show(view)
