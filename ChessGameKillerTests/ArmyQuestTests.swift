@@ -117,35 +117,26 @@ final class ArmyQuestTests: XCTestCase {
         }
     }
 
-    /// Training and Your army as twin tiles under Today's Move on Home (Alex picked "Twin tiles",
-    /// 2026-12-13), with the "?" that plays the army's film: a named champion, a fresh army, by
-    /// day and by night.
-    func testTheArmyTileOnHome() throws {
-        let shots: [(String, ArmyStore)] = [("army-home-tile-1-champion", Self.army()), ("army-home-tile-2-fresh", ArmyStore())]
+    /// Training and Your army as the slim gold ribbon under Next game (Alex picked C,
+    /// 2026-12-13), with the "?" that plays the army's film: a named champion, a fresh army, and
+    /// Training alone while the Meet your army card still shows. By day and by night.
+    func testTheTrainingAndArmyRibbonOnHome() throws {
         for dark in [false, true] {
             let palette = HomeAuroraPalette(dark: dark)
-            for (name, army) in shots {
-                let model = HomeAuroraArmyTile.Model(army: army, color: .white, pieceTheme: .named(.gilded))
-                let page = VStack(spacing: 0) {
-                    Spacer()
-                    HomeAuroraSection(title: "For today", palette: palette)
-                    Grid(horizontalSpacing: 10, verticalSpacing: 10) {
-                        GridRow {
-                            HomeAuroraRow(eyebrow: "Training", title: "Today's lesson", detail: "8 min with Leo",
-                                          accent: palette.teal, palette: palette, tile: true, action: {}) {
-                                HomeAuroraJewel(glyph: Glyphs.fineLaurel, stone: .jade)
-                            }
-                            HomeAuroraArmyTile(model: model, palette: palette, action: {}, help: {})
-                        }
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 140)
-                }
-                .background(palette.sheet.ignoresSafeArea())
-                .background(palette.bg.ignoresSafeArea())
-                .environment(\.colorScheme, dark ? .dark : .light)
-                try snapshot("\(name)-\(dark ? "dark" : "light")", view: page)
+            let champion = HomeAuroraRibbon.Army(army: Self.army(), color: .white, pieceTheme: .named(.gilded))
+            let fresh = HomeAuroraRibbon.Army(army: ArmyStore(), color: .white, pieceTheme: .named(.gilded))
+            let page = VStack(spacing: 14) {
+                Spacer()
+                HomeAuroraRibbon(training: "8 min with Leo", army: champion, palette: palette, train: {}, help: {})
+                HomeAuroraRibbon(training: "Done today. Another round?", army: fresh, palette: palette, train: {}, help: {})
+                HomeAuroraRibbon(training: "Pick up where you stopped", army: nil, palette: palette, train: {})
+                Spacer().frame(height: 120)
             }
+            .padding(.horizontal, 16)
+            .background(palette.sheet.ignoresSafeArea())
+            .background(palette.bg.ignoresSafeArea())
+            .environment(\.colorScheme, dark ? .dark : .light)
+            try snapshot("army-home-ribbon-\(dark ? "dark" : "light")", view: page)
         }
     }
 

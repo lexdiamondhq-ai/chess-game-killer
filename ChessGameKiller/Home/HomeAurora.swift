@@ -21,8 +21,8 @@ struct HomeAuroraInfo {
     var dna: ChessDNA? = nil
     /// The people you play by @username, newest first: their faces sit on the Play a friend row.
     var people: [FriendPerson] = []
-    /// Your army, for its tile beside Training under Today's Move.
-    var army: HomeAuroraArmyTile.Model? = nil
+    /// Your army, for its half of the gold ribbon under Next game.
+    var army: HomeAuroraRibbon.Army? = nil
 }
 
 struct HomeAuroraActions {
@@ -542,6 +542,10 @@ struct HomeAuroraView: View {
                 .staggeredEntrance(shown: sectionsEntered, index: 1, reduceMotion: reduceMotion)
             gameRow
                 .staggeredEntrance(shown: sectionsEntered, index: 1, reduceMotion: reduceMotion)
+            ribbon
+                .padding(.horizontal, 16)
+                .padding(.top, 12)
+                .staggeredEntrance(shown: sectionsEntered, index: 1, reduceMotion: reduceMotion)
             // The army's introduction, until its film has been watched once (Alex, 2026-12-10).
             if ArmyExplainer.showsHomeCard(seen: armyFilmSeen) {
                 HomeAuroraArmyIntro(palette: palette) { watchingArmyFilm = true }
@@ -552,7 +556,7 @@ struct HomeAuroraView: View {
             }
             // Your Chess DNA stands right under Next game, framed in gold (Alex picked "Lift",
             // 2026-12-13: "I want DNA to stand out more"), and For today is Today's Move alone:
-            // Puzzles opens from the Play vine; Training and Your army sit as tiles under Today's Move.
+            // Puzzles opens from the Play vine; Training and Your army are the gold ribbon above.
             if let dna = info.dna {
                 HomeAuroraSection(title: "Your Chess DNA", palette: palette,
                                   note: dna.gamesRead > 0 ? ChessDNAView.basis(dna) : nil)
@@ -566,10 +570,6 @@ struct HomeAuroraView: View {
             todayPager
                 .padding(.horizontal, 16)
                 .staggeredEntrance(shown: sectionsEntered, index: 3, reduceMotion: reduceMotion)
-            todayTiles
-                .padding(.horizontal, 16)
-                .padding(.top, 10)
-                .staggeredEntrance(shown: sectionsEntered, index: 4, reduceMotion: reduceMotion)
             // The page ends there: no carved sign-off under it (Alex, 2026-11-27: "Let's delete
             // these"), only as much room as the bottom bar and the fade above it need, so the
             // last card can be pulled clear of both.
@@ -773,39 +773,18 @@ struct HomeAuroraView: View {
         today
     }
 
-    /// Training and Your army, two tiles side by side under Today's Move (Alex picked "Twin
-    /// tiles", 2026-12-13: "Training should be on the homepage somewhere, as well as your
-    /// army"). Until the army's film has been watched, the Meet your army card stands higher up
-    /// and Training takes the whole row, so the army never shows twice.
-    @ViewBuilder
-    private var todayTiles: some View {
-        if let army = info.army, !ArmyExplainer.showsHomeCard(seen: armyFilmSeen) {
-            Grid(horizontalSpacing: 10, verticalSpacing: 10) {
-                GridRow {
-                    trainingTile(tile: true)
-                    HomeAuroraArmyTile(model: army, palette: palette,
-                                       action: { markZoom(.army); actions.army() },
-                                       help: ArmyExplainer.url == nil ? nil : { watchingArmyFilm = true })
-                        .homeZoomSource(.army)
-                }
-            }
-        } else {
-            trainingTile(tile: false)
-        }
-    }
-
-    /// Today's session with the coach, as the Play vine's Training door opens it.
-    private func trainingTile(tile: Bool) -> some View {
-        HomeAuroraRow(eyebrow: "Training", title: stage.plan?.title ?? "Today's lesson", detail: coachLine,
-                      accent: palette.teal, palette: palette, tile: tile, action: {
+    /// Training and Your army as one slim gold ribbon under Next game (Alex picked C, 2026-12-13).
+    /// Until the army's film has been watched, the Meet your army card stands just below and
+    /// Training takes the whole ribbon, so the army never shows twice.
+    private var ribbon: some View {
+        let army: HomeAuroraRibbon.Army? = ArmyExplainer.showsHomeCard(seen: armyFilmSeen) ? nil : info.army
+        return HomeAuroraRibbon(training: coachLine, army: army, palette: palette, train: {
             // With no session planned it opens Learn, which slides up as it does from the bar.
             if stage.plan != nil { markZoom(.session) }
             actions.stage.coach()
-        }) {
-            HomeAuroraJewel(glyph: Glyphs.fineLaurel, stone: .jade)
-        }
+        }, openArmy: { markZoom(.army); actions.army() },
+           help: ArmyExplainer.url == nil ? nil : { watchingArmyFilm = true })
         .homeZoomSource(.session)
-        .accessibilityIdentifier("homeTrainingTile")
     }
 
     private var coachLine: String {
