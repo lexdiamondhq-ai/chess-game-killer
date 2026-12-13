@@ -9,8 +9,10 @@ import XCTest
 final class HomeMusicTapTests: TapTestCase {
     private var probe: XCUIElement { app.staticTexts["homeMusicProbe"] }
 
-    /// Today's training on Home: the coach's card under For today.
-    private var todaysTraining: XCUIElementQuery { buttons(startingWith: "COACH ") }
+    /// Today's training: the Training door in the gold Play knight's vines (Alex, 2026-12-13; it
+    /// was the coach's card under For today).
+    private var playKnight: XCUIElementQuery { app.buttons.matching(identifier: "homePlayKnight") }
+    private var todaysTraining: XCUIElementQuery { buttons("Training") }
 
     /// Fails unless Home says its music is going, within a few seconds.
     private func expectMusic(_ when: String, file: StaticString = #filePath, line: UInt = #line) {
@@ -32,8 +34,9 @@ final class HomeMusicTapTests: TapTestCase {
     /// Home, then Today's training, then back: the music plays again.
     func testMusicComesBackAfterTodaysTraining() {
         launchHome()
-        tap(todaysTraining, "Today's training on Home")
-        expectSession(after: "Tapping Today's training on Home")
+        tap(playKnight, "The gold Play knight on Home", scrolls: false)
+        tap(todaysTraining, "Training in the Play knight's vines", scrolls: false)
+        expectSession(after: "Tapping Training in the Play knight's vines")
         // Long enough for Leo to start the lesson, which takes the sound.
         Thread.sleep(forTimeInterval: 3)
         endSession(backTo: buttons("Learn"), "Today's training")

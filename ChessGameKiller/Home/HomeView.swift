@@ -525,7 +525,7 @@ extension HomeView {
             cover = .hall(HallVisit(start: level, intro: false))
         }, chessDNA: actions.chessDNA, puzzles: actions.puzzles, replay: { id, ply in
             if let game = vault.game(id) { actions.openGame(game, ply) }
-        }, army: actions.army, armyQuest: { level in playOtherRival(level) }, quickPlay: { primary(upNext) },
+        }, army: actions.army, armyQuest: { level in playOtherRival(level) },
            friend: challenges.map { center in { center.compose() } },
            challengeFriend: { person in challenges?.challenge(person) },
            knightMenuOpened: { withAnimation(.easeOut(duration: 0.25)) { jewelTip = false } },

@@ -237,8 +237,8 @@ final class HomeModelTests: XCTestCase {
     /// Holding the gold knight (Alex, 2026-11-14): four doors on gilded branches, A friend only
     /// when other players can be reached, every door up and to the left of the knight.
     func testKnightMenuDoors() {
-        XCTAssertEqual(HomeKnightDoor.list(online: true), [.quickPlay, .todaysMove, .puzzles, .friend])
-        XCTAssertEqual(HomeKnightDoor.list(online: false), [.quickPlay, .todaysMove, .puzzles])
+        XCTAssertEqual(HomeKnightDoor.list(online: true), [.training, .todaysMove, .puzzles, .friend])
+        XCTAssertEqual(HomeKnightDoor.list(online: false), [.training, .todaysMove, .puzzles])
         for door in HomeKnightDoor.allCases {
             XCTAssertLessThan(door.spot.width, 0, "\(door.title) grows toward the middle")
             XCTAssertLessThan(door.spot.height, 0, "\(door.title) grows up from the bar")
@@ -264,6 +264,32 @@ final class HomeModelTests: XCTestCase {
         let stem = vines[0].stem(progress: 1).boundingRect
         XCTAssertFalse(stem.isEmpty)
         XCTAssertTrue(vines[0].stem(progress: 0).isEmpty, "nothing shows before it grows")
+    }
+
+    /// The light wind (Alex, 2026-12-13: "more wiggling sway in the middle of the vine"): the
+    /// middle moves, the root at the knight never does, and the coin on the tip stays put
+    /// unless it drifts.
+    func testKnightVinesWiggleInTheMiddle() {
+        for sway in [VineSway.belly, .wiggle, .wiggleDrift] {
+            var middle = 0.0
+            for step in 0..<64 {
+                let t = Double(step) * 0.11
+                for index in 0..<4 {
+                    XCTAssertEqual(LivingVine.wind(sway, u: 0, t: t, index: index), 0, accuracy: 0.0001, "the root stays")
+                    if sway != .wiggleDrift {
+                        XCTAssertEqual(LivingVine.wind(sway, u: 1, t: t, index: index), 0, accuracy: 0.0001, "the coin stays")
+                    }
+                    middle = max(middle, abs(LivingVine.wind(sway, u: 0.5, t: t, index: index)))
+                    XCTAssertLessThan(abs(LivingVine.wind(sway, u: 0.5, t: t, index: index)), 12, "subtle")
+                }
+            }
+            XCTAssertGreaterThan(middle, 4, "the middle really moves")
+        }
+        let knight = CGPoint(x: 354, y: 799)
+        let vine = LivingVine(index: 1, knight: knight, to: CGPoint(x: 146, y: 600), scale: 1)
+        let bent = vine.swaying(.wiggle, at: 0.7)
+        XCTAssertEqual(bent.points.first, vine.points.first)
+        XCTAssertEqual(vine.swaying(.wiggle, at: 0.7, strength: 0).points, vine.points, "no wind before it rises")
     }
 
     /// Rooms on the Aurora home (Alex, 2026-11-14): New game, which also leads to a friend and to
