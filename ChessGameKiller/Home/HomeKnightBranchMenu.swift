@@ -3,14 +3,16 @@ import SwiftUI
 /// What the gold Play knight offers (a tap since 2026-11-24, Analyze has its own button) (Alex, 2026-11-14): four round gold
 /// doors that grow out toward the middle of the screen on living gold vines, each leaving the
 /// knight's orb from its own spot (Alex, 2026-11-15). Rooms has its own tab, so it is not repeated.
+/// Training took Quick play's place (Alex, 2026-12-13: "Maybe today's training. It can just say
+/// training"): it opens today's session with the coach, which used to be a tile on Home.
 enum HomeKnightDoor: String, CaseIterable, Identifiable {
-    case quickPlay, todaysMove, puzzles, friend
+    case training, todaysMove, puzzles, friend
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .quickPlay: return "Quick play"
+        case .training: return "Training"
         case .todaysMove: return "Today's Move"
         case .puzzles: return "Puzzles"
         case .friend: return "A friend"
@@ -26,7 +28,7 @@ enum HomeKnightDoor: String, CaseIterable, Identifiable {
     /// They fan from low on the left up to just over the knight, like the paw-print trails.
     var spot: CGSize {
         switch self {
-        case .quickPlay: return CGSize(width: -254, height: -82)
+        case .training: return CGSize(width: -254, height: -82)
         case .todaysMove: return CGSize(width: -208, height: -199)
         case .puzzles: return CGSize(width: -118, height: -279)
         case .friend: return CGSize(width: -10, height: -309)
@@ -48,6 +50,11 @@ struct HomeKnightBranchMenu: View {
     @State private var grown = false
     @State private var closing = false
     @State private var budded = 0
+    /// When the menu opened, in the timeline's clock.
+    @State private var openedAt = Date.timeIntervalSinceReferenceDate
+
+    /// The wind in the vines.
+    static let sway: VineSway = .wiggle
 
     private struct VineDoor: Identifiable {
         let index: Int
@@ -97,18 +104,21 @@ struct HomeKnightBranchMenu: View {
                         let doorAnim: Animation = closing
                             ? (reduceMotion ? .easeOut(duration: 0.12) : .easeIn(duration: 0.15))
                             : (reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.36, dampingFraction: 0.7).delay(openDelay + 0.28))
-                        let swayDegrees = (reduceMotion || !grown || closing) ? 0 : sin(t * 1.4 + Double(entry.index) * 1.7) * 0.55
+                        // Still while growing, closing, or with Reduce Motion on.
+                        // The wind rises over a second once the vines have grown, so nothing jumps.
+                        let windy = !reduceMotion && grown && !closing
+                        let strength = CGFloat(min(max((t - openedAt - 0.45) / 1.2, 0), 1))
+                        let shift = windy ? entry.vine.tipShift(Self.sway, at: t, strength: strength) : .zero
 
-                        LivingVineView(vine: entry.vine, progress: grown ? 1 : 0)
-                            .rotationEffect(.degrees(swayDegrees), anchor: UnitPoint(x: knight.x / max(geo.size.width, 1),
-                                                                                  y: knight.y / max(geo.size.height, 1)))
+                        LivingVineView(vine: windy ? entry.vine.swaying(Self.sway, at: t, strength: strength) : entry.vine,
+                                       progress: grown ? 1 : 0)
                             .animation(vineAnim, value: grown)
                             .allowsHitTesting(false)
                         doorButton(entry.door)
                             .scaleEffect(grown ? 1 : 0.2, anchor: .center)
                             .opacity(grown ? 1 : 0)
                             .animation(doorAnim, value: grown)
-                            .position(entry.end)
+                            .position(x: entry.end.x + shift.width, y: entry.end.y + shift.height)
                     }
                     // The knight stays lit above the dimmed room, morphing into an engraved Close coin.
                     knightCoin
@@ -202,12 +212,17 @@ struct HomeKnightBranchMenu: View {
     @ViewBuilder
     private func icon(_ door: HomeKnightDoor) -> some View {
         switch door {
-        case .quickPlay: Image(systemName: "bolt.fill").font(.system(size: 22, weight: .bold))
+        case .training: Glyph(name: Glyphs.fineLaurel, size: 30)
         case .todaysMove: Glyph(name: Glyphs.today, size: 26)
         case .puzzles: Glyph(name: Glyphs.puzzles, size: 26)
         case .friend: Glyph(name: Glyphs.challenge, size: 26)
         }
     }
+}
+
+/// How the vines move in the wind while the menu is open (Alex, 2026-12-13).
+enum VineSway: Equatable {
+    case belly, wiggle, wiggleDrift
 }
 
 /// One living vine: it leaves the orb's rim at its own angle, heading outward, then bends to its
@@ -221,9 +236,21 @@ struct LivingVine: Equatable {
 
     let points: [CGPoint]
     let scale: CGFloat
+    /// Which vine this is, so each one moves on its own beat in the wind.
+    let index: Int
+    /// Square to the line from root to tip: the way the wind bends this vine.
+    let normal: CGVector
+
+    private init(points: [CGPoint], scale: CGFloat, index: Int, normal: CGVector) {
+        self.points = points
+        self.scale = scale
+        self.index = index
+        self.normal = normal
+    }
 
     init(index: Int, knight: CGPoint, to door: CGPoint, scale: CGFloat, orbRadius: CGFloat = 32) {
         self.scale = scale
+        self.index = index
         let degrees: Double = Self.startAngles[min(max(index, 0), Self.startAngles.count - 1)]
         let angle = CGFloat(degrees * Double.pi / 180)
         let rim: CGFloat = orbRadius * 0.95
@@ -234,6 +261,7 @@ struct LivingVine: Equatable {
         let dx = end.x - start.x, dy = end.y - start.y
         let length = max(hypot(dx, dy), 1)
         let nx = -dy / length, ny = dx / length
+        normal = CGVector(dx: nx, dy: ny)
         let c1 = CGPoint(x: start.x + cos(angle) * length * 0.35, y: start.y + sin(angle) * length * 0.35)
         let c2 = CGPoint(x: start.x + dx * 0.7, y: start.y + dy * 0.7)
         let wave: CGFloat = 5.3 * scale
@@ -254,6 +282,42 @@ struct LivingVine: Equatable {
             sampled.append(CGPoint(x: x + nx * w, y: y + ny * w))
         }
         points = sampled
+    }
+
+    /// The light wind (Alex, 2026-12-13: "a light wind going back-and-forth", then "more
+    /// wiggling sway in the middle of the vine"). How far the vine bends, square to itself, at
+    /// `u` (0 at the root, 1 at the tip) at time `t`. The root never moves, and neither does the
+    /// coin on the tip unless `drift` is on.
+    static func wind(_ sway: VineSway, u: Double, t: Double, index: Int) -> Double {
+        let i = Double(index)
+        let middle = pow(max(sin(Double.pi * u), 0), 1.5)
+        switch sway {
+        case .belly:
+            // The middle bows out and back, slowly.
+            return 9 * sin(Double.pi * u) * sin(2 * Double.pi * t / 5 + i * 0.9)
+        case .wiggle, .wiggleDrift:
+            // A soft S-shaped wiggle runs up the middle, like a ribbon in the wind.
+            let ribbon = 6.5 * middle * sin(2 * Double.pi * (1.1 * u - t / 3.2) + i * 1.3)
+            guard sway == .wiggleDrift else { return ribbon }
+            return ribbon + 3 * u * sin(2 * Double.pi * t / 6.4 + i)
+        }
+    }
+
+    /// This vine bent by the wind at time `t`.
+    /// `strength` from 0 to 1 lets the wind rise gently once the vines have grown.
+    func swaying(_ sway: VineSway, at t: Double, strength: CGFloat = 1) -> LivingVine {
+        let last = Double(max(points.count - 1, 1))
+        let bent: [CGPoint] = points.enumerated().map { k, p in
+            let d = CGFloat(Self.wind(sway, u: Double(k) / last, t: t, index: index)) * scale * strength
+            return CGPoint(x: p.x + normal.dx * d, y: p.y + normal.dy * d)
+        }
+        return LivingVine(points: bent, scale: scale, index: index, normal: normal)
+    }
+
+    /// How far the coin on the tip moves with the wind at time `t` (nothing, unless it drifts).
+    func tipShift(_ sway: VineSway, at t: Double, strength: CGFloat = 1) -> CGSize {
+        let d = CGFloat(Self.wind(sway, u: 1, t: t, index: index)) * scale * strength
+        return CGSize(width: normal.dx * d, height: normal.dy * d)
     }
 
     func tangent(_ k: Int) -> CGVector {

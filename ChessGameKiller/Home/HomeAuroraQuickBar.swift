@@ -5,7 +5,7 @@ import SwiftUI
 /// bar). It shows only while a friend or someone online waits on your move, and opens that game.
 /// It used to turn into Quick play when nobody waited; that is gone (Alex, 2026-11-25: "Since play
 /// is a part of the lower right, maybe we should remove the top quick plays"; picked A), since the
-/// gold Play coin in the bottom bar opens Quick play.
+/// gold Play coin in the bottom bar opens the vine menu, and the Next game card's Play starts the rival.
 struct HomeAuroraQuickBar: View {
     enum Mode: Equatable {
         /// A game against a person waits on your move; `more` others wait too.

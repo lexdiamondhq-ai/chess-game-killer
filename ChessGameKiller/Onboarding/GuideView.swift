@@ -16,7 +16,7 @@ struct GuideView: View {
         ("circle.circle", "Tap the orb for the coach",
          "The round button in the middle of the dock opens the coach: grades, the best moves, undo and Analyze. After a game it shows how you played and what comes next."),
         ("hand.tap", "Tap the gold knight to play",
-         "On the home screen, a tap on the gold knight grows gold vines out to Quick play, Today's Move, Puzzles and A friend. The button beside it, Analyze, scans a board."),
+         "On the home screen, a tap on the gold knight grows gold vines out to Training, Today's Move, Puzzles and A friend. The button beside it, Analyze, scans a board."),
         ("rectangle.landscape.rotate", "Turn sideways against any rival",
          "In a game against any rival, from the Apprentice and the Cub to the Ashen King, turn your phone on its side to sit across the board from him. Turn it upright again for everything else."),
     ]

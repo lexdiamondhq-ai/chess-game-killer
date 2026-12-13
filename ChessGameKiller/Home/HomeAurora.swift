@@ -43,8 +43,6 @@ struct HomeAuroraActions {
     var army: () -> Void = {}
     /// Plays the rival the army's quest names (to free a piece, or to help one rank up).
     var armyQuest: (MatchController.Level) -> Void = { _ in }
-    /// Quick play: starts the rival up next at once, with no film (or picks up that game).
-    var quickPlay: () -> Void = {}
     /// Sends a friend a game by link; nil when the app can't reach other players.
     var friend: (() -> Void)? = nil
     /// Sends this friend a game at once, with the clock and side you used last.
@@ -550,24 +548,22 @@ struct HomeAuroraView: View {
                     .transition(.opacity.combined(with: .scale(scale: 0.97)))
                     .staggeredEntrance(shown: sectionsEntered, index: 2, reduceMotion: reduceMotion)
             }
-            // For today right under Next game, Your Chess DNA after it (Alex, 2026-12-05: "maybe
-            // swap for today and DNA section").
-            HomeAuroraSection(title: "For today", palette: palette)
-                .staggeredEntrance(shown: sectionsEntered, index: 2, reduceMotion: reduceMotion)
-            VStack(spacing: 10) {
-                todayRows
-            }
-            .padding(.horizontal, 16)
-            .staggeredEntrance(shown: sectionsEntered, index: 3, reduceMotion: reduceMotion)
-            // Chess DNA is still a selling point (Alex, 2026-11-09), so it stays on Home, last.
+            // Your Chess DNA stands right under Next game, framed in gold (Alex picked "Lift",
+            // 2026-12-13: "I want DNA to stand out more"), and For today is Today's Move alone:
+            // the coach's session and Puzzles open from the Play vine (Training, Puzzles).
             if let dna = info.dna {
                 HomeAuroraSection(title: "Your Chess DNA", palette: palette,
                                   note: dna.gamesRead > 0 ? ChessDNAView.basis(dna) : nil)
-                    .staggeredEntrance(shown: sectionsEntered, index: 4, reduceMotion: reduceMotion)
+                    .staggeredEntrance(shown: sectionsEntered, index: 2, reduceMotion: reduceMotion)
                 HomeAuroraDNA(dna: dna, palette: palette, action: actions.chessDNA)
                     .padding(.horizontal, 16)
-                    .staggeredEntrance(shown: sectionsEntered, index: 4, reduceMotion: reduceMotion)
+                    .staggeredEntrance(shown: sectionsEntered, index: 2, reduceMotion: reduceMotion)
             }
+            HomeAuroraSection(title: "For today", palette: palette)
+                .staggeredEntrance(shown: sectionsEntered, index: 3, reduceMotion: reduceMotion)
+            todayPager
+                .padding(.horizontal, 16)
+                .staggeredEntrance(shown: sectionsEntered, index: 3, reduceMotion: reduceMotion)
             // The page ends there: no carved sign-off under it (Alex, 2026-11-27: "Let's delete
             // these"), only as much room as the bottom bar and the fade above it need, so the
             // last card can be pulled clear of both.
@@ -757,68 +753,6 @@ struct HomeAuroraView: View {
         .accessibilityLabel("\(label) \(value)")
     }
 
-    @ViewBuilder
-    private var todayRows: some View {
-        // Today's Move leads For today in the large gold-framed card; your finest move follows
-        // as a row the size of Puzzles (Alex, 2026-11-09: "For Today should be todays move, the
-        // finest move should be below in the same size area as the puzzles format"; "still have
-        // the larger card view"; "just say todays move instead of your finest move").
-        // With games under way, the large card swipes: your games first, the ones waiting on
-        // you leading, then Today's Move (Alex, 2026-11-10: "if theres a game they're currently
-        // playing, show that and allow them to swipe through for other games they may have and
-        // today's move").
-        todayPager
-        // The things for today sit under it as four tiles, two by two (Alex, 2026-11-11: picked
-        // "Four tiles" over the long rows). With an odd number, the last one keeps the long row.
-        let items: [TodayItem] = todayItems
-        Grid(horizontalSpacing: 10, verticalSpacing: 10) {
-            ForEach(Array(stride(from: 0, to: items.count, by: 2)), id: \.self) { start in
-                if start + 1 < items.count {
-                    GridRow {
-                        todayItem(items[start], tile: true)
-                        todayItem(items[start + 1], tile: true)
-                    }
-                } else {
-                    todayItem(items[start], tile: false)
-                        .gridCellColumns(2)
-                }
-            }
-        }
-    }
-
-    /// One of today's things under Today's Move: Coach Leo and Puzzles as one balanced 2-tile row.
-    private enum TodayItem: Hashable {
-        case coach, puzzles
-    }
-
-    private var todayItems: [TodayItem] {
-        [.coach, .puzzles]
-    }
-
-    @ViewBuilder
-    private func todayItem(_ item: TodayItem, tile: Bool) -> some View {
-        switch item {
-        case .coach:
-            HomeAuroraRow(eyebrow: Coach.current.title, title: stage.plan?.title ?? "Today's lesson", detail: coachLine,
-                          accent: palette.teal, palette: palette, tile: tile, action: {
-                // With no session planned the tile opens Learn, which slides up as it does from the bar.
-                if stage.plan != nil { markZoom(.session) }
-                actions.stage.coach()
-            }) {
-                HomeAuroraJewel(glyph: Glyphs.fineLaurel, stone: .jade)
-            }
-            .homeZoomSource(.session)
-        case .puzzles:
-            HomeAuroraRow(eyebrow: "Puzzles", title: "Sharpen your eye",
-                          detail: tile ? "Tactics at your level" : "Tactics at your level, one after another",
-                          accent: palette.violet, palette: palette, tile: tile,
-                          action: { markZoom(.puzzles); actions.puzzles() }) {
-                HomeAuroraJewel(glyph: Glyphs.fineEye, stone: .amethyst)
-            }
-            .homeZoomSource(.puzzles)
-        }
-    }
-
     /// Today's Move, the large card that leads For today.
     @ViewBuilder
     private var todayPager: some View {
@@ -838,7 +772,7 @@ struct HomeAuroraView: View {
         // slid away comes back first and the anchor stays put while the vines grow.
         if barHidden > 0 { withAnimation(Self.barSettle) { barHidden = 0 } }
         lockedKnightOrigin = restingKnightCenter ?? knightCenter
-        // The note above the bar would lie over the Quick play door.
+        // The note above the bar would lie over the Training door.
         actions.knightMenuOpened()
         withAnimation(.easeOut(duration: 0.18)) { knightMenuOpen = true }
     }
@@ -852,7 +786,7 @@ struct HomeAuroraView: View {
         // Picking a door fades the menu away cleanly before launching.
         closeKnightMenu()
         switch door {
-        case .quickPlay: diveAndRun(actions.quickPlay)
+        case .training: actions.stage.coach()
         case .todaysMove: actions.stage.dailyMove()
         case .puzzles: actions.puzzles()
         case .friend: actions.friend?()
@@ -895,12 +829,6 @@ struct HomeAuroraView: View {
         // The week's rest day is spent: a miss now ends the streak, so say so where it's kept.
         if stage.day.restDayUsed { return "Rest day used. Keep your \(streak)-day streak" }
         return streak > 0 ? "Keep your \(streak)-day streak" : "One puzzle, the same for everyone"
-    }
-
-    private var coachLine: String {
-        if stage.trainedToday { return "Done today. Another round?" }
-        guard let plan = stage.plan else { return "Pick up where you stopped" }
-        return "\(plan.minutes) min with \(Coach.current.name)"
     }
 
     private func open(_ card: HomeAuroraGameCard) {
@@ -1339,14 +1267,34 @@ struct HomeAuroraDNA: View {
                     }
                 }
             }
-            .padding(.vertical, 14)
+            .padding(.vertical, 16)
             .padding(.leading, 14)
-            .padding(.trailing, 12)
+            .padding(.trailing, 14)
             .frame(maxWidth: .infinity, alignment: .leading)
+            // A soft gold light around the card, under everything, so it reads first on Home.
+            .background {
+                shape.fill(palette.card)
+                    .shadow(color: palette.gold.opacity(palette.dark ? 0.24 : 0.14), radius: 18)
+                    .allowsHitTesting(false)
+            }
             .auroraCard(shape, palette: palette, glow: palette.gold)
+            // Framed in gold (Alex picked "Lift", 2026-12-13: "I want DNA to stand out more"):
+            // a gold edge on the card and a fine second line just outside it.
+            .overlay {
+                shape.strokeBorder(HomeAuroraJewel.gold, lineWidth: 1.2)
+                    .opacity(0.9)
+                    .allowsHitTesting(false)
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 27, style: .continuous)
+                    .strokeBorder(palette.gold.opacity(0.32), lineWidth: 0.75)
+                    .padding(-5)
+                    .allowsHitTesting(false)
+            }
             .contentShape(shape)
         }
         .buttonStyle(HomeStagePress())
+        .padding(.vertical, 5)
         .accessibilityElement(children: .combine)
         .accessibilityHint("Opens your Chess DNA")
     }
@@ -1362,11 +1310,20 @@ struct HomeAuroraDNA: View {
                     .font(.system(size: 10.5, weight: .bold))
                     .tracking(1.3)
                     .foregroundStyle(palette.goldInk)
-                Text(dna.style?.title ?? "Your style, named")
-                    .font(.system(size: 19, weight: .regular, design: .serif))
-                    .foregroundStyle(palette.ink)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                // The style's name carved in gold, like Home's own title.
+                if let style = dna.style {
+                    Text(style.title)
+                        .font(.custom("Cinzel-Bold", size: 20, relativeTo: .title3))
+                        .foregroundStyle(palette.dark ? AnyShapeStyle(HomeAuroraJewel.gold) : AnyShapeStyle(palette.goldInk))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                } else {
+                    Text("Your style, named")
+                        .font(.system(size: 19, weight: .regular, design: .serif))
+                        .foregroundStyle(palette.ink)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
                 Text(detail)
                     .font(.system(size: 12.5))
                     .foregroundStyle(palette.ink2)
@@ -1374,8 +1331,10 @@ struct HomeAuroraDNA: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
+            // A bigger stone with its own glow.
             HomeAuroraJewel(style: dna.style)
-                .frame(width: 64, height: 64)
+                .frame(width: 80, height: 80)
+                .shadow(color: palette.gold.opacity(palette.dark ? 0.45 : 0.25), radius: 12)
         }
         .fixedSize(horizontal: false, vertical: true)
     }
@@ -2260,7 +2219,8 @@ struct HomeAuroraTabBar: View {
                     } action: { knightAt($0) }
                     .accessibilityElement()
                     .accessibilityLabel("Play")
-                    .accessibilityHint("Quick play, Today's Move, Puzzles and A friend")
+                    .accessibilityIdentifier("homePlayKnight")
+                    .accessibilityHint("Training, Today's Move, Puzzles and A friend")
                     .accessibilityAddTraits(.isButton)
                     .accessibilityAction(.default) { play() }
     }
