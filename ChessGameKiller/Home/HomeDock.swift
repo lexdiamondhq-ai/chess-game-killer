@@ -651,7 +651,8 @@ struct HomeJewelTip: View {
     }
 }
 
-/// Your own things in one glass panel: your pieces, your games and Settings (and Premium, once there is one).
+/// Your own things in one glass panel: friends, your games and Settings (Your army and your
+/// portrait moved out, Alex 2026-12-13) (and Premium, once there is one).
 /// It opens from the dock's You, or by pulling the board down, and comes from where it was
 /// asked for. Everything else has its own door, so nothing here is found twice.
 struct HomeYouPanel: View {
@@ -667,8 +668,6 @@ struct HomeYouPanel: View {
 
     @AccessibilityFocusState private var titleFocused: Bool
     @State private var dragOffset: CGFloat = 0
-    /// The army's film, from the "?" beside Your army (Alex, 2026-12-10).
-    @State private var watchingArmyFilm = false
     /// The rows float in one after another as the panel opens (Alex's clip, 2026-12-13).
     @State private var rowsShown = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -712,12 +711,6 @@ struct HomeYouPanel: View {
                     }
                     .modifier(YouRowIn(shown: rowsShown, index: 2, still: reduceMotion))
                 }
-                HomeLinkRow(glyph: Glyphs.army, stone: .ruby, title: "Your army", detail: piecesLine, tone: tone,
-                            help: ArmyExplainer.url == nil ? nil : { watchingArmyFilm = true },
-                            helpLabel: "How the army works") { go(actions.army) }
-                    .modifier(YouRowIn(shown: rowsShown, index: 3, still: reduceMotion))
-                HomeHairline(tone: tone, inset: 54)
-                    .modifier(YouRowIn(shown: rowsShown, index: 3, still: reduceMotion))
                 HomeLinkRow(glyph: Glyphs.games, stone: .jade, title: "Your games", detail: gamesLine, tone: tone) { go(actions.rewind) }
                     .modifier(YouRowIn(shown: rowsShown, index: 4, still: reduceMotion))
                 HomeHairline(tone: tone, inset: 54)
@@ -782,9 +775,6 @@ struct HomeYouPanel: View {
         .onAppear {
             titleFocused = true
             rowsShown = true
-        }
-        .fullScreenCover(isPresented: $watchingArmyFilm) {
-            ArmyFilmView { watchingArmyFilm = false }
         }
     }
 
