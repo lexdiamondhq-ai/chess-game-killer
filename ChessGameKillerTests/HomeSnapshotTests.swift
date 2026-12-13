@@ -434,16 +434,16 @@ final class HomeSnapshotTests: XCTestCase {
         XCTAssertEqual(HomeAuroraGamesShelf.note(onlyTheirs), "Their move")
         XCTAssertEqual(HomeAuroraGamesShelf.subtitle(onlyTheirs), "1 active match")
 
-        // Overflow cap at 3 rows and clean Atelier formatting helpers.
+        // Two glass cases to a page, so a third game starts a second page and no case is cut off.
         let fourth = FriendGame.sample(.sample(code: "DDDDDD", status: .waiting,
                                               clock: FriendClock(initial: 180, increment: 2), now: now), seat: .white)
         let fourGames = HomeCurrentGame.list(computerTurn, fen: start, friends: [theirs, yours, alsoYours, fourth])
-        XCTAssertEqual(HomeAuroraGamesShelf.collapsedLimit, 3)
-        XCTAssertEqual(HomeAuroraGamesShelf.hiddenCount(fourGames), 1)
-        XCTAssertEqual(HomeAuroraGamesShelf.visible(fourGames, expanded: false).map(\.id),
-                       ["CCCCCC", "EEEEEE", "AAAAAA"])
-        XCTAssertEqual(HomeAuroraGamesShelf.visible(fourGames, expanded: true).map(\.id),
-                       ["CCCCCC", "EEEEEE", "AAAAAA", "DDDDDD"])
+        XCTAssertEqual(HomeAuroraGamesShelf.perPage, 2)
+        XCTAssertEqual(HomeAuroraGamesShelf.pages(fourGames).map { $0.map(\.id) },
+                       [["CCCCCC", "EEEEEE"], ["AAAAAA", "DDDDDD"]])
+        XCTAssertEqual(HomeAuroraGamesShelf.pages(all).map { $0.map(\.id) }, [["CCCCCC", "EEEEEE"], ["AAAAAA"]])
+        XCTAssertEqual(HomeAuroraGamesShelf.pages(onlyTheirs).count, 1)
+        XCTAssertTrue(HomeAuroraGamesShelf.pages(alone).isEmpty)
 
         let chris = FriendGame.sample(.sample(code: "CHRIS1", moves: ["e2e4", "c7c5"], black: "Chris", now: now),
                                       seat: .white)
@@ -460,6 +460,50 @@ final class HomeSnapshotTests: XCTestCase {
         ratedState.ratings = .init(white: .init(rating: 1342), black: .init(rating: 1262))
         let onlineCurrent = HomeCurrentGame.friend(FriendGame.sample(ratedState, seat: .black))
         XCTAssertEqual(HomeAuroraGamesShelf.rowMeta(for: onlineCurrent), "Online · 1342 · Move 2")
+
+        // The piece in each glass case. A link nobody has taken is a pawn of your own color. A
+        // game under way is the other side's piece in their color, never a pawn, and the same
+        // friend is the same piece every time.
+        XCTAssertEqual(HomeAuroraGamesShelf.standing(for: waitingCurrent),
+                       HomeAuroraStanding(kind: .pawn, white: true))
+        XCTAssertEqual(HomeAuroraGamesShelf.standing(for: waitingCurrent).imageName, "gilded-wP")
+        let chrisPiece = HomeAuroraGamesShelf.standing(for: chrisCurrent)
+        XCTAssertFalse(chrisPiece.white, "You play White against Chris, so his piece is black")
+        XCTAssertNotEqual(chrisPiece.kind, .pawn)
+        XCTAssertEqual(HomeAuroraGamesShelf.standing(for: chrisCurrent), chrisPiece)
+        XCTAssertTrue(HomeAuroraGamesShelf.standing(for: onlineCurrent).white,
+                      "You play Black against Maya, so her piece is white")
+        // Every piece a case can hold has its picture, in both colors.
+        for kind in HomeAuroraStanding.Kind.allCases {
+            for white in [true, false] {
+                let name = HomeAuroraStanding(kind: kind, white: white).imageName
+                XCTAssertNotNil(UIImage(named: name), "\(name) is missing from the asset catalog")
+            }
+        }
+    }
+
+    /// The glass pedestals by day: the same two cases on the Light page and on the Middle page,
+    /// one on your move and one link nobody has taken yet. (The Dark page is pictured on Home
+    /// itself, in zz-home-games-atelier-two and zz-home-games-shelf.)
+    func testTheGlassPedestalsByDay() throws {
+        let now = Date().timeIntervalSince1970 * 1000
+        let yours = FriendGame.sample(.sample(code: "CCCCCC", moves: ["e2e4"], white: "Sam", now: now), seat: .black)
+        let waiting = FriendGame.sample(.sample(code: "DDDDDD", status: .waiting, now: now), seat: .white)
+        let games: [HomeCurrentGame] = HomeCurrentGame.sorted([yours, waiting].map(HomeCurrentGame.friend))
+        XCTAssertEqual(games.map(\.status), [.yourMove, .waiting])
+        let modes: [HomeToneMode] = [.light, .middle]
+        let view = VStack(spacing: 0) {
+            ForEach(modes) { mode in
+                let palette = HomeAuroraPalette(mode: mode)
+                HomeAuroraGamesShelf(games: games, palette: palette, open: { _ in }, invite: {})
+                    .padding(.bottom, 24)
+                    .background(palette.bg)
+            }
+            Spacer(minLength: 0)
+        }
+        let window = try show(view)
+        try save(window, "zz-home-games-pedestals-day")
+        window.isHidden = true
     }
 
     /// The game against the computer is listed with the rest, so Your move shows even when it is
