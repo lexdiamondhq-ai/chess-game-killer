@@ -79,7 +79,7 @@ private struct KnightGlassBackdrop: View {
     private var base: Color { dark ? Color(hex: 0x100B08) : Color(hex: 0xEFE4D2) }
     private var pools: [Pool] {
         dark ? [
-            Pool(color: 0xE2B577, opacity: 0.50, x: 0.15, y: 0.12, size: 1.0),
+            Pool(color: 0xE8C27A, opacity: 0.50, x: 0.15, y: 0.12, size: 1.0),
             Pool(color: 0x8E3E45, opacity: 0.55, x: 0.85, y: 0.45, size: 0.95),
             Pool(color: 0x3E2A55, opacity: 0.60, x: 0.10, y: 0.80, size: 1.0),
             Pool(color: 0xC97A4A, opacity: 0.32, x: 0.85, y: 0.92, size: 0.85),

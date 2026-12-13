@@ -53,7 +53,7 @@ enum CastleStyle {
     static let stone = Color(hex: 0x0B0C0F)
     static let panel = Color.white.opacity(0.055)
     static let edge = Color.white.opacity(0.14)
-    static let gold = Color(hex: 0xE8C47E)
+    static let gold = Polish.goldBase(dark: true)
     static let ink = Color(hex: 0xF6F2EA)
     static let ink2 = Color(hex: 0xF6F2EA).opacity(0.68)
     static let titleFont = "Cinzel-Bold"

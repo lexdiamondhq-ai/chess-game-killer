@@ -1477,7 +1477,7 @@ struct FriendChatSheet: View {
                     .foregroundStyle(Color(hex: 0x2A1C08))
                     .frame(width: 40, height: 40)
                     .background {
-                        Circle().fill(LinearGradient(colors: [Color(hex: 0xEDCB82), Color(hex: 0xC49543)],
+                        Circle().fill(LinearGradient(colors: [Polish.buttonMetal(nil).top, Polish.buttonMetal(nil).foot],
                                                      startPoint: .top, endPoint: .bottom))
                     }
                     .overlay { Circle().strokeBorder(Polish.goldDeep(dark: false).opacity(0.6), lineWidth: 0.75) }

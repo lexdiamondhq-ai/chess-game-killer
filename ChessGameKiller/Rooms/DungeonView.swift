@@ -157,14 +157,25 @@ struct DungeonView: View {
                 } label: {
                     Text(escaped ? "Play it again" : "Enter the cell")
                         .font(.app(.headline))
-                        .foregroundStyle(escaped ? CastleStyle.ink : CastleStyle.stone)
+                        .foregroundStyle(escaped ? CastleStyle.ink : Polish.onMetal)
                         .frame(maxWidth: .infinity)
                         .frame(height: 50)
-                        .background(escaped ? AnyShapeStyle(CastleStyle.panel) : AnyShapeStyle(CastleStyle.gold),
-                                    in: Capsule())
+                        .background {
+                            if escaped {
+                                Capsule().fill(CastleStyle.panel)
+                            } else {
+                                // The app's gold button, lit as in a dark room: the castle is
+                                // always night, as the rivals' hall is.
+                                PolishedFill(shape: Capsule())
+                                    .environment(\.polishMetal, nil)
+                                    .environment(\.colorScheme, .dark)
+                            }
+                        }
                         .overlay { Capsule().strokeBorder(CastleStyle.edge, lineWidth: escaped ? 0.75 : 0) }
+                        // The metal takes no touches, so the whole capsule is named as the target.
+                        .contentShape(Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(HomeStagePress())
             }
         }
     }

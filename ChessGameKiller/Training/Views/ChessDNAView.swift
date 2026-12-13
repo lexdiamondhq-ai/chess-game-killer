@@ -66,11 +66,11 @@ struct ChessDNACard: View {
                 HStack {
                     Text("See your Chess DNA")
                         .font(.app(.footnote, weight: .semibold))
-                        .foregroundStyle(Color(hex: 0xE8C47E))
+                        .foregroundStyle(Polish.goldBase(dark: true))
                     Spacer()
                     Image(systemName: "chevron.right")
                         .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(Color(hex: 0xE8C47E).opacity(0.75))
+                        .foregroundStyle(Polish.goldBase(dark: true).opacity(0.75))
                         .accessibilityHidden(true)
                 }
                 .padding(.top, 4)

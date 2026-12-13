@@ -220,7 +220,7 @@ struct WelcomeFlow: View {
             VStack(alignment: .leading, spacing: 18) {
                 // Each wears the stone its door wears inside the app: New game, Lessons, Your army.
                 WelcomeRow(glyph: Glyphs.play, stone: .emerald, title: "Play",
-                           text: "Five computer rivals, from first moves to grandmaster.")
+                           text: "Six computer rivals, from first moves to grandmaster.")
                 WelcomeRow(glyph: Glyphs.coach, stone: .sapphire, title: "Learn",
                            text: "\(Coach.current.title) grades every move and shows you a better one.")
                 WelcomeRow(glyph: Glyphs.army, stone: .ruby, title: "Grow",

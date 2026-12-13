@@ -85,6 +85,24 @@ final class ThroneRoadTests: XCTestCase {
         XCTAssertEqual(HomeSky.at(21).stars, 0.5, accuracy: 0.01)
     }
 
+    /// On the ivory and stone pages the sky is pale light at every hour: the night room's deep
+    /// tones dulled the cream to a grey band there (crisp and color check, 2026-12-13).
+    func testTheDaySkyIsPaleLightAtEveryHour() {
+        for hour in stride(from: 0.0, through: 24.0, by: 1.5) {
+            let sky = HomeSky.at(hour)
+            for hex in [sky.dayLeftHex, sky.dayRightHex] {
+                let red = Double((hex >> 16) & 0xFF)
+                let green = Double((hex >> 8) & 0xFF)
+                let blue = Double(hex & 0xFF)
+                let brightness: Double = (red * 299 + green * 587 + blue * 114) / 1000
+                XCTAssertGreaterThan(brightness, 170, "The day sky at \(hour) is too deep for a cream page")
+            }
+        }
+        // The night room keeps the tones it always had.
+        XCTAssertEqual(HomeSky.evening.leftHex, 0x4A3C2A)
+        XCTAssertEqual(HomeSky.night.rightHex, 0x2B243B)
+    }
+
     func testAPictureCanSetTheHour() throws {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "ThroneRoadSky"))
         defaults.removePersistentDomain(forName: "ThroneRoadSky")

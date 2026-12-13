@@ -87,6 +87,14 @@ enum Polish {
         }
     }
 
+    /// A thin line's width brought to whole screen pixels, one at least: three quarters of a
+    /// point is two and a quarter pixels on a 3x phone, and the odd quarter drew as a faint
+    /// soft line inside every card's rim. Two clean pixels is crisp.
+    static func snapped(_ width: CGFloat, scale: CGFloat) -> CGFloat {
+        let scale: CGFloat = max(scale, 1)
+        return max(1, (width * scale).rounded()) / scale
+    }
+
     /// Resting glass and cards wear a whisper-thin optical specular rim so gold stays precious
     /// for `.lit` highlights, primary buttons, and active progress.
     static func edgeGradient(_ edge: Edge, metal: Metal, dark: Bool) -> LinearGradient {
@@ -164,11 +172,16 @@ struct PolishedEdge<S: InsettableShape>: View {
 
     @Environment(\.colorScheme) private var scheme
     @Environment(\.polishMetal) private var ownMetal
+    @Environment(\.displayScale) private var displayScale
 
     var body: some View {
         let isDark: Bool = dark ?? (scheme == .dark)
         let metal: Polish.Metal = Polish.metal(ownMetal, dark: isDark)
         let glow: Double = Polish.edgeGlow(edge, dark: isDark)
+        // Whole pixels, so the rim and the bevel inside it are clean lines (see `snapped`).
+        let rim: CGFloat = Polish.snapped(Polish.edgeWidth(edge), scale: displayScale)
+        let bevel: CGFloat = Polish.snapped(0.5, scale: displayScale)
+        let bevelInset: CGFloat = Polish.snapped(0.75, scale: displayScale)
         ZStack {
             if glow > 0 {
                 shape.stroke(metal.base.opacity(glow), lineWidth: 2.5)
@@ -176,9 +189,9 @@ struct PolishedEdge<S: InsettableShape>: View {
             }
             if isDark, edge == .lit || edge == .card {
                 // A quiet specular bevel just inside the optical rim.
-                shape.inset(by: 0.75).strokeBorder(Color.white.opacity(0.045), lineWidth: 0.5)
+                shape.inset(by: bevelInset).strokeBorder(Color.white.opacity(0.045), lineWidth: bevel)
             }
-            shape.strokeBorder(Polish.edgeGradient(edge, metal: metal, dark: isDark), lineWidth: Polish.edgeWidth(edge))
+            shape.strokeBorder(Polish.edgeGradient(edge, metal: metal, dark: isDark), lineWidth: rim)
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)

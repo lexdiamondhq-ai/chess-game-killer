@@ -24,6 +24,17 @@ final class DesignTokensTests: XCTestCase {
         XCTAssertEqual(Polish.edgeGlow(.well, dark: true), 0)
     }
 
+    /// A card's rim is a whole number of screen pixels: three quarters of a point was two and a
+    /// quarter pixels on a 3x phone, and the odd quarter drew soft (crisp and color check, 2026-12-13).
+    func testThinEdgesLandOnWholePixels() {
+        XCTAssertEqual(Polish.snapped(0.75, scale: 3), 2.0 / 3.0, accuracy: 0.0001)
+        XCTAssertEqual(Polish.snapped(0.6, scale: 3), 2.0 / 3.0, accuracy: 0.0001)
+        XCTAssertEqual(Polish.snapped(1.15, scale: 3), 1, accuracy: 0.0001)
+        XCTAssertEqual(Polish.snapped(0.75, scale: 2), 1, accuracy: 0.0001)
+        XCTAssertEqual(Polish.snapped(0.1, scale: 3), 1.0 / 3.0, accuracy: 0.0001, "Never thinner than one pixel")
+        XCTAssertEqual(Polish.snapped(0.75, scale: 0), 1, accuracy: 0.0001, "A missing scale counts as 1x")
+    }
+
     func testAllToneModesPreserveExpectedColorScheme() {
         for look in SculptedLook.all {
             let dark = HomeTone.of(look, mode: .dark)

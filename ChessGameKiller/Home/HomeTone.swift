@@ -375,9 +375,9 @@ struct HomeLinkRow: View {
                 Button(action: help) {
                     Image(systemName: "questionmark")
                         .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(Color(hex: 0xD9AE5C))
+                        .foregroundStyle(tone.metal)
                         .frame(width: 24, height: 24)
-                        .overlay(Circle().strokeBorder(Color(hex: 0xD9AE5C).opacity(0.85), lineWidth: 1.2))
+                        .overlay(Circle().strokeBorder(tone.metal.opacity(0.85), lineWidth: 1.2))
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }

@@ -126,15 +126,19 @@ struct FamousGamesView: View {
                 .foregroundStyle(CastleStyle.gold)
                 .frame(width: 42, alignment: .leading)
             VStack(alignment: .leading, spacing: 3) {
+                // Every name in one size: a long pair of names takes a second line, where it
+                // used to shrink (three sizes down the list) and still lose its end.
                 Text(game.title)
                     .font(.app(.body, weight: .semibold))
                     .foregroundStyle(CastleStyle.ink)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(game.blurb)
                     .font(.app(.caption))
                     .foregroundStyle(CastleStyle.ink2)
-                    .lineLimit(2)
+                    .lineLimit(3)
+                    .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 4)

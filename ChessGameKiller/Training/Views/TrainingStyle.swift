@@ -356,7 +356,7 @@ struct TrainingPillStyle: ButtonStyle {
         let ink: Color = dark ? Color(hex: 0xF2DCA6) : theme.trainingAccent
         let top: Color = dark ? Color(hex: 0x24211C) : Color(hex: 0xFBF4E4)
         let foot: Color = dark ? Color(hex: 0x131210) : Color(hex: 0xF1E6CF)
-        let rim: Color = dark ? Color(hex: 0xE8C684).opacity(0.62) : theme.trainingAccent.opacity(0.5)
+        let rim: Color = dark ? Polish.goldBase(dark: true).opacity(0.62) : theme.trainingAccent.opacity(0.5)
         configuration.label
             .font(.app(.caption, weight: .bold))
             .foregroundStyle(ink)

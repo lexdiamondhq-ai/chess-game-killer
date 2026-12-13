@@ -1942,6 +1942,8 @@ struct HomeAuroraTile<Content: View>: View {
 /// 2026-11-29): warm peach at dawn, gold at noon, the violet and rose it always wore at dusk,
 /// and deep blue with a few still stars at night. Settings > Appearance > Sky keeps time off
 /// holds the evening light all day, as Home looked before.
+/// On the ivory and stone pages the same hours are pale light (`HomeSky.dayLeft`): the night
+/// room's deep tones went to a grey smudge on cream.
 struct HomeAuroraBackdrop: View {
     let palette: HomeAuroraPalette
 
@@ -1955,8 +1957,10 @@ struct HomeAuroraBackdrop: View {
                 let w: CGFloat = geo.size.width
                 ZStack(alignment: .top) {
                     LinearGradient(colors: [palette.bg, palette.bgLow], startPoint: .top, endPoint: .bottom)
-                    glow(sky.left, opacity: 0.42, at: CGPoint(x: w * 0.12, y: 40), size: w * 1.0)
-                    glow(sky.right, opacity: 0.34, at: CGPoint(x: w * 0.92, y: 20), size: w * 0.9)
+                    glow(palette.dark ? sky.left : sky.dayLeft, opacity: 0.42,
+                         at: CGPoint(x: w * 0.12, y: 40), size: w * 1.0)
+                    glow(palette.dark ? sky.right : sky.dayRight, opacity: 0.34,
+                         at: CGPoint(x: w * 0.92, y: 20), size: w * 0.9)
                     glow(Color(hex: 0xE8C27A), opacity: 0.12, at: CGPoint(x: w * 0.5, y: 420), size: w * 1.2)
                     if palette.dark && sky.stars > 0 {
                         HomeSkyStars(width: w)
@@ -1986,17 +1990,25 @@ struct HomeSky: Equatable {
 
     let leftHex: UInt32
     let rightHex: UInt32
+    /// The same hour on the ivory and stone pages: pale light that tints the cream, where the
+    /// night room's deep tones only dulled it.
+    let dayLeftHex: UInt32
+    let dayRightHex: UInt32
     /// 0 by day, 1 deep in the night.
     let stars: Double
 
     var left: Color { Color(hex: leftHex) }
     var right: Color { Color(hex: rightHex) }
+    var dayLeft: Color { Color(hex: dayLeftHex) }
+    var dayRight: Color { Color(hex: dayRightHex) }
 
     /// Obsidian dusk & night tones: warm champagne amber from the left balanced by cool architectural slate.
-    static let evening = HomeSky(leftHex: 0x4A3C2A, rightHex: 0x282E42, stars: 0)
-    static let night = HomeSky(leftHex: 0x1D2842, rightHex: 0x2B243B, stars: 1)
-    static let dawn = HomeSky(leftHex: 0xC88A56, rightHex: 0x4C556E, stars: 0)
-    static let noon = HomeSky(leftHex: 0xD8B064, rightHex: 0x8F7248, stars: 0)
+    /// By day: amber and lavender at dusk, periwinkle and mauve at night, peach and pale blue at
+    /// dawn, champagne at noon.
+    static let evening = HomeSky(leftHex: 0x4A3C2A, rightHex: 0x282E42, dayLeftHex: 0xF2C58A, dayRightHex: 0xC9BFE6, stars: 0)
+    static let night = HomeSky(leftHex: 0x1D2842, rightHex: 0x2B243B, dayLeftHex: 0xAFC0E8, dayRightHex: 0xC7B8E0, stars: 1)
+    static let dawn = HomeSky(leftHex: 0xC88A56, rightHex: 0x4C556E, dayLeftHex: 0xFFC79A, dayRightHex: 0xC9D6F2, stars: 0)
+    static let noon = HomeSky(leftHex: 0xD8B064, rightHex: 0x8F7248, dayLeftHex: 0xFFE3A6, dayRightHex: 0xFFF1CF, stars: 0)
 
     /// The sky's set points through the day, by the hour: it rests at each and slides between.
     static let marks: [(hour: Double, sky: HomeSky)] = [
@@ -2020,6 +2032,8 @@ struct HomeSky: Equatable {
         // Eased, so each change settles softly into the next rest.
         let eased = t * t * (3 - 2 * t)
         return HomeSky(leftHex: mix(a.leftHex, b.leftHex, eased), rightHex: mix(a.rightHex, b.rightHex, eased),
+                       dayLeftHex: mix(a.dayLeftHex, b.dayLeftHex, eased),
+                       dayRightHex: mix(a.dayRightHex, b.dayRightHex, eased),
                        stars: a.stars + (b.stars - a.stars) * eased)
     }
 
@@ -2083,7 +2097,11 @@ struct HomeAuroraMarble: View {
                 }
             }
             .clipped()
-            .mask(LinearGradient(stops: [.init(color: .black, location: 0),
+            // By day the slab's top edge melts into the sky's light under the header's gold
+            // line: white marble cut straight across the cream read as a hard band. The night
+            // slab keeps its clean edge.
+            .mask(LinearGradient(stops: [.init(color: palette.dark ? .black : .clear, location: 0),
+                                         .init(color: .black, location: palette.dark ? 0 : 0.07),
                                          .init(color: .black, location: 0.84),
                                          .init(color: .clear, location: 1)],
                                  startPoint: .top, endPoint: .bottom))
