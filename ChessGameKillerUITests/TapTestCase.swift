@@ -362,9 +362,20 @@ class TapTestCase: XCTestCase {
     }
 
     /// Touches what closes a screen, then waits for what opened it to be back under a finger.
+    /// A tap that lands while the screen is still sliding in can be dropped on a slow test Mac
+    /// ("Closing the puzzles" and "Closing the Premium offer" each failed one try that way, with
+    /// the screen still open). So while the way out is still there and nothing came back, it is
+    /// touched once or twice more, as `endSession` does. A way out that really does nothing
+    /// still fails: the screen stays and the opener never comes back.
     func close(_ closer: XCUIElementQuery, backTo opener: XCUIElementQuery, _ name: String,
                file: StaticString = #filePath, line: UInt = #line) {
         tap(closer, "The way out of \(name)", scrolls: false, file: file, line: line)
+        for _ in 0..<2 {
+            if waitTouchable(opener, patience: 6) != nil { return }
+            guard let again = touchable(closer) else { break }
+            print("TAPNOTE The way out of \(name) was still there after a tap, so it is touched again")
+            again.tap()
+        }
         expectTouchable(opener, "Closing \(name) did not come back to where it was opened", file: file, line: line)
     }
 
