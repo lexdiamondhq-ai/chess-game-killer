@@ -117,6 +117,38 @@ final class ArmyQuestTests: XCTestCase {
         }
     }
 
+    /// Training and Your army as twin tiles under Today's Move on Home (Alex picked "Twin tiles",
+    /// 2026-12-13), with the "?" that plays the army's film: a named champion, a fresh army, by
+    /// day and by night.
+    func testTheArmyTileOnHome() throws {
+        let shots: [(String, ArmyStore)] = [("army-home-tile-1-champion", Self.army()), ("army-home-tile-2-fresh", ArmyStore())]
+        for dark in [false, true] {
+            let palette = HomeAuroraPalette(dark: dark)
+            for (name, army) in shots {
+                let model = HomeAuroraArmyTile.Model(army: army, color: .white, pieceTheme: .named(.gilded))
+                let page = VStack(spacing: 0) {
+                    Spacer()
+                    HomeAuroraSection(title: "For today", palette: palette)
+                    Grid(horizontalSpacing: 10, verticalSpacing: 10) {
+                        GridRow {
+                            HomeAuroraRow(eyebrow: "Training", title: "Today's lesson", detail: "8 min with Leo",
+                                          accent: palette.teal, palette: palette, tile: true, action: {}) {
+                                HomeAuroraJewel(glyph: Glyphs.fineLaurel, stone: .jade)
+                            }
+                            HomeAuroraArmyTile(model: model, palette: palette, action: {}, help: {})
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 140)
+                }
+                .background(palette.sheet.ignoresSafeArea())
+                .background(palette.bg.ignoresSafeArea())
+                .environment(\.colorScheme, dark ? .dark : .light)
+                try snapshot("\(name)-\(dark ? "dark" : "light")", view: page)
+            }
+        }
+    }
+
     private func snapshot(_ name: String, view: some View, wait: TimeInterval = 1) throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let window = UIWindow(windowScene: scene)

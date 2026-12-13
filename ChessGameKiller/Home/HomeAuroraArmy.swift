@@ -182,3 +182,124 @@ struct HomeAuroraArmy: View {
         return parts.joined(separator: ". ")
     }
 }
+
+/// Your army as a tile on Home, beside Training under Today's Move (Alex picked "Twin tiles",
+/// 2026-12-13). The champion stands on its stone base where Training has its jewel, its name
+/// carved in Cinzel under a gold "Your army" eyebrow, then its rank and the games together. A tap
+/// opens the army, where its quest, bars and all sixteen pieces are.
+struct HomeAuroraArmyTile: View {
+    /// What the tile needs from the army, handed down from Home.
+    struct Model {
+        let army: ArmyStore
+        let color: Piece.Color
+        let pieceTheme: BoardTheme
+    }
+
+    let model: Model
+    let palette: HomeAuroraPalette
+    let action: () -> Void
+    /// Plays the army's film (Alex, 2026-12-13: "a way where you can select the question mark
+    /// ... so you can see the video as to what it is").
+    var help: (() -> Void)? = nil
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+        let champion: ArmySlot? = model.army.champion
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 0) {
+                figure(champion)
+                    .frame(width: 56, height: 56, alignment: .bottomLeading)
+                    .padding(.bottom, 14)
+                Spacer(minLength: 0)
+                Text("YOUR ARMY")
+                    .font(.system(size: 9.5, weight: .bold))
+                    .tracking(1.2)
+                    .foregroundStyle(palette.goldInk)
+                    .lineLimit(1)
+                Text(name(champion))
+                    .font(.custom(HomeAuroraArmy.nameFont, size: 16))
+                    .foregroundStyle(nameColor(champion))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .padding(.top, 5)
+                Text(detail(champion))
+                    .font(.system(size: 12))
+                    .foregroundStyle(palette.ink2)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .padding(.top, 3)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .auroraCard(shape, palette: palette, glow: palette.gold)
+            .contentShape(shape)
+        }
+        .buttonStyle(HomeStagePress())
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("homeArmyTile")
+        .accessibilityHint("Opens your army")
+        // The "?" sits beside the tile's button, not inside it: a button in a button's label
+        // doesn't take its taps reliably.
+        .overlay(alignment: .topTrailing) {
+            if let help { helpButton(help) }
+        }
+    }
+
+    /// A fine gold "?" ring in the corner that plays the army's film.
+    private func helpButton(_ help: @escaping () -> Void) -> some View {
+        Button(action: help) {
+            Image(systemName: "questionmark")
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(palette.goldInk)
+                .frame(width: 24, height: 24)
+                .background(Circle().strokeBorder(palette.gold.opacity(0.6), lineWidth: 1))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(HomeStagePress())
+        .padding(4)
+        .accessibilityLabel("How the army works")
+        .accessibilityHint("Plays the army's film")
+        .accessibilityIdentifier("homeArmyHelp")
+    }
+
+    /// The champion on its small stone base; before any game, the king's knight stands in.
+    private func figure(_ champion: ArmySlot?) -> some View {
+        let slot: ArmySlot = champion ?? .kingsKnight
+        let army: ArmyStore = model.army
+        let rank: ArmyRank = army.record(for: slot).rank
+        let piece = Piece(slot.kind, color: model.color, square: slot.square(for: model.color))
+        let stone = LinearGradient(colors: palette.dark ? [Color(hex: 0x6A5D51), Color(hex: 0x2E2621)]
+                                                        : [Color(hex: 0xD9CFC0), Color(hex: 0xA99C8B)],
+                                   startPoint: .top, endPoint: .bottom)
+        return ZStack(alignment: .bottom) {
+            Ellipse()
+                .fill(stone)
+                .frame(width: 46, height: 9)
+                .shadow(color: palette.shadow, radius: 3, y: 2)
+            PieceImage(piece: piece, theme: model.pieceTheme, size: 50, heirloom: army.heirloom(for: slot))
+                .modifier(VeteranAura(rank: rank, piece: piece, theme: model.pieceTheme, size: 50, onBoard: false))
+                .frame(width: 50, height: 50)
+                .padding(.bottom, 4)
+        }
+        .frame(width: 56, height: 56)
+        .accessibilityHidden(true)
+    }
+
+    private func name(_ champion: ArmySlot?) -> String {
+        guard let champion else { return "Sixteen pieces" }
+        return model.army.record(for: champion).name ?? champion.title
+    }
+
+    private func nameColor(_ champion: ArmySlot?) -> Color {
+        guard let champion, model.army.record(for: champion).rank == .legend else { return palette.ink }
+        return palette.goldInk
+    }
+
+    private func detail(_ champion: ArmySlot?) -> String {
+        guard let champion else { return "Each remembers its games" }
+        let rank: String = model.army.record(for: champion).rank.title
+        guard let together = HomeAuroraArmy.note(model.army) else { return rank }
+        return "\(rank) · \(together.replacingOccurrences(of: " together", with: ""))"
+    }
+}
