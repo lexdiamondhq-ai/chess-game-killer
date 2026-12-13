@@ -167,14 +167,31 @@ private struct WeatherPainter {
     // MARK: The Hunter: snow over the night forest.
 
     private func snow(_ context: inout GraphicsContext) {
-        for i in 0..<60 {
-            let fall = 7 + noise(i, 1) * 12
-            let span = h + 8
-            let y = wrap(time * fall + noise(i, 2) * span, span) - 4
-            let x = wrap(noise(i, 3) * w + sin(time * 0.7 + Double(i)) * 8 - time * 3, w)
-            let r = 0.6 + noise(i, 4) * 1.6
-            context.opacity = 0.35 + noise(i, 5) * 0.55
-            context.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)), with: .color(.white))
+        // Frost gathers along the card's floor.
+        context.fill(Path(CGRect(x: 0, y: h - 24, width: w, height: 24)), with: .linearGradient(
+            Gradient(colors: [Color(red: 0.9, green: 0.93, blue: 0.98).opacity(0), Color(red: 0.9, green: 0.93, blue: 0.98).opacity(0.12)]),
+            startPoint: CGPoint(x: 0, y: h - 24), endPoint: CGPoint(x: 0, y: h)))
+        // Each flake drifts down, lands on the floor of the card and melts away (Alex's rain clip, 2026-12-13).
+        for i in 0..<40 {
+            let period = 3 + noise(i, 1) * 2.5
+            let u = wrap(time / period + noise(i, 2), 1)
+            let r = 0.6 + noise(i, 4) * 1.5
+            let x0 = noise(i, 3) * w
+            let floor = h - 3 - noise(i, 6) * 5
+            let drift = 8.0
+            if u < 0.85 {
+                let v = u / 0.85
+                let y = -6 + (floor + 6) * v
+                // The sway settles as the flake lands, so it comes to rest where it touched.
+                let x = x0 + sin(time * 1.3 + Double(i)) * 6 * (1 - pow(v, 4)) + drift * v
+                context.opacity = 0.35 + noise(i, 5) * 0.5
+                context.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)), with: .color(.white))
+            } else {
+                let melt = (u - 0.85) / 0.15
+                context.opacity = 0.7 * (1 - melt)
+                context.fill(Path(ellipseIn: CGRect(x: x0 + drift - r * 1.4, y: floor - r * 0.7, width: r * 2.8, height: r * 1.4)),
+                             with: .color(.white))
+            }
         }
         context.opacity = 1
     }
@@ -205,17 +222,57 @@ private struct WeatherPainter {
             lit.addFilter(.shadow(color: Color(red: 0.74, green: 0.82, blue: 1), radius: 5))
             lit.stroke(bolt, with: .color(Color(red: 0.94, green: 0.96, blue: 1)), lineWidth: 1.6)
         }
-        for i in 0..<55 {
-            let fall = 230 + noise(i, 1) * 90
-            let length = 9 + noise(i, 2) * 10
-            let span = h + length
-            let y = wrap(time * fall + noise(i, 3) * span, span) - length
-            let x = wrap(noise(i, 4) * w * 1.2 - (y + length) * 0.3, w * 1.2)
-            var drop = Path()
-            drop.move(to: CGPoint(x: x, y: y))
-            drop.addLine(to: CGPoint(x: x - length * 0.3, y: y + length))
-            context.stroke(drop, with: .color(Color(red: 0.78, green: 0.84, blue: 0.92).opacity(0.22 + noise(i, 5) * 0.32)), lineWidth: 0.8)
+        // Thin slanted drops that splash when they reach the card's floor: a small crown of
+        // spray and a ripple (Alex's rain clip, 2026-12-13).
+        for i in 0..<30 {
+            let period = 0.62 + noise(i, 1) * 0.3
+            let u = wrap(time / period + noise(i, 3), 1)
+            let length = 12 + noise(i, 2) * 10
+            let top = -24.0
+            let floor = h - 4 - noise(i, 6) * 6
+            let x0 = noise(i, 4) * (w + 40)
+            if u < Self.rainFall {
+                let y = top + (floor - top) * u / Self.rainFall
+                drop(&context, x: x0 - (y - top) * Self.rainSlant, y: y, length: length, opacity: 0.4 + noise(i, 5) * 0.2)
+            } else {
+                splash(&context, at: CGPoint(x: x0 - (floor - top) * Self.rainSlant, y: floor),
+                       age: (u - Self.rainFall) / (1 - Self.rainFall), scale: 0.9)
+            }
         }
+    }
+
+    /// How far across a drop moves for each point it falls.
+    static let rainSlant = 0.27
+    /// The part of a drop's life spent falling; the rest is its splash.
+    static let rainFall = 0.8
+    private static let rainColor = Color(red: 0.88, green: 0.91, blue: 0.96)
+
+    /// One falling drop: a hairline that fades out toward its tail.
+    private func drop(_ context: inout GraphicsContext, x: Double, y: Double, length: Double, opacity: Double) {
+        let tail = CGPoint(x: x + length * Self.rainSlant, y: y - length)
+        var path = Path()
+        path.move(to: tail)
+        path.addLine(to: CGPoint(x: x, y: y))
+        context.stroke(path, with: .linearGradient(
+            Gradient(colors: [Self.rainColor.opacity(0), Self.rainColor.opacity(opacity)]),
+            startPoint: tail, endPoint: CGPoint(x: x, y: y)), lineWidth: 0.9)
+    }
+
+    /// Where a drop lands: two short sprays and a ripple that widens and fades. `age` runs 0...1.
+    private func splash(_ context: inout GraphicsContext, at p: CGPoint, age: Double, scale: Double) {
+        let left = 1 - age
+        let up = (4 + 7 * age) * scale
+        let spread = (2 + 6 * age) * scale
+        var spray = Path()
+        spray.move(to: CGPoint(x: p.x - 1, y: p.y))
+        spray.addLine(to: CGPoint(x: p.x - spread, y: p.y - up))
+        spray.move(to: CGPoint(x: p.x + 1, y: p.y))
+        spray.addLine(to: CGPoint(x: p.x + spread, y: p.y - up * 0.9))
+        context.stroke(spray, with: .color(Self.rainColor.opacity(0.55 * left)), lineWidth: 0.8)
+        let rx = (3 + 12 * age) * scale
+        let ry = (1 + 2.2 * age) * scale
+        context.stroke(Path(ellipseIn: CGRect(x: p.x - rx, y: p.y + 1 - ry, width: rx * 2, height: ry * 2)),
+                       with: .color(Self.rainColor.opacity(0.35 * left)), lineWidth: 0.8)
     }
 
     // MARK: The Lionheart: torchlight in the throne hall, and sparks rising.
@@ -260,17 +317,127 @@ private struct WeatherPainter {
             flake.opacity = 0.35 + noise(i, 6) * 0.4
             flake.fill(Path(CGRect(x: -s * 0.8, y: -s * 0.5, width: s * 1.6, height: s)), with: .color(Color(white: 0.68)))
         }
+        // The fire rises out of the card (Alex's clip, 2026-12-13): a warm glow along its floor
+        // and embers that climb the whole card, yellow low down and red as they cool.
+        let warm = 0.26 * (0.85 + 0.15 * sin(time * 9) * sin(time * 5.3))
+        context.fill(Path(CGRect(x: 0, y: h - 40, width: w, height: 40)), with: .linearGradient(
+            Gradient(colors: [Color(red: 1, green: 0.35, blue: 0.1).opacity(0), Color(red: 1, green: 0.43, blue: 0.12).opacity(warm)]),
+            startPoint: CGPoint(x: 0, y: h - 40), endPoint: CGPoint(x: 0, y: h)))
         var embers = context
-        embers.addFilter(.shadow(color: Color(red: 1, green: 0.23, blue: 0.06), radius: 3))
-        for i in 0..<12 {
-            let rise = 10 + noise(i, 7) * 14
-            let span = h * 0.8
-            let y = h - wrap(time * rise + noise(i, 8) * span, span)
-            let x = noise(i, 9) * w + sin(time * 1.5 + Double(i)) * 7
-            let r = 0.6 + noise(i, 10) * 1.0
-            embers.opacity = max(0, min(1, (y - h * 0.2) / (h * 0.5)))
+        embers.blendMode = .plusLighter
+        embers.addFilter(.shadow(color: Color(red: 1, green: 0.4, blue: 0.1), radius: 3))
+        for i in 0..<26 {
+            let period = 1.6 + noise(i, 7) * 1.4
+            let u = wrap(time / period + noise(i, 8), 1)
+            let y = h + 4 - (h + 10) * u
+            let x = noise(i, 9) * w + sin(u * 6 + Double(i)) * 10 + u * 14
+            let r = 0.7 + noise(i, 10) * 1.3
+            embers.opacity = sin(Double.pi * min(1, u * 1.2))
             embers.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)),
-                        with: .color(Color(red: 1, green: 0.42, blue: 0.16)))
+                        with: .color(Color(red: 1, green: 0.78 - 0.5 * u, blue: 0.3 - 0.15 * u)))
+        }
+    }
+
+    // MARK: Over the card's top edge
+
+    /// The weather that reaches past the card's top edge: drops splashing on it, snow resting on
+    /// it, sparks hopping over it. `card` is where the card sits in this canvas; nothing is drawn
+    /// on the card itself.
+    func paintRim(_ context: inout GraphicsContext, card: CGRect) {
+        context.clip(to: Path(CGRect(x: card.minX, y: 0, width: card.width, height: card.minY + 1)))
+        switch weather {
+        case .storm:
+            for i in 0..<9 {
+                let period = 0.66 + noise(i, 21) * 0.3
+                let u = wrap(time / period + noise(i, 22), 1)
+                let top = card.minY - 34
+                let x0 = card.minX + 24 + noise(i, 23) * (card.width - 16)
+                let landX = x0 - (card.minY - top) * Self.rainSlant
+                guard landX > card.minX + 14, landX < card.maxX - 14 else { continue }
+                if u < Self.rainFall {
+                    let y = top + (card.minY - top) * u / Self.rainFall
+                    drop(&context, x: x0 - (y - top) * Self.rainSlant, y: y, length: 14 + noise(i, 24) * 8, opacity: 0.5)
+                } else {
+                    splash(&context, at: CGPoint(x: landX, y: card.minY), age: (u - Self.rainFall) / (1 - Self.rainFall), scale: 1)
+                }
+            }
+        case .snow:
+            // A soft line of snow resting along the top edge, thinning out at the corners.
+            var ridge = Path()
+            let steps = 60
+            let from = card.minX + 16
+            let span = card.width - 32
+            ridge.move(to: CGPoint(x: from, y: card.minY + 2))
+            for k in 0...steps {
+                let x = from + Double(k) * span / Double(steps)
+                let ends = min(1, Double(k) / 8, Double(steps - k) / 8)
+                let height = 3.2 * ends * (0.75 + 0.25 * sin(Double(k) * 0.9) + 0.2 * sin(Double(k) * 2.3))
+                ridge.addLine(to: CGPoint(x: x, y: card.minY + 1 - height))
+            }
+            ridge.addLine(to: CGPoint(x: from + span, y: card.minY + 2))
+            ridge.closeSubpath()
+            var soft = context
+            soft.addFilter(.blur(radius: 0.8))
+            soft.fill(ridge, with: .color(Color(red: 0.93, green: 0.95, blue: 0.97).opacity(0.82)))
+            for i in 0..<7 {
+                let period = 3.4 + noise(i, 31) * 2
+                let u = wrap(time / period + noise(i, 32), 1)
+                guard u < 0.9 else { continue }
+                let x = card.minX + 20 + noise(i, 33) * (card.width - 40) + sin(time + Double(i)) * 5 + 4 * u
+                let y = card.minY - 30 + 27 * u / 0.9
+                let r = 1 + noise(i, 34) * 1.5
+                context.opacity = 0.75
+                context.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)), with: .color(.white))
+            }
+            context.opacity = 1
+        case .ash, .torches:
+            var sparks = context
+            sparks.blendMode = .plusLighter
+            sparks.addFilter(.shadow(color: Color(red: 1, green: 0.47, blue: 0.12), radius: 3))
+            for i in 0..<4 {
+                let period = 1.8 + noise(i, 41) * 1.2
+                let u = wrap(time / period + noise(i, 42), 1)
+                let x = card.minX + 30 + noise(i, 43) * (card.width - 60) + u * 16
+                let y = card.minY - 2 - u * 20
+                sparks.opacity = 1 - u
+                sparks.fill(Path(ellipseIn: CGRect(x: x - 1.2, y: y - 1.2, width: 2.4, height: 2.4)),
+                            with: .color(Color(red: 1, green: 0.67, blue: 0.27)))
+            }
+        case .smoke, .leaves:
+            break
+        }
+    }
+}
+
+/// The part of a rival's weather that spills over the top edge of the card (Alex's clip,
+/// 2026-12-13): put it in an overlay on the card. It draws only above the card, never on it.
+struct RivalCardRim: View {
+    let rival: Rival
+    /// How far above the card the weather can reach.
+    static let reach: CGFloat = 34
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.weatherRests) private var rests
+    private var paused: Bool { reduceMotion || rests || scenePhase != .active }
+
+    private var weather: RivalWeather { RivalWeather(rival.level) }
+
+    var body: some View {
+        if weather != .smoke, weather != .leaves {
+            GeometryReader { geo in
+                TimelineView(.animation(minimumInterval: 1.0 / 30, paused: paused)) { timeline in
+                    Canvas { context, size in
+                        let time = reduceMotion ? 3.2 : timeline.date.timeIntervalSinceReferenceDate
+                        let card = CGRect(x: 0, y: Self.reach, width: size.width, height: size.height - Self.reach)
+                        WeatherPainter(weather: weather, time: time, size: card.size).paintRim(&context, card: card)
+                    }
+                }
+                .frame(width: geo.size.width, height: geo.size.height + Self.reach)
+                .offset(y: -Self.reach)
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
         }
     }
 }

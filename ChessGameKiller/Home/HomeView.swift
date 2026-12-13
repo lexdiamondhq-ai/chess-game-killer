@@ -475,6 +475,10 @@ struct HomeView: View {
             .onTapGesture { closeYou() }
             .transition(.opacity)
             .accessibilityHidden(true)
+        // A soft gold light blooms up behind the panel from where it was asked for (Alex picked
+        // Royal Gold, 2026-12-13).
+        YouBloom(fromTop: fromTop)
+            .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.35, anchor: fromTop ? .top : .bottom)))
         HomeYouPanel(tone: tone, piecesLine: piecesLine, gamesLine: gamesLine, actions: actions, fromTop: fromTop, close: closeYou,
                      friends: openFriends, friendsLine: friendsLine)
             .padding(.horizontal, 16)
@@ -482,7 +486,9 @@ struct HomeView: View {
             .padding(.bottom, fromTop ? 0 : 10)
             .frame(maxWidth: 520)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: fromTop ? .top : .bottom)
-            .transition(reduceMotion ? .opacity : .move(edge: fromTop ? .top : .bottom).combined(with: .opacity))
+            // It pops up like Alex's clip (2026-12-13): rises, settles and comes into focus.
+            .transition(reduceMotion ? .opacity : .modifier(active: YouRise(shown: false, fromTop: fromTop),
+                                                            identity: YouRise(shown: true, fromTop: fromTop)))
             .zIndex(2)
     }
 }

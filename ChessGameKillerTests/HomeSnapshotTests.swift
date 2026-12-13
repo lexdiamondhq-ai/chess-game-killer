@@ -777,6 +777,35 @@ final class HomeSnapshotTests: XCTestCase {
         window.isHidden = true
     }
 
+    /// The weather on each rival's card above the board, like Alex's rain clip (2026-12-13):
+    /// rain that splashes on the Berserker's card, snow resting on the Hunter's, embers rising
+    /// out of the Ashen King's and the Lionheart's, each reaching a little past the top edge.
+    func testTheWeatherOnEachRivalsCard() throws {
+        let levels: [MatchController.Level] = [.club, .casual, .grandmaster, .expert]
+        let study = VStack(spacing: 44) {
+            ForEach(levels, id: \.self) { level in
+                HStack(spacing: 12) {
+                    RivalCoin(rival: level.rival, size: 44)
+                    Text(level.rival.name).font(.headline).foregroundStyle(.white)
+                    Spacer()
+                }
+                .padding(.horizontal, 12)
+                .frame(height: 88)
+                .background {
+                    RivalCardBackdrop(rival: level.rival)
+                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                }
+                .overlay { RivalCardRim(rival: level.rival) }
+            }
+        }
+        .padding(.horizontal, 16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.black)
+        let window = try show(study, wait: 2)
+        try save(window, "study-rival-card-weather")
+        window.isHidden = true
+    }
+
     /// Lightning strikes once in each stretch and is over before the next begins; between
     /// strikes nothing lights the sky.
     func testLightningStrikesOnceInEachStretch() {

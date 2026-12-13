@@ -671,6 +671,9 @@ struct HomeYouPanel: View {
     @State private var pickingPortrait = false
     /// The army's film, from the "?" beside Your army (Alex, 2026-12-10).
     @State private var watchingArmyFilm = false
+    /// The rows float in one after another as the panel opens (Alex's clip, 2026-12-13).
+    @State private var rowsShown = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -702,29 +705,52 @@ struct HomeYouPanel: View {
                 // The cross sits in the corner the card's inset leaves, its glyph in line with the rows' chevrons.
                 .padding(.trailing, -14)
             }
+            .modifier(YouRowIn(shown: rowsShown, index: 0, still: reduceMotion))
             VStack(spacing: 0) {
-                portraitRow
-                HomeHairline(tone: tone, inset: 54)
-                if let friends {
-                    HomeLinkRow(glyph: Glyphs.challenge, stone: .sapphire, title: "Friends", detail: friendsLine, tone: tone) { go(friends) }
+                Group {
+                    portraitRow
                     HomeHairline(tone: tone, inset: 54)
+                }
+                .modifier(YouRowIn(shown: rowsShown, index: 1, still: reduceMotion))
+                if let friends {
+                    Group {
+                        HomeLinkRow(glyph: Glyphs.challenge, stone: .sapphire, title: "Friends", detail: friendsLine, tone: tone) { go(friends) }
+                        HomeHairline(tone: tone, inset: 54)
+                    }
+                    .modifier(YouRowIn(shown: rowsShown, index: 2, still: reduceMotion))
                 }
                 HomeLinkRow(glyph: Glyphs.army, stone: .ruby, title: "Your army", detail: piecesLine, tone: tone,
                             help: ArmyExplainer.url == nil ? nil : { watchingArmyFilm = true },
                             helpLabel: "How the army works") { go(actions.army) }
+                    .modifier(YouRowIn(shown: rowsShown, index: 3, still: reduceMotion))
                 HomeHairline(tone: tone, inset: 54)
+                    .modifier(YouRowIn(shown: rowsShown, index: 3, still: reduceMotion))
                 HomeLinkRow(glyph: Glyphs.games, stone: .jade, title: "Your games", detail: gamesLine, tone: tone) { go(actions.rewind) }
+                    .modifier(YouRowIn(shown: rowsShown, index: 4, still: reduceMotion))
                 HomeHairline(tone: tone, inset: 54)
+                    .modifier(YouRowIn(shown: rowsShown, index: 4, still: reduceMotion))
                 HomeLinkRow(glyph: Glyphs.settings, stone: .slate, title: "Settings", detail: "Board look, sound, hints", tone: tone) { go(actions.settings) }
+                    .modifier(YouRowIn(shown: rowsShown, index: 5, still: reduceMotion))
                 if let premium = actions.premium {
-                    HomeHairline(tone: tone, inset: 54)
-                    HomeLinkRow(glyph: "crown.fill", stone: .amber, title: "Premium", detail: Premium.shared.youLine, tone: tone) { go(premium) }
+                    Group {
+                        HomeHairline(tone: tone, inset: 54)
+                        HomeLinkRow(glyph: "crown.fill", stone: .amber, title: "Premium", detail: Premium.shared.youLine, tone: tone) { go(premium) }
+                    }
+                    .modifier(YouRowIn(shown: rowsShown, index: 6, still: reduceMotion))
                 }
             }
         }
         .padding(.horizontal, HomeMetrics.inset)
         .padding(.top, 8)
         .padding(.bottom, 4)
+        // The gold light behind the panel shows through its glass, warmest at the edge it rose from.
+        .background {
+            LinearGradient(colors: [YouBloom.gold.opacity(0), YouBloom.gold.opacity(0.2)],
+                           startPoint: fromTop ? .bottom : .top, endPoint: fromTop ? .top : .bottom)
+                .clipShape(RoundedRectangle(cornerRadius: HomeMetrics.cardRadius, style: .continuous))
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
         .homePane(RoundedRectangle(cornerRadius: HomeMetrics.cardRadius, style: .continuous), tone: tone)
         .offset(y: fromTop ? min(dragOffset, 0) : max(dragOffset, 0))
         .gesture(
@@ -744,7 +770,10 @@ struct HomeYouPanel: View {
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
         .accessibilityAction(.escape, close)
-        .onAppear { titleFocused = true }
+        .onAppear {
+            titleFocused = true
+            rowsShown = true
+        }
         .fullScreenCover(isPresented: $watchingArmyFilm) {
             ArmyFilmView { watchingArmyFilm = false }
         }
@@ -798,5 +827,75 @@ struct HomeYouPanel: View {
     private func go(_ action: @escaping () -> Void) {
         close()
         action()
+    }
+}
+
+// MARK: - The You panel's pop-up (Alex's clip, 2026-12-13)
+
+/// The soft gold light that blooms up behind the You panel from the edge it rose from (Alex
+/// picked Royal Gold, 2026-12-13). It breathes a little while the panel is open.
+struct YouBloom: View {
+    let fromTop: Bool
+
+    static let gold = Color(red: 0.91, green: 0.71, blue: 0.33)
+    private static let amber = Color(red: 0.59, green: 0.35, blue: 0.11)
+    private static let ember = Color(red: 0.24, green: 0.13, blue: 0.04)
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var breathe = false
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+            let side = h * 1.6
+            RadialGradient(stops: [
+                .init(color: Self.gold.opacity(0.85), location: 0),
+                .init(color: Self.amber.opacity(0.48), location: 0.45),
+                .init(color: Self.ember.opacity(0), location: 1),
+            ], center: .center, startRadius: 0, endRadius: side / 2)
+            .frame(width: side, height: side)
+            .scaleEffect(x: w * 1.5 / side, y: 1)
+            // Centered under the You button (or the board's edge, when pulled down from the top).
+            .position(x: w * (fromTop ? 0.5 : 0.62), y: fromTop ? 0 : h)
+            .opacity(breathe ? 1 : 0.88)
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .onAppear {
+            guard !reduceMotion else { return }
+            withAnimation(.easeInOut(duration: 2.8).repeatForever(autoreverses: true)) { breathe = true }
+        }
+    }
+}
+
+/// The panel's way in and out: it rises from below, grows to its size and comes into focus.
+struct YouRise: ViewModifier {
+    let shown: Bool
+    let fromTop: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(shown ? 1 : 0.9, anchor: fromTop ? .top : .bottom)
+            .offset(y: shown ? 0 : (fromTop ? -90 : 90))
+            .blur(radius: shown ? 0 : 10)
+            .opacity(shown ? 1 : 0)
+    }
+}
+
+/// Each row of the You panel floats up into place a beat after the one above it.
+struct YouRowIn: ViewModifier {
+    let shown: Bool
+    let index: Int
+    /// With Reduce Motion on, the rows are simply there.
+    let still: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(shown || still ? 1 : 0)
+            .offset(y: shown || still ? 0 : 18)
+            .blur(radius: shown || still ? 0 : 4)
+            .animation(still ? nil : .spring(response: 0.42, dampingFraction: 0.86).delay(0.12 + 0.06 * Double(index)), value: shown)
     }
 }
