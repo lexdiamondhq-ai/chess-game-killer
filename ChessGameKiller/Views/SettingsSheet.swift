@@ -66,6 +66,14 @@ struct SettingsSheet: View {
 
                     PremiumSettingsCard(theme: theme) { premiumSheet = .general }
 
+                    // Your portrait lives here now, not in the You panel, which had too much in it
+                    // (Alex, 2026-12-13).
+                    section("Portrait") {
+                        SettingsGroup(theme: theme) {
+                            PortraitSettingsRow(theme: theme)
+                        }
+                    }
+
                     // Light or dark lives here, not on the Today screen (Alex, 2026-11-07). The app
                     // icon sat with it; it has its own section lower down now (Alex, 2026-11-09).
                     section("Appearance") {
@@ -659,6 +667,56 @@ private struct ToggleRow: View {
         .tint(theme.trainingFill)
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
+    }
+}
+
+/// Your portrait: a Vault picture or your own photo (Alex's pick A, 2026-12-10), picked on a page
+/// over Settings.
+private struct PortraitSettingsRow: View {
+    let theme: BoardTheme
+
+    @ObservedObject private var portraits = PortraitStore.shared
+    @State private var picking = false
+
+    private var line: String {
+        switch portraits.choice {
+        case .vault(let portrait): return portrait.title
+        case .photo: return "Your photo"
+        case nil: return "Your own photo, or one from the Vault"
+        }
+    }
+
+    var body: some View {
+        Button { picking = true } label: {
+            HStack(spacing: 12) {
+                Group {
+                    if let image = portraits.image {
+                        PortraitCoin(image: image, size: 34)
+                    } else {
+                        IconTile(symbol: "person.crop.circle", theme: theme)
+                    }
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Portrait")
+                        .font(.app(.body, weight: .semibold))
+                        .foregroundStyle(.primary)
+                    Text(line)
+                        .font(.app(.caption))
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.forward")
+                    .font(.app(.footnote, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Pick a picture from the Vault or your own photo")
+        .sheet(isPresented: $picking) { PortraitPicker() }
     }
 }
 
