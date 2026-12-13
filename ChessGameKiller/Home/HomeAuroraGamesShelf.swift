@@ -1,10 +1,15 @@
 import SwiftUI
 
 /// Your games with people at the top of Home, as glass pedestals (Alex picked F, 2026-12-12):
-/// each game is a tall case of smoked glass in which the other side's piece stands in a beam of
-/// light on a gold ring, over the name, the move and whose turn it is. A slim dashed case at the
-/// end sends an invite. Two cases to a page: a third game starts a second page to swipe to, so
-/// no case is ever cut off at the screen's edge and Next game stays close.
+/// each game is a case of smoked glass in which the other side's piece stands in a beam of
+/// light on a gold ring, over the name, the move and whose turn it is. A dashed case at the end
+/// sends an invite.
+///
+/// Three small cases to a page (Alex found the first, tall cases too large and picked "three in a
+/// row", 2026-12-13): a fourth game starts a second page to swipe to, so no case is ever cut off
+/// at the screen's edge and Next game stays close. Every case is a third of its row. With one or
+/// two games the Invite case takes the room that is left; with a full row it is a slim case at
+/// the row's end.
 struct HomeAuroraGamesShelf: View {
     let games: [HomeCurrentGame]
     var people: [FriendPerson] = []
@@ -17,9 +22,10 @@ struct HomeAuroraGamesShelf: View {
     /// The page of cases in front.
     @State private var page: Int? = 0
 
-    static let perPage = 2
-    static let caseHeight: CGFloat = 238
-    static let inviteWidth: CGFloat = 60
+    static let perPage = 3
+    static let caseHeight: CGFloat = 160
+    /// The Invite case at its slimmest, at the end of a full row.
+    static let inviteWidth: CGFloat = 46
     static let gap: CGFloat = 9
 
     /// The games shown in the cases: people only, your move first, then their move, then links sent.
@@ -35,7 +41,7 @@ struct HomeAuroraGamesShelf: View {
         return yours == 0 ? "Their move" : "\(yours) waiting on you"
     }
 
-    /// The cases, two to a page, in the order they are shown.
+    /// The cases, three to a page, in the order they are shown.
     static func pages(_ games: [HomeCurrentGame]) -> [[HomeCurrentGame]] {
         let all = shown(games)
         return stride(from: 0, to: all.count, by: perPage).map { start in
@@ -85,6 +91,24 @@ struct HomeAuroraGamesShelf: View {
         return game.detail
     }
 
+    /// The words under a case's name: `rowMeta` without a leading "Online", which a case a third
+    /// of the row wide has no room for ("Online · 1342 · Move 3" -> "1342 · Move 3").
+    static func caseMeta(for game: HomeCurrentGame) -> String {
+        let meta: String = rowMeta(for: game)
+        let lead: String = "Online · "
+        return meta.hasPrefix(lead) ? String(meta.dropFirst(lead.count)) : meta
+    }
+
+    /// How wide one case is in a row `row` points wide: a third of the row. A full first page
+    /// leaves room for the slim Invite case at the row's end first; with fewer games the Invite
+    /// case takes a place of its own, so the cases are a third of the whole row.
+    static func caseWidth(row: CGFloat, games: Int, invite: Bool) -> CGFloat {
+        let slim: Bool = invite && games >= perPage
+        let taken: CGFloat = slim ? inviteWidth + gap : 0
+        let room: CGFloat = row - taken - gap * CGFloat(perPage - 1)
+        return max(0, room / CGFloat(perPage))
+    }
+
     /// The piece that stands in a game's case. A link nobody has taken yet is a pawn of your own
     /// color, waiting. A game under way is the other side's piece, in their color: a knight,
     /// bishop, rook, queen or king chosen by their name, so a friend keeps the same piece from
@@ -105,16 +129,23 @@ struct HomeAuroraGamesShelf: View {
 
     var body: some View {
         let pages: [[HomeCurrentGame]] = Self.pages(games)
+        let first: [HomeCurrentGame] = pages.first ?? []
         VStack(spacing: 0) {
             HomeAuroraSection(title: "Your games", palette: palette, note: Self.subtitle(games))
-            HStack(alignment: .top, spacing: Self.gap) {
-                if pages.count > 1 {
-                    pager(pages)
-                } else {
-                    row(pages.first ?? [])
-                }
-                if let invite {
-                    inviteCase(action: invite)
+            GeometryReader { geometry in
+                let caseWidth: CGFloat = Self.caseWidth(row: geometry.size.width, games: first.count,
+                                                        invite: invite != nil)
+                HStack(alignment: .top, spacing: Self.gap) {
+                    if pages.count > 1 {
+                        pager(pages, caseWidth: caseWidth)
+                    } else {
+                        row(first, caseWidth: caseWidth)
+                    }
+                    if let invite {
+                        inviteCase(slim: first.count >= Self.perPage, action: invite)
+                    } else {
+                        Spacer(minLength: 0)
+                    }
                 }
             }
             .frame(height: Self.caseHeight)
@@ -128,31 +159,28 @@ struct HomeAuroraGamesShelf: View {
         }
     }
 
-    /// One page: its cases side by side, each the same width. A page with a single case out of
-    /// two leaves the other half empty, so every case on every page is the same size.
-    private func row(_ games: [HomeCurrentGame], fills: Bool = true) -> some View {
+    /// One page: its cases side by side from the left, each `caseWidth` wide, so every case on
+    /// every page is the same size however many the page holds.
+    private func row(_ games: [HomeCurrentGame], caseWidth: CGFloat) -> some View {
         HStack(alignment: .top, spacing: Self.gap) {
             ForEach(games) { game in
                 HomeAuroraPedestal(game: game, palette: palette, still: still) {
                     open(game)
                 }
-            }
-            if !fills, games.count < Self.perPage {
-                Color.clear
-                    .frame(maxWidth: .infinity)
-                    .accessibilityHidden(true)
+                .frame(width: caseWidth)
             }
         }
     }
 
-    /// Two or more pages, swiped sideways: each page is as wide as the row, so the cases at rest
-    /// are always whole.
-    private func pager(_ pages: [[HomeCurrentGame]]) -> some View {
-        ScrollView(.horizontal) {
+    /// Two or more pages, swiped sideways: each page is exactly three cases wide, so the cases at
+    /// rest are always whole.
+    private func pager(_ pages: [[HomeCurrentGame]], caseWidth: CGFloat) -> some View {
+        let pageWidth: CGFloat = caseWidth * CGFloat(Self.perPage) + Self.gap * CGFloat(Self.perPage - 1)
+        return ScrollView(.horizontal) {
             LazyHStack(alignment: .top, spacing: Self.gap) {
                 ForEach(Array(pages.enumerated()), id: \.offset) { index, games in
-                    row(games, fills: false)
-                        .containerRelativeFrame(.horizontal)
+                    row(games, caseWidth: caseWidth)
+                        .frame(width: pageWidth, alignment: .leading)
                         .id(index)
                 }
             }
@@ -164,6 +192,7 @@ struct HomeAuroraGamesShelf: View {
         // Cut only at the sides, a little outside the row, so a case sliding away disappears
         // before the Invite case while the glow around a lit case stays whole.
         .scrollClipDisabled()
+        .frame(width: pageWidth)
         .mask {
             Rectangle()
                 .padding(.horizontal, -8)
@@ -186,20 +215,24 @@ struct HomeAuroraGamesShelf: View {
         .accessibilityHidden(true)
     }
 
-    /// The slim case at the end of the row: a plus and "Invite", in a dashed gold outline.
-    private func inviteCase(action: @escaping () -> Void) -> some View {
+    /// The case at the end of the row: a plus and "Invite", in a dashed gold outline. It takes
+    /// whatever the game cases leave: a slim case after a full row, a case of its own (or more)
+    /// when there are only one or two games.
+    private func inviteCase(slim: Bool, action: @escaping () -> Void) -> some View {
         let shape = RoundedRectangle(cornerRadius: HomeAuroraPedestal.corner, style: .continuous)
         return Button(action: action) {
-            VStack(spacing: 8) {
+            VStack(spacing: 6) {
                 Image(systemName: "plus")
-                    .font(.system(size: 20, weight: .light))
-                Text("Invite")
-                    .font(.system(size: 11.5, weight: .semibold))
+                    .font(.system(size: 18, weight: .light))
+                Text(slim ? "Invite" : "Invite a friend")
+                    .font(.system(size: slim ? 10.5 : 11.5, weight: .semibold))
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
             .foregroundStyle(palette.goldInk)
-            .frame(width: Self.inviteWidth, height: Self.caseHeight)
+            .padding(.horizontal, 4)
+            .frame(minWidth: Self.inviteWidth, maxWidth: .infinity)
+            .frame(height: Self.caseHeight)
             .background(shape.fill(palette.gold.opacity(palette.dark ? 0.035 : 0.05)))
             .overlay {
                 shape.strokeBorder(palette.gold.opacity(palette.dark ? 0.42 : 0.55),
@@ -225,12 +258,12 @@ struct HomeAuroraStanding: Equatable {
         /// pawn the smallest, but closer together than on a board, so each fills its case.
         var height: CGFloat {
             switch self {
-            case .pawn: return 76
-            case .knight: return 104
-            case .bishop: return 112
-            case .rook: return 100
-            case .queen: return 114
-            case .king: return 126
+            case .pawn: return 49
+            case .knight: return 67
+            case .bishop: return 72
+            case .rook: return 64
+            case .queen: return 73
+            case .king: return 80
             }
         }
     }
@@ -254,14 +287,14 @@ struct HomeAuroraPedestal: View {
     /// Your move: the ring breathes and the piece floats a little.
     @State private var breathing = false
 
-    static let corner: CGFloat = 26
+    static let corner: CGFloat = 20
     /// Where the gold ring's middle sits, from the case's top.
-    private static let ringMiddle: CGFloat = 134
-    private static let ringWidth: CGFloat = 116
-    private static let ringHeight: CGFloat = 32
+    private static let ringMiddle: CGFloat = 85
+    private static let ringWidth: CGFloat = 78
+    private static let ringHeight: CGFloat = 21
     /// How far below the ring's middle the piece's base ends, so it stands inside the ring.
-    private static let footDrop: CGFloat = 5
-    private static let wordsTop: CGFloat = 160
+    private static let footDrop: CGFloat = 3.5
+    private static let wordsTop: CGFloat = 102
 
     private var waiting: Bool { game.status == .waiting }
     private var moves: Bool { game.isYourMove && !still && !reduceMotion && !Welcome.isUnderTest }
@@ -276,10 +309,10 @@ struct HomeAuroraPedestal: View {
                 ring
                     .offset(y: Self.ringMiddle - Self.ringHeight / 2)
                 HomeAuroraStandingPiece(name: standing.imageName, height: pieceHeight)
-                    .shadow(color: .black.opacity(palette.dark ? 0.55 : 0.24), radius: 6, y: 5)
+                    .shadow(color: .black.opacity(palette.dark ? 0.55 : 0.24), radius: 4, y: 3)
                     .saturation(waiting ? 0.5 : 1)
                     .opacity(waiting ? (palette.dark ? 0.3 : 0.38) : 1)
-                    .offset(y: Self.ringMiddle + Self.footDrop - pieceHeight + (breathing ? -3 : 0))
+                    .offset(y: Self.ringMiddle + Self.footDrop - pieceHeight + (breathing ? -2 : 0))
                 words
                     .offset(y: Self.wordsTop)
             }
@@ -343,8 +376,8 @@ struct HomeAuroraPedestal: View {
         ]
         return HomeAuroraBeam()
             .fill(LinearGradient(stops: stops, startPoint: .top, endPoint: .bottom))
-            .frame(width: Self.ringWidth + 10, height: Self.ringMiddle + 4)
-            .blur(radius: 3)
+            .frame(width: Self.ringWidth + 8, height: Self.ringMiddle + 3)
+            .blur(radius: 2.5)
             .accessibilityHidden(true)
     }
 
@@ -355,7 +388,7 @@ struct HomeAuroraPedestal: View {
         let gold: Color = palette.gold
         if waiting {
             Ellipse()
-                .strokeBorder(gold.opacity(0.5), style: StrokeStyle(lineWidth: 1.2, dash: [4, 4]))
+                .strokeBorder(gold.opacity(0.5), style: StrokeStyle(lineWidth: 1.1, dash: [3, 3]))
                 .frame(width: Self.ringWidth, height: Self.ringHeight)
                 .accessibilityHidden(true)
         } else {
@@ -364,8 +397,8 @@ struct HomeAuroraPedestal: View {
                     .fill(RadialGradient(colors: [gold.opacity(palette.dark ? 0.3 : 0.22), gold.opacity(0)],
                                          center: .center, startRadius: 0, endRadius: Self.ringWidth / 2))
                 Ellipse()
-                    .strokeBorder(gold.opacity(game.isYourMove ? 1 : 0.85), lineWidth: 1.5)
-                    .shadow(color: gold.opacity(palette.dark ? 0.7 : 0.45), radius: game.isYourMove ? 9 : 6)
+                    .strokeBorder(gold.opacity(game.isYourMove ? 1 : 0.85), lineWidth: 1.3)
+                    .shadow(color: gold.opacity(palette.dark ? 0.7 : 0.45), radius: game.isYourMove ? 7 : 5)
                 if game.isYourMove {
                     Ellipse()
                         .strokeBorder(gold.opacity(0.7), lineWidth: 1)
@@ -386,25 +419,25 @@ struct HomeAuroraPedestal: View {
         }()
         return VStack(spacing: 0) {
             Text(HomeAuroraGamesShelf.displayName(for: game))
-                .font(.system(size: 17.5, weight: .semibold, design: .serif))
+                .font(.system(size: 14.5, weight: .semibold, design: .serif))
                 .foregroundStyle(palette.ink)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
-            Text(HomeAuroraGamesShelf.rowMeta(for: game))
-                .font(.system(size: 11.5))
+            Text(HomeAuroraGamesShelf.caseMeta(for: game))
+                .font(.system(size: 10))
                 .foregroundStyle(palette.ink2)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
-                .padding(.top, 3)
+                .padding(.top, 2)
             Text(game.status.words.uppercased())
-                .font(.custom(HomeAuroraArmy.nameFont, size: 9.5))
-                .tracking(2.2)
+                .font(.custom(HomeAuroraArmy.nameFont, size: 8.5))
+                .tracking(1.7)
                 .foregroundStyle(status)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
-                .padding(.top, 8)
+                .padding(.top, 6)
         }
-        .padding(.horizontal, 8)
+        .padding(.horizontal, 6)
     }
 }
 

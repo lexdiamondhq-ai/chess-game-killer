@@ -520,8 +520,8 @@ struct HomeAuroraView: View {
                 .frame(width: 38, height: 4)
                 .padding(.top, 10)
             // When games with people are under way, they stand at the top of the sheet as glass
-            // pedestals (Alex picked F, 2026-12-12), with Play a friend as the slim Invite case at
-            // the end of the row. The shelf keeps its own margins. With zero active games, the
+            // pedestals (Alex picked F, 2026-12-12), with Play a friend as the dashed Invite case
+            // at the end of the row. The shelf keeps its own margins. With zero active games, the
             // slim Play a friend row stands alone.
             let hasPeopleGames = !HomeAuroraGamesShelf.shown(info.games).isEmpty
             if hasPeopleGames {
