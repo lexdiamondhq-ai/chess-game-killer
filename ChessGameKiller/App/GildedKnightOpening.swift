@@ -3,17 +3,19 @@ import SwiftUI
 import CoreText
 import UIKit
 
-/// The opening as the app starts, on every open: "Gold Dust Glass" (Alex's pick, 2026-12-13).
+/// The opening as the app starts, on every open: "Slow Motion Gold" (Alex's pick, 2026-12-13).
 ///
 /// Out of the black launch screen (`LaunchDark`), "Beauty / of Chess" gathers in fine gold dots
-/// (Cormorant Garamond, "of" in its italic) from left to right (`0 -> 0.7s`). A gold knight then
-/// falls from above, straight through the words (`0.85s -> 1.95s`): as it passes, the dots around it
-/// bulge outward as if the words were seen through a glass ball, then spring back into place. The
-/// knight lands softly under the title with a wooden tock, a pool of gold light and a thin ring
-/// (`1.95s`), and the picture dissolves into Home (`3.1s -> 3.6s`).
+/// (Cormorant Garamond, "of" in its italic) from left to right (`0 -> 0.55s`). A big gold knight
+/// (almost half the screen tall) glides slowly down from above, straight through the words
+/// (`0.6s -> 3.2s`), shedding a trail of gold dust: as it passes, the dots around it bulge outward
+/// as if the words were seen through a glass ball, then spring back. A pool of gold light grows on
+/// a dark glossy floor as it nears, and it settles there with a wooden tock, a thin ring and a soft
+/// haptic (`3.2s`). The whole picture pushes in slowly like a film camera, then dissolves into Home
+/// (`4.1s -> 4.6s`).
 ///
-/// The dots are simulated once per screen size (`GoldDustField`) and replayed by time, so a frozen
-/// time (tests, previews) draws exactly what the phone shows at that moment.
+/// The dots and the dust are worked out once per screen size (`GoldDustField`) and replayed by
+/// time, so a frozen time (tests, previews) draws exactly what the phone shows at that moment.
 /// A tap skips it cleanly. With Reduce Motion it shows the settled picture briefly and dissolves.
 struct GildedKnightOpening: View {
     /// Called once the picture has faded away (or was tapped away).
@@ -34,17 +36,19 @@ struct GildedKnightOpening: View {
     @State private var dissolving = false
     /// True only after the dissolve completes, pausing the timeline right before unmount.
     @State private var ended = false
-    /// The simulated dots, built once for the screen size.
+    /// The simulated dots and dust, built once for the screen size.
     @State private var fieldCache = GoldDustField.Cache()
 
     /// The choreography beats, in seconds from launch.
     enum Beat {
         static let wordsGather = 0.0
-        static let wordsLength = 0.70
-        static let fallStarts = 0.85
-        static let lands = 1.95
-        static let dissolves = 3.10
+        static let wordsLength = 0.55
+        static let fallStarts = 0.60
+        static let lands = 3.20
+        static let dissolves = 4.10
         static let dissolveLength = 0.50
+        /// The slow camera push-in over the whole opening.
+        static let pushIn = 0.06
         /// With Reduce Motion: brief settled hold, then a plain dissolve.
         static let stillDissolve = 0.40
         static let skipLength = 0.25
@@ -109,7 +113,7 @@ struct GildedKnightOpening: View {
 
     private func currentTime(at date: Date) -> TimeInterval {
         if let frozenAt { return frozenAt }
-        if reduceMotion { return 3.0 }
+        if reduceMotion { return 3.9 }
         guard let startedAt else { return 0 }
         return max(0, date.timeIntervalSince(startedAt))
     }
@@ -118,91 +122,84 @@ struct GildedKnightOpening: View {
 
     private static let gold: (r: Double, g: Double, b: Double) = (240, 205, 135)
     private static let lensTint: (r: Double, g: Double, b: Double) = (255, 238, 200)
+    private static let floorGold = Color(red: 0.94, green: 0.78, blue: 0.47)
 
     private func draw(in ctx: inout GraphicsContext, size: CGSize, time t: TimeInterval) {
         guard size.width > 10, size.height > 10 else { return }
         let field = fieldCache.field(for: size)
         let layout = field.layout
 
-        // Warm black stage.
+        // Warm black stage (it does not move with the camera).
         let full = CGRect(origin: .zero, size: size)
         ctx.fill(Path(full), with: .color(.black))
         ctx.fill(
             Path(full),
             with: .radialGradient(
-                Gradient(colors: [Color(hex: 0x16110C), Color(hex: 0x030203)]),
+                Gradient(colors: [Color(hex: 0x17120C), Color(hex: 0x030203)]),
                 center: CGPoint(x: size.width / 2, y: size.height * 0.45),
                 startRadius: 40,
                 endRadius: size.height * 0.75
             )
         )
 
-        drawDots(field, in: &ctx, time: t, width: size.width)
+        // The slow camera push-in.
+        var scene = ctx
+        let zoom = 1 + Beat.pushIn * Self.clamp(t / (Beat.dissolves + Beat.dissolveLength))
+        let pivot = CGPoint(x: size.width / 2, y: size.height * 0.55)
+        scene.translateBy(x: pivot.x, y: pivot.y)
+        scene.scaleBy(x: zoom, y: zoom)
+        scene.translateBy(x: -pivot.x, y: -pivot.y)
+
+        drawDots(field, in: &scene, time: t, width: size.width)
 
         let knight = layout.knightState(at: t)
         guard knight.visible else { return }
         let cx = size.width / 2
-
-        // Landing: a pool of gold light and one thin ring that spreads out.
-        if t > Beat.lands - 0.15 {
-            let floorY = layout.landY + layout.knightHeight * 0.47
-            let lu = Self.clamp((t - Beat.lands) / 0.6)
-            let rise = sin(min(1, (t - Beat.lands + 0.15) / 0.75) * .pi / 2)
-            let glowAlpha = 0.55 * rise * (1 - 0.35 * lu)
-            let glowR = 120 * layout.scale
-            var glow = ctx
-            glow.translateBy(x: cx, y: floorY)
-            glow.scaleBy(x: 1, y: 0.22)
-            glow.fill(
-                Path(ellipseIn: CGRect(x: -glowR, y: -glowR, width: glowR * 2, height: glowR * 2)),
-                with: .radialGradient(
-                    Gradient(colors: [Color(red: 0.94, green: 0.78, blue: 0.47).opacity(glowAlpha), .clear]),
-                    center: .zero, startRadius: 2, endRadius: glowR
-                )
-            )
-            if lu < 1 {
-                let rx = (30 + lu * 120) * layout.scale
-                ctx.stroke(
-                    Path(ellipseIn: CGRect(x: cx - rx, y: floorY - rx * 0.18, width: rx * 2, height: rx * 0.36)),
-                    with: .color(Color(red: 0.94, green: 0.80, blue: 0.55).opacity(0.6 * (1 - lu))),
-                    lineWidth: 1
-                )
-            }
-        }
-
-        // A faint glass edge around the knight while it is inside the words.
-        let top = layout.wordsTop, bottom = layout.wordsBottom
-        if knight.y > top - 20 && knight.y < bottom + 20 {
-            let edge = min(1, (knight.y - (top - 20)) / 60, ((bottom + 20) - knight.y) / 60)
-            let r = layout.lensRadius
-            ctx.fill(
-                Path(ellipseIn: CGRect(x: cx - r, y: knight.y - r, width: r * 2, height: r * 2)),
-                with: .radialGradient(
-                    Gradient(stops: [
-                        .init(color: .clear, location: 0),
-                        .init(color: .clear, location: 0.6),
-                        .init(color: Color(red: 1, green: 0.9, blue: 0.7).opacity(0.025 * edge), location: 0.95),
-                        .init(color: .clear, location: 1),
-                    ]),
-                    center: CGPoint(x: cx, y: knight.y), startRadius: 0, endRadius: r
-                )
-            )
-        }
-
-        // The knight, with a short soft trail while it falls.
-        let image = ctx.resolve(Image(Self.knightImageName))
+        let s = layout.scale
         let kh = layout.knightHeight
         let kw = kh * layout.knightAspect
-        var piece = ctx
+        let floorY = layout.floorY
+        let image = scene.resolve(Image(Self.knightImageName))
+
+        // A pool of gold light grows on the floor as the knight nears it.
+        let near = Self.clamp(Double((knight.y - (layout.landY - 260 * s)) / (260 * s)))
+        let glowR = 190 * s
+        var glow = scene
+        glow.translateBy(x: cx, y: floorY)
+        glow.scaleBy(x: 1, y: 0.2)
+        glow.fill(
+            Path(ellipseIn: CGRect(x: -glowR, y: -glowR, width: glowR * 2, height: glowR * 2)),
+            with: .radialGradient(
+                Gradient(colors: [Self.floorGold.opacity(0.6 * near * near), .clear]),
+                center: .zero, startRadius: 2, endRadius: glowR
+            )
+        )
+        // One thin ring spreads out as it settles.
+        let lu = Self.clamp((t - Beat.lands) / 0.9)
+        if t > Beat.lands && lu < 1 {
+            let rx = (60 + lu * 150) * s
+            scene.stroke(
+                Path(ellipseIn: CGRect(x: cx - rx, y: floorY - rx * 0.16, width: rx * 2, height: rx * 0.32)),
+                with: .color(Color(red: 0.94, green: 0.80, blue: 0.55).opacity(0.5 * (1 - lu))),
+                lineWidth: 1
+            )
+        }
+
+        // Its reflection in the dark glossy floor.
+        if near > 0 {
+            var mirror = scene
+            mirror.opacity = 0.16 * near
+            mirror.translateBy(x: cx, y: floorY + (floorY - knight.y))
+            mirror.scaleBy(x: 1, y: -1)
+            mirror.rotate(by: .degrees(-knight.rotation))
+            mirror.draw(image, in: CGRect(x: -kw / 2, y: -kh / 2, width: kw, height: kh))
+        }
+
+        drawDust(field, in: &scene, time: t)
+
+        var piece = scene
         piece.translateBy(x: cx, y: knight.y)
         piece.rotate(by: .degrees(knight.rotation))
-        if t < Beat.lands - 0.1 {
-            for i in stride(from: 3, through: 1, by: -1) {
-                var ghost = piece
-                ghost.opacity = 0.08 * Double(i) / 3
-                ghost.draw(image, in: CGRect(x: -kw / 2, y: -kh / 2 - CGFloat(i) * 9 * layout.scale, width: kw, height: kh))
-            }
-        }
         piece.draw(image, in: CGRect(x: -kw / 2, y: -kh / 2, width: kw, height: kh))
     }
 
@@ -245,6 +242,26 @@ struct GildedKnightOpening: View {
         }
     }
 
+    /// The gold dust the knight sheds as it falls: soft specks that drift upward and fade.
+    private func drawDust(_ field: GoldDustField, in ctx: inout GraphicsContext, time t: TimeInterval) {
+        let bucketCount = 6
+        var halos = [Path](repeating: Path(), count: bucketCount)
+        var cores = [Path](repeating: Path(), count: bucketCount)
+        field.forEachDust(at: t) { x, y, r, life in
+            let b = min(bucketCount - 1, max(0, Int(life * Double(bucketCount))))
+            let hr = r * 2
+            halos[b].addEllipse(in: CGRect(x: x - hr, y: y - hr, width: hr * 2, height: hr * 2))
+            cores[b].addEllipse(in: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2))
+        }
+        let halo = Color(red: 0.98, green: 0.84, blue: 0.55)
+        let core = Color(red: 1.0, green: 0.91, blue: 0.67)
+        for b in 0..<bucketCount {
+            let life = (Double(b) + 0.5) / Double(bucketCount)
+            if !halos[b].isEmpty { ctx.fill(halos[b], with: .color(halo.opacity(life * 0.10))) }
+            if !cores[b].isEmpty { ctx.fill(cores[b], with: .color(core.opacity(life * 0.9))) }
+        }
+    }
+
     private func skipHint(elapsed: TimeInterval, in size: CGSize, safeArea: EdgeInsets) -> some View {
         let hintAlpha = Self.smoothstep(1.25, 1.80, elapsed) * 0.42
         return Text("TAP TO SKIP")
@@ -273,7 +290,7 @@ struct GildedKnightOpening: View {
                 audioPlayer = player
             }
         }
-        // A soft tap in the hand as the knight lands.
+        // A soft tap in the hand as the knight settles.
         try? await Task.sleep(for: .seconds(Beat.lands))
         if !dissolving { UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.7) }
         try? await Task.sleep(for: .seconds(Beat.dissolves - Beat.lands))
@@ -307,10 +324,11 @@ struct GildedKnightOpening: View {
 
 // MARK: - The gold dust words
 
-/// "Beauty / of Chess" as fine gold dots, and how every dot moves while the knight falls through.
-/// Built once for a screen size: the words are drawn with Core Text, sampled on a fine grid, and the
-/// fall is simulated at 60 steps a second (a spring pulls each dot home; inside the glass ball the
-/// dots are pushed outward and swirled a little). Drawing then only looks up a frame.
+/// "Beauty / of Chess" as fine gold dots, how every dot moves while the knight passes through, and
+/// the dust it sheds. Built once for a screen size: the words are drawn with Core Text, sampled on a
+/// fine grid, and the fall is simulated at 60 steps a second (a spring pulls each dot home; inside
+/// the glass ball the dots are pushed outward and swirled a little). Drawing then only looks up a
+/// frame. The dust is worked out from seeded numbers, so it is the same on every open.
 final class GoldDustField {
     /// Holds the field for the current size, so SwiftUI redraws reuse it.
     final class Cache {
@@ -328,12 +346,11 @@ final class GoldDustField {
         /// Everything is laid out on a 390 x 844 design and scaled to the screen.
         let scale: CGFloat
         let baselines: [CGFloat]
-        let wordsTop: CGFloat
-        let wordsBottom: CGFloat
         let knightHeight: CGFloat
-        let knightAspect: CGFloat = 325.0 / 640.0
+        let knightAspect: CGFloat = 606.0 / 1200.0
         let startY: CGFloat
         let landY: CGFloat
+        let floorY: CGFloat
         let lensRadius: CGFloat
         let gap: CGFloat
         let dotRadius: CGFloat
@@ -342,36 +359,28 @@ final class GoldDustField {
             self.size = size
             let s = min(size.width / 390, size.height / 844)
             scale = s
-            let centre = size.height * 0.383
-            // Design baselines 290 / 358 / 456 around a block centred at 323.
-            baselines = [290, 358, 456].map { centre + ($0 - 323) * s }
-            wordsTop = baselines[0] - 100 * s
-            wordsBottom = baselines[2] + 30 * s
-            knightHeight = 176 * s
-            startY = -knightHeight
-            landY = size.height * 0.77
-            lensRadius = 125 * s
+            let centre = size.height * 0.294
+            // Design baselines 215 / 283 / 381 around a block centred at 248.
+            baselines = [215, 283, 381].map { centre + ($0 - 248) * s }
+            knightHeight = 400 * s
+            startY = -knightHeight / 2 - 20
+            landY = size.height * 0.93 - knightHeight / 2
+            floorY = landY + knightHeight * 0.48
+            lensRadius = knightHeight * 0.58
             gap = 2.6 * s
             dotRadius = 1.0 * s
         }
 
         struct Knight { var visible: Bool; var y: CGFloat; var rotation: Double }
 
-        /// Falls fast through the words, then slows to land softly (no thud, no bounce).
+        /// A calm glide: mostly steady, easing in at the top and settling very softly.
         func knightState(at t: TimeInterval) -> Knight {
             typealias Beat = GildedKnightOpening.Beat
-            if t < Beat.fallStarts { return Knight(visible: false, y: startY - 200, rotation: 0) }
-            if t >= Beat.lands { return Knight(visible: true, y: landY, rotation: 0) }
-            let u = (t - Beat.fallStarts) / (Beat.lands - Beat.fallStarts)
-            let e: Double
-            if u < 0.78 {
-                let v = u / 0.78
-                e = v * v * (2.2 - 1.2 * v) * 0.92
-            } else {
-                let v = (u - 0.78) / 0.22
-                e = 0.92 + 0.08 * (1 - pow(1 - v, 3))
-            }
-            return Knight(visible: true, y: startY + (landY - startY) * CGFloat(e), rotation: (1 - u) * -10)
+            if t < Beat.fallStarts { return Knight(visible: false, y: startY, rotation: 0) }
+            let u = min(1, (t - Beat.fallStarts) / (Beat.lands - Beat.fallStarts))
+            let io = u < 0.5 ? 4 * u * u * u : 1 - pow(-2 * u + 2, 3) / 2
+            let e = 0.35 * u + 0.65 * io
+            return Knight(visible: true, y: startY + (landY - startY) * CGFloat(e), rotation: (1 - io) * -6)
         }
     }
 
@@ -388,9 +397,20 @@ final class GoldDustField {
     static let stepsPerSecond = 60.0
     static let settleAfterLanding = 0.9
 
+    /// The dust: one speck every 1/540 s from `fallStarts` until just after landing.
+    private var dustSeeds: [(dx: Float, dy: Float, vx: Float, vy: Float, r: Float)] = []
+    static let dustPerSecond = 540.0
+    static let dustLife = 100.0 / 60.0
+
     init(size: CGSize) {
         layout = Layout(size: size)
-        sampleWords()
+        var seed: UInt64 = 0x9E37_79B9_7F4A_7C15
+        let random = { () -> Float in
+            seed = seed &* 6364136223846793005 &+ 1442695040888963407
+            return Float(seed >> 40) / Float(1 << 24)
+        }
+        sampleWords(random)
+        makeDust(random)
         simulate()
     }
 
@@ -405,7 +425,41 @@ final class GoldDustField {
         return (frames[o], frames[o + 1], frames[o + 2])
     }
 
-    private func sampleWords() {
+    /// Calls `body(x, y, radius, life)` for every speck of dust alive at `t` (life 1 -> 0).
+    func forEachDust(at t: TimeInterval, _ body: (CGFloat, CGFloat, CGFloat, Double) -> Void) {
+        typealias Beat = GildedKnightOpening.Beat
+        let kw = Float(layout.knightHeight * layout.knightAspect), kh = Float(layout.knightHeight)
+        let cx = Float(layout.size.width / 2)
+        let s = Float(layout.scale)
+        for (i, d) in dustSeeds.enumerated() {
+            let born = Beat.fallStarts + Double(i) / Self.dustPerSecond
+            let age = t - born
+            guard age >= 0, age < Self.dustLife else { continue }
+            let steps = Float(age * Self.stepsPerSecond)
+            let bornY = Float(layout.knightState(at: born).y)
+            let x = cx + d.dx * kw * 0.8 + d.vx * steps * s
+            let rise = d.vy * (1 - pow(0.99, steps)) / 0.01
+            let y = bornY + d.dy * kh * 0.7 + rise * s
+            body(CGFloat(x), CGFloat(y), CGFloat(d.r * s), 1 - age / Self.dustLife)
+        }
+    }
+
+    private func makeDust(_ random: () -> Float) {
+        typealias Beat = GildedKnightOpening.Beat
+        let total = Int(((Beat.lands + 0.3) - Beat.fallStarts) * Self.dustPerSecond)
+        dustSeeds.reserveCapacity(total)
+        for _ in 0..<total {
+            dustSeeds.append((
+                dx: random() - 0.5,
+                dy: random() - 0.3,
+                vx: (random() - 0.5) * 0.5,
+                vy: -0.3 - random() * 0.6,
+                r: 0.4 + random() * 0.9
+            ))
+        }
+    }
+
+    private func sampleWords(_ random: () -> Float) {
         let w = Int(layout.size.width.rounded(.up)), h = Int(layout.size.height.rounded(.up))
         guard w > 0, h > 0,
               let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w,
@@ -433,11 +487,6 @@ final class GoldDustField {
             CTLineDraw(ctLine, ctx)
         }
         guard let data = ctx.data?.assumingMemoryBound(to: UInt8.self) else { return }
-        var seed: UInt64 = 0x9E37_79B9_7F4A_7C15
-        func random() -> Float {
-            seed = seed &* 6364136223846793005 &+ 1442695040888963407
-            return Float(seed >> 40) / Float(1 << 24)
-        }
         var y: CGFloat = 0
         while y < CGFloat(h) {
             var x: CGFloat = 0
@@ -468,13 +517,13 @@ final class GoldDustField {
         var s = [Float](repeating: 1, count: n)
         let cx = Float(layout.size.width / 2)
         let lens = Float(layout.lensRadius)
-        let spring: Float = 0.16, damp: Float = 0.78
+        let spring: Float = 0.12, damp: Float = 0.82
 
         frames.withUnsafeMutableBufferPointer { out in
             for f in 0..<frameCount {
                 let t = Beat.fallStarts + Double(f) * dt
                 let knightY = Float(layout.knightState(at: t).y)
-                let lensOn = t < Beat.lands + 0.05
+                let lensOn = t < Beat.lands
                 for i in 0..<n {
                     var tx = homeX[i], ty = homeY[i], ts: Float = 1
                     if lensOn {
@@ -483,7 +532,7 @@ final class GoldDustField {
                         if d < lens {
                             let nrm = d / lens
                             let m = nrm.squareRoot()
-                            let angle = atan2(dy, dx) + (1 - nrm) * 0.36
+                            let angle = atan2(dy, dx) + (1 - nrm) * 0.3
                             tx = cx + cos(angle) * m * lens * 1.02
                             ty = knightY + sin(angle) * m * lens * 1.02
                             ts = 1 + (1 - nrm) * 1.3
@@ -495,14 +544,14 @@ final class GoldDustField {
                     vy[i] *= damp
                     if ts > 1.0001 {
                         // Inside the glass the dots follow closely, so the bulge reads as a lens.
-                        x[i] += (tx - x[i]) * 0.55
-                        y[i] += (ty - y[i]) * 0.55
+                        x[i] += (tx - x[i]) * 0.5
+                        y[i] += (ty - y[i]) * 0.5
                         vx[i] *= 0.5
                         vy[i] *= 0.5
                     }
                     x[i] += vx[i]
                     y[i] += vy[i]
-                    s[i] += (ts - s[i]) * 0.35
+                    s[i] += (ts - s[i]) * 0.3
                     let o = (f * n + i) * 3
                     out[o] = x[i]
                     out[o + 1] = y[i]
@@ -513,10 +562,10 @@ final class GoldDustField {
     }
 }
 
-#Preview("Gold Dust Glass - through the words") {
-    GildedKnightOpening(frozenAt: 1.45)
+#Preview("Slow Motion Gold - through the words") {
+    GildedKnightOpening(frozenAt: 1.8)
 }
 
-#Preview("Gold Dust Glass - landed") {
-    GildedKnightOpening(frozenAt: 2.6)
+#Preview("Slow Motion Gold - settled") {
+    GildedKnightOpening(frozenAt: 3.8)
 }

@@ -93,7 +93,7 @@ struct ChessGameKillerApp: App {
 }
 
 /// The opening over the app's first frames, so the app arrives out of its launch screen instead of
-/// cutting from it. Since 2026-12-13 it is Gold Dust Glass (`GildedKnightOpening`), on every
+/// cutting from it. Since 2026-12-13 it is Slow Motion Gold (`GildedKnightOpening`), on every
 /// open (Alex's pick): the launch screen is plain black and the film rises out of it.
 struct LaunchFade: ViewModifier {
     /// Tests and screenshots start on the app itself. The tap tests pass `-openingOff YES`, so

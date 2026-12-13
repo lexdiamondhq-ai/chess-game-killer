@@ -4,16 +4,16 @@ import UIKit
 import XCTest
 @testable import ChessGameKiller
 
-/// The opening as the app starts: "Gold Dust Glass" (Alex's pick, 2026-12-13). "Beauty of Chess"
-/// gathers in gold dots, a gold knight falls through the words (the dots bulge like glass around it)
-/// and lands softly under the title, then the picture dissolves into Home.
+/// The opening as the app starts: "Slow Motion Gold" (Alex's pick, 2026-12-13). "Beauty of Chess"
+/// gathers in gold dots, a big gold knight glides slowly down through the words (the dots bulge like
+/// glass around it, gold dust trails it) and settles on a glowing floor, then it dissolves into Home.
 @MainActor
 final class OpeningTests: XCTestCase {
     /// The falling knight is in the app, with transparency, sharp enough for a 3x screen.
     func testTheKnightIsInTheApp() throws {
         let image = try XCTUnwrap(UIImage(named: GildedKnightOpening.knightImageName), "the opening knight is missing")
         let cg = try XCTUnwrap(image.cgImage)
-        XCTAssertGreaterThanOrEqual(cg.height, 600, "the knight should be sharp at 3x")
+        XCTAssertGreaterThanOrEqual(cg.height, 1200, "the big knight should be sharp at 3x")
         let alpha = cg.alphaInfo
         XCTAssertTrue(
             alpha == .premultipliedFirst || alpha == .premultipliedLast || alpha == .first || alpha == .last,
@@ -21,7 +21,7 @@ final class OpeningTests: XCTestCase {
         )
     }
 
-    /// The opening sound (shimmer, then a wooden tock as the knight lands) covers the whole opening.
+    /// The opening sound (shimmer, then a wooden tock as the knight settles) covers the whole opening.
     func testTheOpeningSoundIsInTheApp() async throws {
         let url = try XCTUnwrap(GildedKnightOpening.audioURL, "opening-drop.mp3 is missing from the app")
         let asset = AVURLAsset(url: url)
@@ -38,13 +38,13 @@ final class OpeningTests: XCTestCase {
         XCTAssertNotNil(UIFont(name: GildedKnightOpening.titleItalicFont, size: 20))
     }
 
-    /// The beats stay in order and the opening finishes within 4 seconds.
+    /// The beats stay in order and the opening finishes within 4.75 seconds.
     func testTheBeats() {
         typealias Beat = GildedKnightOpening.Beat
         XCTAssertLessThan(Beat.wordsGather + Beat.wordsLength, Beat.fallStarts)
         XCTAssertLessThan(Beat.fallStarts, Beat.lands)
         XCTAssertLessThan(Beat.lands, Beat.dissolves)
-        XCTAssertLessThanOrEqual(Beat.dissolves + Beat.dissolveLength, 4.0)
+        XCTAssertLessThanOrEqual(Beat.dissolves + Beat.dissolveLength, 4.75)
     }
 
     /// The words become thousands of dots, every dot is back home once the knight has landed,
@@ -62,11 +62,19 @@ final class OpeningTests: XCTestCase {
         }
         XCTAssertGreaterThan(moved, 50, "the glass should push dots out of place as the knight passes")
         // Settled: every dot is home.
-        XCTAssertNil(field.frameIndex(at: Beat.dissolves))
-        let (x, y, s) = field.position(0, frame: field.frameIndex(at: Beat.dissolves))
+        let settled = Beat.dissolves + 0.2
+        XCTAssertNil(field.frameIndex(at: settled))
+        let (x, y, s) = field.position(0, frame: field.frameIndex(at: settled))
         XCTAssertEqual(x, field.homeX[0])
         XCTAssertEqual(y, field.homeY[0])
         XCTAssertEqual(s, 1)
+        // Gold dust trails the knight while it falls, and is gone once it has settled.
+        var specks = 0
+        field.forEachDust(at: 2.0) { _, _, _, _ in specks += 1 }
+        XCTAssertGreaterThan(specks, 100, "the knight should shed gold dust as it falls")
+        var late = 0
+        field.forEachDust(at: Beat.lands + 0.3 + GoldDustField.dustLife + 0.05) { _, _, _, _ in late += 1 }
+        XCTAssertEqual(late, 0, "the last dust should fade out after the knight settles")
     }
 
     /// Pictures the beats on a real window (in the CI logs) and checks the picture brightens as the
@@ -74,9 +82,9 @@ final class OpeningTests: XCTestCase {
     func testPictureTheOpeningBeats() throws {
         let beats: [(TimeInterval, String)] = [
             (0.35, "zz-opening-1-words-gather"),
-            (1.45, "zz-opening-2-through-the-words"),
-            (2.15, "zz-opening-3-lands"),
-            (2.90, "zz-opening-4-settled"),
+            (1.80, "zz-opening-2-through-the-words"),
+            (3.25, "zz-opening-3-settles"),
+            (3.90, "zz-opening-4-settled"),
         ]
         var luminances: [Double] = []
         for (seconds, name) in beats {
