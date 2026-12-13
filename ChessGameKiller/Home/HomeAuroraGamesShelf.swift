@@ -329,14 +329,22 @@ struct HomeAuroraPedestal: View {
         ]
     }
 
-    /// The beam of light the piece stands in, widening from the case's top down to the ring.
+    /// The beam of light the piece stands in, widening from the case's top down to the ring. It
+    /// is soft at its sides and melts away into the ring, so it reads as light and never as a
+    /// hard-edged tent.
     private var beam: some View {
         let light: Color = palette.dark ? Color(hex: 0xFFE2A0) : palette.gold
-        let strength: Double = waiting ? 0.07 : (game.isYourMove ? 0.24 : 0.16)
+        let full: Double = waiting ? 0.06 : (game.isYourMove ? 0.2 : 0.12)
+        let strength: Double = palette.dark ? full : full * 0.75
+        let stops: [Gradient.Stop] = [
+            Gradient.Stop(color: light.opacity(0), location: 0),
+            Gradient.Stop(color: light.opacity(strength), location: 0.78),
+            Gradient.Stop(color: light.opacity(0), location: 1),
+        ]
         return HomeAuroraBeam()
-            .fill(LinearGradient(colors: [light.opacity(0), light.opacity(strength)],
-                                 startPoint: .top, endPoint: .bottom))
+            .fill(LinearGradient(stops: stops, startPoint: .top, endPoint: .bottom))
             .frame(width: Self.ringWidth + 10, height: Self.ringMiddle + 4)
+            .blur(radius: 3)
             .accessibilityHidden(true)
     }
 
