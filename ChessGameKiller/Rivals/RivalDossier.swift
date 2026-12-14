@@ -177,7 +177,7 @@ struct RivalRankMedal: View {
             Circle().strokeBorder(Color(hex: 0xF3D99A), lineWidth: size * 0.05).padding(size * 0.04)
             VStack(spacing: 1) {
                 Text(numeral).font(.carved(size * 0.31))
-                Text(elo.replacingOccurrences(of: "~", with: "")).font(.carved(size * 0.12)).tracking(0.6)
+                Text(elo == Rival.unknownElo ? "?" : elo.replacingOccurrences(of: "~", with: "")).font(.carved(size * 0.12)).tracking(0.6)
             }
             .foregroundStyle(Color(hex: 0x3A2608))
         }

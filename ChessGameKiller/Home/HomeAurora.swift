@@ -1038,7 +1038,7 @@ struct HomeAuroraNextRival: View {
 
     /// "1000 · No clock · You're White".
     private var detail: String {
-        ([rival.elo.replacingOccurrences(of: "~", with: "")] + card.tags).joined(separator: " · ")
+        ([rival.eloLabel] + card.tags).joined(separator: " · ")
     }
 
     /// `main`: the card's one action, solid gold so it leads the eye.

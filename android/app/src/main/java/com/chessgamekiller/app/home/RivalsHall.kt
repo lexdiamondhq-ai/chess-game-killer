@@ -153,7 +153,7 @@ private fun Poster(rival: Rival, onFace: (Rival) -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
-                "RANK ${rival.numeral}  ·  ${rival.elo}" + when {
+                "RANK ${rival.numeral}  ·  ${rival.elo.uppercase()}" + when {
                     beaten -> "  ·  BEATEN"
                     !com.chessgamekiller.app.premium.Premium.rivalOpen(rival) -> "  ·  LOCKED"
                     else -> ""

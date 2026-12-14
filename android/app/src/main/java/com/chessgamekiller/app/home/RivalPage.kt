@@ -73,7 +73,7 @@ fun RivalPage(rival: Rival, onBack: () -> Unit, onPlay: (Rival) -> Unit) {
             // His picture keeps the top of the page to itself.
             Spacer(Modifier.height(330.dp))
             Text(
-                "RANK ${rival.numeral}  ·  ${rival.elo}" + if (beaten) "  ·  BEATEN" else "",
+                "RANK ${rival.numeral}  ·  ${rival.elo.uppercase()}" + if (beaten) "  ·  BEATEN" else "",
                 style = Type.small.copy(fontSize = 10.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp, color = PageGold), maxLines = 1,
             )
             Text(

@@ -61,15 +61,15 @@ enum class Rival(
         14, 5, 300, R.drawable.rival_2000s_coin, Color(0xFFD6A24A),
         R.drawable.rival_2000s_card, "Down from the throne", "Wears the lion. Rules by the hammer, and never yields a square.", 2000,
         "Expert", R.drawable.rival_2000s_bust),
-    ASHEN_KING("The Ashen King", "Ashen King", "2500+",
+    ASHEN_KING("The Ashen King", "Ashen King", "unknown",
         "The masters' openings, then the machine's moves. He has no weakness to learn.",
         20, null, 1500, R.drawable.rival_masters_coin, Color(0xFFF2DCA8),
         R.drawable.rival_masters_card, "The storm throne", "Crowned in bone and ash. Plays the masters' moves, then the machine's.", 2500,
         "Grandmaster", R.drawable.rival_masters_bust, 0.2f),
     ;
 
-    /** "1200", without the "~". */
-    val eloPlain: String get() = elo.removePrefix("~")
+    /** "1200", without the "~"; "Unknown" for the Ashen King, whose rating stays a mystery. */
+    val eloPlain: String get() = if (elo == "unknown") "Unknown" else elo.removePrefix("~")
     /** "the Hunter", for the middle of a line. */
     val lowerName: String get() = "the " + title.removePrefix("The ")
     /** "Face the Hunter". */

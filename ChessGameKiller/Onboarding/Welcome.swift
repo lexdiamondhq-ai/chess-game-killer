@@ -90,7 +90,7 @@ enum Experience: String, CaseIterable, Identifiable {
         let rival = level.rival
         return showsHints
             ? "First rival: \(rival.name). Hints on to show you good moves."
-            : "First rival: \(rival.name), \(rival.elo)."
+            : "First rival: \(rival.name)" + (rival.eloIsHidden ? "." : ", \(rival.elo).")
     }
 }
 

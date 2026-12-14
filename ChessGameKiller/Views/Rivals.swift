@@ -26,8 +26,18 @@ struct Rival: Identifiable {
     var pastNames: [String] { (formerName.map { [$0] } ?? []) + laterFormerNames }
     /// Names the rival's pictures: "1600s", "masters".
     let slug: String
-    /// Rough Elo, like "~1600" or "2500+".
+    /// Rough Elo, like "~1600", or "unknown" for the Ashen King (Alex, 2026-12-14: his
+    /// strength stays a mystery everywhere).
     let elo: String
+
+    /// The Ashen King's rating as it is written: "Elo unknown".
+    static let unknownElo = "unknown"
+
+    /// True when the rival's rating is kept a mystery.
+    var eloIsHidden: Bool { elo == Self.unknownElo }
+
+    /// The rating on its own, for small labels: "1600", or "Unknown".
+    var eloLabel: String { eloIsHidden ? "Unknown" : elo.replacingOccurrences(of: "~", with: "") }
     let blurb: String
     let hue: Color
     let hue2: Color
@@ -48,6 +58,7 @@ struct Rival: Identifiable {
 
     /// The rating as VoiceOver should say it: "about 1600 Elo", "over 2500 Elo".
     var spokenElo: String {
+        if eloIsHidden { return "rating unknown" }
         if elo.hasPrefix("~") { return "about \(elo.dropFirst()) Elo" }
         if elo.hasSuffix("+") { return "over \(elo.dropLast()) Elo" }
         return "\(elo) Elo"
@@ -138,7 +149,7 @@ extension MatchController.Level {
             // Renamed from the Dragonlord, his dragon-skull helm gone for a crown of bone grown
             // from his own skull (Alex, 2026-11-08).
             return Rival(level: self, name: "The Ashen King", shortName: "Ashen King",
-                         formerName: "The Masters", laterFormerNames: ["The Dragonlord"], slug: "masters", elo: "2500+",
+                         formerName: "The Masters", laterFormerNames: ["The Dragonlord"], slug: "masters", elo: Rival.unknownElo,
                          blurb: "The masters' openings, then the machine's moves. He has no weakness to learn.",
                          hue: Color(hex: 0xF2DCA8), hue2: Color(hex: 0xD6B26A), lightHex: 0xF6DDA6)
         }
