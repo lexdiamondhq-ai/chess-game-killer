@@ -276,6 +276,8 @@ struct ArmyView: View {
     @State private var selected: ArmySlot?
     @State private var confirmingReset = false
     @State private var explaining = false
+    /// The piece whose name shows on the plate under the board: the most decorated until one is tapped.
+    @State private var focused: ArmySlot?
 
     private static let backRank: [ArmySlot] = [
         .queensRook, .queensKnight, .queensBishop, .queen, .king, .kingsBishop, .kingsKnight, .kingsRook,
@@ -415,67 +417,75 @@ struct ArmyView: View {
         .trainingCard(theme)
     }
 
-    /// The army lined up as it starts, four to a row so every name reads in full (Alex,
-    /// 2026-12-10: eight to a row cut them to "Halcy…"): the pawns in two rows in front, then
-    /// the back rank in two rows behind, a fine gold line between them.
+    /// The army as it lines up for a game, on a strip of the Noir board: the pawns in front, the
+    /// back rank behind, the app's own marble and cut-out pieces in the dark frame with its fine
+    /// champagne line (Alex, 2026-12-14: no names in tall boxes; "make it look more like the rest
+    /// of the app", picked Noir marble, always Noir). A tapped piece shines gold and its name,
+    /// rank and wins show on the gold plate under the board; the plate opens its story.
     private var formation: some View {
-        VStack(spacing: 14) {
-            row(Array(Self.pawns.prefix(4)))
-            row(Array(Self.pawns.dropFirst(4)))
-            LinearGradient(colors: [theme.trainingAccent.opacity(0), theme.trainingAccent.opacity(0.5),
-                                    theme.trainingAccent.opacity(0)],
-                           startPoint: .leading, endPoint: .trailing)
-                .frame(height: 1)
-                .padding(.horizontal, 24)
-            row(Array(Self.backRank.prefix(4)))
-            row(Array(Self.backRank.dropFirst(4)))
-        }
-        .padding(.vertical, 16)
-        .padding(.horizontal, 8)
-        .trainingCard(theme)
-    }
-
-    private func row(_ slots: [ArmySlot]) -> some View {
-        HStack(alignment: .top, spacing: 0) {
-            ForEach(slots) { slot in
-                Button { selected = slot } label: { cell(slot) }
-                    .buttonStyle(.plain)
-                    .frame(maxWidth: .infinity)
+        let shown = focused ?? decorated.first ?? .king
+        return VStack(spacing: 14) {
+            ArmyNoirBoard(rows: [Self.pawns, Self.backRank], color: color, focused: shown) { slot in
+                if slot == shown { selected = slot } else { focused = slot }
             }
+            nameplate(shown)
+            Text("Tap any piece to meet it")
+                .font(.custom("CormorantGaramond-MediumItalic", size: 16, relativeTo: .footnote))
+                .foregroundStyle(Color.quietInk)
         }
+        .padding(16)
+        .trainingCard(theme)
+        .sensoryFeedback(.selection, trigger: focused)
     }
 
-    private func cell(_ slot: ArmySlot) -> some View {
+    /// The tapped piece's gold plate: its name in carved capitals, its rank, place and wins.
+    private func nameplate(_ slot: ArmySlot) -> some View {
         let record = store.record(for: slot)
         let piece = Piece(slot.kind, color: color, square: .a1)
+        let gold = ArmyRank.pageGold(theme)
         let captor = store.captor(of: slot)
-        let heldBy: String = captor.map { ", held by \($0.rival.name)" } ?? ""
-        return VStack(spacing: 4) {
-            PieceImage(piece: piece, theme: theme, size: 44, heirloom: store.heirloom(for: slot))
-                .modifier(VeteranAura(rank: record.rank, piece: piece, theme: theme, size: 44, onBoard: false))
-                .opacity(captor == nil ? 1 : 0.35)
-                .overlay(alignment: .bottomTrailing) {
-                    if let captor {
-                        Image(systemName: "lock.fill")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(captor.rival.ink(on: theme))
-                            .padding(3)
-                            .background(.ultraThinMaterial, in: Circle())
-                    }
+        var line = "\(record.rank.title) · \(slot.title) · \(record.wins == 1 ? "1 win" : "\(record.wins) wins")"
+        if let captor { line += " · held by \(captor.rival.name)" }
+        return Button { selected = slot } label: {
+            HStack(spacing: 12) {
+                ArmyNoirBoard.cutout(piece, size: 44, heirloom: store.heirloom(for: slot))
+                    .modifier(VeteranAura(rank: record.rank, piece: piece, theme: theme, size: 44, onBoard: false))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text((record.name ?? slot.title).uppercased())
+                        .font(.custom(HomeAuroraArmy.nameFont, size: 19, relativeTo: .headline))
+                        .tracking(1)
+                        .foregroundStyle(gold)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                    Text(line)
+                        .font(.app(.footnote))
+                        .foregroundStyle(Color.quietInk)
+                        .fixedSize(horizontal: false, vertical: true)
+                    RankPips(rank: record.rank, color: gold)
+                        .padding(.top, 2)
                 }
-            // A whole name, never cut: two lines for a long one the player gave.
-            Text(record.name ?? " ")
-                .font(.app(.caption, weight: .bold))
-                .multilineTextAlignment(.center)
-                .lineLimit(2)
-                .minimumScaleFactor(0.85)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 2)
-                .foregroundStyle(record.rank.pageColor(for: piece, theme: theme))
-            RankPips(rank: record.rank, color: record.rank.pageColor(for: piece, theme: theme))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(gold)
+            }
+            .padding(.vertical, 12)
+            .padding(.horizontal, 14)
+            .background(LinearGradient(colors: [gold.opacity(0.16), gold.opacity(0.04)],
+                                       startPoint: .leading, endPoint: .trailing),
+                        in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(gold.opacity(0.45), lineWidth: 1)
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .animation(.snappy(duration: 0.25), value: slot)
         }
+        .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(record.name ?? slot.title), \(slot.title), \(record.rank.title), \(record.wins == 1 ? "1 win" : "\(record.wins) wins")\(heldBy)")
+        .accessibilityLabel("\(record.name ?? slot.title), \(line)")
+        .accessibilityHint("Opens this piece's story")
+        .accessibilityIdentifier("armyNameplate")
     }
 
     /// The pieces with the most experience.
