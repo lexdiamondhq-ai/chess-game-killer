@@ -738,22 +738,6 @@ struct HomeYouPanel: View {
                 .accessibilityHidden(true)
         }
         .homePane(RoundedRectangle(cornerRadius: HomeMetrics.cardRadius, style: .continuous), tone: tone)
-        .background(alignment: .top) {
-            // A far castle on the horizon of the gold light, just above the panel and barely
-            // there (Alex picked a, 2026-12-13). Its foot tucks behind the panel's top edge.
-            if !fromTop {
-                Image("YouCastle")
-                    .resizable()
-                    .interpolation(.high)
-                    .scaledToFit()
-                    .frame(width: 230)
-                    .offset(x: 6, y: -122 + (rowsShown || reduceMotion ? 0 : 10))
-                    .opacity(rowsShown || reduceMotion ? 0.42 : 0)
-                    .animation(reduceMotion ? nil : .easeOut(duration: 0.6).delay(0.35), value: rowsShown)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
-        }
         .offset(y: fromTop ? min(dragOffset, 0) : max(dragOffset, 0))
         .gesture(
             DragGesture(minimumDistance: 12)
