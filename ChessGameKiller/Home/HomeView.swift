@@ -371,7 +371,8 @@ struct HomeView: View {
         case .rivals: KintsugiCurtain.play(.hero) { cover = .hall(HallVisit(start: nil, intro: false)) }
         case .games: KintsugiCurtain.play(.fast, swap: actions.rewind)
         case .trophies, .famous, .dungeon:
-            if let room = kind.castleRoom { KintsugiCurtain.play(.hero) { cover = .castle(room) } }
+            // Castle doors swing shut and open onto the room (Alex picked Castle doors, 2026-12-14).
+            if let room = kind.castleRoom { KintsugiCurtain.castleDoors { cover = .castle(room) } }
         }
     }
 

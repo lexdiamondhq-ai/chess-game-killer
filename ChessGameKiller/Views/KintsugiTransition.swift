@@ -21,6 +21,22 @@ enum KintsugiCurtain {
     /// the new screen is already there as the veil lifts. While the knight is up a second jump
     /// just happens, without a second knight.
     static func play(_ mode: KintsugiTransitionOverlay.Mode, swap: @escaping () -> Void) {
+        present(swap: swap) { midpoint, complete in
+            KintsugiTransitionOverlay(mode: mode, onMidpoint: midpoint, onComplete: complete)
+        }
+    }
+
+    /// Into a room of the castle (Trophy Hall, Famous Games, the Dungeon): two tall wooden doors
+    /// with gold trim close over the screen, then swing open onto the room (Alex picked Castle
+    /// doors, 2026-12-14).
+    static func castleDoors(swap: @escaping () -> Void) {
+        present(swap: swap) { midpoint, complete in
+            CastleDoorsOverlay(onMidpoint: midpoint, onComplete: complete)
+        }
+    }
+
+    private static func present<Overlay: View>(swap: @escaping () -> Void,
+                                               overlay make: (@escaping () -> Void, @escaping () -> Void) -> Overlay) {
         guard window == nil, let scene = activeScene else {
             swap()
             return
@@ -28,13 +44,13 @@ enum KintsugiCurtain {
         let curtain = UIWindow(windowScene: scene)
         curtain.windowLevel = .alert + 1
         curtain.backgroundColor = .clear
-        let overlay = KintsugiTransitionOverlay(mode: mode, onMidpoint: {
+        let overlay = make({
             // A finger lands on the new screen from here on.
             curtain.isUserInteractionEnabled = false
             var still = Transaction()
             still.disablesAnimations = true
             withTransaction(still) { swap() }
-        }, onComplete: {
+        }, {
             curtain.isHidden = true
             window = nil
         })
