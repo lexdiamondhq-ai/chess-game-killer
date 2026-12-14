@@ -488,8 +488,12 @@ struct HomeView: View {
         .accessibilityHidden(true)
         // A soft gold light blooms up behind the panel from where it was asked for (Alex picked
         // Royal Gold, 2026-12-13).
-        YouBloom(fromTop: fromTop)
-            .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.35, anchor: fromTop ? .top : .bottom)))
+        // Over the castle the bottom stays black, so the gold light only shows when pulled down
+        // from the top (Alex, 2026-12-14).
+        if fromTop {
+            YouBloom(fromTop: fromTop)
+                .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.35, anchor: fromTop ? .top : .bottom)))
+        }
         HomeYouPanel(tone: tone, piecesLine: piecesLine, gamesLine: gamesLine, actions: actions, fromTop: fromTop, close: closeYou,
                      friends: openFriends, friendsLine: friendsLine)
             .padding(.horizontal, 16)

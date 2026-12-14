@@ -825,13 +825,12 @@ final class HomeSnapshotTests: XCTestCase {
     }
 
     /// The You panel risen from the bar over the frosted castle (Alex picked A Light frost,
-    /// 2026-12-14): the castle shows in the top half, the bottom half is plain dark.
+    /// 2026-12-14): the castle shows in the top half, the bottom half is black.
     func testTheCastleBehindTheYouPanel() throws {
         XCTAssertNotNil(UIImage(named: "YouCastleWall"))
         let tone = HomeTone.of(.gilded)
         let study = ZStack {
             YouCastleWall().ignoresSafeArea()
-            YouBloom(fromTop: false)
             HomeYouPanel(tone: tone, piecesLine: "16 pieces", gamesLine: "44 games to replay and rewrite",
                          actions: HomeActions(), fromTop: false, close: {})
                 .padding(.horizontal, 16)
