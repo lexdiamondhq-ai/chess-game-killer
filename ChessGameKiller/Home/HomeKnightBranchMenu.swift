@@ -41,6 +41,9 @@ enum HomeKnightDoor: String, CaseIterable, Identifiable {
 struct HomeKnightBranchMenu: View {
     let knight: CGPoint
     let doors: [HomeKnightDoor]
+    /// Doors with something waiting today (Today's Move not yet played) wear a small glowing
+    /// dot on their coin (Alex picked B, 2026-12-14, when For today left Home).
+    var waiting: Set<HomeKnightDoor> = []
     let pick: (HomeKnightDoor) -> Void
     let close: () -> Void
 
@@ -196,6 +199,12 @@ struct HomeKnightBranchMenu: View {
                     .overlay(Circle().strokeBorder(Polish.goldBase(dark: true), lineWidth: 1.7))
                     .overlay(Circle().inset(by: 4).strokeBorder(Polish.goldBase(dark: true).opacity(0.25), lineWidth: 0.7))
                     .shadow(color: .black.opacity(0.5), radius: 6, y: 3)
+                    .overlay(alignment: .topTrailing) {
+                        if waiting.contains(door) {
+                            HomeKnightDoorDot(still: reduceMotion)
+                                .offset(x: 1, y: -1)
+                        }
+                    }
                 Text(door.title)
                     .font(.system(size: 11.5, weight: .semibold))
                     .foregroundStyle(Color(hex: 0xF3E7CC))
@@ -207,6 +216,7 @@ struct HomeKnightBranchMenu: View {
         }
         .buttonStyle(HomeStagePress())
         .accessibilityLabel(door.title)
+        .accessibilityValue(waiting.contains(door) ? "Not played yet" : "")
     }
 
     @ViewBuilder
@@ -476,5 +486,28 @@ private extension StrokeStyle {
         var copy = self
         copy.lineWidth = width
         return copy
+    }
+}
+
+/// The small glowing dot on a vine door with something waiting today: a warm ivory-gold pearl that
+/// breathes slowly, ringed in the night so it reads on the gold rim of the coin.
+struct HomeKnightDoorDot: View {
+    let still: Bool
+    @State private var lit = false
+
+    var body: some View {
+        Circle()
+            .fill(RadialGradient(colors: [Color(hex: 0xFFF8DC), Color(hex: 0xF0CF80)],
+                                 center: UnitPoint(x: 0.35, y: 0.3), startRadius: 0, endRadius: 8))
+            .frame(width: 13, height: 13)
+            .overlay(Circle().strokeBorder(Color(hex: 0x140D06), lineWidth: 2))
+            .shadow(color: Color(hex: 0xF0CF80).opacity(lit ? 0.95 : 0.55), radius: lit ? 7 : 4)
+            .scaleEffect(lit ? 1.06 : 0.94)
+            .onAppear {
+                guard !still else { lit = true; return }
+                withAnimation(.easeInOut(duration: 1.6).repeatForever(autoreverses: true)) { lit = true }
+            }
+            .accessibilityHidden(true)
+            .allowsHitTesting(false)
     }
 }

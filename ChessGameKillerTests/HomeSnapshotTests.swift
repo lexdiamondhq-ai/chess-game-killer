@@ -240,6 +240,21 @@ final class HomeSnapshotTests: XCTestCase {
         window.isHidden = true
     }
 
+    /// The Play vine open with Today's Move not yet played: its coin wears the glowing dot
+    /// (Alex picked B, 2026-12-14, when For today left Home).
+    func testVineDoorDotForTodaysMove() throws {
+        let page = GeometryReader { geo in
+            HomeKnightBranchMenu(knight: CGPoint(x: geo.size.width - 52, y: geo.size.height - 70),
+                                 doors: HomeKnightDoor.list(online: true), waiting: [.todaysMove],
+                                 pick: { _ in }, close: {})
+        }
+        .background(Color(hex: 0x0C0906).ignoresSafeArea())
+        .environment(\.colorScheme, .dark)
+        let window = try show(page, wait: 2)
+        try save(window, "zz-home-vine-today-dot")
+        window.isHidden = true
+    }
+
     func testFirstLaunch() throws {
         let window = try show(HomeSample.home(empty: true))
         try save(window, "zz-home-first-launch")
