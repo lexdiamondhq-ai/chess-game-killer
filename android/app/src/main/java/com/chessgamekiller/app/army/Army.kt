@@ -377,6 +377,14 @@ object Army {
         return lastNews
     }
 
+    /** Retire the whole army: every record and name goes, and sixteen recruits take their places. */
+    fun retireAll() {
+        records = emptyMap()
+        lastHero = null
+        lastNews = emptyList()
+        save()
+    }
+
     fun rename(slot: ArmySlot, name: String) {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return

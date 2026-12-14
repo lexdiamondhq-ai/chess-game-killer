@@ -220,6 +220,7 @@ fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: 
                 // Chess DNA: Leo reads the game's moves in the background.
                 com.chessgamekiller.app.learn.Dna.recordGame(context, rival.name, playWhite, game.moves.map { it.move.uci }, score)
                 tellTheArmy(won)
+                Progress.noteGame(rival, won, game.moves.size, Judge.accuracy(verdicts))
             }
         }
     }
@@ -569,6 +570,7 @@ fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: 
                         Progress.record(rival, 0.0)
                         com.chessgamekiller.app.learn.Dna.recordGame(context, rival.name, playWhite, game.moves.map { it.move.uci }, 0.0)
                         tellTheArmy(false)
+                        Progress.noteGame(rival, false, game.moves.size, Judge.accuracy(verdicts))
                     }
                 }
             },

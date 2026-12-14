@@ -60,7 +60,7 @@ import com.chessgamekiller.app.ui.card
  * (when the page has more to offer) and Done at the right, a serif title, then its groups.
  */
 @Composable
-private fun Page(
+fun Page(
     title: String, tag: String, onDone: () -> Unit, doneTag: String,
     more: (() -> Unit)? = null, moreTag: String = "",
     content: @Composable ColumnScope.() -> Unit,

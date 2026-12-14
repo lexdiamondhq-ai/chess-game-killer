@@ -51,6 +51,7 @@ class MainActivity : ComponentActivity() {
         com.chessgamekiller.app.learn.Training.load(this)
         com.chessgamekiller.app.learn.Dna.load(this)
         com.chessgamekiller.app.army.Army.load(this)
+        com.chessgamekiller.app.rooms.Dungeon.load(this)
         com.chessgamekiller.app.online.Online.load(this)
         com.chessgamekiller.app.online.Alerts.start(this)
         com.chessgamekiller.app.online.Alerts.register(this)
@@ -216,6 +217,9 @@ fun App() {
         if (screen == "famous") {
             com.chessgamekiller.app.home.FamousGames(onBack = { screen = "home" }, onOpen = { replayId = it.id; replayFrom = "famous"; screen = "replay" })
         }
+        if (screen == "trophy") com.chessgamekiller.app.rooms.TrophyHall(onBack = { screen = "home" })
+        if (screen == "dungeon") com.chessgamekiller.app.rooms.DungeonRoom(onBack = { screen = "home" })
+        if (screen == "army") com.chessgamekiller.app.army.ArmyPage(onDone = { screen = "home" })
         if (screen == "welcome") {
             com.chessgamekiller.app.show.RivalWelcome(
                 rival = Rival.valueOf(rivalName),
@@ -248,6 +252,9 @@ fun App() {
                     hall = { screen = "hall" },
                     famous = { screen = "famous" },
                     rival = { rivalName = it.name; rivalFrom = "home"; screen = "rival" },
+                    trophy = { screen = "trophy" },
+                    dungeon = { screen = "dungeon" },
+                    army = { screen = "army" },
                 ),
             )
         }

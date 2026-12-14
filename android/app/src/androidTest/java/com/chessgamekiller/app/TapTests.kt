@@ -429,6 +429,99 @@ class TapTests {
         rule.onNodeWithTag("home-title").assertIsDisplayed()
     }
 
+    /** The Trophy Hall door: every rival's bust under glass, the ones you beat lit, and your records. */
+    @Test fun theTrophyHallShowsTheBusts() {
+        val was = Triple(Progress.beaten, Progress.firstWins, Progress.bestWins)
+        val day = java.time.LocalDate.of(2026, 12, 12).toEpochDay()
+        val wins = listOf(Win("CUB", day + 1, 31, 91), Win("APPRENTICE", day, 24, 88))
+        rule.runOnUiThread { Progress.poseTrophies(setOf("APPRENTICE", "CUB"), wins.associateBy { it.rival }, wins) }
+        try {
+            tap("tab-rooms")
+            waitForTag("page-rooms")
+            press("door-trophy-hall")
+            waitForTag("trophy-hall")
+            // The hall opens on the newest bust carved.
+            waitForTag("trophy-cub")
+            rule.onNode(hasTestTag("trophy-count") and hasText("2 of 6 rivals beaten", substring = true), useUnmergedTree = true).assertExists()
+            rule.onNode(hasText("Beaten Dec 13 · 31 moves"), useUnmergedTree = true).assertExists()
+            Thread.sleep(500)
+            snap("70-trophy-hall")
+            tap("trophy-close")
+            rule.onNodeWithTag("home-title").assertIsDisplayed()
+        } finally {
+            rule.runOnUiThread { Progress.poseTrophies(was.first, was.second, was.third) }
+        }
+    }
+
+    /** The Dungeon door: today's cell, then inside it one good move counts toward the door. */
+    @Test fun theDungeonHoldsACell() {
+        // The first day of 2026 is cell 1, Square of the pawn: Black's king must step into the pawn's square.
+        rule.runOnUiThread { com.chessgamekiller.app.rooms.Dungeon.pose(java.time.LocalDate.of(2026, 1, 1)) }
+        try {
+            tap("tab-rooms")
+            waitForTag("page-rooms")
+            press("door-dungeon")
+            waitForTag("dungeon")
+            rule.onNode(hasTestTag("dungeon-today") and hasText("TODAY'S CELL · 1 · Basic"), useUnmergedTree = true).assertExists()
+            rule.onNode(hasTestTag("dungeon-count") and hasText("0 of 9 cells escaped"), useUnmergedTree = true).assertExists()
+            Thread.sleep(400)
+            snap("71-dungeon")
+            press("dungeon-enter")
+            waitForTag("cell")
+            rule.onNode(hasTestTag("cell-title") and hasText("Square of the pawn"), useUnmergedTree = true).assertExists()
+            tap("square-g5")
+            tap("square-f6")
+            rule.waitUntil(25_000) {
+                rule.onAllNodes(hasTestTag("cell-held") and hasText("Held 1 of 10"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+            }
+            Thread.sleep(900)
+            snap("72-dungeon-cell")
+            tap("cell-close")
+            waitForTag("dungeon")
+            tap("dungeon-close")
+            rule.onNodeWithTag("home-title").assertIsDisplayed()
+        } finally {
+            rule.runOnUiThread { com.chessgamekiller.app.rooms.Dungeon.pose() }
+        }
+    }
+
+    /** Your army from Rooms: sixteen pieces four to a row, a piece's own record, and the menu. */
+    @Test fun yourArmyPageShowsEveryPiece() {
+        val was = com.chessgamekiller.app.army.Army.records
+        val seen = com.chessgamekiller.app.army.Army.filmSeen
+        val posed = mapOf(
+            com.chessgamekiller.app.army.ArmySlot.QUEEN to com.chessgamekiller.app.army.PieceRecord(name = "Vesper", games = 14, wins = 9, survivedWins = 7, captures = 22, captureValue = 61, mates = 4, xp = 132, honors = 5),
+            com.chessgamekiller.app.army.ArmySlot.KINGS_KNIGHT to com.chessgamekiller.app.army.PieceRecord(name = "Talon", games = 14, wins = 9, survivedWins = 5, captures = 11, captureValue = 24, mates = 1, xp = 58, honors = 2),
+            com.chessgamekiller.app.army.ArmySlot.E_PAWN to com.chessgamekiller.app.army.PieceRecord(games = 14, wins = 9, survivedWins = 2, captures = 6, captureValue = 8, promotions = 1, xp = 21),
+        )
+        rule.runOnUiThread { com.chessgamekiller.app.army.Army.pose(posed, filmSeen = true) }
+        try {
+            tap("tab-rooms")
+            waitForTag("page-rooms")
+            press("rooms-army")
+            waitForTag("page-army")
+            waitForTag("army-quest")
+            waitForTag("army-a-pawn")
+            waitForTag("army-kingside-rook")
+            Thread.sleep(400)
+            snap("73-army")
+            press("army-queen")
+            waitForTag("army-piece-name")
+            rule.onNode(hasTestTag("army-piece-name") and hasText("Vesper"), useUnmergedTree = true).assertExists()
+            rule.onNode(hasText("132 XP"), useUnmergedTree = true).assertExists()
+            rule.onNode(hasText("168 to Legend"), useUnmergedTree = true).assertExists()
+            snap("74-army-piece")
+            tap("army-piece-done")
+            tap("army-more")
+            waitForTag("army-retire")
+            tap("army-menu-close")
+            tap("army-done")
+            rule.onNodeWithTag("home-title").assertIsDisplayed()
+        } finally {
+            rule.runOnUiThread { com.chessgamekiller.app.army.Army.pose(was, filmSeen = seen) }
+        }
+    }
+
     private fun waitForTag(tag: String, ms: Long = 8000) =
         rule.waitUntil(ms) { rule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
 
