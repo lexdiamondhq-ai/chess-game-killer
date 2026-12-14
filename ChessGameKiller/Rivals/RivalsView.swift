@@ -402,7 +402,7 @@ struct RivalHallWords: View {
 
     private var words: some View {
         VStack(spacing: 10) {
-            Text("RANK \(film.numeral)  ·  \(film.rival.elo)")
+            Text("RANK \(film.numeral)  ·  \(film.rival.elo.uppercased())")
                 .font(.app(size: 11, weight: .bold).monospacedDigit())
                 .tracking(2.2)
                 .foregroundStyle(Self.gold.opacity(open ? 1 : 0.6))

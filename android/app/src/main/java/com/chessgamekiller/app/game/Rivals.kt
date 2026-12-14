@@ -44,7 +44,7 @@ enum class Rival(
         "Strong players. Sharp, patient, and they rarely hand you a piece.",
         14, 5, 300, R.drawable.rival_2000s_coin, Color(0xFFD6A24A),
         R.drawable.rival_2000s_card, "Down from the throne", "Wears the lion. Rules by the hammer, and never yields a square.", 2000),
-    ASHEN_KING("The Ashen King", "Ashen King", "2500+",
+    ASHEN_KING("The Ashen King", "Ashen King", "unknown",
         "Grandmaster strength. Full Stockfish, no mercy.",
         20, null, 600, R.drawable.rival_masters_coin, Color(0xFFF2DCA8),
         R.drawable.rival_masters_card, "The storm throne", "Crowned in bone and ash. Plays the masters' moves, then the machine's.", 2500, 0.2f),

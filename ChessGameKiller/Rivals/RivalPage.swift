@@ -116,7 +116,7 @@ struct RivalPage: View {
 
     private var title: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("RANK \(film.numeral)  ·  \(rival.elo)")
+            Text("RANK \(film.numeral)  ·  \(rival.elo.uppercased())")
                 .font(.app(size: 11, weight: .bold).monospacedDigit())
                 .tracking(2.2)
                 .foregroundStyle(Self.gold)

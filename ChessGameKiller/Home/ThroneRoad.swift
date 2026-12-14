@@ -176,7 +176,7 @@ struct ThroneRoadView: View {
             HStack {
                 Text("You · \(rating.map { $0.formatted(.number) } ?? "New")")
                 Spacer()
-                Text(Self.climbTop.formatted(.number))
+                Text("Unknown")  // the Ashen King's rating stays a mystery
             }
             .font(.app(size: 11, weight: .medium).monospacedDigit())
             .foregroundStyle(ink.opacity(0.65))
@@ -189,7 +189,7 @@ struct ThroneRoadView: View {
         .padding(.horizontal, 14)
         .padding(.bottom, 12)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Your climb: \(rating.map { String($0) } ?? "no rating yet") of \(Self.climbTop) for the throne")
+        .accessibilityLabel("Your climb: \(rating.map { String($0) } ?? "no rating yet") on the road to the throne")
         .accessibilityIdentifier("throne-road-climb")
     }
 

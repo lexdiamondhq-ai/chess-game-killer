@@ -154,7 +154,7 @@ private fun Poster(rival: Rival, onFace: (Rival) -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
-                "RANK ${numerals[rival.ordinal]}  ·  ${rival.elo}" + if (beaten) "  ·  BEATEN" else "",
+                "RANK ${numerals[rival.ordinal]}  ·  ${rival.elo.uppercase()}" + if (beaten) "  ·  BEATEN" else "",
                 style = Type.small.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp, color = HallGold), maxLines = 1,
             )
             Text(

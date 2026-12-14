@@ -488,7 +488,7 @@ struct HomeShortcutsPanel: View {
                     .foregroundStyle(tone.ink)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
-                Text(rival.elo.replacingOccurrences(of: "~", with: ""))
+                Text(rival.eloLabel)
                     .font(.app(.caption2).monospacedDigit())
                     .foregroundStyle(tone.ink2)
                     .lineLimit(1)
