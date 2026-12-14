@@ -488,7 +488,7 @@ struct HomeView: View {
         .accessibilityHidden(true)
         // A soft gold light blooms up behind the panel from where it was asked for (Alex picked
         // Royal Gold, 2026-12-13).
-        // Over the castle the bottom stays black, so the gold light only shows when pulled down
+        // Over the castle the bottom stays the panel's cream, so the gold light only shows when pulled down
         // from the top (Alex, 2026-12-14).
         if fromTop {
             YouBloom(fromTop: fromTop)
