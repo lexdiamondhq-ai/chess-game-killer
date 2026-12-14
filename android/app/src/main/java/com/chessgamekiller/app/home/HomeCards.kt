@@ -40,10 +40,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.chessgamekiller.app.Progress
 import com.chessgamekiller.app.R
-import com.chessgamekiller.app.learn.AreaReading
 import com.chessgamekiller.app.learn.BoardThumb
 import com.chessgamekiller.app.learn.Dna
-import com.chessgamekiller.app.learn.DnaArea
 import com.chessgamekiller.app.ui.Edge
 import com.chessgamekiller.app.ui.Palette
 import com.chessgamekiller.app.ui.Pill
@@ -156,26 +154,19 @@ internal fun FriendRows(actions: HomeActions, modifier: Modifier = Modifier) {
     }
 }
 
-/** A short name for each thing Chess DNA measures, for a slider that shares a row. */
-private val DnaArea.short: String
-    get() = when (this) {
-        DnaArea.OPENINGS -> "Openings"
-        DnaArea.SAFETY -> "Safety"
-        DnaArea.TACTICS -> "Tactics"
-        DnaArea.CHECKMATES -> "Mates"
-        DnaArea.ENDGAMES -> "Endgames"
-    }
-
 /**
- * Home's Chess DNA card, as on the iPhone: your style beside a fine gold rule, four sliders, and
- * your Weapon and your Leak. Before Leo has read enough games it says how many are left.
+ * Home's Chess DNA card, as on the iPhone (Home A Lift, 2026-12-13): lifted in a gold frame under
+ * Next game, your style's name carved in Cinzel capitals, four lines for how you play (Aggression,
+ * Risk, Patience, Endgames), and your Weapon and your Leak. Before Leo has read enough games it
+ * says how many are left.
  */
 @Composable
 internal fun DnaHomeCard(actions: HomeActions, modifier: Modifier = Modifier) {
     val style = Dna.style()
     val graded = Dna.graded.size
+    val frame = RoundedCornerShape(24.dp)
     Column(
-        modifier.fillMaxWidth().card(padding = 16.dp, hero = true).clickable { actions.learn("dna") }.testTag("home-dna"),
+        modifier.fillMaxWidth().polishedEdge(frame, Edge.LIT).card(padding = 16.dp, hero = true).clickable { actions.learn("dna") }.testTag("home-dna"),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -184,9 +175,14 @@ internal fun DnaHomeCard(actions: HomeActions, modifier: Modifier = Modifier) {
                     .background(Brush.verticalGradient(listOf(Palette.gold, Palette.gold.copy(alpha = 0.15f)))),
             )
             Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(if (style != null) "YOUR STYLE" else "STILL READING YOU", style = eyebrow)
-                Text(style?.first ?: "Your style, named", style = Type.title.copy(fontSize = 20.sp, fontWeight = FontWeight.Normal), maxLines = 1)
+                Text(
+                    (style?.first ?: "Your style, named").uppercase(),
+                    style = androidx.compose.ui.text.TextStyle(fontFamily = com.chessgamekiller.app.ui.Fonts.carved, fontWeight = FontWeight.Bold, fontSize = 18.sp, letterSpacing = 1.4.sp, color = Palette.ink),
+                    maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("home-dna-style"),
+                )
                 val left = (Dna.gamesToName - graded).coerceAtLeast(1)
                 Text(
                     style?.second ?: "Play $left more ${if (left == 1) "game" else "games"} and Leo will read how you play.",
@@ -197,11 +193,9 @@ internal fun DnaHomeCard(actions: HomeActions, modifier: Modifier = Modifier) {
             JewelTile(if (style != null) Jewel.SAPPHIRE else Jewel.AMBER, 48.dp) { Text("✦", fontSize = 22.sp, color = JewelGold) }
         }
         if (graded > 0) {
-            val readings = Dna.readings()
-            val four = listOf(DnaArea.TACTICS, DnaArea.SAFETY, DnaArea.OPENINGS, DnaArea.ENDGAMES).mapNotNull { area -> readings.firstOrNull { it.area == area } }
-            for (pair in four.chunked(2)) {
+            for (pair in Dna.dials().chunked(2)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                    for (reading in pair) DnaSlider(reading, Modifier.weight(1f))
+                    for (dial in pair) DialLine(dial.name, dial.word, dial.amount, Modifier.weight(1f))
                 }
             }
             val weapon = Dna.goodAt().firstOrNull()
@@ -216,17 +210,21 @@ internal fun DnaHomeCard(actions: HomeActions, modifier: Modifier = Modifier) {
     }
 }
 
-/** One thing Chess DNA measures as a fine line with a gold bead on it, its word at the right. */
+/**
+ * One line of how someone plays: its name at the left, its word at the right in gold, and a fine
+ * line with a gold bead on it. On a rival's page it is drawn for the dark ([onDark]).
+ */
 @Composable
-private fun DnaSlider(reading: AreaReading, modifier: Modifier = Modifier) {
-    val track = Palette.line
-    val gold = Palette.gold
+internal fun DialLine(name: String, word: String, amount: Float?, modifier: Modifier = Modifier, onDark: Boolean = false) {
+    val track = if (onDark) Color.White.copy(alpha = 0.16f) else Palette.line
+    val gold = if (onDark) Color(0xFFE8C27A) else Palette.gold
+    val ink = if (onDark) Color.White else Palette.ink
     Column(modifier, verticalArrangement = Arrangement.spacedBy(7.dp)) {
         Row(verticalAlignment = Alignment.Bottom) {
-            Text(reading.area.short, style = Type.body.copy(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold), maxLines = 1, modifier = Modifier.weight(1f))
+            Text(name, style = Type.body.copy(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = ink), maxLines = 1, modifier = Modifier.weight(1f))
             Text(
-                reading.word,
-                style = Type.small.copy(fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = if (reading.score == null) Palette.inkFaint else gold),
+                word,
+                style = Type.small.copy(fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = if (amount == null) ink.copy(alpha = 0.5f) else gold),
                 maxLines = 1,
             )
         }
@@ -234,8 +232,8 @@ private fun DnaSlider(reading: AreaReading, modifier: Modifier = Modifier) {
             val y = size.height / 2
             val bead = 3.5.dp.toPx()
             drawLine(track, Offset(0f, y), Offset(size.width, y), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
-            val score = reading.score ?: return@Canvas
-            val x = (size.width * score / 100f).coerceIn(bead, size.width - bead)
+            val at = amount ?: return@Canvas
+            val x = (size.width * at).coerceIn(bead, size.width - bead)
             drawLine(gold, Offset(0f, y), Offset(x, y), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
             drawCircle(gold, bead, Offset(x, y))
         }
@@ -294,14 +292,21 @@ internal fun TodaysMoveHero(actions: HomeActions, modifier: Modifier = Modifier)
 }
 
 /**
- * The rooms as picture doors, as on the iPhone: each an arch with what is inside, its name at the
- * foot. Android has two of the iPhone's four so far.
+ * The four rooms as picture doors, as on the iPhone's Rooms sheet: New game (the rivals' hall),
+ * the Trophy Hall, Famous Games and the Dungeon. Each is an arch with what is inside and its name
+ * at the foot. [leave] runs first, so the sheet closes behind you.
  */
 @Composable
-fun RoomDoors(actions: HomeActions, modifier: Modifier = Modifier) {
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        PortalDoor("New game", "Five rivals to climb", R.drawable.portal_new_game, Modifier.weight(1f).testTag("door-new-game"), actions.hall)
-        PortalDoor("Famous Games", "The classics, move by move", R.drawable.portal_famous_games, Modifier.weight(1f).testTag("door-famous-games"), actions.famous)
+fun RoomDoors(actions: HomeActions, modifier: Modifier = Modifier, leave: () -> Unit = {}) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            PortalDoor("New game", "Six rivals to climb", R.drawable.portal_new_game, Modifier.weight(1f).testTag("door-new-game")) { leave(); actions.hall() }
+            PortalDoor("Trophy Hall", "Every rival you beat, in stone", R.drawable.portal_trophy_hall, Modifier.weight(1f).testTag("door-trophy-hall")) { leave(); actions.trophy() }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            PortalDoor("Famous Games", "The classics, move by move", R.drawable.portal_famous_games, Modifier.weight(1f).testTag("door-famous-games")) { leave(); actions.famous() }
+            PortalDoor("The Dungeon", "A losing spot to save, each day", R.drawable.portal_dungeon, Modifier.weight(1f).testTag("door-dungeon")) { leave(); actions.dungeon() }
+        }
     }
 }
 
@@ -309,7 +314,7 @@ fun RoomDoors(actions: HomeActions, modifier: Modifier = Modifier) {
 private fun PortalDoor(title: String, detail: String, art: Int, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val shape = RoundedCornerShape(20.dp)
     Box(
-        modifier.height(196.dp)
+        modifier.height(172.dp)
             .shadow(10.dp, shape, ambientColor = Color.Black.copy(alpha = 0.5f), spotColor = Color.Black.copy(alpha = 0.5f))
             .clip(shape)
             .background(Color(0xFF0B0C0F))

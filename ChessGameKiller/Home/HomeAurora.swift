@@ -344,6 +344,7 @@ struct HomeAuroraView: View {
                 // Holding the gold knight grows gilded branches out to four doors (Alex, 2026-11-14).
                 if knightMenuOpen, let knightOrigin = lockedKnightOrigin ?? restingKnightCenter ?? knightCenter {
                     HomeKnightBranchMenu(knight: knightOrigin, doors: HomeKnightDoor.list(online: actions.friend != nil),
+                                         waiting: stage.day.played ? [] : [.todaysMove],
                                          pick: pickKnightDoor, close: closeKnightMenu)
                         .transition(.opacity)
                         .zIndex(5)
@@ -555,8 +556,8 @@ struct HomeAuroraView: View {
                     .staggeredEntrance(shown: sectionsEntered, index: 2, reduceMotion: reduceMotion)
             }
             // Your Chess DNA stands right under Next game, framed in gold (Alex picked "Lift",
-            // 2026-12-13: "I want DNA to stand out more"), and For today is Today's Move alone:
-            // Puzzles opens from the Play vine; Training and Your army are the gold ribbon above.
+            // 2026-12-13: "I want DNA to stand out more"). Puzzles and Today's Move open from the
+            // Play vine; Training and Your army are the gold ribbon above.
             if let dna = info.dna {
                 HomeAuroraSection(title: "Your Chess DNA", palette: palette,
                                   note: dna.gamesRead > 0 ? ChessDNAView.basis(dna) : nil)
@@ -565,11 +566,9 @@ struct HomeAuroraView: View {
                     .padding(.horizontal, 16)
                     .staggeredEntrance(shown: sectionsEntered, index: 2, reduceMotion: reduceMotion)
             }
-            HomeAuroraSection(title: "For today", palette: palette)
-                .staggeredEntrance(shown: sectionsEntered, index: 3, reduceMotion: reduceMotion)
-            todayPager
-                .padding(.horizontal, 16)
-                .staggeredEntrance(shown: sectionsEntered, index: 3, reduceMotion: reduceMotion)
+            // For today is gone (Alex, 2026-12-14: "This is on the vines, so it doesn't need to be
+            // on there"): Today's Move opens from its door on the Play vine, which wears a
+            // glowing dot until the day's Move is played.
             // The page ends there: no carved sign-off under it (Alex, 2026-11-27: "Let's delete
             // these"), only as much room as the bottom bar and the fade above it need, so the
             // last card can be pulled clear of both.
@@ -759,20 +758,6 @@ struct HomeAuroraView: View {
         .accessibilityLabel("\(label) \(value)")
     }
 
-    /// Today's Move, the large card that leads For today.
-    @ViewBuilder
-    private var todayPager: some View {
-        let today = HomeAuroraTodayCard(eyebrow: "Today's Move", fen: stage.todayFEN,
-                                        flipped: stage.todaySolver == .black, title: todayTitle,
-                                        detail: todayDetail, button: stage.day.played ? "See it" : "Play",
-                                        symbol: stage.day.played ? "checkmark" : "play.fill",
-                                        palette: palette, open: { markZoom(.daily); actions.stage.dailyMove() })
-            .homeZoomSource(.daily)
-        // Your games with people moved up to the Your games shelf (Alex, 2026-12-05), so the
-        // large card here is Today's Move alone and no game shows twice.
-        today
-    }
-
     /// Training and Your army as one slim gold ribbon under Next game (Alex picked C, 2026-12-13).
     /// Until the army's film has been watched, the Meet your army card stands just below and
     /// Training takes the whole ribbon, so the army never shows twice.
@@ -840,22 +825,6 @@ struct HomeAuroraView: View {
     /// bare Analyze board it used to open didn't say what was going on).
     private func openMasterpiece() {
         if let game = stage.masterpiece?.game { actions.stage.famousGame(game) }
-    }
-
-    private var todayTitle: String {
-        if stage.day.found { return "Found it" }
-        return stage.todaySolver == .black ? "Black to play and win" : "White to play and win"
-    }
-
-    private var todayDetail: String {
-        if stage.day.played { return "Back tomorrow for the next one" }
-        let streak: Int = stage.day.streak
-        // The day is already kept (a game, three puzzles, a lesson): the Move is a bonus now,
-        // not what keeps the streak, as the widget says ("Done for today").
-        if stage.day.doneToday, streak > 0 { return "Your \(streak)-day streak is safe today" }
-        // The week's rest day is spent: a miss now ends the streak, so say so where it's kept.
-        if stage.day.restDayUsed { return "Rest day used. Keep your \(streak)-day streak" }
-        return streak > 0 ? "Keep your \(streak)-day streak" : "One puzzle, the same for everyone"
     }
 
     private func open(_ card: HomeAuroraGameCard) {

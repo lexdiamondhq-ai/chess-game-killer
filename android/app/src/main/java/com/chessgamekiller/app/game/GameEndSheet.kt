@@ -93,6 +93,9 @@ fun GameEndSheet(
     verdicts: List<Verdict>,
     /** The last moves are still being read. */
     reading: Boolean,
+    /** The army's Piece of the Match, and any piece that reached a new rank in this game. */
+    hero: com.chessgamekiller.app.army.MatchHero? = null,
+    news: List<com.chessgamekiller.app.army.ArmyNews> = emptyList(),
     onRematch: () -> Unit,
     onHome: () -> Unit,
     onReview: () -> Unit,
@@ -185,6 +188,8 @@ fun GameEndSheet(
                 }
             }
 
+            if (hero != null || news.isNotEmpty()) ArmyLine(hero, news, playWhite)
+
             GoldButton("Rematch", modifier = Modifier.padding(top = 18.dp).fillMaxWidth().testTag("end-play-again"), onClick = onRematch)
 
             Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -234,5 +239,38 @@ private fun Link(text: String, tag: String, onClick: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         Text(text, style = Type.button.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Palette.inkSoft))
+    }
+}
+
+/**
+ * What the game earned your army, as on the iPhone's scoreboard: the Piece of the Match with what
+ * it did, and a gold line for a piece that earned a name, a scar or its gold.
+ */
+@Composable
+private fun ArmyLine(hero: com.chessgamekiller.app.army.MatchHero?, news: List<com.chessgamekiller.app.army.ArmyNews>, playWhite: Boolean) {
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        Modifier
+            .padding(top = 14.dp)
+            .fillMaxWidth()
+            .clip(shape)
+            .background(Palette.gold.copy(alpha = if (Palette.dark) 0.08f else 0.1f))
+            .border(0.75.dp, Palette.gold.copy(alpha = 0.4f), shape)
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .testTag("end-army"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val slot = hero?.slot ?: news.first().slot
+        Image(painterResource(pieceDrawable(slot.piece(playWhite))), null, modifier = Modifier.size(30.dp))
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            if (hero != null) {
+                Text("PIECE OF THE MATCH · +${hero.xp} XP", style = Type.small.copy(fontSize = 9.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, color = Palette.gold), maxLines = 1)
+                Text(hero.line, style = Type.small.copy(fontSize = 12.5.sp, color = Palette.ink), maxLines = 2)
+            }
+            for (item in news.take(2)) {
+                Text("${item.label} · ${item.headline}", style = Type.small.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Palette.gold), maxLines = 2)
+            }
+        }
     }
 }

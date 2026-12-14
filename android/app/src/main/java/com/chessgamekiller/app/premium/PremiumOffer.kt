@@ -65,7 +65,7 @@ private tailrec fun Context.activity(): Activity? = when (this) {
 
 /** What Premium opens on Android, said the way the iPhone's offer says it. Only what this app really has. */
 private val benefits = listOf(
-    "Every rival, from day one" to "Face any of the five without beating the ones before.",
+    "Every rival, from day one" to "Face any of the six without beating the ones before.",
     "Every lesson" to "All 15 lessons with Coach Leo, and every new pack.",
     "Unlimited puzzles" to "As many rated puzzles a day as you like.",
     "Talk It Through every day" to "Up to 50 talks with Leo and 30 photo scans a day.",

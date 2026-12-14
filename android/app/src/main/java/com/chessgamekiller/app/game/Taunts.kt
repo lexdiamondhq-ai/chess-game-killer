@@ -25,6 +25,14 @@ object RivalTaunts {
     const val PLIES_PER_LINE = 4
 
     private val even = mapOf(
+        Rival.APPRENTICE to listOf(
+            "Oh. Hello. Are you nice?",
+            "I'm only little. Please be gentle.",
+            "Is it my turn? I wasn't watching.",
+            "I wrote that move down. Is it good?",
+            "I like the quiet squares best.",
+            "Everyone says I'm brave. Sometimes.",
+        ),
         Rival.CUB to listOf(
             "The dark is hungry. So am I.",
             "Little steps. Long shadows.",
@@ -67,6 +75,11 @@ object RivalTaunts {
         ),
     )
     private val ahead = mapOf(
+        Rival.APPRENTICE to listOf(
+            "Oh! I got one! Is that allowed?",
+            "I didn't mean to. Sorry. Mine.",
+            "Look! I'm winning! Am I winning?",
+        ),
         Rival.CUB to listOf(
             "Mine now. Mother will be proud.",
             "I bit you. Did it hurt?",
@@ -99,6 +112,11 @@ object RivalTaunts {
         ),
     )
     private val behind = mapOf(
+        Rival.APPRENTICE to listOf(
+            "Oh no. Where did my piece go?",
+            "I'll just hide over here.",
+            "Maybe if I stay very still...",
+        ),
         Rival.CUB to listOf(
             "That... that wasn't fair.",
             "I'm not scared. I'm not.",
@@ -131,6 +149,11 @@ object RivalTaunts {
         ),
     )
     private val doomed = mapOf(
+        Rival.APPRENTICE to listOf(
+            "Can I go back to my notes now?",
+            "You win. You're very good.",
+            "I'll be braver next time.",
+        ),
         Rival.CUB to listOf(
             "I want to go home.",
             "Please... not like this.",

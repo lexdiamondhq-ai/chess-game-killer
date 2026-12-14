@@ -36,15 +36,17 @@ import kotlin.math.floor
 import kotlin.math.sin
 
 /** Each rival's weather on its card (RivalWeather on the iPhone). */
-enum class Weather { LEAVES, SNOW, STORM, TORCHES, ASH }
+enum class Weather { SMOKE, LEAVES, SNOW, STORM, TORCHES, ASH }
 
 val Rival.weather: Weather get() = when (this) {
+    Rival.APPRENTICE -> Weather.SMOKE
     Rival.CUB -> Weather.LEAVES; Rival.HUNTER -> Weather.SNOW; Rival.BERSERKER -> Weather.STORM
     Rival.LIONHEART -> Weather.TORCHES; Rival.ASHEN_KING -> Weather.ASH
 }
 
 /** The slice of the rival's film behind its card. */
 val Rival.card: Int get() = when (this) {
+    Rival.APPRENTICE -> R.drawable.rival_600s_strip
     Rival.CUB -> R.drawable.rival_1000s_strip; Rival.HUNTER -> R.drawable.rival_1200s_strip
     Rival.BERSERKER -> R.drawable.rival_1600s_strip; Rival.LIONHEART -> R.drawable.rival_2000s_strip
     Rival.ASHEN_KING -> R.drawable.rival_masters_strip
@@ -103,6 +105,7 @@ private class WeatherPainter(val weather: Weather, val time: Double, val w: Floa
         0.5 + 0.22 * sin(time * 7.3 + seed) + 0.16 * sin(time * 12.1 + seed * 2) + 0.12 * sin(time * 3.1 + seed * 3)
 
     fun paint(scope: DrawScope) = when (weather) {
+        Weather.SMOKE -> scope.smoke()
         Weather.LEAVES -> scope.leaves()
         Weather.SNOW -> scope.snow()
         Weather.STORM -> scope.storm()
@@ -119,6 +122,31 @@ private class WeatherPainter(val weather: Weather, val time: Double, val w: Floa
 
     private fun DrawScope.dot(x: Double, y: Double, r: Double, color: Color, alpha: Double) =
         drawCircle(color, r.toFloat(), Offset(x.toFloat(), y.toFloat()), alpha = alpha.toFloat().coerceIn(0f, 1f))
+
+    // The Apprentice: stove smoke drifting through the castle basement in a light breeze.
+    private fun DrawScope.smoke() {
+        // The wood stove's low glow on the right, as in his film.
+        glow(Offset(w - 30f, h * 0.9f), h * 0.7f, Color(1f, 0.5f, 0.18f), 0.24 + 0.08 * flicker(2.0))
+        val grey = Color(0.8f, 0.82f, 0.86f)
+        for (i in 0 until 20) {
+            // Each wisp drifts left on the breeze and rises a little, swelling and fading as it goes.
+            val speed = 20 + noise(i, 1) * 18
+            val span = w + 120.0
+            val travel = wrap(time * speed + noise(i, 2) * span, span)
+            val life = travel / span
+            val x = w + 60 - travel
+            val y = h * (0.25 + noise(i, 3) * 0.75) - life * h * 0.35 + sin(time * 0.6 + i) * 4
+            val r = (14 + noise(i, 4) * 18 + life * 22).toFloat() * 1.3f
+            val a = ((0.26 + noise(i, 5) * 0.18) * sin(Math.PI * life)).toFloat().coerceIn(0f, 1f)
+            // A soft oval of haze: a round glow, stretched wide.
+            withTransform({
+                translate(x.toFloat(), y.toFloat())
+                scale(1.6f, 1f, Offset.Zero)
+            }) {
+                drawCircle(Brush.radialGradient(listOf(grey.copy(alpha = a), grey.copy(alpha = 0f)), Offset.Zero, r), r, Offset.Zero)
+            }
+        }
+    }
 
     // The Cub: autumn leaves in the birch woods, and his lantern.
     private fun DrawScope.leaves() {
