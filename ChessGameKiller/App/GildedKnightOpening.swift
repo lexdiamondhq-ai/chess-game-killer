@@ -10,9 +10,10 @@ import UIKit
 /// knight (290 pt on an 844 pt screen) glides down from above, straight through the words, and
 /// settles in the middle of the screen (`0.45s -> 2.45s`), shedding a trail of gold dust: as it passes, the dots around it bulge outward
 /// as if the words were seen through a glass ball, then spring back. A pool of gold light grows on
-/// a dark glossy floor as it nears, and it settles there with a wooden tock, a thin ring and a soft
+/// a dark glossy floor as it nears, and it settles there with a thin ring and a soft
 /// haptic (`2.45s`). The whole picture pushes in slowly like a film camera, then dissolves into Home
 /// (`3.2s -> 3.7s`). Alex, 2026-12-14: smaller, centred and quicker than the first cut.
+/// Sound (Alex, 2026-12-14): a soft temple bell as the fall begins, with strings swelling into the landing.
 ///
 /// The dots and the dust are worked out once per screen size (`GoldDustField`) and replayed by
 /// time, so a frozen time (tests, previews) draws exactly what the phone shows at that moment.

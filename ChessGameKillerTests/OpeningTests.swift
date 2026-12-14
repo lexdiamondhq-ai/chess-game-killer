@@ -22,7 +22,7 @@ final class OpeningTests: XCTestCase {
         )
     }
 
-    /// The opening sound (shimmer, then a wooden tock as the knight settles) covers the whole opening.
+    /// The opening sound (temple bell + strings swelling into the landing) covers the whole opening.
     func testTheOpeningSoundIsInTheApp() async throws {
         let url = try XCTUnwrap(GildedKnightOpening.audioURL, "opening-drop.mp3 is missing from the app")
         let asset = AVURLAsset(url: url)
