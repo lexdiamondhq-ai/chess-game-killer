@@ -839,6 +839,33 @@ final class HomeSnapshotTests: XCTestCase {
         window.isHidden = true
     }
 
+    /// The castle doors into a room (Alex picked Castle doors, 2026-12-14): swinging in, shut,
+    /// parting onto the room, nearly gone.
+    func testTheCastleDoorsIntoARoom() throws {
+        XCTAssertEqual(CastleDoorsOverlay.angle(at: 0), 90, accuracy: 0.001)
+        XCTAssertEqual(CastleDoorsOverlay.angle(at: CastleDoorsOverlay.shutAt), 0, accuracy: 0.001)
+        XCTAssertEqual(CastleDoorsOverlay.angle(at: CastleDoorsOverlay.midpoint), 0, accuracy: 0.001)
+        XCTAssertEqual(CastleDoorsOverlay.angle(at: 1), -95, accuracy: 0.001)
+        XCTAssertLessThan(CastleDoorsOverlay.shutAt, CastleDoorsOverlay.midpoint)
+        XCTAssertLessThan(CastleDoorsOverlay.midpoint, CastleDoorsOverlay.openFrom)
+        let points: [Double] = [0.15, 0.38, 0.62, 0.85]
+        let study = HStack(spacing: 0) {
+            ForEach(points, id: \.self) { point in
+                ZStack {
+                    if let image = CastleRoom.famous.cardImage {
+                        Image(uiImage: image).resizable().scaledToFill()
+                    }
+                    CastleDoorsOverlay(onMidpoint: {}, onComplete: {}, stillAt: point)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .clipped()
+            }
+        }
+        let window = try show(study, wait: 1)
+        try save(window, "study-castle-doors")
+        window.isHidden = true
+    }
+
     /// The You panel risen from the bar over the frosted castle (Alex picked A Light frost,
     /// 2026-12-14): the castle shows in the top half, the bottom half is black.
     func testTheCastleBehindTheYouPanel() throws {
