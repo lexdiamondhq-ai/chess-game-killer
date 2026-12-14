@@ -297,57 +297,39 @@ struct ArmyView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                // Each block rises into place in turn, as on the board home's sheet.
-                VStack(spacing: 18) {
-                    header
-                        .homeRise(0)
-                    if let quest = ArmyQuest.of(store, next: nextRival) {
-                        questCard(quest)
+            VStack(spacing: 0) {
+                armyBar
+                ScrollView {
+                    // Each block rises into place in turn, as on the board home's sheet.
+                    VStack(spacing: 18) {
+                        header
                             .homeRise(0)
+                        if let quest = ArmyQuest.of(store, next: nextRival) {
+                            questCard(quest)
+                                .homeRise(0)
+                        }
+                        formation
+                            .homeRise(1)
+                        if !decorated.isEmpty {
+                            honorRoll
+                                .homeRise(2)
+                        }
+                        ranksCard
+                            .homeRise(3)
+                        Text("Games against the computer from the usual starting position count.")
+                            .font(.app(.footnote))
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .homeRise(4)
                     }
-                    formation
-                        .homeRise(1)
-                    if !decorated.isEmpty {
-                        honorRoll
-                            .homeRise(2)
-                    }
-                    ranksCard
-                        .homeRise(3)
-                    Text("Games against the computer from the usual starting position count.")
-                        .font(.app(.footnote))
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                        .homeRise(4)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
             }
             .background { TrainingBackdrop(theme: theme) }
-            .navigationTitle("Your army")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Menu {
-                        Button {
-                            explaining = true
-                        } label: {
-                            Label("How the army works", systemImage: "questionmark.circle")
-                        }
-                        Button(role: .destructive) {
-                            confirmingReset = true
-                        } label: {
-                            Label("Retire the whole army", systemImage: "arrow.counterclockwise")
-                        }
-                    } label: {
-                        Label("Army settings", systemImage: "ellipsis.circle")
-                    }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                        .fontWeight(.semibold)
-                }
-            }
+            // The page draws its own bar, so nothing of the old system bar shows while the
+            // knight's veil lifts (Alex, 2026-12-14).
+            .toolbar(.hidden, for: .navigationBar)
             .confirmationDialog("Retire the whole army?", isPresented: $confirmingReset, titleVisibility: .visible) {
                 Button("Erase every piece's record", role: .destructive) { store.reset() }
             } message: {
@@ -370,6 +352,60 @@ struct ArmyView: View {
         }
         .tint(theme.trainingAccent)
         .screenScheme(theme)
+    }
+
+    /// The page's own top bar, as in the castle rooms: a round close button, the name in Cinzel,
+    /// and a round button for the army's settings, on one glass capsule.
+    private var armyBar: some View {
+        ZStack {
+            Text("YOUR ARMY")
+                .font(.custom("Cinzel-Bold", size: 17, relativeTo: .headline))
+                .tracking(2.4)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .padding(.horizontal, 52)
+                .accessibilityAddTraits(.isHeader)
+            HStack(spacing: 0) {
+                Button { dismiss() } label: {
+                    barCircle(Image(systemName: "xmark").font(.system(size: 14, weight: .semibold)))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Done")
+                Spacer(minLength: 0)
+                Menu {
+                    Button {
+                        explaining = true
+                    } label: {
+                        Label("How the army works", systemImage: "questionmark.circle")
+                    }
+                    Button(role: .destructive) {
+                        confirmingReset = true
+                    } label: {
+                        Label("Retire the whole army", systemImage: "arrow.counterclockwise")
+                    }
+                } label: {
+                    barCircle(Image(systemName: "ellipsis").font(.system(size: 15, weight: .bold)))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Army settings")
+            }
+        }
+        .foregroundStyle(.primary)
+        .padding(.horizontal, 6)
+        .frame(height: 52)
+        .glassPane(Capsule(style: .continuous))
+        .padding(.horizontal, 14)
+        .padding(.top, 6)
+        .padding(.bottom, 4)
+    }
+
+    private func barCircle(_ glyph: some View) -> some View {
+        glyph
+            .frame(width: 36, height: 36)
+            .background(Circle().fill(Color.primary.opacity(0.07)))
+            .overlay { Circle().strokeBorder(Color.primary.opacity(0.16), lineWidth: 0.75) }
+            .frame(width: 44, height: 44)
+            .contentShape(Circle())
     }
 
     private var header: some View {
