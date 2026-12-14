@@ -11,6 +11,13 @@ final class ArmyFilmTapTests: TapTestCase {
         expect(app.staticTexts["Every piece remembers."],
                "Skip on the army film did not open the army page")
 
+        // The launch argument holds "seen" at NO for the whole run, so the army page's own
+        // first-open film plays once more here (a player's seen mark sticks). Skip it again.
+        let skip = app.buttons["Skip the film"]
+        if skip.waitForExistence(timeout: 4) {
+            tap(buttons("Skip the film"), "Skip on the army page's film", scrolls: false)
+        }
+
         // The army's Noir board: a tapped piece's name shows on the gold plate, and the plate
         // opens its story (Alex, 2026-12-14).
         tap(app.buttons.matching(identifier: "armySquare-queen"), "The queen on the army's board")
