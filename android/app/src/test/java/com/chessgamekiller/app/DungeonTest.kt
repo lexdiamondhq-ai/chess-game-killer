@@ -1,6 +1,8 @@
 package com.chessgamekiller.app
 
+import com.chessgamekiller.app.engine.Eval
 import com.chessgamekiller.app.rooms.Dungeon
+import com.chessgamekiller.app.rooms.Referee
 import com.chessgamekiller.chess.Position
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -65,5 +67,20 @@ class DungeonTest {
         assertTrue(Dungeon.looksGivenAway(before = -20, after = -600))
         assertFalse("already bad, and no worse", Dungeon.looksGivenAway(before = -280, after = -300))
         assertFalse("a small drift", Dungeon.looksGivenAway(before = 0, after = -150))
+    }
+
+    /** Learn's Endgames are judged the same way, and a win has to stay a win. */
+    @Test fun aWinMustStayAWin() {
+        // The tablebase's word is for the other side: they lose, so you still win.
+        assertEquals(1, Referee.result("loss"))
+        assertEquals(0, Referee.result("draw"))
+        assertEquals("a win the 50-move rule stops is only a draw", 0, Referee.result("blessed-loss"))
+        assertEquals(-1, Referee.result("win"))
+        // The engine's word, from your side: +9 falling to level is a slip, +9 to +6 is not, and mating never is.
+        assertTrue(Referee.isSlip(win = true, before = Eval(cp = 900), after = Eval(cp = 0)))
+        assertFalse(Referee.isSlip(win = true, before = Eval(cp = 900), after = Eval(cp = 600)))
+        assertFalse(Referee.isSlip(win = true, before = Eval(cp = 900), after = Eval(mate = 4)))
+        assertTrue(Referee.isSlip(win = true, before = Eval(cp = 900), after = Eval(mate = -2)))
+        assertFalse("a level game drifting a little is still a draw", Referee.isSlip(win = false, before = Eval(cp = 0), after = Eval(cp = -120)))
     }
 }

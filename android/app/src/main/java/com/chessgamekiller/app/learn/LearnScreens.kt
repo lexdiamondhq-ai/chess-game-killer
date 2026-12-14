@@ -89,6 +89,13 @@ fun LearnHost(start: String, onExit: () -> Unit, onPlay: (Rival) -> Unit, onAskL
                 if (isRated(next) && !Premium.canUse(PremiumFeature.PUZZLE)) Premium.offer(PremiumFeature.PUZZLE) else push(next)
             })
             route == "dna" -> DnaPage(onBack = ::pop, open = ::push, onPlay = { onPlay(com.chessgamekiller.app.Progress.upNext) })
+            route == "endgames" -> com.chessgamekiller.app.rooms.EndgamesPage(onBack = ::pop, open = { push("endgame:$it") })
+            route.startsWith("endgame:") -> com.chessgamekiller.app.rooms.Endgames.study(route.removePrefix("endgame:"))?.let { study ->
+                com.chessgamekiller.app.rooms.EndgameScreen(
+                    study, eyebrow = "Endgame", castle = false, doneWord = if (study.win) "Won" else "Held", leaveWord = "Back to Endgames",
+                    onSolved = { com.chessgamekiller.app.rooms.Endgames.markSolved(study) }, onLeave = ::pop,
+                )
+            } ?: LaunchedEffect(route) { pop() }
             route == "vine" -> VinePage(library, onBack = ::pop)
             route == "daily" -> DailyScreen(library, onExit = ::pop)
             route == "shield" -> BlunderShieldScreen(library, onExit = ::pop)

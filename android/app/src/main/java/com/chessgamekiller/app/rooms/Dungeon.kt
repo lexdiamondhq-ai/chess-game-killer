@@ -51,7 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.chessgamekiller.app.R
 import com.chessgamekiller.app.Sounds
-import com.chessgamekiller.app.engine.Engines
+import com.chessgamekiller.app.engine.Eval
 import com.chessgamekiller.app.ui.Fonts
 import com.chessgamekiller.app.ui.GoldButton
 import com.chessgamekiller.app.ui.Type
@@ -70,21 +70,7 @@ import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
 /** One cell of the Dungeon: an endgame where the side to move must save a worse position. */
-class DungeonCell(
-    val id: String, val title: String,
-    /** 1 basic, 2 classic, 3 hard. */
-    val level: Int,
-    val fen: String, val white: Boolean,
-    /** The plan, shown before the first move. */
-    val idea: String,
-    /** The one thing to remember, shown after a slip. */
-    val tip: String,
-    /** Good moves in a row that hold the draw. */
-    val hold: Int = 10,
-) {
-    val sideName: String get() = if (white) "White" else "Black"
-    val levelName: String get() = listOf("Basic", "Classic", "Hard")[level.coerceIn(1, 3) - 1]
-}
+typealias DungeonCell = EndgameStudy
 
 /**
  * The Dungeon's cells, as on the iPhone (DungeonCells): the nine draws to hold from its endgame
@@ -166,43 +152,11 @@ object Dungeon {
         if (posedDay == null) prefs?.edit()?.putString("escapes", JSONObject(escapes as Map<*, *>).toString())?.apply()
     }
 
-    /**
-     * Whether a move gave the draw away, from the tablebase's word on the position after it (for
-     * the side then to move, the jailer): a slip when the jailer now wins. A win that the 50-move
-     * rule would stop still counts as held.
-     */
-    fun givesItAway(jailersCategory: String): Boolean = jailersCategory in setOf("win", "syzygy-win", "maybe-win")
+    /** Whether a move gave the draw away, from the tablebase's word for the jailer, who is then to move. */
+    fun givesItAway(jailersCategory: String): Boolean = Referee.result(jailersCategory) < 0
 
-    /**
-     * The same question without the tablebase, from the engine's scores for you before and after
-     * the move (in hundredths of a pawn): a slip when the position now looks lost and it fell a
-     * long way to get there, so a fortress the engine overrates is never called a slip.
-     */
-    fun looksGivenAway(before: Int, after: Int): Boolean = after <= -250 && before - after >= 200
-}
-
-/** The Lichess tablebase: perfect knowledge of every position with seven pieces or fewer. */
-private object Tablebase {
-    class Word(val category: String, val best: String?)
-
-    suspend fun ask(fen: String): Word? = withContext(Dispatchers.IO) {
-        runCatching {
-            val connection = (URL("https://tablebase.lichess.ovh/standard?fen=" + fen.replace(" ", "_")).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 5_000
-                readTimeout = 5_000
-                setRequestProperty("Accept", "application/json")
-            }
-            try {
-                if (connection.responseCode !in 200..299) return@runCatching null
-                val o = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
-                val category = o.optString("category")
-                if (category.isBlank() || category == "unknown") null
-                else Word(category, o.optJSONArray("moves")?.optJSONObject(0)?.optString("uci")?.takeIf { it.length >= 4 })
-            } finally {
-                connection.disconnect()
-            }
-        }.getOrNull()
-    }
+    /** The same question without the tablebase, from the engine's scores for you before and after the move. */
+    fun looksGivenAway(before: Int, after: Int): Boolean = Referee.isSlip(win = false, before = Eval(cp = before), after = Eval(cp = after))
 }
 
 /** A small lock, shut or swung open. */
@@ -236,7 +190,10 @@ fun DungeonRoom(onBack: () -> Unit) {
     var playing by rememberSaveable { mutableStateOf<String?>(null) }
     val entered = playing?.let { id -> Dungeon.cells.firstOrNull { it.id == id } }
     if (entered != null) {
-        DungeonCellScreen(entered, onLeave = { playing = null })
+        EndgameScreen(
+            entered, eyebrow = "CELL ${Dungeon.number(entered)}", castle = true, doneWord = "Escaped", leaveWord = "Leave the cell",
+            onSolved = { Dungeon.markEscaped(entered) }, onLeave = { playing = null },
+        )
         return
     }
     val cell = Dungeon.today()
@@ -289,142 +246,6 @@ fun DungeonRoom(onBack: () -> Unit) {
                 style = Type.small.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Castle.ink2),
                 modifier = Modifier.testTag("dungeon-count"),
             )
-        }
-    }
-}
-
-private enum class CellPhase { PLAYING, THINKING, ESCAPED }
-
-/**
- * Inside a cell: the endgame on the board, your side to move. Each good move counts toward the
- * door; a move that gives the draw away is named, explained and taken back. The jailer answers
- * with the tablebase's best move (or the engine's, with no signal).
- */
-@Composable
-private fun DungeonCellScreen(cell: DungeonCell, onLeave: () -> Unit) {
-    BackHandler(onBack = onLeave)
-    val context = LocalContext.current
-    val engine = remember { Engines.get(context) }
-    val sounds = remember { Sounds(context) }
-    val scope = rememberCoroutineScope()
-    var game by remember { mutableStateOf(Game(Position.fromFen(cell.fen) ?: Position.start())) }
-    var version by remember { mutableIntStateOf(0) }
-    var phase by remember { mutableStateOf(CellPhase.PLAYING) }
-    var held by remember { mutableIntStateOf(0) }
-    var message by remember { mutableStateOf(cell.idea) }
-    var wrong by remember { mutableStateOf(false) }
-
-    @Suppress("UNUSED_VARIABLE") val tick = version
-    val position = game.position
-
-    fun escape() {
-        phase = CellPhase.ESCAPED
-        wrong = false
-        message = "You held it. The door swings open."
-        Dungeon.markEscaped(cell)
-        sounds.playEnd(true)
-        com.chessgamekiller.app.Progress.markActiveDay()
-    }
-
-    fun restart(saying: String) {
-        game = Game(Position.fromFen(cell.fen) ?: Position.start())
-        held = 0; wrong = true; message = saying; phase = CellPhase.PLAYING; version++
-    }
-
-    fun play(move: Move) {
-        if (phase != CellPhase.PLAYING || position.whiteToMove != cell.white) return
-        val before = game.position
-        val played = runCatching { game.play(move) }.getOrNull() ?: return
-        sounds.playMove(played.san)
-        version++
-        phase = CellPhase.THINKING
-        scope.launch {
-            // A move that ends the game can only end it level: the draw is held for good.
-            if (game.isOver) { escape(); return@launch }
-            val after = game.position
-            val word = Tablebase.ask(after.fen)
-            var reply = word?.best
-            val slip = if (word != null) Dungeon.givesItAway(word.category) else {
-                // No signal: the engine on the phone judges, against its own score before the move.
-                val then = engine.analyze(before.fen, 16, 1, 1200).firstOrNull()?.eval?.sortValue ?: 0
-                val now = engine.analyze(after.fen, 16, 1, 1200).firstOrNull()
-                reply = now?.moves?.firstOrNull()
-                Dungeon.looksGivenAway(then, -(now?.eval?.sortValue ?: 0))
-            }
-            if (slip) {
-                wrong = true
-                message = "${played.san} loses. ${cell.tip}"
-                delay(1500)
-                game.undo(); version++
-                phase = CellPhase.PLAYING
-                return@launch
-            }
-            held += 1
-            wrong = false
-            if (held >= cell.hold) { escape(); return@launch }
-            message = listOf("Good. That holds.", "Yes. Still a draw.", "Right. Keep going.", "That holds the line.")[held % 4]
-            delay(350)
-            val answer = reply ?: engine.chooseMove(after.fen, 20, null, 600)
-            val answered = answer?.let { game.playUci(it) }
-            if (answered == null) { restart("The jailer lost his place. The cell starts again."); return@launch }
-            sounds.playMove(answered.san)
-            version++
-            when {
-                game.status == GameStatus.CHECKMATE -> { delay(900); restart("Checkmate. The cell starts again.") }
-                game.isOver -> escape()
-                else -> phase = CellPhase.PLAYING
-            }
-        }
-    }
-
-    Box(Modifier.fillMaxSize().background(Castle.stone).testTag("cell")) {
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState())) {
-            Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
-                Box(
-                    Modifier.align(Alignment.CenterStart).size(40.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f))
-                        .border(0.75.dp, Color.White.copy(alpha = 0.22f), CircleShape).clickable(onClick = onLeave).testTag("cell-close"),
-                    contentAlignment = Alignment.Center,
-                ) { Text("✕", style = Type.button.copy(fontSize = 14.sp, color = Color.White.copy(alpha = 0.9f))) }
-                Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        "CELL ${Dungeon.number(cell)}",
-                        style = TextStyle(fontFamily = Fonts.carved, fontWeight = FontWeight.Bold, fontSize = 15.sp, letterSpacing = 4.sp, color = Castle.gold),
-                    )
-                    Text("${cell.sideName} to play and draw", style = Type.small.copy(fontSize = 12.sp, color = Castle.ink2))
-                }
-            }
-            Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().castleCard(padding = 14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(cell.title, style = Type.title.copy(fontSize = 20.sp, fontWeight = FontWeight.Normal, color = Castle.ink), modifier = Modifier.testTag("cell-title"))
-                Text(
-                    message,
-                    style = Type.small.copy(fontSize = 13.5.sp, lineHeight = 19.sp, color = when { wrong -> Color(0xFFE39A6A); phase == CellPhase.ESCAPED -> Castle.gold; else -> Castle.ink2 }),
-                    modifier = Modifier.testTag("cell-message"),
-                )
-            }
-            Spacer(Modifier.height(12.dp))
-            com.chessgamekiller.app.ui.GameBoard(
-                position = position,
-                flipped = !cell.white,
-                lastMove = game.lastMove,
-                interactive = phase == CellPhase.PLAYING && position.whiteToMove == cell.white,
-                onMove = ::play,
-            )
-            // The door: one bead for each good move it takes.
-            Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
-                repeat(cell.hold) { i ->
-                    val on = i < held || phase == CellPhase.ESCAPED
-                    Box(Modifier.size(9.dp).clip(CircleShape).background(if (on) Castle.gold else Color.White.copy(alpha = 0.14f)))
-                }
-            }
-            Text(
-                if (phase == CellPhase.ESCAPED) "Escaped" else "Held $held of ${cell.hold}",
-                style = Type.small.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (phase == CellPhase.ESCAPED) Castle.gold else Castle.ink2),
-                textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).testTag("cell-held"),
-            )
-            if (phase == CellPhase.ESCAPED) {
-                GoldButton("Leave the cell", modifier = Modifier.padding(horizontal = 16.dp).padding(top = 16.dp).fillMaxWidth().testTag("cell-leave"), onClick = onLeave)
-            }
-            Spacer(Modifier.height(20.dp))
         }
     }
 }

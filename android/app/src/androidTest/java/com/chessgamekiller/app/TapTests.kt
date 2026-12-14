@@ -552,6 +552,13 @@ class TapTests {
         press("door-lessons")
         waitForTag("lessons-page")
         snap("22-lessons")
+        // The Traffic Light opens to its three questions.
+        press("lessons-habit")
+        waitForText("What are they threatening?")
+        snap("22b-lessons-traffic-light")
+        // Forks is in the Tactics unit, further down the spine: open it first.
+        press("unit-tactics")
+        waitForTag("lesson-forks")
         press("lesson-forks")
         waitForTag("drill-prompt")
         Thread.sleep(500)
@@ -613,7 +620,30 @@ class TapTests {
         press("learn-back")
         press("door-dna")
         waitForTag("dna-page")
+        rule.onNodeWithTag("dna-radar", useUnmergedTree = true).assertExists()
+        rule.onNode(hasTestTag("dna-caption") and hasText("Each point is one part of your game", substring = true), useUnmergedTree = true).assertExists()
         snap("29-chess-dna")
+    }
+
+    /** Learn's Endgames door: the library, then one position played against the perfect defender. */
+    @Test fun endgamesHoldADraw() {
+        tap("tab-learn")
+        press("door-endgames")
+        waitForTag("endgames-page")
+        rule.onNode(hasTestTag("endgames-next") and hasText("Queen mate"), useUnmergedTree = true).assertExists()
+        snap("75-endgames")
+        press("endgame-square")
+        waitForTag("cell")
+        rule.onNode(hasTestTag("cell-title") and hasText("Square of the pawn"), useUnmergedTree = true).assertExists()
+        tap("square-g5")
+        tap("square-f6")
+        rule.waitUntil(25_000) {
+            rule.onAllNodes(hasTestTag("cell-held") and hasText("Held 1 of 10"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        Thread.sleep(900)
+        snap("76-endgame")
+        tap("cell-close")
+        waitForTag("endgames-page")
     }
 
     /** The Premium page from You, and a free player meeting it at the sixth lesson. */
@@ -637,6 +667,9 @@ class TapTests {
             waitForTag("lessons-page")
             val context = InstrumentationRegistry.getInstrumentation().targetContext
             val sixth = com.chessgamekiller.app.learn.Library.get(context).lessons[5].id
+            // The sixth lesson is the first of Checkmate Patterns: open that stop on the spine.
+            press("unit-mates")
+            waitForTag("lesson-$sixth")
             press("lesson-$sixth")
             waitForTag("premium-why")
             rule.onNode(hasTestTag("premium-why") and hasText("first 5 lessons are free", substring = true), useUnmergedTree = true).assertExists()

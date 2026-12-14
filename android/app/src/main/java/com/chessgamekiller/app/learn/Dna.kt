@@ -65,13 +65,15 @@ data class GameRecord(
     val grade: GameGrade?,
 )
 
-/** The five things Chess DNA measures, and the drills that practice each. */
+/** The six things Chess DNA measures (the six points of its constellation), and the drills that practice each. */
 enum class DnaArea(val title: String, val skills: List<String>) {
     OPENINGS("Openings", listOf("opening")),
     SAFETY("Keeping pieces safe", listOf("safety", "threats", "counting")),
     TACTICS("Tactics", listOf("forks", "pins", "skewers", "discovered", "free-pieces")),
     CHECKMATES("Checkmates", listOf("mate-in-1", "mate-in-2", "back-rank")),
     ENDGAMES("Endgames", listOf("queen-mate", "ladder-mate", "rook-mate")),
+    /** The iPhone's Calculation: your middlegame decisions. Its point on the chart reads VISION. */
+    VISION("Calculation", listOf("counting", "discovered", "threats")),
 }
 
 /** One area's reading: a 0-100 score, a word for it, and the proof in plain words. */
@@ -219,13 +221,14 @@ object Dna {
 
     private fun plural(n: Int, one: String, many: String) = if (n == 1) "1 $one" else "$n $many"
 
-    /** The five readings, from every graded game. */
+    /** The six readings, from every graded game. */
     fun readings(): List<AreaReading> {
         val g = graded.mapNotNull { it.grade }
         val n = g.size
         if (n == 0) return DnaArea.entries.map { AreaReading(it, null, "Play a rival and Leo reads every move.") }
         val oN = g.sumOf { it.openingMoves }; val oL = g.sumOf { it.openingLoss }
         val eN = g.sumOf { it.endMoves }; val eL = g.sumOf { it.endLoss }
+        val mN = g.sumOf { it.middleMoves }; val mL = g.sumOf { it.middleLoss }
         val hung = g.sumOf { it.hung }
         val wins = g.sumOf { it.missedWins }
         val mates = g.sumOf { it.missedMates + it.allowedMates }
@@ -241,6 +244,8 @@ object Dna {
                 if (mates == 0) "No mate missed or let through in $games." else "${plural(mates, "mate", "mates")} missed or let through in $games."),
             AreaReading(DnaArea.ENDGAMES, if (eN >= 6) lossScore(eL, eN) else null,
                 if (eN >= 6) "${(eL.toDouble() / eN / 100).let { String.format(java.util.Locale.US, "%.1f", it) }} pawns lost a move once the queens and most pieces are gone." else "Not enough endgames yet."),
+            AreaReading(DnaArea.VISION, if (mN >= 8) lossScore(mL, mN) else null,
+                if (mN >= 8) "${(mL.toDouble() / mN / 100).let { String.format(java.util.Locale.US, "%.1f", it) }} pawns lost a move in the middle of your games." else "Not enough middlegames yet."),
         )
     }
 
@@ -259,6 +264,7 @@ object Dna {
             DnaArea.CHECKMATES -> "Finisher" to "When there's a mate, you find it."
             DnaArea.OPENINGS -> "Book player" to "You start well: your first ten moves hold up."
             DnaArea.ENDGAMES -> "Grinder" to "You play the ending well and squeeze out results."
+            DnaArea.VISION -> "Calculator" to "You think it through: your middlegame moves hold up."
         }
     }
 
