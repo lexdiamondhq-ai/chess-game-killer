@@ -471,15 +471,29 @@ struct HomeView: View {
     @ViewBuilder
     private func youPanel(_ origin: YouOrigin) -> some View {
         let fromTop = origin == .top
-        tone.canvas.opacity(0.7)
-            .ignoresSafeArea()
-            .onTapGesture { closeYou() }
-            .transition(.opacity)
-            .accessibilityHidden(true)
+        Group {
+            if fromTop {
+                tone.canvas.opacity(0.7)
+            } else {
+                // A far castle fills the screen behind the panel, zoomed in, darker, as if seen
+                // through light frosted glass; only its top half shows (Alex picked A Light
+                // frost, 2026-12-14).
+                YouCastleWall()
+            }
+        }
+        .ignoresSafeArea()
+        .contentShape(Rectangle())
+        .onTapGesture { closeYou() }
+        .transition(.opacity)
+        .accessibilityHidden(true)
         // A soft gold light blooms up behind the panel from where it was asked for (Alex picked
         // Royal Gold, 2026-12-13).
-        YouBloom(fromTop: fromTop)
-            .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.35, anchor: fromTop ? .top : .bottom)))
+        // Over the castle the bottom stays black, so the gold light only shows when pulled down
+        // from the top (Alex, 2026-12-14).
+        if fromTop {
+            YouBloom(fromTop: fromTop)
+                .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.35, anchor: fromTop ? .top : .bottom)))
+        }
         HomeYouPanel(tone: tone, piecesLine: piecesLine, gamesLine: gamesLine, actions: actions, fromTop: fromTop, close: closeYou,
                      friends: openFriends, friendsLine: friendsLine)
             .padding(.horizontal, 16)

@@ -738,22 +738,6 @@ struct HomeYouPanel: View {
                 .accessibilityHidden(true)
         }
         .homePane(RoundedRectangle(cornerRadius: HomeMetrics.cardRadius, style: .continuous), tone: tone)
-        .background(alignment: .top) {
-            // A far castle on the horizon of the gold light, just above the panel and barely
-            // there (Alex picked a, 2026-12-13). Its foot tucks behind the panel's top edge.
-            if !fromTop {
-                Image("YouCastle")
-                    .resizable()
-                    .interpolation(.high)
-                    .scaledToFit()
-                    .frame(width: 230)
-                    .offset(x: 6, y: -122 + (rowsShown || reduceMotion ? 0 : 10))
-                    .opacity(rowsShown || reduceMotion ? 0.42 : 0)
-                    .animation(reduceMotion ? nil : .easeOut(duration: 0.6).delay(0.35), value: rowsShown)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
-        }
         .offset(y: fromTop ? min(dragOffset, 0) : max(dragOffset, 0))
         .gesture(
             DragGesture(minimumDistance: 12)
@@ -822,6 +806,37 @@ struct YouBloom: View {
         .onAppear {
             guard !reduceMotion else { return }
             withAnimation(.easeInOut(duration: 2.8).repeatForever(autoreverses: true)) { breathe = true }
+        }
+    }
+}
+
+/// The castle behind the You panel when it rises from the bar: a full-screen picture, already
+/// zoomed, darkened, softly frosted and faded to black below its middle (YouCastleWall in the asset
+/// catalog). It fades in and drifts slowly closer while the panel rises.
+struct YouCastleWall: View {
+    /// The black the picture fades into, so wider screens fill with the same color (Alex: black,
+    /// not gold, 2026-12-14).
+    static let base = Color.black
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var settled = false
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .top) {
+                Self.base
+                Image("YouCastleWall")
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFill()
+                    .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
+                    .clipped()
+                    .scaleEffect(settled || reduceMotion ? 1 : 1.07, anchor: .top)
+            }
+        }
+        .onAppear {
+            guard !reduceMotion else { return }
+            withAnimation(.easeOut(duration: 1.6)) { settled = true }
         }
     }
 }
