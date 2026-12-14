@@ -88,6 +88,9 @@ data class AreaReading(val area: DnaArea, val score: Int?, val proof: String) {
     }
 }
 
+/** One line of how you play: "Aggression", "Bold", most of the way along. */
+class StyleDial(val name: String, val word: String, val amount: Float?)
+
 /**
  * Chess DNA on Android: after each game against a rival, Stockfish reads every one of your moves
  * on the phone (two short looks per move, while you're elsewhere), and five areas get a score.
@@ -257,6 +260,29 @@ object Dna {
             DnaArea.OPENINGS -> "Book player" to "You start well: your first ten moves hold up."
             DnaArea.ENDGAMES -> "Grinder" to "You play the ending well and squeeze out results."
         }
+    }
+
+    /**
+     * How you play, on the four lines the rivals are read on (Aggression, Risk, Patience,
+     * Endgames), for Home's Chess DNA card. Each comes from your graded games: how often you
+     * check or capture, how often a piece is left hanging, how long your games run, and how the
+     * endings go. An amount is null until there is enough to say.
+     */
+    fun dials(): List<StyleDial> {
+        val g = graded.mapNotNull { it.grade }
+        val n = g.size
+        if (n == 0) return listOf("Aggression", "Risk", "Patience", "Endgames").map { StyleDial(it, "Not enough yet", null) }
+        val moves = g.sumOf { it.moves }.coerceAtLeast(1)
+        val sharp = (g.sumOf { it.checksAndCaptures }.toFloat() / moves / 0.45f).coerceIn(0.05f, 1f)
+        val loose = (g.sumOf { it.hung }.toFloat() / n / 2f).coerceIn(0.04f, 1f)
+        val long = ((moves.toFloat() / n - 15f) / 35f).coerceIn(0.05f, 1f)
+        val ending = readings().firstOrNull { it.area == DnaArea.ENDGAMES }?.score?.let { it / 100f }
+        return listOf(
+            StyleDial("Aggression", when { sharp > 0.7f -> "Wild"; sharp > 0.5f -> "Bold"; sharp > 0.3f -> "Steady"; else -> "Quiet" }, sharp),
+            StyleDial("Risk", when { loose > 0.66f -> "Reckless"; loose > 0.4f -> "Loose"; loose > 0.15f -> "Careful"; else -> "Low" }, loose),
+            StyleDial("Patience", when { long > 0.7f -> "Deep"; long > 0.45f -> "Long"; long > 0.25f -> "Steady"; else -> "Short" }, long),
+            StyleDial("Endgames", when { ending == null -> "Not enough yet"; ending >= 0.8f -> "Strong"; ending >= 0.62f -> "Steady"; ending >= 0.45f -> "Shaky"; else -> "Weak" }, ending),
+        )
     }
 
     /** Strongest areas first, with a score. */

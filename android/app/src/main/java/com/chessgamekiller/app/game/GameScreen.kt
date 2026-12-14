@@ -128,6 +128,20 @@ fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: 
     var rivalJob by remember { mutableStateOf<Job?>(null) }
     /** The result is counted once per game, for your rating and the rivals you've beaten. */
     var recorded by remember { mutableStateOf(false) }
+    /** Undo or a hint helped in this game: the army earns half for it, as on the iPhone. */
+    var helped by remember { mutableStateOf(false) }
+    /** What this game earned the army: the Piece of the Match and any new ranks, for the scoreboard. */
+    var armyHero by remember { mutableStateOf<com.chessgamekiller.app.army.MatchHero?>(null) }
+    var armyNews by remember { mutableStateOf<List<com.chessgamekiller.app.army.ArmyNews>>(emptyList()) }
+
+    /** Every piece's share of the finished game goes into the army's book. */
+    fun tellTheArmy(won: Boolean?) {
+        if (game.moves.size < 2) return
+        armyNews = com.chessgamekiller.app.army.Army.recordGame(
+            game.moves, playWhite, won, endedInMate = game.status == com.chessgamekiller.chess.GameStatus.CHECKMATE, rival = rival, assisted = helped,
+        )
+        armyHero = com.chessgamekiller.app.army.Army.lastHero
+    }
 
     // Your moves as the engine reads them (the iPhone's verdicts): each one's grade, shown for a
     // few seconds under your line; the game's numbers on the scoreboard come from them.
@@ -205,6 +219,7 @@ fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: 
                 Progress.record(rival, score)
                 // Chess DNA: Leo reads the game's moves in the background.
                 com.chessgamekiller.app.learn.Dna.recordGame(context, rival.name, playWhite, game.moves.map { it.move.uci }, score)
+                tellTheArmy(won)
             }
         }
     }
@@ -245,9 +260,12 @@ fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: 
     }
 
     fun takeBack() {
+        // The Ashen King allows no takebacks.
+        if (!rival.allowsHelp) return
         rivalJob?.cancel(); thinking = false
         // Back to the player's own turn: one or two moves.
         if (game.moves.isEmpty()) return
+        helped = true
         stopJudging()
         game.undo()
         if (game.position.whiteToMove != playWhite && game.moves.isNotEmpty()) game.undo()
@@ -262,6 +280,7 @@ fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: 
         stopJudging()
         firstWin = rival.name !in Progress.beaten
         game = Game(); resigned = false; showEnd = false; leoReply = null; recorded = false
+        helped = false; armyHero = null; armyNews = emptyList()
         verdicts = emptyList(); review = null
         gameNumber += 1
         version++
@@ -293,6 +312,7 @@ fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: 
     LaunchedEffect(hintsOn, version, over) {
         hint = null
         if (!hintsOn || over || game.position.whiteToMove != playWhite) return@LaunchedEffect
+        helped = true
         lookAhead()
         val fen = game.position.fen
         val line = ahead[0]?.takeIf { it.first == fen }?.second?.await() ?: return@LaunchedEffect
@@ -489,6 +509,11 @@ fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: 
                             style = Type.small.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = Palette.gold), maxLines = 1,
                             modifier = Modifier.testTag("game-hint"),
                         )
+                        else if (!rival.allowsHelp && game.moves.size < 2 && !over) Text(
+                            "The King allows no takebacks.",
+                            style = Type.small.copy(fontSize = 12.sp, color = Palette.inkFaint), maxLines = 1,
+                            modifier = Modifier.testTag("game-no-takebacks"),
+                        )
                         else Taken(takenBy(position, rivalWhite = playWhite), lead = -lead)
                     }
                     CoachOrb(
@@ -502,8 +527,8 @@ fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: 
                         modifier = Modifier.padding(horizontal = 6.dp),
                     )
                     Row(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        DockButton("Undo", Icons.AutoMirrored.Filled.Undo, enabled = game.moves.isNotEmpty() && !over, modifier = Modifier.testTag("take-back")) { takeBack() }
-                        DockButton("Hints", Icons.Filled.Lightbulb, enabled = !over, on = hintsOn, modifier = Modifier.testTag("game-hints")) { hintsOn = !hintsOn }
+                        DockButton("Undo", Icons.AutoMirrored.Filled.Undo, enabled = game.moves.isNotEmpty() && !over && rival.allowsHelp, modifier = Modifier.testTag("take-back")) { takeBack() }
+                        DockButton("Hints", Icons.Filled.Lightbulb, enabled = !over && rival.allowsHelp, on = hintsOn && rival.allowsHelp, modifier = Modifier.testTag("game-hints")) { if (rival.allowsHelp) hintsOn = !hintsOn }
                         DockButton("Flip", Icons.Filled.SwapVert, modifier = Modifier.testTag("game-flip")) { flipped = !flipped }
                     }
                 }
@@ -516,6 +541,8 @@ fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: 
                 result = GameResult.of(rival, playWhite, game.status, resigned, game.whiteWon, game.moves.lastOrNull()?.san, firstWin),
                 verdicts = verdicts,
                 reading = reading > 0,
+                hero = armyHero,
+                news = armyNews,
                 onRematch = { newGame() },
                 onHome = { rivalJob?.cancel(); onExit() },
                 onReview = { showEnd = false; review = game.moves.size },
@@ -541,6 +568,7 @@ fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: 
                         recorded = true
                         Progress.record(rival, 0.0)
                         com.chessgamekiller.app.learn.Dna.recordGame(context, rival.name, playWhite, game.moves.map { it.move.uci }, 0.0)
+                        tellTheArmy(false)
                     }
                 }
             },
@@ -774,6 +802,14 @@ private fun RivalCard(rival: Rival, line: String, taken: List<Char>, active: Boo
                         rival.title,
                         style = Type.button.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = if (Palette.dark) Color.White else Palette.ink),
                         maxLines = 1,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    // "Club · Elo ~1600", as on the iPhone's card.
+                    Text(
+                        "${rival.levelName} · Elo ${rival.elo}",
+                        style = Type.small.copy(fontSize = 11.sp, color = (if (Palette.dark) Color.White else Palette.ink).copy(alpha = 0.6f)),
+                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false).testTag("rival-strength"),
                     )
                     Spacer(Modifier.width(8.dp))
                     Taken(taken, lead = 0)

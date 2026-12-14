@@ -63,11 +63,24 @@ class TapTests {
         tap("rival-face")
     }
 
+    /** You is a small panel now; the look and the rest are behind its Settings row. */
+    private fun settings(body: () -> Unit) {
+        tap("tab-you")
+        waitForTag("you-panel")
+        tap("you-settings")
+        waitForTag("page-you")
+        body()
+        tap("settings-done")
+        rule.onNodeWithTag("home-title").assertIsDisplayed()
+    }
+
     @Test fun homeLooksLikeTheIPhone() {
         rule.onNodeWithTag("home-title").assertIsDisplayed()
         rule.onNodeWithTag("day-board").assertIsDisplayed()
         rule.onNodeWithTag("bar-play").assertIsDisplayed()
-        rule.onNodeWithTag("rival-cub").assertExists()
+        // The Apprentice is the first rival now, before a gentler Cub.
+        rule.onNodeWithTag("rival-apprentice").assertExists()
+        rule.onNodeWithTag("home-ribbon").assertExists()
         rule.onNodeWithTag("home-dna").assertExists()
         Thread.sleep(2500) // the board of the day plays its first move
         snap("01-home-today")
@@ -75,52 +88,125 @@ class TapTests {
         snap("01b-home-dna")
         rule.onNodeWithTag("game-of-the-day").performScrollTo()
         snap("02-home-for-today")
-        rule.onNodeWithTag("door-new-game").performScrollTo()
-        snap("02b-home-rooms")
+        // Rooms rises as a sheet of four doors with Your army under them.
         tap("tab-rooms")
         rule.onNodeWithTag("page-rooms").assertIsDisplayed()
+        rule.onNodeWithTag("door-trophy-hall", useUnmergedTree = true).assertExists()
+        rule.onNodeWithTag("door-dungeon", useUnmergedTree = true).assertExists()
+        Thread.sleep(300)
         snap("03-rooms")
+        tap("rooms-close")
         tap("tab-learn")
         rule.onNodeWithTag("learn-today").assertIsDisplayed()
         snap("04-learn")
+        tap("learn-done")
+        rule.onNodeWithTag("home-title").assertIsDisplayed()
         tap("tab-you")
+        waitForTag("you-panel")
         snap("05-you")
+        tap("you-settings")
+        waitForTag("page-you")
+        snap("05b-settings")
         // The same screens by night.
         rule.onNodeWithTag("appearance-dark").performScrollTo().performClick()
         snap("06-you-dark")
-        tap("tab-today")
+        tap("settings-done")
         rule.onNodeWithTag("home-title").assertIsDisplayed()
         snap("07-home-today-dark")
         rule.onNodeWithTag("home-dna").performScrollTo()
         snap("07b-home-dna-dark")
         rule.onNodeWithTag("game-of-the-day").performScrollTo()
         snap("08-home-for-today-dark")
-        rule.onNodeWithTag("door-new-game").performScrollTo()
-        snap("08b-home-rooms-dark")
         tap("tab-rooms")
+        Thread.sleep(300)
         snap("09-rooms-dark")
+        tap("rooms-close")
+        tap("tab-you")
+        waitForTag("you-panel")
+        snap("09a-you-dark")
+        tap("you-portrait")
+        waitForTag("people-hub")
+        tap("people-back")
         // A game by night: the Berserker's storm behind his card.
-        challenge("berserker", snapHall = "09b-rivals-hall")
+        challenge("berserker", snapHall = "09b-rivals-hall", snapPage = "09c-rival-page")
         face()
         rule.onNodeWithTag("rival-card").assertIsDisplayed()
+        rule.onNodeWithTag("rival-strength", useUnmergedTree = true).assertIsDisplayed()
         snap("18-game-dark")
         tap("game-hints")
         Thread.sleep(1200)
         snap("18b-game-hints")
         tap("game-back")
-        tap("tab-you")
-        rule.onNodeWithTag("appearance-automatic").performScrollTo().performClick()
-        tap("tab-today")
+        settings { rule.onNodeWithTag("appearance-automatic").performScrollTo().performClick() }
     }
 
-    @Test fun playAMoveAndTheCubAnswers() {
-        tap("play-cub")
+    /** A rival's picture on Home opens his own page: how he plays, and one gold Play. */
+    @Test fun aRivalsPageThenPlay() {
+        press("rival-page-apprentice")
+        waitForTag("rival-page")
+        rule.onNode(hasTestTag("rival-page-name") and hasText("THE APPRENTICE"), useUnmergedTree = true).assertIsDisplayed()
+        rule.onNode(hasText("HOW HE PLAYS"), useUnmergedTree = true).assertExists()
+        snap("09d-rival-page-apprentice")
+        tap("rival-page-close")
+        rule.onNodeWithTag("home-title").assertIsDisplayed()
+        press("rival-page-apprentice")
+        waitForTag("rival-page")
+        press("rival-page-play")
+        face()
+        rule.onNodeWithTag("board").assertIsDisplayed()
+        tap("game-back")
+    }
+
+    /** A free player sees the rivals above the Cub locked, with what opens each. */
+    @Test fun lockedRivalsSayWhatOpensThem() {
+        val premium = com.chessgamekiller.app.premium.Premium
+        premium.pose(false, com.chessgamekiller.app.premium.MapCounts())
+        try {
+            tap("tab-rooms")
+            press("door-new-game")
+            waitForTag("rivals-hall")
+            tap("hall-tick-berserker")
+            rule.waitForIdle()
+            waitForTag("face-berserker")
+            rule.onNode(hasText("Beat the Hunter or reach 1600", substring = true), useUnmergedTree = true).assertExists()
+            Thread.sleep(400)
+            snap("09e-rivals-hall-locked")
+            press("face-berserker")
+            waitForTag("rival-page")
+            rule.onNodeWithTag("rival-page-locked", useUnmergedTree = true).assertExists()
+            snap("09f-rival-page-locked")
+            press("rival-page-locked")
+            waitForTag("premium-offer")
+            tap("premium-close")
+            tap("rival-page-close")
+            tap("hall-close")
+            rule.onNodeWithTag("home-title").assertIsDisplayed()
+        } finally {
+            premium.pose(null)
+        }
+    }
+
+    /** The Ashen King allows no takebacks and no hints. */
+    @Test fun theAshenKingAllowsNoHelp() {
+        challenge("ashen_king")
+        face()
+        rule.onNodeWithTag("board").assertIsDisplayed()
+        rule.onNodeWithTag("game-no-takebacks", useUnmergedTree = true).assertIsDisplayed()
+        tap("game-hints")
+        Thread.sleep(600)
+        check(rule.onAllNodesWithTag("game-hint", useUnmergedTree = true).fetchSemanticsNodes().isEmpty()) { "The King gave a hint" }
+        snap("18c-game-ashen-king")
+        tap("game-back")
+    }
+
+    @Test fun playAMoveAndTheApprenticeAnswers() {
+        press("play-apprentice")
         face()
         rule.onNodeWithTag("board").assertIsDisplayed()
         tap("square-e2")
         snap("10-game-selected")
         tap("square-e4")
-        // The Cub replies, and it is the player's move again with 1. e4 on the list.
+        // The Apprentice replies, and it is the player's move again with 1. e4 on the list.
         rule.waitForIdle()
         rule.waitUntil(15_000) {
             rule.onAllNodes(hasTestTag("game-status") and hasText("Your move")).fetchSemanticsNodes().isNotEmpty()
@@ -133,8 +219,29 @@ class TapTests {
         }
     }
 
-    @Test fun theGoldKnightPlaysTheRivalUpNext() {
+    /** The gold knight grows its four doors: Training, Today's Move, Puzzles and A friend. */
+    @Test fun theGoldKnightOpensItsDoors() {
         tap("bar-play")
+        waitForTag("knight-menu")
+        for (door in listOf("knight-training", "knight-daily", "knight-puzzles", "knight-friend")) {
+            rule.onNodeWithTag(door, useUnmergedTree = true).assertIsDisplayed()
+        }
+        Thread.sleep(300)
+        snap("09-knight-menu")
+        tap("knight-daily")
+        waitForTag("daily")
+        press("learn-back")
+        rule.onNodeWithTag("home-title").assertIsDisplayed()
+        // A tap anywhere else puts the doors away.
+        tap("bar-play")
+        waitForTag("knight-menu")
+        tap("knight-scrim")
+        rule.waitUntil(5_000) { rule.onAllNodesWithTag("knight-training", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() }
+    }
+
+    /** Play on the Next game card opens the rival's welcome, then the game with his words and your line. */
+    @Test fun playOpensTheWelcomeThenTheGame() {
+        press("play-apprentice")
         rule.onNodeWithTag("rival-welcome").assertIsDisplayed()
         // The name sits inside the welcome's tap-to-skip area, which merges what it holds.
         rule.onNodeWithTag("rival-welcome-name", useUnmergedTree = true).assertIsDisplayed()
@@ -148,7 +255,7 @@ class TapTests {
     }
 
     @Test fun resignEndsTheGame() {
-        tap("play-cub")
+        press("play-apprentice")
         face()
         tap("square-d2"); tap("square-d4")
         rule.waitForIdle()
@@ -195,7 +302,7 @@ class TapTests {
             override suspend fun chooseMove(fen: String, skill: Int, depth: Int?, thinkTimeMs: Int): String? = "e7e5"
         })
         try {
-            tap("play-cub")
+            press("play-apprentice")
             face()
             Thread.sleep(600)
             tap("square-a2"); tap("square-a3")
@@ -226,7 +333,7 @@ class TapTests {
     }
 
     @Test fun optionsPicksASideAndPlays() {
-        tap("options-cub")
+        press("options-apprentice")
         rule.onNodeWithTag("option-white").assertIsDisplayed()
         snap("13-options")
         tap("option-play")
@@ -254,9 +361,7 @@ class TapTests {
     }
 
     @Test fun replayTheGameOfTheDay() {
-        // Past it, so the tile sits clear of the bottom bar.
-        rule.onNodeWithTag("door-new-game").performScrollTo()
-        tap("game-of-the-day")
+        press("game-of-the-day")
         rule.onNodeWithTag("replay").assertIsDisplayed()
         tap("replay-next")
         snap("16-replay")
@@ -282,25 +387,36 @@ class TapTests {
         else node.performClick()
     }
 
-    /** Rooms, the rivals' hall, that rival's poster, then its gold Face button: the rival's welcome opens. */
-    private fun challenge(rival: String, snapHall: String? = null) {
+    /**
+     * Rooms, the New game door, that rival's poster, its gold button, then Play on his own page:
+     * the rival's welcome opens.
+     */
+    private fun challenge(rival: String, snapHall: String? = null, snapPage: String? = null) {
         tap("tab-rooms")
-        press("rooms-hall")
+        waitForTag("page-rooms")
+        press("door-new-game")
         waitForTag("rivals-hall")
         tap("hall-tick-$rival")
         rule.waitForIdle()
         waitForTag("face-$rival")
         if (snapHall != null) { Thread.sleep(400); snap(snapHall) }
         press("face-$rival")
+        waitForTag("rival-page")
+        if (snapPage != null) { Thread.sleep(300); snap(snapPage) }
+        press("rival-page-play")
     }
 
-    /** The picture doors on Home open the rivals' hall and Famous Games, and each closes back to Home. */
+    /** The picture doors in Rooms open the rivals' hall and Famous Games, and each closes back to Home. */
     @Test fun theDoorsOpenTheirRooms() {
+        tap("tab-rooms")
+        waitForTag("page-rooms")
         press("door-famous-games")
         waitForTag("famous-page")
         snap("03b-famous-games")
         tap("famous-close")
         rule.onNodeWithTag("home-title").assertIsDisplayed()
+        tap("tab-rooms")
+        waitForTag("page-rooms")
         press("door-new-game")
         waitForTag("rivals-hall")
         Thread.sleep(400)
@@ -413,7 +529,8 @@ class TapTests {
         premium.pose(false, com.chessgamekiller.app.premium.MapCounts())
         try {
             tap("tab-you")
-            press("you-premium")
+            waitForTag("you-panel")
+            tap("you-premium")
             waitForTag("premium-offer")
             rule.onNodeWithTag("premium-plan-yearly", useUnmergedTree = true).assertExists()
             rule.onNodeWithTag("premium-plan-monthly", useUnmergedTree = true).assertExists()
@@ -472,6 +589,17 @@ class TapTests {
                 rule.onAllNodes(hasText("Your move"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
         }
         snap("33-friend-game")
+        // Home now keeps the game on its shelf of glass pedestals, lit because it is your move.
+        tap("friend-back")
+        waitForTag("people-hub")
+        tap("people-back")
+        rule.onNodeWithTag("home-title").assertIsDisplayed()
+        waitForTag("home-shelf")
+        waitForTag("home-game-$code")
+        Thread.sleep(600)
+        snap("33b-home-shelf")
+        press("home-game-$code")
+        waitForText("Your move", 20_000)
         runBlocking { PlayServer.act(code, "resign", friend.token) }
         waitForText("You won", 20_000)
         snap("34-friend-game-won")
@@ -528,7 +656,7 @@ class TapTests {
             // Whatever screen a part stopped on, come back to Today.
             repeat(4) {
                 if (rule.onAllNodesWithTag("home-title").fetchSemanticsNodes().isNotEmpty()) return
-                for (back in listOf("rival-not-today", "game-back", "friend-back", "people-back", "learn-back", "premium-close", "hall-close", "famous-close")) {
+                for (back in listOf("rival-not-today", "rival-page-close", "game-back", "friend-back", "people-back", "learn-back", "premium-close", "hall-close", "famous-close", "settings-done", "rooms-close", "learn-done")) {
                     if (rule.onAllNodesWithTag(back, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()) { runCatching { tap(back) }; rule.waitForIdle(); break }
                 }
                 runCatching { tap("tab-today") }
@@ -539,9 +667,8 @@ class TapTests {
             for (night in listOf(false, true)) {
                 val p = if (night) "6" else "5"
                 part("look-$p") {
-                    home(); tap("tab-you")
-                    press(if (night) "appearance-dark" else "appearance-light")
-                    tap("tab-today")
+                    home()
+                    settings { press(if (night) "appearance-dark" else "appearance-light") }
                     rule.onNodeWithTag("home-title").assertIsDisplayed()
                     Thread.sleep(2500)
                     snap("${p}0-home")
@@ -549,7 +676,7 @@ class TapTests {
                 part("hall-$p") {
                     home(); tap("tab-rooms")
                     rule.onNodeWithTag("page-rooms").assertIsDisplayed()
-                    press("rooms-hall")
+                    press("door-new-game")
                     waitForTag("rivals-hall")
                     tap("hall-tick-lionheart")
                     rule.waitForIdle()
@@ -563,7 +690,7 @@ class TapTests {
                     snap("${p}1b-hall-king")
                     tap("hall-close")
                 }
-                if (!night) for (rival in listOf("cub", "hunter", "berserker", "lionheart", "ashen_king")) part("welcome-$rival") {
+                if (!night) for (rival in listOf("apprentice", "cub", "hunter", "berserker", "lionheart", "ashen_king")) part("welcome-$rival") {
                     home()
                     challenge(rival)
                     waitForTag("rival-welcome-name")
@@ -644,9 +771,8 @@ class TapTests {
             com.chessgamekiller.app.learn.Dna.resetForTests()
             com.chessgamekiller.app.learn.Dna.load(context)
             runCatching {
-                home(); tap("tab-you")
-                rule.onNodeWithTag("appearance-automatic").performScrollTo().performClick()
-                tap("tab-today")
+                home()
+                settings { rule.onNodeWithTag("appearance-automatic").performScrollTo().performClick() }
             }
         }
         if (failed.isNotEmpty()) throw AssertionError("Store pictures not taken: " + failed.joinToString(" | "))

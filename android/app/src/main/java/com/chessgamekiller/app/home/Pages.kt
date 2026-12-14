@@ -3,6 +3,8 @@ package com.chessgamekiller.app.home
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
@@ -53,19 +55,38 @@ import com.chessgamekiller.app.ui.TabKind
 import com.chessgamekiller.app.ui.Type
 import com.chessgamekiller.app.ui.card
 
-/** A tab's page: the room's soft light at the top, a serif title, then its groups. */
+/**
+ * A page over Home, as on the iPhone: the room's soft light at the top, a bar with ••• at the left
+ * (when the page has more to offer) and Done at the right, a serif title, then its groups.
+ */
 @Composable
-private fun Page(title: String, tag: String, content: @Composable ColumnScope.() -> Unit) {
-    Box(Modifier.fillMaxSize()) {
+private fun Page(
+    title: String, tag: String, onDone: () -> Unit, doneTag: String,
+    more: (() -> Unit)? = null, moreTag: String = "",
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    androidx.activity.compose.BackHandler(onBack = onDone)
+    // Taps stop at the page: nothing under it (Home's bar, when Settings covers it) can be pressed through it.
+    Box(Modifier.fillMaxSize().background(Palette.night).pointerInput(Unit) { detectTapGestures { } }) {
         // The room's light, as on every iPhone screen: a champagne pool from overhead.
         com.chessgamekiller.app.ui.RoomLight(Modifier.fillMaxWidth().height(320.dp))
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().testTag(tag),
         ) {
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (more != null) Box(
+                    Modifier.size(38.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Palette.ink.copy(alpha = 0.07f))
+                        .border(0.75.dp, Palette.ink.copy(alpha = 0.18f), androidx.compose.foundation.shape.CircleShape)
+                        .clickable(onClick = more).testTag(moreTag),
+                    contentAlignment = Alignment.Center,
+                ) { Text("•••", style = Type.button.copy(fontSize = 12.sp, color = Palette.ink)) }
+                Spacer(Modifier.weight(1f))
+                Pill("Done", modifier = Modifier.testTag(doneTag), onClick = onDone)
+            }
             Text(
                 title,
                 style = Type.title.copy(fontSize = 34.sp),
-                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp),
+                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp),
             )
             content()
             Spacer(Modifier.navigationBarsPadding().height(110.dp))
@@ -76,57 +97,27 @@ private fun Page(title: String, tag: String, content: @Composable ColumnScope.()
 // MARK: - Learn
 
 @Composable
-fun LearnPage(actions: HomeActions) {
-    // "The Maze That Remembers" plays once, the first time Learn opens, as on the iPhone.
+fun LearnPage(actions: HomeActions, onDone: () -> Unit) {
+    // "The Maze That Remembers" plays once, the first time Learn opens, as on the iPhone; ••• plays it again.
     val context = androidx.compose.ui.platform.LocalContext.current
     androidx.compose.runtime.LaunchedEffect(Unit) { com.chessgamekiller.app.show.Show.once(context, "learn-film") }
-    Page("Learn", "page-learn") {
+    Page(
+        "Learn", "page-learn", onDone = onDone, doneTag = "learn-done",
+        more = { com.chessgamekiller.app.show.Show.again(context, "learn-film") }, moreTag = "learn-more",
+    ) {
         com.chessgamekiller.app.learn.LearnTab(open = actions.learn, askLeo = actions.askLeo)
     }
 }
 
-// MARK: - Rooms
+// MARK: - Settings
 
 /**
- * Rooms, as on the iPhone: the rooms as picture doors (the rivals' hall behind New game, and the
- * famous games), then playing people.
+ * Settings, behind the You panel as on the iPhone: your numbers, the look, the side you play, the
+ * board and its pieces, sound, Premium, and the app's own small print.
  */
 @Composable
-fun RoomsPage(actions: HomeActions) {
-    Page("Rooms", "page-rooms") {
-        RoomDoors(actions, Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp))
-        SectionTitle("The rivals' hall", note = "${Progress.beaten.size} of ${Rival.entries.size} beaten")
-        val next = Progress.upNext
-        Row(
-            Modifier.padding(horizontal = 16.dp).fillMaxWidth().card(padding = 14.dp, hero = true).clickable { actions.hall() }.testTag("rooms-hall"),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            RivalFrame(next, 76.dp)
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text("UP NEXT", style = Type.small.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, color = Palette.gold))
-                Text(next.title, style = Type.title.copy(fontSize = 22.sp, fontWeight = FontWeight.Normal), maxLines = 1)
-                Text(next.lore, style = Type.small.copy(fontSize = 12.5.sp), maxLines = 2)
-            }
-            Pill("Enter", main = true, icon = "▶") { actions.hall() }
-        }
-        SectionTitle("Play people", note = com.chessgamekiller.app.online.Online.username?.let { "@$it" })
-        Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().card(padding = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Friends on iPhone or Android, or someone new online.", style = Type.small)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Pill("Challenge a friend", main = true, modifier = Modifier.testTag("rooms-challenge")) { actions.people("challenge") }
-                Pill("Play online", modifier = Modifier.testTag("rooms-online")) { actions.people("lobby") }
-            }
-            Pill("Your games and challenges", modifier = Modifier.testTag("rooms-people")) { actions.people("hub") }
-        }
-    }
-}
-
-// MARK: - You
-
-@Composable
-fun YouPage() {
-    Page("You", "page-you") {
+fun SettingsPage(onDone: () -> Unit) {
+    Page("Settings", "page-you", onDone = onDone, doneTag = "settings-done") {
         Row(
             Modifier.padding(horizontal = 16.dp, vertical = 16.dp).fillMaxWidth().card(padding = 12.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,

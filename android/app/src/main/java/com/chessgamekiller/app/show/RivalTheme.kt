@@ -13,19 +13,19 @@ import kotlinx.coroutines.launch
 
 /** The iPhone's name for each rival's films and music (Rivals/Films: rival-<slug>-film.mp4). */
 val Rival.slug: String get() = when (this) {
+    Rival.APPRENTICE -> "600s"
     Rival.CUB -> "1000s"; Rival.HUNTER -> "1200s"; Rival.BERSERKER -> "1600s"
     Rival.LIONHEART -> "2000s"; Rival.ASHEN_KING -> "masters"
 }
 
 /** Seconds into the welcome film where the rival meets your eyes and the score hits (RivalFilm.beat). */
 val Rival.beat: Double get() = when (this) {
+    Rival.APPRENTICE -> 7.0
     Rival.CUB -> 3.9; Rival.HUNTER -> 3.5; Rival.BERSERKER -> 4.3; Rival.LIONHEART -> 4.0; Rival.ASHEN_KING -> 4.6
 }
 
-/** "I" to "V". */
-val Rival.numeral: String get() = listOf("I", "II", "III", "IV", "V")[ordinal]
-
 val Rival.theme: Int get() = when (this) {
+    Rival.APPRENTICE -> R.raw.rival_600s_theme
     Rival.CUB -> R.raw.rival_1000s_theme; Rival.HUNTER -> R.raw.rival_1200s_theme
     Rival.BERSERKER -> R.raw.rival_1600s_theme; Rival.LIONHEART -> R.raw.rival_2000s_theme
     Rival.ASHEN_KING -> R.raw.rival_masters_theme

@@ -82,6 +82,7 @@ object Progress {
         games = prefs.getInt("games", 0)
         wins = prefs.getInt("wins", 0)
         beaten = prefs.getStringSet("beaten", emptySet())!!.toSet()
+        bestRating = maxOf(prefs.getInt("bestRating", 0), rating ?: 0)
         shieldBest = prefs.getInt("shieldBest", 0)
         streak = liveStreak()
     }
@@ -103,8 +104,12 @@ object Progress {
     fun markIntroSeen() { introSeen = true; prefs.edit().putBoolean("introSeen", true).apply() }
     fun markRoomFilmSeen(room: String) { roomFilmsSeen = roomFilmsSeen + room; prefs.edit().putStringSet("roomFilms", roomFilmsSeen).apply() }
 
-    /** The rival up next: the first one not yet beaten, else the Ashen King. */
-    val upNext: Rival get() = Rival.entries.firstOrNull { it.name !in beaten } ?: Rival.ASHEN_KING
+    /** The best rating you have reached: a rival opens once it reaches theirs. */
+    var bestRating by mutableIntStateOf(0)
+        private set
+
+    /** The rival up next: the first open one not yet beaten, never back to the Apprentice once you have climbed. */
+    val upNext: Rival get() = Rival.current(beaten, bestRating, allOpen = com.chessgamekiller.app.premium.Premium.isPremium)
 
     /**
      * A finished game: [score] is 1 for a win, 0.5 for a draw, 0 for a loss. The rating moves
@@ -116,10 +121,11 @@ object Progress {
         val k = if (games < 10) 40 else 24
         rating = (now + k * (score - expected)).roundToInt().coerceIn(100, 3200)
         games += 1
+        bestRating = maxOf(bestRating, rating!!)
         if (score >= 1.0) { wins += 1; beaten = beaten + rival.name }
         prefs.edit()
             .putInt("rating", rating!!).putInt("games", games).putInt("wins", wins)
-            .putStringSet("beaten", beaten)
+            .putStringSet("beaten", beaten).putInt("bestRating", bestRating)
             .apply()
         markActiveDay()
     }
