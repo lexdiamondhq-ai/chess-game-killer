@@ -102,7 +102,9 @@ struct CastleRoomScreen: View {
                 .foregroundStyle(CastleStyle.ink)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
-                .padding(.horizontal, room.filmURL != nil ? 116 : 52)
+                // Room for the round button on each side, so the whole name always shows (Alex,
+                // 2026-12-14: "THE DUNGEO…" ran under the Watch again pill).
+                .padding(.horizontal, 52)
                 .accessibilityAddTraits(.isHeader)
             HStack(spacing: 0) {
                 Button { dismiss() } label: {
@@ -122,21 +124,21 @@ struct CastleRoomScreen: View {
                     Button {
                         withAnimation(.easeIn(duration: 0.3)) { filmPlaying = true }
                     } label: {
-                        HStack(spacing: 5) {
-                            Text("Watch again")
-                            Image(systemName: "play.fill")
-                                .font(.system(size: 9, weight: .bold))
-                        }
-                        .font(.app(.caption, weight: .semibold))
-                        .foregroundStyle(CastleStyle.ink)
-                        .padding(.horizontal, 12)
-                        .frame(height: 32)
-                        .background(Capsule().fill(Color.white.opacity(0.09)))
-                        .overlay { Capsule().strokeBorder(Color.white.opacity(0.18), lineWidth: 0.75) }
-                        .frame(height: 44)
-                        .contentShape(Capsule())
+                        // A round play button, the twin of the close button: the words would crowd the name.
+                        Image(systemName: "play.fill")
+                            .font(.system(size: 12, weight: .bold))
+                            .offset(x: 1)
+                            .foregroundStyle(CastleStyle.ink)
+                            .frame(width: 36, height: 36)
+                            .background(Circle().fill(Color.white.opacity(0.09)))
+                            .overlay { Circle().strokeBorder(Color.white.opacity(0.18), lineWidth: 0.75) }
+                            .frame(width: 44, height: 44)
+                            .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel("Watch again")
+                } else {
+                    Color.clear.frame(width: 44, height: 44)
                 }
             }
         }
