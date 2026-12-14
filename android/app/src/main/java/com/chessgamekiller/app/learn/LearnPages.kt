@@ -22,10 +22,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -47,6 +50,8 @@ import com.chessgamekiller.app.home.Jewel
 import com.chessgamekiller.app.home.JewelGold
 import com.chessgamekiller.app.home.JewelTile
 import com.chessgamekiller.app.ui.ChessBoard
+import com.chessgamekiller.app.ui.Edge
+import com.chessgamekiller.app.ui.polishedEdge
 import com.chessgamekiller.app.ui.Fonts
 import com.chessgamekiller.app.ui.GoldButton
 import com.chessgamekiller.app.ui.KnightGlyph
@@ -89,8 +94,8 @@ fun BoardThumb(fen: String, modifier: Modifier = Modifier) {
 }
 
 /**
- * The Learn tab, as on the iPhone: Leo's line and the streak, Today's session, Today's Move, the
- * gilded vine, then the doors (Puzzles, Lessons, Chess DNA, Ask Leo).
+ * Learn, as on the iPhone: Leo's line and the streak, Today's session, the gilded vine, then the
+ * doors (Puzzles, Lessons, Endgames, Chess DNA). Today's Move lives on Home and the gold knight.
  */
 @Composable
 fun LearnTab(open: (String) -> Unit, askLeo: () -> Unit) {
@@ -117,7 +122,6 @@ fun LearnTab(open: (String) -> Unit, askLeo: () -> Unit) {
             )
         }
         TodayCard(plan, open)
-        DailyCard(library, open)
         VineCard(vine, Modifier.clickable { open("vine") }.testTag("learn-vine"))
         Doors(library, open, askLeo)
     }
@@ -360,26 +364,43 @@ fun VinePage(library: Library, onBack: () -> Unit) {
 
 @Composable
 private fun Doors(library: Library, open: (String) -> Unit, askLeo: () -> Unit) {
+    val context = LocalContext.current
+    remember { com.chessgamekiller.app.rooms.Endgames.load(context); true }
+    val endgames = com.chessgamekiller.app.rooms.Endgames
     val style = Dna.style()?.first
+    val toFix = Dna.slips(null).size
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Door("Puzzles", "Rating ${Training.puzzleRating}", Jewel.SAPPHIRE, "♞", Modifier.weight(1f).testTag("door-puzzles")) { open("puzzles") }
-            Door("Lessons", "${Training.lessonsDone.keys.count { library.lesson(it) != null }} of ${library.lessons.size} watched", Jewel.AMBER, "♗",
+            Door("Puzzles", "Rating ${Training.puzzleRating}", Jewel.AMETHYST, "♞", Modifier.weight(1f).testTag("door-puzzles")) { open("puzzles") }
+            Door("Lessons", "${Training.lessonsDone.keys.count { library.lesson(it) != null }} of ${library.lessons.size} watched", Jewel.JADE, "♗",
                 Modifier.weight(1f).testTag("door-lessons")) { open("lessons") }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Door("Chess DNA", style ?: if (Dna.games.isEmpty()) "Play a game first" else "Your style and what to fix", Jewel.AMETHYST, "✦",
-                Modifier.weight(1f).testTag("door-dna")) { open("dna") }
-            Door("Ask Leo", "Talk any position through", Jewel.JADE, null, Modifier.weight(1f).testTag("learn-leo"), onClick = askLeo)
+            Door("Endgames", if (endgames.solved.isEmpty()) "${endgames.studies.size} must-know endings" else "${endgames.solved.size} of ${endgames.studies.size} solved",
+                Jewel.RUBY, "♔", Modifier.weight(1f).testTag("door-endgames")) { open("endgames") }
+            Door("Chess DNA", when {
+                toFix > 0 -> "$toFix ${if (toFix == 1) "position" else "positions"} to fix"
+                style != null -> style
+                Dna.games.isEmpty() -> "Play a game first"
+                else -> "Your style and what to fix"
+            }, Jewel.AMBER, "✦", Modifier.weight(1f).testTag("door-dna"), badge = toFix.takeIf { it > 0 }) { open("dna") }
         }
     }
 }
 
 @Composable
-private fun Door(title: String, status: String, stone: Jewel, glyph: String?, modifier: Modifier, onClick: () -> Unit) {
+private fun Door(title: String, status: String, stone: Jewel, glyph: String?, modifier: Modifier, badge: Int? = null, onClick: () -> Unit) {
     Column(modifier.card(padding = 14.dp).clickable(onClick = onClick)) {
-        JewelTile(stone, 40.dp) {
-            if (glyph != null) Text(glyph, fontSize = 21.sp, color = JewelGold) else TabIcon(TabKind.LEARN, JewelGold, Modifier.size(22.dp))
+        Row {
+            JewelTile(stone, 40.dp) {
+                if (glyph != null) Text(glyph, fontSize = 21.sp, color = JewelGold) else TabIcon(TabKind.LEARN, JewelGold, Modifier.size(22.dp))
+            }
+            Spacer(Modifier.weight(1f))
+            // A small gold coin with what is waiting behind the door.
+            if (badge != null) Box(
+                Modifier.size(22.dp).clip(RoundedCornerShape(50)).background(Brush.verticalGradient(listOf(Palette.goldTop, Palette.goldFoot))),
+                contentAlignment = Alignment.Center,
+            ) { Text("$badge", style = Type.small.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Palette.onMetal)) }
         }
         Spacer(Modifier.height(12.dp))
         Text(title, style = Type.heading.copy(fontSize = 18.sp), maxLines = 1)
@@ -389,32 +410,168 @@ private fun Door(title: String, status: String, stone: Jewel, glyph: String?, mo
 
 // MARK: - Lessons
 
+/** Leo's core habit, the three questions of course.json's "habit": red, yellow, green. */
+private val trafficLight = listOf(
+    Triple(Color(0xFFE0566A), "Red light", "What are they threatening?"),
+    Triple(Color(0xFFE8C24A), "Yellow light", "Any checks, captures or attacks?"),
+    Triple(Color(0xFF4CC38A), "Green light", "Is my move safe?"),
+)
+
+/** The Traffic Light card at the top of Lessons: three lamps on a wire, and the three questions behind a chevron. */
+@Composable
+private fun TrafficLightCard(modifier: Modifier = Modifier) {
+    var open by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    Column(modifier.fillMaxWidth().card(padding = 16.dp, hero = true).clickable { open = !open }.testTag("lessons-habit")) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Canvas(Modifier.size(64.dp, 10.dp)) {
+                val y = size.height / 2
+                drawLine(Palette.gold.copy(alpha = 0.5f), Offset(4.dp.toPx(), y), Offset(size.width - 4.dp.toPx(), y), strokeWidth = 1.dp.toPx())
+                trafficLight.forEachIndexed { i, (color, _, _) ->
+                    val x = 4.dp.toPx() + i * (size.width - 8.dp.toPx()) / 2
+                    drawCircle(color.copy(alpha = 0.3f), 5.dp.toPx(), Offset(x, y))
+                    drawCircle(color, 3.dp.toPx(), Offset(x, y))
+                }
+            }
+            Spacer(Modifier.width(10.dp))
+            Eyebrow("Core habit")
+        }
+        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("The Traffic Light", style = Type.title.copy(fontSize = 21.sp, fontWeight = FontWeight.Normal))
+                Text("Three questions before every move", style = Type.small.copy(fontSize = 13.sp))
+            }
+            Box(
+                Modifier.size(30.dp).clip(RoundedCornerShape(50)).border(0.75.dp, Palette.ink.copy(alpha = 0.2f), RoundedCornerShape(50)),
+                contentAlignment = Alignment.Center,
+            ) { Text(if (open) "▴" else "▾", style = Type.button.copy(fontSize = 14.sp, color = Palette.ink)) }
+        }
+        if (open) Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            for ((color, name, question) in trafficLight) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(10.dp).clip(RoundedCornerShape(50)).background(color))
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text(name.uppercase(), style = Type.small.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, color = color))
+                        Text(question, style = Type.body.copy(fontSize = 15.sp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Lessons, as on the iPhone: Leo's course as one spine. Each unit is a stop on a gold line,
+ * ticked once every lesson in it is watched; the stop you are on glows and stands open with its
+ * lessons, and any other opens with a tap.
+ */
 @Composable
 fun LessonsPage(library: Library, onBack: () -> Unit, open: (String) -> Unit) {
+    val units = library.course.units
+    fun done(unit: CourseUnit) = unit.lessons.count { it in Training.lessonsDone }
+    val current = units.firstOrNull { done(it) < it.lessons.size } ?: units.lastOrNull()
+    var opened by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(current?.id ?: "") }
+    val next = current?.lessons?.firstOrNull { it !in Training.lessonsDone }
+    val gold = Palette.gold
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().testTag("lessons-page")) {
-        LearnTopBar("Learn", "Lessons", onBack, trailing = "${Training.lessonsDone.size} of ${library.lessons.size}")
-        for (unit in library.course.units) {
-            SectionTitle(unit.title, note = null)
-            Text(unit.subtitle, style = Type.small, modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 10.dp).padding(top = 0.dp))
-            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (id in unit.lessons) {
-                    val lesson = library.lesson(id) ?: continue
-                    val done = id in Training.lessonsDone
-                    val locked = !com.chessgamekiller.app.premium.Premium.lessonOpen(library.lessons.map { it.id }, id)
-                    Row(
-                        Modifier.fillMaxWidth().card(padding = 14.dp, radius = 18.dp).clickable { open(lesson.id) }.testTag("lesson-${lesson.id}"),
-                        verticalAlignment = Alignment.CenterVertically,
+        LearnTopBar("Learn", "Lessons", onBack, trailing = "${Training.lessonsDone.keys.count { library.lesson(it) != null }} of ${library.lessons.size}")
+        Text("Coach Leo's course, from your first moves to winning endgames.",
+            style = Type.small.copy(fontSize = 14.sp, lineHeight = 20.sp), modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
+        TrafficLightCard(Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp))
+        Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Eyebrow("The course")
+            Box(Modifier.padding(horizontal = 12.dp).weight(1f).height(0.75.dp).background(Palette.ink.copy(alpha = 0.14f)))
+            Text("${units.count { done(it) == it.lessons.size }} of ${units.size}", style = Type.small.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold))
+        }
+        Column(Modifier.padding(horizontal = 16.dp)) {
+            units.forEachIndexed { index, unit ->
+                val finished = done(unit) == unit.lessons.size
+                val here = unit.id == current?.id && !finished
+                val isOpen = opened == unit.id
+                Row(
+                    Modifier.fillMaxWidth().drawBehind {
+                        // The spine: gold as far as you have come, faint beyond.
+                        val x = 15.dp.toPx()
+                        val reached = finished || here
+                        if (index > 0) drawLine(if (reached) gold.copy(alpha = 0.7f) else gold.copy(alpha = 0.2f), Offset(x, 0f), Offset(x, 26.dp.toPx()), strokeWidth = 1.5.dp.toPx())
+                        if (index < units.lastIndex) drawLine(if (finished) gold.copy(alpha = 0.7f) else gold.copy(alpha = 0.2f), Offset(x, 26.dp.toPx()), Offset(x, size.height), strokeWidth = 1.5.dp.toPx())
+                    },
+                ) {
+                    // The stop on the spine.
+                    Box(Modifier.padding(top = 12.dp).size(30.dp), contentAlignment = Alignment.Center) {
+                        when {
+                            finished -> Box(
+                                Modifier.size(24.dp).clip(RoundedCornerShape(50)).background(Palette.night).border(1.5.dp, gold, RoundedCornerShape(50)),
+                                contentAlignment = Alignment.Center,
+                            ) { Text("✓", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = gold) }
+                            here -> {
+                                Box(Modifier.size(26.dp).clip(RoundedCornerShape(50)).background(gold.copy(alpha = 0.25f)))
+                                Box(Modifier.size(14.dp).clip(RoundedCornerShape(50)).background(Brush.verticalGradient(listOf(Palette.goldTop, Palette.goldFoot))))
+                            }
+                            else -> Box(Modifier.size(14.dp).clip(RoundedCornerShape(50)).background(Palette.night).border(1.5.dp, gold.copy(alpha = 0.4f), RoundedCornerShape(50)))
+                        }
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Column(
+                        Modifier.weight(1f).padding(vertical = 4.dp)
+                            .then(if (isOpen) Modifier.card(padding = 0.dp, radius = 20.dp) else Modifier),
                     ) {
-                        Box(
-                            Modifier.size(30.dp).clip(RoundedCornerShape(50))
-                                .background(if (done) Palette.gold else Color.Transparent)
-                                .border(1.dp, Palette.gold.copy(alpha = 0.7f), RoundedCornerShape(50)),
-                            contentAlignment = Alignment.Center,
-                        ) { Text(if (done) "✓" else if (locked) "♛" else "▶", fontSize = 13.sp, color = if (done) Palette.onMetal else Palette.gold) }
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(lesson.title, style = Type.heading.copy(fontSize = 17.sp))
-                            Text(if (locked) "Premium" else lesson.subtitle, style = Type.small.copy(fontSize = 12.sp, color = if (locked) Palette.gold else Palette.inkSoft), maxLines = 1)
+                        Row(
+                            Modifier.fillMaxWidth().clickable { opened = if (isOpen) "" else unit.id }.padding(horizontal = if (isOpen) 14.dp else 4.dp, vertical = 10.dp).testTag("unit-${unit.id}"),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(unit.title, style = Type.heading.copy(fontSize = 18.sp), maxLines = 1)
+                                Text(unit.subtitle, style = Type.small.copy(fontSize = 12.sp), maxLines = 1)
+                            }
+                            if (isOpen) {
+                                val pill = RoundedCornerShape(50)
+                                Text(
+                                    "${done(unit)} / ${unit.lessons.size}",
+                                    style = Type.small.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold, color = gold),
+                                    modifier = Modifier.clip(pill).background(gold.copy(alpha = 0.14f)).padding(horizontal = 9.dp, vertical = 3.dp),
+                                )
+                                Spacer(Modifier.width(8.dp))
+                            }
+                            Text(if (isOpen) "▴" else "▾", style = Type.button.copy(fontSize = 14.sp, color = Palette.inkSoft))
+                        }
+                        if (isOpen) {
+                            val bar = RoundedCornerShape(50)
+                            Box(Modifier.padding(horizontal = 14.dp).fillMaxWidth().height(3.dp).clip(bar).background(Palette.ink.copy(alpha = 0.1f))) {
+                                Box(Modifier.fillMaxWidth((done(unit).toFloat() / unit.lessons.size.coerceAtLeast(1)).coerceIn(0.01f, 1f)).height(3.dp).clip(bar).background(gold))
+                            }
+                            Column(Modifier.padding(horizontal = 8.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                for (id in unit.lessons) {
+                                    val lesson = library.lesson(id) ?: continue
+                                    val watched = id in Training.lessonsDone
+                                    val locked = !com.chessgamekiller.app.premium.Premium.lessonOpen(library.lessons.map { it.id }, id)
+                                    val upNext = id == next
+                                    val row = RoundedCornerShape(14.dp)
+                                    Row(
+                                        Modifier.fillMaxWidth().clip(row)
+                                            .then(if (upNext) Modifier.background(Palette.ink.copy(alpha = 0.05f)).border(0.75.dp, Palette.ink.copy(alpha = 0.12f), row) else Modifier)
+                                            .clickable { open(lesson.id) }.padding(horizontal = 8.dp, vertical = 10.dp).testTag("lesson-${lesson.id}"),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Box(
+                                            Modifier.size(26.dp).clip(RoundedCornerShape(50))
+                                                .background(if (watched) gold else Color.Transparent)
+                                                .border(1.dp, gold.copy(alpha = 0.7f), RoundedCornerShape(50)),
+                                            contentAlignment = Alignment.Center,
+                                        ) { Text(if (watched) "✓" else if (locked) "♛" else "▶", fontSize = 11.sp, color = if (watched) Palette.onMetal else gold) }
+                                        Spacer(Modifier.width(12.dp))
+                                        Column(Modifier.weight(1f)) {
+                                            Text(lesson.title, style = Type.heading.copy(fontSize = 16.5.sp), maxLines = 1)
+                                            Text(if (locked) "Premium" else lesson.subtitle, style = Type.small.copy(fontSize = 12.sp, color = if (locked) gold else Palette.inkSoft), maxLines = 1)
+                                        }
+                                        if (upNext && !locked) Box(
+                                            Modifier.size(32.dp).clip(RoundedCornerShape(50)).background(Brush.verticalGradient(listOf(Palette.goldTop, Palette.goldFoot))),
+                                            contentAlignment = Alignment.Center,
+                                        ) { Text("▶", fontSize = 12.sp, color = Palette.onMetal) }
+                                        else Text("›", style = Type.heading.copy(color = Palette.inkFaint))
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -426,32 +583,49 @@ fun LessonsPage(library: Library, onBack: () -> Unit, open: (String) -> Unit) {
 
 // MARK: - Puzzles
 
+/** Puzzles, as on the iPhone: your rating on a gold-framed card with Play, more ways to play, then every skill. */
 @Composable
 fun PuzzlesPage(library: Library, onBack: () -> Unit, open: (String) -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().testTag("puzzles-page")) {
         LearnTopBar("Learn", "Puzzles", onBack)
-        Column(Modifier.padding(16.dp).fillMaxWidth().card(padding = 18.dp, glow = Palette.info), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Eyebrow("Puzzle rating")
-            Text("${Training.puzzleRating}", style = Type.title.copy(fontSize = 44.sp, fontFamily = Fonts.display))
+        Text("One winning idea to find in each position, picked to your level.",
+            style = Type.small.copy(fontSize = 14.sp, lineHeight = 20.sp), modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
+        val frame = RoundedCornerShape(24.dp)
+        Column(
+            Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp).fillMaxWidth().polishedEdge(frame, Edge.LIT).card(padding = 18.dp, hero = true),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
             val seen = Training.skills.values.sumOf { it.seen }
             val clean = Training.skills.values.sumOf { it.clean }
-            Text(if (seen == 0) "Ten puzzles find your level." else "$clean of $seen solved first try.", style = Type.small)
-            GoldButton("Start puzzles", modifier = Modifier.fillMaxWidth().padding(top = 4.dp).testTag("puzzles-start")) { open("mixed") }
+            Eyebrow("Rated")
+            Text("${Training.puzzleRating}", style = Type.title.copy(fontSize = 44.sp, fontFamily = Fonts.display))
+            Text(if (seen == 0) "Ten puzzles find your level." else "$clean of $seen solved first try", style = Type.small.copy(fontSize = 12.5.sp))
+            Text("Every theme, picked to your level", style = Type.body.copy(fontSize = 14.sp), modifier = Modifier.padding(top = 4.dp))
+            GoldButton("▶  Play", modifier = Modifier.fillMaxWidth().padding(top = 6.dp).testTag("puzzles-start")) { open("mixed") }
         }
-        SectionTitle("More ways to play")
+        Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Eyebrow("More ways to play")
+            Box(Modifier.padding(start = 12.dp).weight(1f).height(0.75.dp).background(Palette.ink.copy(alpha = 0.14f)))
+        }
         Row(
-            Modifier.padding(horizontal = 16.dp).fillMaxWidth().card(padding = 14.dp, radius = 18.dp).clickable { open("shield") }.testTag("puzzles-shield"),
+            Modifier.padding(horizontal = 16.dp).fillMaxWidth().card(padding = 14.dp, radius = 20.dp).clickable { open("shield") }.testTag("puzzles-shield"),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            JewelTile(Jewel.AMBER, 40.dp) { Text("♜", fontSize = 20.sp, color = JewelGold) }
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("Blunder Shield", style = Type.heading.copy(fontSize = 17.sp))
                 Text("Two moves, and one is a trap. Pick the safe one before the ring runs out. Your own game mistakes come first.",
                     style = Type.small.copy(fontSize = 12.sp), maxLines = 3)
             }
             Spacer(Modifier.width(10.dp))
-            Text(if (Progress.shieldBest > 0) "Best ${Progress.shieldBest}" else "›", style = Type.small.copy(color = Palette.gold, fontWeight = FontWeight.SemiBold))
+            Text(if (Progress.shieldBest > 0) "Best ${Progress.shieldBest}  ›" else "›", style = Type.small.copy(color = Palette.gold, fontWeight = FontWeight.SemiBold))
         }
-        SectionTitle("By skill", note = "${library.drills.size} puzzles")
+        Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Eyebrow("By skill")
+            Box(Modifier.padding(horizontal = 12.dp).weight(1f).height(0.75.dp).background(Palette.ink.copy(alpha = 0.14f)))
+            Text("${library.drills.size} puzzles", style = Type.small.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold))
+        }
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             for (skill in library.course.skills) {
                 val stat = Training.skills[skill.id]
@@ -482,14 +656,23 @@ private fun Bar(score: Int?) {
     }
 }
 
+/** The six points of the constellation, clockwise from the top, as on the iPhone. */
+private val constellation = listOf(
+    DnaArea.TACTICS to "TACTICS", DnaArea.CHECKMATES to "MATES", DnaArea.ENDGAMES to "ENDGAMES",
+    DnaArea.SAFETY to "SAFETY", DnaArea.VISION to "VISION", DnaArea.OPENINGS to "OPENINGS",
+)
+
+/** The warm carnelian of the leak's star. */
+private val leakStar = Color(0xFFE8865C)
+
 /**
- * The star map of Chess DNA (the iPhone's constellation radar): a spoke for each thing Leo
- * measures, rings to read them against, and your reach on each joined in gold. A spoke with not
- * enough games yet stays short and its star is hollow.
+ * The star map of Chess DNA (the iPhone's constellation): six spokes, one for each part of your
+ * game, rings to read them against, and your reach on each joined in gold. The star on your leak
+ * is red. A spoke with not enough games yet stays short and its star is hollow.
  */
 @Composable
-private fun DnaRadar(readings: List<AreaReading>, modifier: Modifier = Modifier) {
-    val order = listOf(DnaArea.TACTICS to "TACTICS", DnaArea.CHECKMATES to "MATES", DnaArea.ENDGAMES to "ENDGAMES", DnaArea.SAFETY to "SAFETY", DnaArea.OPENINGS to "OPENINGS")
+private fun DnaRadar(readings: List<AreaReading>, leak: DnaArea?, modifier: Modifier = Modifier) {
+    val order = constellation
     val scores = order.map { (area, _) -> readings.firstOrNull { it.area == area }?.score }
     val gold = Palette.gold
     val faint = Palette.ink.copy(alpha = 0.14f)
@@ -499,7 +682,7 @@ private fun DnaRadar(readings: List<AreaReading>, modifier: Modifier = Modifier)
         Canvas(Modifier.matchParentSize()) {
             val u = 1.dp.toPx()
             val c = Offset(size.width / 2, size.height / 2)
-            val reach = size.height / 2 * 0.66f
+            val reach = size.height / 2 * 0.7f
             fun point(i: Int, k: Float) = Offset(c.x + reach * k * kotlin.math.cos(angle(i)).toFloat(), c.y + reach * k * sin(angle(i)).toFloat())
             fun ring(k: (Int) -> Float) = Path().apply {
                 for (i in order.indices) { val p = point(i, k(i)); if (i == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) }
@@ -513,8 +696,9 @@ private fun DnaRadar(readings: List<AreaReading>, modifier: Modifier = Modifier)
             drawPath(shape, gold, style = Stroke(1.5f * u, join = androidx.compose.ui.graphics.StrokeJoin.Round))
             for (i in order.indices) {
                 val p = point(i, ks[i])
-                drawCircle(gold.copy(alpha = 0.25f), 5f * u, p)
-                if (scores[i] != null) drawCircle(gold, 2.4f * u, p)
+                val star = if (order[i].first == leak) leakStar else gold
+                drawCircle(star.copy(alpha = 0.28f), (if (order[i].first == leak) 6.5f else 5f) * u, p)
+                if (scores[i] != null) drawCircle(star, 2.6f * u, p)
                 else { drawCircle(page, 2.4f * u, p); drawCircle(gold, 2.4f * u, p, style = Stroke(1f * u)) }
             }
             // The heart of the map: a gold coin with a dark eye.
@@ -522,10 +706,13 @@ private fun DnaRadar(readings: List<AreaReading>, modifier: Modifier = Modifier)
             drawCircle(gold, 6f * u, c)
             drawCircle(page, 2.2f * u, c)
         }
-        order.forEachIndexed { i, (_, label) ->
+        order.forEachIndexed { i, (area, label) ->
             Text(
                 label,
-                style = Type.small.copy(fontSize = 8.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp, color = if (scores[i] == null) Palette.inkFaint else gold),
+                style = Type.small.copy(
+                    fontSize = 8.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp,
+                    color = when { area == leak -> leakStar; scores[i] == null -> Palette.inkFaint; else -> gold },
+                ),
                 maxLines = 1,
                 modifier = Modifier.align(androidx.compose.ui.BiasAlignment(kotlin.math.cos(angle(i)).toFloat(), sin(angle(i)).toFloat())),
             )
@@ -533,6 +720,10 @@ private fun DnaRadar(readings: List<AreaReading>, modifier: Modifier = Modifier)
     }
 }
 
+/**
+ * Chess DNA, as on the iPhone: your constellation with the red star on your leak, then your
+ * style in a gold frame with the four lines it is read on, then what to sharpen and what to fix.
+ */
 @Composable
 fun DnaPage(onBack: () -> Unit, open: (String) -> Unit, onPlay: () -> Unit) {
     // "The Forge" fades in once, the first time Chess DNA opens.
@@ -543,37 +734,68 @@ fun DnaPage(onBack: () -> Unit, open: (String) -> Unit, onPlay: () -> Unit) {
     val readings = Dna.readings()
     val style = Dna.style()
     val graded = Dna.graded.size
+    val weapon = Dna.goodAt().firstOrNull()
+    val leak = Dna.workOn().firstOrNull { it.area != weapon?.area }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().testTag("dna-page")) {
-        LearnTopBar("Learn", "Chess DNA", onBack)
-        Text("How you really play, read from every move of your recent games.",
+        LearnTopBar("Learn", "Your Chess DNA", onBack)
+        Text("Leo builds this from every game and puzzle you play, and updates it after each one.",
             style = Type.small.copy(fontSize = 14.sp), modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
-        Column(Modifier.padding(16.dp).fillMaxWidth().card(padding = 18.dp, hero = true), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row {
-                Eyebrow("Your Chess DNA")
+
+        // Your constellation.
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp).fillMaxWidth().card(padding = 18.dp, hero = true), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Eyebrow("Your constellation")
                 Spacer(Modifier.weight(1f))
-                Text("$graded ${if (graded == 1) "game" else "games"} · ${Training.skills.values.sumOf { it.seen }} puzzles", style = Type.small.copy(fontSize = 12.sp))
-            }
-            // The star map, as on the iPhone: one spoke for each thing Leo measures.
-            DnaRadar(readings, Modifier.align(Alignment.CenterHorizontally).size(250.dp, 214.dp).testTag("dna-radar"))
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(style?.first ?: "Not named yet", style = Type.title.copy(fontSize = 23.sp), textAlign = TextAlign.Center)
+                val pill = RoundedCornerShape(50)
                 Text(
-                    style?.second ?: when {
-                        Dna.games.isEmpty() -> "Play a rival. After the game, Leo reads every move you made."
-                        else -> "${(Dna.gamesToName - graded).coerceAtLeast(1)} more ${if (Dna.gamesToName - graded == 1) "game" else "games"} and Leo names your style."
-                    },
-                    style = Type.small.copy(fontSize = 13.sp, textAlign = TextAlign.Center),
+                    "$graded ${if (graded == 1) "game" else "games"} · ${Training.skills.values.sumOf { it.seen }} puzzles",
+                    style = Type.small.copy(fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold),
+                    modifier = Modifier.clip(pill).background(Palette.ink.copy(alpha = 0.06f)).border(0.75.dp, Palette.ink.copy(alpha = 0.14f), pill).padding(horizontal = 10.dp, vertical = 4.dp),
                 )
             }
-            run {
-                val weapon = Dna.goodAt().firstOrNull()
-                val leak = Dna.workOn().firstOrNull { it.area != weapon?.area }
-                if (weapon != null || leak != null) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (weapon != null) com.chessgamekiller.app.home.TraitPlate("WEAPON", weapon.title, if (Palette.dark) Color(0xFF5CCB94) else Color(0xFF1C7A4E), "✓", Modifier.weight(1f))
-                    if (leak != null) com.chessgamekiller.app.home.TraitPlate("PRIMARY LEAK", leak.title, if (Palette.dark) Color(0xFFE39A6A) else Color(0xFFB0562A), "↯", Modifier.weight(1f))
+            DnaRadar(readings, leak?.area, Modifier.align(Alignment.CenterHorizontally).size(266.dp, 236.dp).testTag("dna-radar"))
+            Text(
+                when {
+                    leak != null -> "Each point is one part of your game. The red star is your leak: ${leak.title.lowercase()}."
+                    graded == 0 -> "Each point is one part of your game. Play a rival and they light up."
+                    else -> "Each point is one part of your game."
+                },
+                style = Type.small.copy(fontSize = 13.sp, textAlign = TextAlign.Center), modifier = Modifier.fillMaxWidth().testTag("dna-caption"),
+            )
+            if (Dna.grading) Text("Leo is reading your last game…", style = Type.small.copy(color = Palette.gold), modifier = Modifier.testTag("dna-grading"))
+        }
+
+        // Your style, in a gold frame, and the four lines it is read on.
+        val frame = RoundedCornerShape(24.dp)
+        Column(
+            Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp).fillMaxWidth().polishedEdge(frame, Edge.LIT).card(padding = 18.dp, hero = true),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                JewelTile(if (style != null) Jewel.AMETHYST else Jewel.AMBER, 52.dp) { Text("✦", fontSize = 24.sp, color = JewelGold) }
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(style?.first ?: "Not named yet", style = Type.title.copy(fontSize = 23.sp), modifier = Modifier.testTag("dna-style"))
+                    Text(
+                        style?.second ?: when {
+                            Dna.games.isEmpty() -> "Play a rival. After the game, Leo reads every move you made."
+                            else -> "${(Dna.gamesToName - graded).coerceAtLeast(1)} more ${if (Dna.gamesToName - graded == 1) "game" else "games"} and Leo names your style."
+                        },
+                        style = Type.small.copy(fontSize = 13.sp, lineHeight = 18.sp),
+                    )
                 }
             }
-            if (Dna.grading) Text("Leo is reading your last game…", style = Type.small.copy(color = Palette.gold), modifier = Modifier.testTag("dna-grading"))
+            if (graded > 0) for (dial in Dna.dials()) com.chessgamekiller.app.home.DialLine(dial.name, dial.word, dial.amount)
+            if (weapon != null || leak != null) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (weapon != null) com.chessgamekiller.app.home.TraitPlate("WEAPON", weapon.title, if (Palette.dark) Color(0xFF5CCB94) else Color(0xFF1C7A4E), "✓", Modifier.weight(1f))
+                if (leak != null) com.chessgamekiller.app.home.TraitPlate("PRIMARY LEAK", leak.title, if (Palette.dark) Color(0xFFE39A6A) else Color(0xFFB0562A), "↯", Modifier.weight(1f))
+            }
+            if (Dna.games.isEmpty()) GoldButton("Play a rival", modifier = Modifier.fillMaxWidth().testTag("dna-play")) { onPlay() }
+        }
+
+        // Part by part: the six points as bars.
+        SectionTitle("Part by part", note = if (graded > 0) "from your last $graded ${if (graded == 1) "game" else "games"}" else null)
+        Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().card(padding = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             for (r in readings) {
                 Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Row {
@@ -583,11 +805,10 @@ fun DnaPage(onBack: () -> Unit, open: (String) -> Unit, onPlay: () -> Unit) {
                     Bar(r.score)
                 }
             }
-            if (Dna.games.isEmpty()) GoldButton("Play a rival", modifier = Modifier.fillMaxWidth().testTag("dna-play")) { onPlay() }
         }
         val good = Dna.goodAt()
         if (good.isNotEmpty()) {
-            SectionTitle("You are good at", note = "from your last $graded ${if (graded == 1) "game" else "games"}")
+            SectionTitle("You are good at")
             AreaList(good, "Sharpen") { open("practice:${it.skills.joinToString(",")}|${it.title}") }
         }
         val work = Dna.workOn()

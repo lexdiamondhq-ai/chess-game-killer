@@ -49,7 +49,7 @@ enum class PremiumFeature(val free: Allowance?, val premium: Allowance?, val tit
         "That's today's 15 free puzzles. More tomorrow, or unlimited with Premium.",
     ),
     LESSONS(null, null, "Every lesson", "The first 5 lessons are free. Premium opens all 15, and every new pack."),
-    RIVALS(null, null, "Every rival", "Beat each rival to meet the next. Premium opens all five from day one."),
+    RIVALS(null, null, "Every rival", "Beat each rival to meet the next. Premium opens all six from day one."),
     ;
 
     val isLocked: Boolean get() = free == null
@@ -235,7 +235,10 @@ object Premium {
     fun lessonOpen(courseOrder: List<String>, id: String): Boolean =
         opens(PremiumFeature.LESSONS) || id in courseOrder.take(FREE_LESSONS)
 
-    /** Free players climb the rivals in order: a rival opens once every rival below it is beaten. */
-    fun rivalOpen(rival: Rival, beaten: Set<String> = Progress.beaten): Boolean =
-        opens(PremiumFeature.RIVALS) || Rival.entries.takeWhile { it != rival }.all { it.name in beaten }
+    /**
+     * Free players climb the rivals in order: the Apprentice and the Cub are always open, and each
+     * rival above opens once the one before is beaten or your rating reaches theirs.
+     */
+    fun rivalOpen(rival: Rival, beaten: Set<String> = Progress.beaten, bestRating: Int = Progress.bestRating): Boolean =
+        opens(PremiumFeature.RIVALS) || Rival.open(rival, beaten, bestRating)
 }

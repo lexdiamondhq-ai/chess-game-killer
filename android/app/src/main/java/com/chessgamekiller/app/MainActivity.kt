@@ -50,6 +50,8 @@ class MainActivity : ComponentActivity() {
         com.chessgamekiller.app.premium.PlayStore.start(this)
         com.chessgamekiller.app.learn.Training.load(this)
         com.chessgamekiller.app.learn.Dna.load(this)
+        com.chessgamekiller.app.army.Army.load(this)
+        com.chessgamekiller.app.rooms.Dungeon.load(this)
         com.chessgamekiller.app.online.Online.load(this)
         com.chessgamekiller.app.online.Alerts.start(this)
         com.chessgamekiller.app.online.Alerts.register(this)
@@ -109,7 +111,7 @@ object Links {
 fun App() {
     var screen by rememberSaveable { mutableStateOf("home") }
     var tab by rememberSaveable { mutableStateOf(TabKind.TODAY) }
-    var rivalName by rememberSaveable { mutableStateOf(Rival.CUB.name) }
+    var rivalName by rememberSaveable { mutableStateOf(Rival.APPRENTICE.name) }
     var playWhite by rememberSaveable { mutableStateOf(true) }
     var analyzeFen by rememberSaveable { mutableStateOf<String?>(null) }
     var analyzeStart by rememberSaveable { mutableStateOf(AnalyzeStart.POSITION) }
@@ -121,6 +123,8 @@ fun App() {
     var learnRoute by rememberSaveable { mutableStateOf("today") }
     var peopleRoute by rememberSaveable { mutableStateOf("hub") }
     var friendCode by rememberSaveable { mutableStateOf("") }
+    /** Where a rival's page was opened from, so its cross goes back there. */
+    var rivalFrom by rememberSaveable { mutableStateOf("home") }
     var linkProblem by remember { mutableStateOf<String?>(null) }
 
     fun openGame(code: String) { friendCode = code; screen = "friend" }
@@ -143,7 +147,7 @@ fun App() {
     val context = androidx.compose.ui.platform.LocalContext.current
 
     fun play(rival: Rival) {
-        // Free players climb the rivals in order; Premium opens all five.
+        // Free players climb the rivals in order; Premium opens all six.
         if (!com.chessgamekiller.app.premium.Premium.rivalOpen(rival)) {
             com.chessgamekiller.app.premium.Premium.offer(com.chessgamekiller.app.premium.PremiumFeature.RIVALS)
             return
@@ -204,11 +208,18 @@ fun App() {
             )
         }
         if (screen == "hall") {
-            com.chessgamekiller.app.home.RivalsHall(onBack = { screen = "home" }, onFace = ::play)
+            // A poster's button opens the rival's own page, as on the iPhone; Play is there.
+            com.chessgamekiller.app.home.RivalsHall(onBack = { screen = "home" }, onFace = { rivalName = it.name; rivalFrom = "hall"; screen = "rival" })
+        }
+        if (screen == "rival") {
+            com.chessgamekiller.app.home.RivalPage(rival = Rival.valueOf(rivalName), onBack = { screen = rivalFrom }, onPlay = ::play)
         }
         if (screen == "famous") {
             com.chessgamekiller.app.home.FamousGames(onBack = { screen = "home" }, onOpen = { replayId = it.id; replayFrom = "famous"; screen = "replay" })
         }
+        if (screen == "trophy") com.chessgamekiller.app.rooms.TrophyHall(onBack = { screen = "home" })
+        if (screen == "dungeon") com.chessgamekiller.app.rooms.DungeonRoom(onBack = { screen = "home" })
+        if (screen == "army") com.chessgamekiller.app.army.ArmyPage(onDone = { screen = "home" })
         if (screen == "welcome") {
             com.chessgamekiller.app.show.RivalWelcome(
                 rival = Rival.valueOf(rivalName),
@@ -240,6 +251,10 @@ fun App() {
                     openGame = ::openGame,
                     hall = { screen = "hall" },
                     famous = { screen = "famous" },
+                    rival = { rivalName = it.name; rivalFrom = "home"; screen = "rival" },
+                    trophy = { screen = "trophy" },
+                    dungeon = { screen = "dungeon" },
+                    army = { screen = "army" },
                 ),
             )
         }

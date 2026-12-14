@@ -109,32 +109,41 @@ class HomeActions(
     val people: (String) -> Unit = {},
     /** Opens a game against a person by its code. */
     val openGame: (String) -> Unit = {},
-    /** Opens the rivals' hall: the five rivals as tall posters. */
+    /** Opens the rivals' hall: the six rivals as tall posters. */
     val hall: () -> Unit = {},
     /** Opens the famous games. */
     val famous: () -> Unit = {},
+    /** Opens a rival's own page: how he plays, then Play. */
+    val rival: (Rival) -> Unit = {},
+    /** Opens the Trophy Hall, the Dungeon and Your army. */
+    val trophy: () -> Unit = {},
+    val dungeon: () -> Unit = {},
+    val army: () -> Unit = {},
 )
 
 /**
- * Home, as on the iPhone: Today (the board of the day on marble and the page over it), Learn,
- * Rooms and You, under one glass bar with Analyze and the gold Play knight beside it.
+ * Home, as on the iPhone: Today (the board of the day on marble and the page over it) under one
+ * glass bar. Learn opens as a page with Done; Rooms rises as a sheet of four doors; You is a small
+ * panel over the bar; and the gold Play knight grows its four doors on vines.
  */
 @Composable
 fun HomeScreen(tab: TabKind, onTab: (TabKind) -> Unit, actions: HomeActions) {
+    var knightOpen by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    var settingsOpen by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    val home = { settingsOpen = false; onTab(TabKind.TODAY) }
     Box(Modifier.fillMaxSize().background(Palette.night)) {
-        when (tab) {
-            TabKind.TODAY -> TodayPage(actions)
-            TabKind.LEARN -> LearnPage(actions)
-            TabKind.ROOMS -> RoomsPage(actions)
-            TabKind.YOU -> YouPage()
-        }
+        if (tab == TabKind.LEARN) LearnPage(actions, onDone = home) else TodayPage(actions)
         BottomBar(
             tab = tab,
             onTab = onTab,
             analyze = actions.analyze,
-            play = { actions.play(Progress.upNext) },
+            play = { knightOpen = true },
             modifier = Modifier.align(Alignment.BottomCenter),
         )
+        if (tab == TabKind.ROOMS) RoomsSheet(actions, onClose = home)
+        if (tab == TabKind.YOU && !settingsOpen) YouPanel(actions, onSettings = { settingsOpen = true }, onClose = home)
+        if (tab == TabKind.YOU && settingsOpen) SettingsPage(onDone = home)
+        if (knightOpen) KnightMenu(actions, onClose = { knightOpen = false })
     }
 }
 
@@ -331,8 +340,9 @@ private fun Hairline() {
 }
 
 /**
- * The page that sits over the board, as on the iPhone: playing people, Next game, your Chess DNA,
- * For today (Today's Move, then four square tiles) and the rooms' doors.
+ * The page that sits over the board, in the iPhone's order: your games against people (or Play a
+ * friend), Next game, the gold Training and Your army ribbon, Meet your army until its film is
+ * watched, your Chess DNA in its gold frame, and For today (Today's Move, then the game of the day).
  */
 @Composable
 private fun TodaySheet(day: ClassicGame?, actions: HomeActions, modifier: Modifier = Modifier) {
@@ -349,52 +359,34 @@ private fun TodaySheet(day: ClassicGame?, actions: HomeActions, modifier: Modifi
             Modifier.align(Alignment.CenterHorizontally).padding(top = 10.dp).size(38.dp, 4.dp)
                 .clip(CircleShape).background(Palette.inkFaint),
         )
-        FriendRows(actions, Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp))
+        PeopleOnHome(actions)
         SectionTitle("Next game")
         RivalPager(actions)
+        HomeRibbon(actions, Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp))
+        if (!com.chessgamekiller.app.army.Army.filmSeen) ArmyIntroCard(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp))
         val graded = com.chessgamekiller.app.learn.Dna.graded.size
         SectionTitle("Your Chess DNA", note = if (graded > 0) "$graded ${if (graded == 1) "game" else "games"}" else null)
         DnaHomeCard(actions, Modifier.padding(horizontal = 16.dp))
         SectionTitle("For today")
         TodaysMoveHero(actions, Modifier.padding(horizontal = 16.dp))
-        Spacer(Modifier.height(10.dp))
-        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Tile(
-                eyebrow = "Coach Leo", title = "Talk it through", detail = "Ask about any position",
-                accent = Palette.teal, modifier = Modifier.weight(1f).testTag("tile-leo"),
-                badge = { JewelTile(Jewel.JADE) { TabIcon(TabKind.LEARN, JewelGold, Modifier.size(26.dp)) } },
-                onClick = actions.askLeo,
-            )
-            Tile(
-                eyebrow = "Puzzles", title = "Sharpen your eye", detail = "Tactics at your level",
-                accent = Palette.violet, modifier = Modifier.weight(1f).testTag("tile-puzzles"),
-                badge = { JewelTile(Jewel.AMETHYST) { ScanGlyph(JewelGold, Modifier.size(26.dp)) } },
-                onClick = { actions.learn("puzzles") },
-            )
+        if (day != null) {
+            Spacer(Modifier.height(10.dp))
+            Row(
+                Modifier.padding(horizontal = 16.dp).fillMaxWidth().card(padding = 12.dp).clickable { actions.replay(day) }.testTag("game-of-the-day"),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(54.dp).clip(RoundedCornerShape(5.dp)).border(0.75.dp, JewelGold.copy(alpha = 0.6f), RoundedCornerShape(5.dp))) {
+                    ChessBoard(position = day.frames.last(), flipped = day.flipped, interactive = false, coordinates = false, tagged = false)
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("GAME OF THE DAY", style = Type.small.copy(fontSize = 9.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, color = Palette.gold), maxLines = 1)
+                    Text(day.title, style = Type.title.copy(fontSize = 18.sp, fontWeight = FontWeight.Normal), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    Text(day.players, style = Type.small.copy(fontSize = 11.5.sp), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                }
+                Text("›", style = Type.body.copy(color = Palette.gold, fontSize = 18.sp))
+            }
         }
-        Spacer(Modifier.height(10.dp))
-        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            val trained = com.chessgamekiller.app.learn.Training.trainedToday
-            Tile(
-                eyebrow = "Learn", title = "Today's training",
-                detail = if (trained) "Done today. Another round?" else "A lesson and puzzles with Leo",
-                accent = Palette.gold, modifier = Modifier.weight(1f).testTag("tile-train"),
-                badge = { JewelTile(Jewel.AMBER) { TabIcon(TabKind.LEARN, JewelGold, Modifier.size(26.dp)) } },
-                onClick = { actions.learn("today") },
-            )
-            if (day != null) Tile(
-                eyebrow = "Game of the day", title = day.title, detail = day.players,
-                accent = Palette.gold, modifier = Modifier.weight(1f).testTag("game-of-the-day"),
-                badge = {
-                    Box(Modifier.size(44.dp).clip(RoundedCornerShape(5.dp)).border(0.75.dp, JewelGold.copy(alpha = 0.6f), RoundedCornerShape(5.dp))) {
-                        ChessBoard(position = day.frames.last(), flipped = day.flipped, interactive = false, coordinates = false, tagged = false)
-                    }
-                },
-                onClick = { actions.replay(day) },
-            ) else Spacer(Modifier.weight(1f))
-        }
-        SectionTitle("Rooms")
-        RoomDoors(actions, Modifier.padding(horizontal = 16.dp))
         Spacer(Modifier.navigationBarsPadding().height(120.dp))
     }
 }
@@ -412,12 +404,14 @@ private fun RivalPager(actions: HomeActions) {
             modifier = Modifier.testTag("rival-pager"),
         ) { page ->
             val rival = Rival.entries[page]
+            val open = com.chessgamekiller.app.premium.Premium.rivalOpen(rival)
             val status = when {
                 rival == next -> "Up next"
                 rival.name in Progress.beaten -> "${rival.place} · Beaten"
+                !open -> "Locked"
                 else -> rival.place
             }
-            NextRivalCard(rival, status, actions)
+            NextRivalCard(rival, status, open, actions)
         }
         Row(
             Modifier.fillMaxWidth().padding(top = 12.dp),
@@ -433,7 +427,7 @@ private fun RivalPager(actions: HomeActions) {
 }
 
 @Composable
-private fun NextRivalCard(rival: Rival, status: String, actions: HomeActions) {
+private fun NextRivalCard(rival: Rival, status: String, open: Boolean, actions: HomeActions) {
     val side = when (Progress.side) {
         com.chessgamekiller.app.SideChoice.WHITE -> "You're White"
         com.chessgamekiller.app.SideChoice.BLACK -> "You're Black"
@@ -443,15 +437,23 @@ private fun NextRivalCard(rival: Rival, status: String, actions: HomeActions) {
         Modifier.fillMaxWidth().card(padding = 14.dp, glow = Palette.gold).testTag("rival-${rival.name.lowercase()}"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RivalFrame(rival, 112.dp)
+        // His picture opens his own page: how he plays, then Play.
+        RivalFrame(rival, 112.dp, Modifier.clickable { actions.rival(rival) }.testTag("rival-page-${rival.name.lowercase()}"), dimmed = !open)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(status.uppercase(), style = Type.small.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, color = Palette.gold), maxLines = 1)
             Text(rival.title, style = Type.title.copy(fontSize = 26.sp, fontWeight = FontWeight.Normal), maxLines = 1)
-            Text("${rival.eloPlain} · No clock · $side", style = Type.small.copy(fontSize = 12.5.sp), maxLines = 2)
+            Text(
+                if (open) "${rival.eloPlain} · No clock · $side" else "${rival.eloPlain} · ${Rival.lockWords(rival)}",
+                style = Type.small.copy(fontSize = 12.5.sp), maxLines = 2,
+            )
             Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Pill("Play", main = true, icon = "▶", modifier = Modifier.testTag("play-${rival.name.lowercase()}")) { actions.play(rival) }
-                Pill("Options", icon = "☰", modifier = Modifier.testTag("options-${rival.name.lowercase()}")) { actions.options(rival) }
+                if (open) {
+                    Pill("Play", main = true, icon = "▶", modifier = Modifier.testTag("play-${rival.name.lowercase()}")) { actions.play(rival) }
+                    Pill("Options", icon = "☰", modifier = Modifier.testTag("options-${rival.name.lowercase()}")) { actions.options(rival) }
+                } else {
+                    Pill("Locked", icon = "🔒", modifier = Modifier.testTag("locked-${rival.name.lowercase()}")) { actions.rival(rival) }
+                }
             }
         }
     }
@@ -482,21 +484,6 @@ fun JewelTile(stone: Jewel, size: Dp = 44.dp, content: @Composable BoxScope.() -
         contentAlignment = Alignment.Center,
         content = content,
     )
-}
-
-/** One of For today's four square tiles: its badge, a small coloured label, a serif title and a line under it. */
-@Composable
-private fun Tile(
-    eyebrow: String, title: String, detail: String, accent: Color,
-    modifier: Modifier = Modifier, badge: @Composable () -> Unit, onClick: () -> Unit,
-) {
-    Column(modifier.card(padding = 14.dp, glow = accent).clickable(onClick = onClick)) {
-        badge()
-        Spacer(Modifier.height(14.dp))
-        Text(eyebrow.uppercase(), style = Type.small.copy(fontSize = 9.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, color = accent), maxLines = 1)
-        Text(title, style = Type.title.copy(fontSize = 18.sp, fontWeight = FontWeight.Normal), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-        Text(detail, style = Type.small.copy(fontSize = 11.5.sp), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-    }
 }
 
 /** "The Long Winter", softly, while Today is open and Home music is on (You > Sound). */

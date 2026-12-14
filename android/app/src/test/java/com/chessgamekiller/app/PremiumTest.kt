@@ -95,14 +95,31 @@ class PremiumTest {
     @Test fun freePlayersClimbTheRivalsInOrder() {
         Premium.pose(false, MapCounts())
         val rivals = Rival.entries
-        assertTrue(Premium.rivalOpen(rivals[0], emptySet()))
-        assertFalse(Premium.rivalOpen(rivals[1], emptySet()))
-        assertTrue(Premium.rivalOpen(rivals[1], setOf(rivals[0].name)))
-        // Beating the second without the first does not open the third.
-        assertFalse(Premium.rivalOpen(rivals[2], setOf(rivals[1].name)))
-        assertTrue(Premium.rivalOpen(rivals.last(), rivals.dropLast(1).map { it.name }.toSet()))
+        assertEquals(6, rivals.size)
+        // The Apprentice is a first step, never a lock: he and the Cub are always open.
+        assertTrue(Premium.rivalOpen(Rival.APPRENTICE, emptySet(), 0))
+        assertTrue(Premium.rivalOpen(Rival.CUB, emptySet(), 0))
+        assertFalse(Premium.rivalOpen(Rival.HUNTER, emptySet(), 0))
+        assertTrue(Premium.rivalOpen(Rival.HUNTER, setOf(Rival.CUB.name), 0))
+        // Beating the Cub does not open the Berserker.
+        assertFalse(Premium.rivalOpen(Rival.BERSERKER, setOf(Rival.CUB.name), 0))
+        // Your rating opens a rival once it reaches theirs, but never the Ashen King.
+        assertTrue(Premium.rivalOpen(Rival.BERSERKER, emptySet(), 1600))
+        assertFalse(Premium.rivalOpen(Rival.BERSERKER, emptySet(), 1599))
+        assertFalse(Premium.rivalOpen(Rival.ASHEN_KING, emptySet(), 3000))
+        assertTrue(Premium.rivalOpen(Rival.ASHEN_KING, setOf(Rival.LIONHEART.name), 0))
         Premium.pose(true)
-        assertTrue(Premium.rivalOpen(rivals.last(), emptySet()))
+        assertTrue(Premium.rivalOpen(rivals.last(), emptySet(), 0))
+    }
+
+    @Test fun theNextRivalIsTheFirstOpenOneNotBeaten() {
+        assertEquals(Rival.APPRENTICE, Rival.current(emptySet()))
+        assertEquals(Rival.CUB, Rival.current(setOf(Rival.APPRENTICE.name)))
+        // Someone who beat the Cub is past the Apprentice, and is never sent back to him.
+        assertEquals(Rival.HUNTER, Rival.current(setOf(Rival.CUB.name)))
+        assertEquals(Rival.ASHEN_KING, Rival.current(Rival.entries.map { it.name }.toSet()))
+        assertEquals("Beat the Hunter or reach 1600", Rival.lockWords(Rival.BERSERKER))
+        assertEquals("Beat the Lionheart", Rival.lockWords(Rival.ASHEN_KING))
     }
 
     @Test fun theFirstFiveLessonsAreFree() {

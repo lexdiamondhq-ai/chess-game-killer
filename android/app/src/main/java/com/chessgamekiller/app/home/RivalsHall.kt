@@ -58,7 +58,6 @@ import com.chessgamekiller.app.ui.card
 import kotlinx.coroutines.launch
 
 private val HallGold = Color(0xFFE8C27A)
-private val numerals = listOf("I", "II", "III", "IV", "V")
 
 /** A round glass button with a cross, at the top left of a room. */
 @Composable
@@ -72,7 +71,7 @@ private fun CloseButton(tag: String, onDark: Boolean, onClick: () -> Unit) {
 }
 
 /**
- * The rivals' hall, as on the iPhone (RivalsView): the five rivals as tall posters you swipe, each
+ * The rivals' hall, as on the iPhone (RivalsView): the six rivals as tall posters you swipe, each
  * the still of its film with its rank, its name carved under it, one line on how it plays, and a
  * gold Face button. The numerals under the posters say where you are, and a tap on one goes there.
  * Always night in here, whatever the rest of the app wears.
@@ -119,7 +118,7 @@ fun RivalsHall(onBack: () -> Unit, onFace: (Rival) -> Unit) {
                             .testTag("hall-tick-${rival.name.lowercase()}"),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Text(numerals[i], style = Type.label.copy(fontSize = 11.sp, letterSpacing = 1.sp, color = if (on) HallGold else Color.White.copy(alpha = 0.45f)))
+                        Text(rival.numeral, style = Type.label.copy(fontSize = 11.sp, letterSpacing = 1.sp, color = if (on) HallGold else Color.White.copy(alpha = 0.45f)))
                         Box(Modifier.padding(top = 5.dp).size(4.dp).clip(CircleShape).background(if (on) HallGold else Color.White.copy(alpha = 0.22f)))
                     }
                 }
@@ -154,7 +153,11 @@ private fun Poster(rival: Rival, onFace: (Rival) -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
-                "RANK ${numerals[rival.ordinal]}  ·  ${rival.elo}" + if (beaten) "  ·  BEATEN" else "",
+                "RANK ${rival.numeral}  ·  ${rival.elo}" + when {
+                    beaten -> "  ·  BEATEN"
+                    !com.chessgamekiller.app.premium.Premium.rivalOpen(rival) -> "  ·  LOCKED"
+                    else -> ""
+                },
                 style = Type.small.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp, color = HallGold), maxLines = 1,
             )
             Text(
@@ -168,7 +171,8 @@ private fun Poster(rival: Rival, onFace: (Rival) -> Unit) {
                 modifier = Modifier.padding(top = 6.dp),
             )
             Spacer(Modifier.height(16.dp))
-            GoldButton(rival.faceLabel, modifier = Modifier.fillMaxWidth().testTag("face-${rival.name.lowercase()}")) { onFace(rival) }
+            val open = com.chessgamekiller.app.premium.Premium.rivalOpen(rival)
+            GoldButton(if (open) rival.faceLabel else "🔒  ${Rival.lockWords(rival)}", modifier = Modifier.fillMaxWidth().testTag("face-${rival.name.lowercase()}")) { onFace(rival) }
         }
     }
 }
