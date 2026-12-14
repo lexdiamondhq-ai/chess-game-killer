@@ -1,3 +1,4 @@
+import ChessKit
 import SwiftUI
 
 /// The army on two ranks of the Noir board, as it lines up for a game: Noir's own marble
