@@ -107,8 +107,8 @@ private fun StatLine(label: String, value: Int) {
  */
 @Composable
 fun ArmyPage(onDone: () -> Unit) {
+    // The army is loaded when the app starts (MainActivity); loading again here would undo a posed army in the tests.
     val context = LocalContext.current
-    remember { Army.load(context); true }
     var menu by remember { mutableStateOf(false) }
     var retiring by remember { mutableStateOf(false) }
     var openName by rememberSaveable { mutableStateOf<String?>(null) }
