@@ -73,6 +73,7 @@ fun LearnHost(start: String, onExit: () -> Unit, onPlay: (Rival) -> Unit, onAskL
     fun pop() { if (stack.size <= 1) onExit() else stack = ArrayList(stack.dropLast(1)) }
     val context = LocalContext.current
     val library = remember { Library.get(context) }
+    remember { com.chessgamekiller.app.rooms.Endgames.load(context); true }
     val route = stack.last()
     BackHandler { pop() }
     Box(Modifier.fillMaxSize().background(Palette.night)) {
