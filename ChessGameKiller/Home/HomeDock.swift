@@ -811,12 +811,12 @@ struct YouBloom: View {
 }
 
 /// The castle behind the You panel when it rises from the bar: a full-screen picture, already
-/// zoomed, darkened, softly frosted and faded to the panel's cream below its middle (YouCastleWall in the asset
+/// zoomed, darkened, softly frosted and faded to black below its middle (YouCastleWall in the asset
 /// catalog). It fades in and drifts slowly closer while the panel rises.
 struct YouCastleWall: View {
-    /// The cream the picture fades into, the same as the top of the You panel, so wider screens
-    /// fill with the same color (Alex: not gold, the panel's own color, 2026-12-14).
-    static let base = Color(red: 246 / 255, green: 231 / 255, blue: 211 / 255)
+    /// The black the picture fades into, so wider screens fill with the same color (Alex: black,
+    /// not gold, 2026-12-14).
+    static let base = Color.black
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var settled = false
