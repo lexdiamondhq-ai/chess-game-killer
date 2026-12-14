@@ -810,6 +810,36 @@ struct YouBloom: View {
     }
 }
 
+/// The castle behind the You panel when it rises from the bar: a full-screen picture, already
+/// zoomed, darkened, softly frosted and faded to dark below its middle (YouCastleWall in the asset
+/// catalog). It fades in and drifts slowly closer while the panel rises.
+struct YouCastleWall: View {
+    /// The dark the picture fades into, so wider screens fill with the same color.
+    static let base = Color(red: 26 / 255, green: 20 / 255, blue: 14 / 255)
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var settled = false
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .top) {
+                Self.base
+                Image("YouCastleWall")
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFill()
+                    .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
+                    .clipped()
+                    .scaleEffect(settled || reduceMotion ? 1 : 1.07, anchor: .top)
+            }
+        }
+        .onAppear {
+            guard !reduceMotion else { return }
+            withAnimation(.easeOut(duration: 1.6)) { settled = true }
+        }
+    }
+}
+
 /// The panel's way in and out: it rises from below, grows to its size and comes into focus.
 struct YouRise: ViewModifier {
     let shown: Bool
