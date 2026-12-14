@@ -146,10 +146,11 @@ private fun ArmyRow(actions: HomeActions, leave: () -> Unit, modifier: Modifier 
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
-            Spacer(Modifier.width(8.dp))
-            val next = Progress.upNext
-            Pill("${next.playLabel} →", main = true, modifier = Modifier.testTag("rooms-army-play")) { leave(); actions.play(next) }
+            Text("›", style = Type.heading.copy(color = Palette.inkFaint))
         }
+        // The next fight, on its own line so the champion's name and rank are never cut short.
+        val next = Progress.upNext
+        Pill("${next.playLabel} →", main = true, modifier = Modifier.padding(top = 10.dp).testTag("rooms-army-play")) { leave(); actions.play(next) }
     }
 }
 

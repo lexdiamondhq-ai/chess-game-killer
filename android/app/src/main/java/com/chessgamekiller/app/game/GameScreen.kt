@@ -512,7 +512,7 @@ fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: 
                         )
                         else if (!rival.allowsHelp && game.moves.size < 2 && !over) Text(
                             "The King allows no takebacks.",
-                            style = Type.small.copy(fontSize = 12.sp, color = Palette.inkFaint), maxLines = 1,
+                            style = Type.small.copy(fontSize = 11.5.sp, lineHeight = 15.sp, color = Palette.inkFaint), maxLines = 2,
                             modifier = Modifier.testTag("game-no-takebacks"),
                         )
                         else Taken(takenBy(position, rivalWhite = playWhite), lead = -lead)
