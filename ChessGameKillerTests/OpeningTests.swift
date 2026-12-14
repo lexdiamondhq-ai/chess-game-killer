@@ -5,8 +5,9 @@ import XCTest
 @testable import ChessGameKiller
 
 /// The opening as the app starts: "Slow Motion Gold" (Alex's pick, 2026-12-13). "Beauty of Chess"
-/// gathers in gold dots, a big gold knight glides slowly down through the words (the dots bulge like
-/// glass around it, gold dust trails it) and settles on a glowing floor, then it dissolves into Home.
+/// gathers in gold dots, a gold knight glides down through the words (the dots bulge like glass
+/// around it, gold dust trails it) and settles in the middle of the screen on a glowing floor, then
+/// it dissolves into Home. Smaller, centred and quicker since 2026-12-14 (3.7 s).
 @MainActor
 final class OpeningTests: XCTestCase {
     /// The falling knight is in the app, with transparency, sharp enough for a 3x screen.
@@ -21,7 +22,7 @@ final class OpeningTests: XCTestCase {
         )
     }
 
-    /// The opening sound (shimmer, then a wooden tock as the knight settles) covers the whole opening.
+    /// The opening sound (temple bell + strings swelling into the landing) covers the whole opening.
     func testTheOpeningSoundIsInTheApp() async throws {
         let url = try XCTUnwrap(GildedKnightOpening.audioURL, "opening-drop.mp3 is missing from the app")
         let asset = AVURLAsset(url: url)
@@ -38,20 +39,20 @@ final class OpeningTests: XCTestCase {
         XCTAssertNotNil(UIFont(name: GildedKnightOpening.titleItalicFont, size: 20))
     }
 
-    /// The beats stay in order and the opening finishes within 4.75 seconds.
+    /// The beats stay in order and the opening finishes within 4 seconds.
     func testTheBeats() {
         typealias Beat = GildedKnightOpening.Beat
-        XCTAssertLessThan(Beat.wordsGather + Beat.wordsLength, Beat.fallStarts)
+        XCTAssertLessThanOrEqual(Beat.wordsGather + Beat.wordsLength, Beat.fallStarts)
         XCTAssertLessThan(Beat.fallStarts, Beat.lands)
         XCTAssertLessThan(Beat.lands, Beat.dissolves)
-        XCTAssertLessThanOrEqual(Beat.dissolves + Beat.dissolveLength, 4.75)
+        XCTAssertLessThanOrEqual(Beat.dissolves + Beat.dissolveLength, 4.0)
     }
 
     /// The words become thousands of dots, every dot is back home once the knight has landed,
     /// and the dots near the knight are pushed out of place while it passes through the words.
     func testTheDotsBulgeAndComeHome() {
         let field = GoldDustField(size: CGSize(width: 393, height: 852))
-        XCTAssertGreaterThan(field.count, 1500, "the title should be made of many dots")
+        XCTAssertGreaterThan(field.count, 1000, "the title should be made of many dots")
         typealias Beat = GildedKnightOpening.Beat
         // Mid-fall, the knight is inside the words: some dots are well away from home.
         let midFrame = field.frameIndex(at: Beat.fallStarts + (Beat.lands - Beat.fallStarts) * 0.62)
@@ -70,7 +71,7 @@ final class OpeningTests: XCTestCase {
         XCTAssertEqual(s, 1)
         // Gold dust trails the knight while it falls, and is gone once it has settled.
         var specks = 0
-        field.forEachDust(at: 2.0) { _, _, _, _ in specks += 1 }
+        field.forEachDust(at: 1.6) { _, _, _, _ in specks += 1 }
         XCTAssertGreaterThan(specks, 100, "the knight should shed gold dust as it falls")
         var late = 0
         field.forEachDust(at: Beat.lands + 0.3 + GoldDustField.dustLife + 0.05) { _, _, _, _ in late += 1 }
@@ -82,9 +83,9 @@ final class OpeningTests: XCTestCase {
     func testPictureTheOpeningBeats() throws {
         let beats: [(TimeInterval, String)] = [
             (0.35, "zz-opening-1-words-gather"),
-            (1.80, "zz-opening-2-through-the-words"),
-            (3.25, "zz-opening-3-settles"),
-            (3.90, "zz-opening-4-settled"),
+            (1.30, "zz-opening-2-through-the-words"),
+            (2.50, "zz-opening-3-settles"),
+            (3.10, "zz-opening-4-settled"),
         ]
         var luminances: [Double] = []
         for (seconds, name) in beats {

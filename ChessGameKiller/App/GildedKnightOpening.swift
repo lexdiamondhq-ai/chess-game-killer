@@ -6,13 +6,14 @@ import UIKit
 /// The opening as the app starts, on every open: "Slow Motion Gold" (Alex's pick, 2026-12-13).
 ///
 /// Out of the black launch screen (`LaunchDark`), "Beauty / of Chess" gathers in fine gold dots
-/// (Cormorant Garamond, "of" in its italic) from left to right (`0 -> 0.55s`). A big gold knight
-/// (almost half the screen tall) glides slowly down from above, straight through the words
-/// (`0.6s -> 3.2s`), shedding a trail of gold dust: as it passes, the dots around it bulge outward
+/// (Cormorant Garamond, "of" in its italic) in the top third, from left to right (`0 -> 0.45s`). A gold
+/// knight (290 pt on an 844 pt screen) glides down from above, straight through the words, and
+/// settles in the middle of the screen (`0.45s -> 2.45s`), shedding a trail of gold dust: as it passes, the dots around it bulge outward
 /// as if the words were seen through a glass ball, then spring back. A pool of gold light grows on
-/// a dark glossy floor as it nears, and it settles there with a wooden tock, a thin ring and a soft
-/// haptic (`3.2s`). The whole picture pushes in slowly like a film camera, then dissolves into Home
-/// (`4.1s -> 4.6s`).
+/// a dark glossy floor as it nears, and it settles there with a thin ring and a soft
+/// haptic (`2.45s`). The whole picture pushes in slowly like a film camera, then dissolves into Home
+/// (`3.2s -> 3.7s`). Alex, 2026-12-14: smaller, centred and quicker than the first cut.
+/// Sound (Alex, 2026-12-14): a soft temple bell as the fall begins, with strings swelling into the landing.
 ///
 /// The dots and the dust are worked out once per screen size (`GoldDustField`) and replayed by
 /// time, so a frozen time (tests, previews) draws exactly what the phone shows at that moment.
@@ -42,10 +43,10 @@ struct GildedKnightOpening: View {
     /// The choreography beats, in seconds from launch.
     enum Beat {
         static let wordsGather = 0.0
-        static let wordsLength = 0.55
-        static let fallStarts = 0.60
-        static let lands = 3.20
-        static let dissolves = 4.10
+        static let wordsLength = 0.45
+        static let fallStarts = 0.45
+        static let lands = 2.45
+        static let dissolves = 3.20
         static let dissolveLength = 0.50
         /// The slow camera push-in over the whole opening.
         static let pushIn = 0.06
@@ -113,7 +114,7 @@ struct GildedKnightOpening: View {
 
     private func currentTime(at date: Date) -> TimeInterval {
         if let frozenAt { return frozenAt }
-        if reduceMotion { return 3.9 }
+        if reduceMotion { return 3.17 }
         guard let startedAt else { return 0 }
         return max(0, date.timeIntervalSince(startedAt))
     }
@@ -162,8 +163,8 @@ struct GildedKnightOpening: View {
         let image = scene.resolve(Image(Self.knightImageName))
 
         // A pool of gold light grows on the floor as the knight nears it.
-        let near = Self.clamp(Double((knight.y - (layout.landY - 260 * s)) / (260 * s)))
-        let glowR = 190 * s
+        let near = Self.clamp(Double((knight.y - (layout.landY - 200 * s)) / (200 * s)))
+        let glowR = kh * 0.48
         var glow = scene
         glow.translateBy(x: cx, y: floorY)
         glow.scaleBy(x: 1, y: 0.2)
@@ -177,7 +178,7 @@ struct GildedKnightOpening: View {
         // One thin ring spreads out as it settles.
         let lu = Self.clamp((t - Beat.lands) / 0.9)
         if t > Beat.lands && lu < 1 {
-            let rx = (60 + lu * 150) * s
+            let rx = (60 + lu * 150) * kh / 400
             scene.stroke(
                 Path(ellipseIn: CGRect(x: cx - rx, y: floorY - rx * 0.16, width: rx * 2, height: rx * 0.32)),
                 with: .color(Color(red: 0.94, green: 0.80, blue: 0.55).opacity(0.5 * (1 - lu))),
@@ -193,6 +194,15 @@ struct GildedKnightOpening: View {
             mirror.scaleBy(x: 1, y: -1)
             mirror.rotate(by: .degrees(-knight.rotation))
             mirror.draw(image, in: CGRect(x: -kw / 2, y: -kh / 2, width: kw, height: kh))
+            // The floor fades the reflection out into the dark.
+            scene.fill(
+                Path(CGRect(x: -size.width, y: floorY + 1, width: size.width * 3, height: size.height)),
+                with: .linearGradient(
+                    Gradient(colors: [Color(red: 0.04, green: 0.03, blue: 0.024).opacity(0), Color(red: 0.031, green: 0.024, blue: 0.02)]),
+                    startPoint: CGPoint(x: 0, y: floorY),
+                    endPoint: CGPoint(x: 0, y: floorY + kh * 0.55)
+                )
+            )
         }
 
         drawDust(field, in: &scene, time: t)
@@ -343,7 +353,8 @@ final class GoldDustField {
 
     struct Layout {
         let size: CGSize
-        /// Everything is laid out on a 390 x 844 design and scaled to the screen.
+        /// Everything is laid out on a 390 x 844 design and scaled to the screen; the knight settles
+        /// in the middle of the screen (its centre at 58% of the height).
         let scale: CGFloat
         let baselines: [CGFloat]
         let knightHeight: CGFloat
@@ -359,14 +370,15 @@ final class GoldDustField {
             self.size = size
             let s = min(size.width / 390, size.height / 844)
             scale = s
-            let centre = size.height * 0.294
-            // Design baselines 215 / 283 / 381 around a block centred at 248.
-            baselines = [215, 283, 381].map { centre + ($0 - 248) * s }
-            knightHeight = 400 * s
+            let centre = size.height * 0.21
+            // Design baselines 150 / 205 / 284 around a block centred at 177: the title sits
+            // in the top third, above the knight.
+            baselines = [150, 205, 284].map { centre + ($0 - 177) * s }
+            knightHeight = 290 * s
             startY = -knightHeight / 2 - 20
-            landY = size.height * 0.93 - knightHeight / 2
+            landY = size.height * 0.58
             floorY = landY + knightHeight * 0.48
-            lensRadius = knightHeight * 0.58
+            lensRadius = max(knightHeight * 0.62, 170 * s)
             gap = 2.6 * s
             dotRadius = 1.0 * s
         }
@@ -395,7 +407,7 @@ final class GoldDustField {
     private var frames: [Float] = []
     private var frameCount = 0
     static let stepsPerSecond = 60.0
-    static let settleAfterLanding = 0.9
+    static let settleAfterLanding = 0.7
 
     /// The dust: one speck every 1/540 s from `fallStarts` until just after landing.
     private var dustSeeds: [(dx: Float, dy: Float, vx: Float, vy: Float, r: Float)] = []
@@ -470,9 +482,9 @@ final class GoldDustField {
         ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
         let s = layout.scale
         let lines: [(String, String, CGFloat)] = [
-            ("Beauty", GildedKnightOpening.titleFont, 128),
-            ("of", GildedKnightOpening.titleItalicFont, 72),
-            ("Chess", GildedKnightOpening.titleFont, 128),
+            ("Beauty", GildedKnightOpening.titleFont, 104),
+            ("of", GildedKnightOpening.titleItalicFont, 58),
+            ("Chess", GildedKnightOpening.titleFont, 104),
         ]
         for (index, line) in lines.enumerated() {
             let font = UIFont(name: line.1, size: line.2 * s) ?? UIFont.systemFont(ofSize: line.2 * s)
@@ -563,9 +575,9 @@ final class GoldDustField {
 }
 
 #Preview("Slow Motion Gold - through the words") {
-    GildedKnightOpening(frozenAt: 1.8)
+    GildedKnightOpening(frozenAt: 1.3)
 }
 
 #Preview("Slow Motion Gold - settled") {
-    GildedKnightOpening(frozenAt: 3.8)
+    GildedKnightOpening(frozenAt: 3.1)
 }
