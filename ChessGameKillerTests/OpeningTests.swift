@@ -4,66 +4,87 @@ import UIKit
 import XCTest
 @testable import ChessGameKiller
 
-/// The opening as the app starts: "The Awakening" — ember eye ignites first in pure obsidian
-/// dark, molten gold traces through the Gilded Knight's baroque filigree over a mirror-black
-/// floor, and Cormorant Garamond "Beauty of Chess" rises before dissolving into Home.
+/// The opening as the app starts: "Slow Motion Gold" (Alex's pick, 2026-12-13). "Beauty of Chess"
+/// gathers in gold dots, a big gold knight glides slowly down through the words (the dots bulge like
+/// glass around it, gold dust trails it) and settles on a glowing floor, then it dissolves into Home.
 @MainActor
 final class OpeningTests: XCTestCase {
-    /// All three 1024x1024 Gilded Knight plates are in the app with transparency.
-    func testTheHeroKnightIsInTheApp() throws {
-        let names = [
-            GildedKnightOpening.heroImageName,
-            GildedKnightOpening.filigreeImageName,
-            GildedKnightOpening.eyeImageName,
-        ]
-        for name in names {
-            let image = try XCTUnwrap(UIImage(named: name), "\(name) is missing from the app")
-            let cg = try XCTUnwrap(image.cgImage)
-            XCTAssertEqual(cg.width, 1024, "\(name) width should be 1024")
-            XCTAssertEqual(cg.height, 1024, "\(name) height should be 1024")
-            let alpha = cg.alphaInfo
-            XCTAssertTrue(
-                alpha == .premultipliedFirst || alpha == .premultipliedLast ||
-                alpha == .first || alpha == .last,
-                "\(name) should carry an alpha channel, got \(alpha.rawValue)"
-            )
-        }
+    /// The falling knight is in the app, with transparency, sharp enough for a 3x screen.
+    func testTheKnightIsInTheApp() throws {
+        let image = try XCTUnwrap(UIImage(named: GildedKnightOpening.knightImageName), "the opening knight is missing")
+        let cg = try XCTUnwrap(image.cgImage)
+        XCTAssertGreaterThanOrEqual(cg.height, 1200, "the big knight should be sharp at 3x")
+        let alpha = cg.alphaInfo
+        XCTAssertTrue(
+            alpha == .premultipliedFirst || alpha == .premultipliedLast || alpha == .first || alpha == .last,
+            "the knight should carry an alpha channel, got \(alpha.rawValue)"
+        )
     }
 
-    /// The bespoke Awakening audio cue is in the app and covers the full opening.
-    func testTheAwakeningAudioIsInTheApp() async throws {
-        let url = try XCTUnwrap(GildedKnightOpening.audioURL, "opening-awakening.mp3 is missing from the app")
+    /// The opening sound (shimmer, then a wooden tock as the knight settles) covers the whole opening.
+    func testTheOpeningSoundIsInTheApp() async throws {
+        let url = try XCTUnwrap(GildedKnightOpening.audioURL, "opening-drop.mp3 is missing from the app")
         let asset = AVURLAsset(url: url)
         let tracks = try await asset.loadTracks(withMediaType: .audio)
-        XCTAssertFalse(tracks.isEmpty, "opening-awakening.mp3 has lost its sound")
+        XCTAssertFalse(tracks.isEmpty, "opening-drop.mp3 has lost its sound")
         let seconds = try await asset.load(.duration).seconds
         typealias Beat = GildedKnightOpening.Beat
         XCTAssertGreaterThanOrEqual(seconds, Beat.dissolves + Beat.dissolveLength - 0.05)
     }
 
-    /// The title's two faces are in the app.
+    /// The title's two faces are in the app (the dots are drawn from them).
     func testTheTitleFontsAreInTheApp() {
         XCTAssertNotNil(UIFont(name: GildedKnightOpening.titleFont, size: 20))
         XCTAssertNotNil(UIFont(name: GildedKnightOpening.titleItalicFont, size: 20))
     }
 
-    /// The choreography beats stay in order and finish within 4 seconds.
+    /// The beats stay in order and the opening finishes within 4.75 seconds.
     func testTheBeats() {
         typealias Beat = GildedKnightOpening.Beat
-        XCTAssertLessThan(Beat.eyeIgnites, Beat.filigreeStarts)
-        XCTAssertLessThan(Beat.filigreeStarts, Beat.titleRises)
-        XCTAssertLessThan(Beat.titleRises + Beat.titleLength, Beat.dissolves)
-        XCTAssertLessThanOrEqual(Beat.dissolves + Beat.dissolveLength, 4.0)
+        XCTAssertLessThan(Beat.wordsGather + Beat.wordsLength, Beat.fallStarts)
+        XCTAssertLessThan(Beat.fallStarts, Beat.lands)
+        XCTAssertLessThan(Beat.lands, Beat.dissolves)
+        XCTAssertLessThanOrEqual(Beat.dissolves + Beat.dissolveLength, 4.75)
     }
 
-    /// Renders the 4 Awakening beats on a real UIWindow so the Metal shader output can be verified
-    /// both numerically (progressive warm luminance) and visually in snapshots.
-    func testPictureTheAwakeningBeats() throws {
+    /// The words become thousands of dots, every dot is back home once the knight has landed,
+    /// and the dots near the knight are pushed out of place while it passes through the words.
+    func testTheDotsBulgeAndComeHome() {
+        let field = GoldDustField(size: CGSize(width: 393, height: 852))
+        XCTAssertGreaterThan(field.count, 1500, "the title should be made of many dots")
+        typealias Beat = GildedKnightOpening.Beat
+        // Mid-fall, the knight is inside the words: some dots are well away from home.
+        let midFrame = field.frameIndex(at: Beat.fallStarts + (Beat.lands - Beat.fallStarts) * 0.62)
+        var moved = 0
+        for i in 0..<field.count {
+            let (x, y, _) = field.position(i, frame: midFrame)
+            if abs(x - field.homeX[i]) + abs(y - field.homeY[i]) > 4 { moved += 1 }
+        }
+        XCTAssertGreaterThan(moved, 50, "the glass should push dots out of place as the knight passes")
+        // Settled: every dot is home.
+        let settled = Beat.dissolves + 0.2
+        XCTAssertNil(field.frameIndex(at: settled))
+        let (x, y, s) = field.position(0, frame: field.frameIndex(at: settled))
+        XCTAssertEqual(x, field.homeX[0])
+        XCTAssertEqual(y, field.homeY[0])
+        XCTAssertEqual(s, 1)
+        // Gold dust trails the knight while it falls, and is gone once it has settled.
+        var specks = 0
+        field.forEachDust(at: 2.0) { _, _, _, _ in specks += 1 }
+        XCTAssertGreaterThan(specks, 100, "the knight should shed gold dust as it falls")
+        var late = 0
+        field.forEachDust(at: Beat.lands + 0.3 + GoldDustField.dustLife + 0.05) { _, _, _, _ in late += 1 }
+        XCTAssertEqual(late, 0, "the last dust should fade out after the knight settles")
+    }
+
+    /// Pictures the beats on a real window (in the CI logs) and checks the picture brightens as the
+    /// words gather and the knight arrives.
+    func testPictureTheOpeningBeats() throws {
         let beats: [(TimeInterval, String)] = [
-            (0.45, "zz-opening-1-eye"),
-            (1.25, "zz-opening-2-filigree"),
-            (2.65, "zz-opening-3-awakening"),
-            (3.15, "zz-opening-4-settled"),
+            (0.35, "zz-opening-1-words-gather"),
+            (1.80, "zz-opening-2-through-the-words"),
+            (3.25, "zz-opening-3-settles"),
+            (3.90, "zz-opening-4-settled"),
         ]
         var luminances: [Double] = []
         for (seconds, name) in beats {
@@ -73,10 +94,9 @@ final class OpeningTests: XCTestCase {
             luminances.append(meanWarmLuminance(of: image))
         }
         XCTAssertEqual(luminances.count, 4)
-        XCTAssertGreaterThan(luminances[0], 0.0005, "Eye ignition at 0.45s should already emit warm amber light")
-        XCTAssertGreaterThan(luminances[1], luminances[0], "Filigree trace at 1.25s should exceed 0.45s eye-only luminance")
-        XCTAssertGreaterThan(luminances[2], luminances[1], "Full knight + title at 2.65s should exceed 1.25s")
-        XCTAssertGreaterThan(luminances[3], luminances[1], "Settled hold at 3.15s should stay brightly illuminated")
+        XCTAssertGreaterThan(luminances[0], 0.0005, "gold dots should already show at 0.35s")
+        XCTAssertGreaterThan(luminances[1], luminances[0], "words + falling knight should outshine the first dots")
+        XCTAssertGreaterThan(luminances[3], luminances[0], "the settled picture should stay bright")
     }
 
     private func show(_ view: some View, wait: TimeInterval) throws -> UIWindow {
