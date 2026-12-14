@@ -521,7 +521,9 @@ extension HomeView {
             famousGame: { game in cover = .famous(game) })
         let auroraInfo = HomeAuroraInfo(stage: info, games: currentGameList(upNext), look: look,
                                         pieces: match.game.pieces.map(\.piece), finest: finestMove, dna: dna,
-                                        people: challenges?.friends.people ?? [])
+                                        people: challenges?.friends.people ?? [],
+                                        army: HomeAuroraRibbon.Army(army: army, color: upNext.playerColor,
+                                                                       pieceTheme: pieceTheme))
         let auroraActions = HomeAuroraActions(stage: stageActions, open: { game in
             if let friend = game.friendGame {
                 challenges?.play(friend)

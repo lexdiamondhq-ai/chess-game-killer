@@ -117,6 +117,29 @@ final class ArmyQuestTests: XCTestCase {
         }
     }
 
+    /// Training and Your army as the slim gold ribbon under Next game (Alex picked C,
+    /// 2026-12-13), with the "?" that plays the army's film: a named champion, a fresh army, and
+    /// Training alone while the Meet your army card still shows. By day and by night.
+    func testTheTrainingAndArmyRibbonOnHome() throws {
+        for dark in [false, true] {
+            let palette = HomeAuroraPalette(dark: dark)
+            let champion = HomeAuroraRibbon.Army(army: Self.army(), color: .white, pieceTheme: .named(.gilded))
+            let fresh = HomeAuroraRibbon.Army(army: ArmyStore(), color: .white, pieceTheme: .named(.gilded))
+            let page = VStack(spacing: 14) {
+                Spacer()
+                HomeAuroraRibbon(training: "8 min with Leo", army: champion, palette: palette, train: {}, help: {})
+                HomeAuroraRibbon(training: "Done for today", army: fresh, palette: palette, train: {}, help: {})
+                HomeAuroraRibbon(training: "Keep learning", army: nil, palette: palette, train: {})
+                Spacer().frame(height: 120)
+            }
+            .padding(.horizontal, 16)
+            .background(palette.sheet.ignoresSafeArea())
+            .background(palette.bg.ignoresSafeArea())
+            .environment(\.colorScheme, dark ? .dark : .light)
+            try snapshot("army-home-ribbon-\(dark ? "dark" : "light")", view: page)
+        }
+    }
+
     private func snapshot(_ name: String, view: some View, wait: TimeInterval = 1) throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let window = UIWindow(windowScene: scene)
