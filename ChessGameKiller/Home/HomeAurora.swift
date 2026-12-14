@@ -570,8 +570,9 @@ struct HomeAuroraView: View {
             // on there"): Today's Move opens from its door on the Play vine, which wears a
             // glowing dot until the day's Move is played.
             // The page ends there: no carved sign-off under it (Alex, 2026-11-27: "Let's delete
-            // these"), only as much room as the bottom bar and the fade above it need, so the
-            // last card can be pulled clear of both.
+            // these"). The bar slides away as you read down (2026-12-10), so at the end only a
+            // short margin is left under the last card (Alex, 2026-12-14: "I am seeing too much
+            // on the bottom").
         }
         // A part that arrives after the page (the first read of your games, a friend's move)
         // eases in and the rest makes room, instead of the page jumping.
@@ -581,8 +582,16 @@ struct HomeAuroraView: View {
             ArmyFilmView { watchingArmyFilm = false }
         }
         .animation(.snappy(duration: 0.3), value: !HomeAuroraGamesShelf.shown(info.games).isEmpty)
-        .padding(.bottom, 120)
+        .padding(.bottom, 32)
         .frame(maxWidth: .infinity)
+        .background(alignment: .bottom) {
+            // The page's cream runs on past its end, under the home bar and the bounce at the
+            // bottom, so no band of the room shows below the last card.
+            palette.sheet
+                .frame(height: 600)
+                .offset(y: 600)
+                .allowsHitTesting(false)
+        }
         .background {
             shape.fill(palette.sheet)
                 .overlay(alignment: .top) {
