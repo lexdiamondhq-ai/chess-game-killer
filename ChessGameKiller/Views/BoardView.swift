@@ -1010,7 +1010,7 @@ struct PieceImage: View {
     }
 }
 
-private extension View {
+extension View {
     /// The Heirloom marks over a piece picture, cut to the piece's own outline.
     @ViewBuilder
     func heirloomMarks(_ heirloom: Heirloom?, imageName: String, piece: Piece) -> some View {
