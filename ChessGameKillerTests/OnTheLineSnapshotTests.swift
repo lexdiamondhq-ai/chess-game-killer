@@ -99,6 +99,9 @@ final class OnTheLineSnapshotTests: XCTestCase {
                      "Lumen", "Merlin", "Talon", "Zephyr", "Sir Reginald", "Obsidian", "Nightshade", "Bastion"]
         for (slot, name) in zip(ArmySlot.allCases, names) { army.rename(slot, to: name) }
         try snapshot("army-names-grid", view: ArmyView(theme: .named(.gilded), color: .white).environment(army))
+        // The army on its Noir board strip with the gold name plate (Alex, 2026-12-14), on the dark page too.
+        try snapshot("army-noir-board", view: ArmyView(theme: .noir, color: .white).environment(army)
+            .environment(\.colorScheme, .dark))
         for dark in [true, false] {
             let palette = HomeAuroraPalette(dark: dark)
             let card = VStack {

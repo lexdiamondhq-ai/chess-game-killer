@@ -578,7 +578,10 @@ struct HomeAuroraView: View {
         // eases in and the rest makes room, instead of the page jumping.
         .animation(.snappy(duration: 0.3), value: info.dna != nil)
         .animation(.snappy(duration: 0.3), value: armyFilmSeen)
-        .fullScreenCover(isPresented: $watchingArmyFilm) {
+        // When the film ends or is skipped, the army page opens: "Every piece remembers" is where
+        // the film points (Alex, 2026-12-14: "After you hit skip... it should bring you to the
+        // your army page"). The film is marked seen first, so the page doesn't play it again.
+        .fullScreenCover(isPresented: $watchingArmyFilm, onDismiss: actions.army) {
             ArmyFilmView { watchingArmyFilm = false }
         }
         .animation(.snappy(duration: 0.3), value: !HomeAuroraGamesShelf.shown(info.games).isEmpty)
