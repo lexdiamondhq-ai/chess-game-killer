@@ -90,12 +90,12 @@ struct ArmyNoirBoard: View {
             .frame(width: cell, height: cell)
             .contentShape(Rectangle())
             .animation(.snappy(duration: 0.25), value: lit)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(record.name ?? slot.title), \(slot.title), \(record.rank.title), \(record.wins == 1 ? "1 win" : "\(record.wins) wins")\(captor.map { ", held by \($0.rival.name)" } ?? "")")
+            .accessibilityAddTraits(lit ? .isSelected : [])
+            .accessibilityIdentifier("armySquare-\(slot.rawValue)")
         }
         .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(record.name ?? slot.title), \(slot.title), \(record.rank.title), \(record.wins == 1 ? "1 win" : "\(record.wins) wins")\(captor.map { ", held by \($0.rival.name)" } ?? "")")
-        .accessibilityAddTraits(lit ? .isSelected : [])
-        .accessibilityIdentifier("armySquare-\(slot.rawValue)")
     }
 
     /// A Floating Cut-out, as the flat board draws it: with its soft shadow down and to the
@@ -105,7 +105,7 @@ struct ArmyNoirBoard: View {
         let name = SculptedFlatSet.pictureName(piece.kind, color: piece.color)
         ZStack {
             if shadow {
-                Image(SculptedFlatSet.shadowName(piece.kind))
+                Image(decorative: SculptedFlatSet.shadowName(piece.kind))
                     .resizable()
                     .interpolation(.high)
                     .frame(width: size, height: size)
@@ -113,7 +113,7 @@ struct ArmyNoirBoard: View {
                     .offset(x: size * CGFloat(SculptedFlatSet.shadowOffset.x),
                             y: size * CGFloat(SculptedFlatSet.shadowOffset.y))
             }
-            Image(name)
+            Image(decorative: name)
                 .resizable()
                 .interpolation(.high)
                 .antialiased(true)

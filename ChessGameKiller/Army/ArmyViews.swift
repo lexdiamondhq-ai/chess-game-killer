@@ -480,12 +480,12 @@ struct ArmyView: View {
             }
             .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             .animation(.snappy(duration: 0.25), value: slot)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(record.name ?? slot.title), \(line)")
+            .accessibilityHint("Opens this piece's story")
+            .accessibilityIdentifier("armyNameplate")
         }
         .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(record.name ?? slot.title), \(line)")
-        .accessibilityHint("Opens this piece's story")
-        .accessibilityIdentifier("armyNameplate")
     }
 
     /// The pieces with the most experience.
