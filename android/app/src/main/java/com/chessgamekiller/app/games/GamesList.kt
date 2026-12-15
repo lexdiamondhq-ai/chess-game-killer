@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -88,8 +89,11 @@ fun GamesScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
     remember { Vault.load(context); DeepReviews.start(context); true }
     val games = Vault.games
     var deleting by remember { mutableStateOf<SavedGame?>(null) }
+    // Games against people are kept without grades: Leo reads your side of them while this list is open.
+    LaunchedEffect(Unit) { QuietGrader.run(com.chessgamekiller.app.engine.Engines.get(context)) }
 
-    Column(Modifier.fillMaxSize().testTag("games")) {
+    // Its own page: opened from the You panel there is nothing behind it.
+    Column(Modifier.fillMaxSize().background(Palette.night).testTag("games")) {
         LearnTopBar("Rewind", "Your games", onBack)
         if (games.isEmpty()) {
             Column(Modifier.fillMaxWidth().padding(top = 96.dp, start = 28.dp, end = 28.dp).testTag("games-empty"), horizontalAlignment = Alignment.CenterHorizontally) {

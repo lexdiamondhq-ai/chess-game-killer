@@ -19,6 +19,10 @@ import com.chessgamekiller.app.games.OnlineGameSource
 import com.chessgamekiller.app.games.OnlineGames
 import com.chessgamekiller.app.games.OnlineSite
 import com.chessgamekiller.app.games.Pgn
+import com.chessgamekiller.app.games.GameReel
+import com.chessgamekiller.app.games.QuietGrader
+import com.chessgamekiller.app.games.ReelKind
+import com.chessgamekiller.app.games.ReelScene
 import com.chessgamekiller.app.games.RewindNote
 import com.chessgamekiller.app.games.SavedGame
 import com.chessgamekiller.app.games.SavedMoment
@@ -430,6 +434,66 @@ class GamesTest {
         } finally {
             Vault.pose(null)
             GameImporter.reset()
+        }
+    }
+
+    @Test fun theReelPicksTheStoryOfTheGame() {
+        val reel = GameReel.make(mateGame())
+        // The mistake, then the mate: a mate takes the best move's place, and nothing crossed sides in between.
+        assertEquals(listOf(ReelKind.BLUNDER to 3, ReelKind.FINISH to 7), reel.highlights.map { it.kind to it.moment.ply })
+        assertEquals("The Cub", reel.opponent)
+        assertEquals(GameResult.WIN, reel.result)
+        assertEquals("A win. Well played.", reel.endLine)
+        assertEquals(4, reel.moveCount)
+        assertEquals(3.2 + 2 * 6.5 + 4.0, reel.length, 1e-9)
+    }
+
+    @Test fun theReelKnowsItsScenes() {
+        val reel = GameReel.make(mateGame())
+        assertTrue(reel.scene(1.0) is ReelScene.Intro)
+        val first = reel.scene(3.2 + 2.5) as ReelScene.Highlight
+        assertEquals(0, first.index)
+        assertEquals(2.5, first.time, 1e-9)
+        assertTrue(first.time >= GameReel.MOVE_LANDS_AT)
+        assertEquals(1, (reel.scene(3.2 + 6.5 + 1.0) as ReelScene.Highlight).index)
+        val end = reel.scene(reel.length) as ReelScene.Outro
+        assertEquals(1.0, end.progress, 1e-9)
+    }
+
+    @Test fun aTurningPointIsTheMoveThatCrossedSides() {
+        val game = mateGame()
+        // The bishop move now swings the game from losing to winning, and the mate is taken out.
+        val moments = game.moments.filter { it.grade != Grade.CHECKMATE }.map { if (it.ply == 5) it.copy(grade = Grade.GOOD, before = -0.2, after = 0.4) else it }
+        val reel = GameReel.make(game.copy(moments = moments, result = GameResult.DRAW))
+        assertEquals(listOf(ReelKind.BLUNDER to 3, ReelKind.TURNING_POINT to 5), reel.highlights.map { it.kind to it.moment.ply })
+        assertEquals("Honours even. A fair result.", reel.endLine)
+    }
+
+    @Test fun aQuietGameHasNoReel() {
+        val game = mateGame()
+        val quiet = game.copy(moments = game.moments.filter { it.grade == Grade.BEST || it.grade == Grade.GOOD })
+        assertTrue(GameReel.make(quiet).highlights.isEmpty())
+    }
+
+    @Test fun aGameAgainstAPersonIsReadQuietly() = runBlocking {
+        // Kept the moment it ended, with no grades.
+        val bare = SavedGame.build(
+            id = "people-x", date = 5_000L, opponent = "Sam", rival = null, playerIsWhite = true,
+            result = GameResult.LOSS, accuracy = null, uci = mateUci.take(6), moments = emptyList(),
+        )
+        assertTrue(bare.awaitsGrading)
+        assertEquals("Ready to replay", footText(bare))
+        try {
+            Vault.pose(listOf(bare, mateGame()))
+            assertEquals(1, QuietGrader.run(SimpleEngine()))
+            val read = Vault.game("people-x")!!
+            assertEquals(true, read.graded)
+            assertFalse(read.awaitsGrading)
+            assertTrue(read.moments.all { it.byWhite })
+            // The rival game was never waiting, and a second go finds nothing left.
+            assertEquals(0, QuietGrader.run(SimpleEngine()))
+        } finally {
+            Vault.pose(null)
         }
     }
 }

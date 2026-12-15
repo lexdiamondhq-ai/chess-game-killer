@@ -178,13 +178,14 @@ fun App() {
 
     // One place for the game in the tree, so its state lives on while Analyze sits over it.
     Box {
-        if (screen == "game" || (screen == "analyze" && analyzeFrom == "game")) {
+        if (screen == "game" || (screen == "analyze" && analyzeFrom == "game") || (screen == "rewind" && rewindFrom == "game")) {
             GameScreen(
                 rival = Rival.valueOf(rivalName),
                 playWhite = playWhite,
                 onExit = { screen = "home" },
                 onAnalyze = { fen -> analyze(AnalyzeStart.POSITION, fen, "game") },
                 onPractice = { learnRoute = "fix:ALL"; screen = "learn" },
+                onRewind = { rewindId = it; rewindFrom = "game"; rewindReview = false; screen = "rewind" },
             )
         }
         if (screen == "replay" || (screen == "analyze" && analyzeFrom == "replay")) {
@@ -215,6 +216,7 @@ fun App() {
                 onExit = { peopleRoute = "hub"; screen = "people" },
                 onOpen = ::openGame,
                 onAnalyze = { fen -> analyze(AnalyzeStart.POSITION, fen, "friend") },
+                onReview = { rewindId = it; rewindFrom = "friend"; rewindReview = false; screen = "rewind" },
             )
         }
         if (screen == "hall") {

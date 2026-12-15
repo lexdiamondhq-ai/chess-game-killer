@@ -3,6 +3,8 @@ package com.chessgamekiller.app.games
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -290,7 +292,8 @@ fun RewindScreen(
     }
     val position = remember(shownFen) { Position.fromFen(shownFen) ?: Position.start() }
 
-    Column(Modifier.fillMaxSize().testTag("rewind")) {
+    // Solid and touch-tight: the finished game may sit underneath (Review game on its scoreboard).
+    Column(Modifier.fillMaxSize().background(Palette.night).pointerInput(Unit) { detectTapGestures { } }.testTag("rewind")) {
         // Header: back, where you are, and a rematch.
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { back() }, modifier = Modifier.testTag("rewind-back")) {
@@ -680,7 +683,7 @@ private fun SecondChance(game: SavedGame, moment: SavedMoment, onClose: () -> Un
             }
         }).also { it.begin() }
     }
-    Column(Modifier.fillMaxSize().testTag("chance")) {
+    Column(Modifier.fillMaxSize().background(Palette.night).pointerInput(Unit) { detectTapGestures { } }.testTag("chance")) {
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("SECOND CHANCE", style = Type.small.copy(fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp))

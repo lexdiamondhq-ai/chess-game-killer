@@ -88,7 +88,11 @@ import kotlinx.coroutines.launch
  * offer, resign, chat and a rematch. Fair play as on the iPhone: no hints or analysis until it's over.
  */
 @Composable
-fun FriendGameScreen(code: String, onExit: () -> Unit, onOpen: (String) -> Unit, onAnalyze: (String) -> Unit) {
+fun FriendGameScreen(
+    code: String, onExit: () -> Unit, onOpen: (String) -> Unit, onAnalyze: (String) -> Unit,
+    /** Review game, once it is over: opens the kept game in Rewind, by its id. */
+    onReview: ((String) -> Unit)? = null,
+) {
     val context = LocalContext.current
     val sounds = remember { Sounds(context) }
     val scope = rememberCoroutineScope()
@@ -336,6 +340,12 @@ fun FriendGameScreen(code: String, onExit: () -> Unit, onOpen: (String) -> Unit,
 
             // The foot of the screen stays put: the end of the game, or the glass bar.
             if (s != null && s.over) {
+                // The finished game goes to Your games at once, with no grades; Leo reads your side of it while this screen is open.
+                var keptId by remember(code) { mutableStateOf<String?>(null) }
+                LaunchedEffect(code, s.moves.size) {
+                    keptId = com.chessgamekiller.app.games.PeopleGames.keep(context, s, seat)?.id
+                    if (keptId != null) com.chessgamekiller.app.games.QuietGrader.run(com.chessgamekiller.app.engine.Engines.get(context))
+                }
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val asked = s.rematchBy
                     GoldButton(
@@ -348,6 +358,10 @@ fun FriendGameScreen(code: String, onExit: () -> Unit, onOpen: (String) -> Unit,
                         QuietButton(if (unread > 0) "Chat ($unread)" else "Chat", enabled = s.reason != "cancelled", modifier = Modifier.weight(1f).testTag("friend-chat")) {
                             chatOpen = true; lastSeenChat = System.currentTimeMillis()
                         }
+                    }
+                    val kept = keptId
+                    if (kept != null && onReview != null) {
+                        QuietButton("Review game", modifier = Modifier.fillMaxWidth().testTag("friend-review")) { onReview(kept) }
                     }
                 }
             } else if (s != null && !s.waiting) {

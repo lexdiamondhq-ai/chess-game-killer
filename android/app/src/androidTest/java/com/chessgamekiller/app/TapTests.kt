@@ -283,14 +283,12 @@ class TapTests {
         rule.onNode(hasTestTag("end-score") and hasText("0 – 1"), useUnmergedTree = true).assertIsDisplayed()
         rule.onNodeWithTag("end-home", useUnmergedTree = true).assertIsDisplayed()
         snap("12-game-resigned")
-        // Review game steps through the moves on the same board, then comes back to the scoreboard.
+        // Review game is Rewind, as on the iPhone; back comes back to the scoreboard.
         tap("end-review")
-        waitForTag("review-prev")
-        rule.onNode(hasTestTag("review-move") and hasText("2 of 2", substring = true), useUnmergedTree = true).assertIsDisplayed()
-        tap("review-prev")
-        rule.onNode(hasTestTag("review-move") and hasText("1. d4", substring = true), useUnmergedTree = true).assertIsDisplayed()
+        waitForTag("rewind")
+        waitForTag("rewind-position")
         snap("12b-game-review")
-        press("review-done")
+        tap("rewind-back")
         waitForTag("end-sheet")
         tap("end-play-again")
         rule.onNodeWithTag("game-status").assertIsDisplayed()
@@ -341,6 +339,99 @@ class TapTests {
             snap("16b-practice-your-blunder")
         } finally {
             com.chessgamekiller.app.engine.Engines.install(real)
+        }
+    }
+
+    /**
+     * The scoreboard's other doors, with an engine that calls 1. a3 a blunder: ☆ Save keeps the game,
+     * Highlights plays Leo's short story of it, and Analyze › Your games steps through it move by move.
+     * The Chess DNA page lists it under Recent games.
+     */
+    @Test fun aFinishedGameIsSavedWatchedAndAnalyzed() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val real = com.chessgamekiller.app.engine.Engines.get(context)
+        val vault = com.chessgamekiller.app.games.Vault
+        val start = com.chessgamekiller.chess.Position.start().fen
+        com.chessgamekiller.app.engine.Engines.install(object : com.chessgamekiller.app.engine.ChessEngine {
+            override val isReal = false
+            override suspend fun analyze(fen: String, depth: Int, lines: Int, maxTimeMs: Int) = listOf(
+                if (fen == start) com.chessgamekiller.app.engine.EngineLine(listOf("e2e4", "e7e5"), com.chessgamekiller.app.engine.Eval(cp = 30), 12)
+                else com.chessgamekiller.app.engine.EngineLine(listOf("e7e5"), com.chessgamekiller.app.engine.Eval(cp = 400), 12),
+            )
+            override suspend fun chooseMove(fen: String, skill: Int, depth: Int?, thinkTimeMs: Int): String? = "e7e5"
+        })
+        try {
+            vault.pose(emptyList())
+            press("play-apprentice")
+            face()
+            Thread.sleep(600)
+            tap("square-a2"); tap("square-a3")
+            waitForText("Blunder", 15_000)
+            rule.waitUntil(15_000) {
+                rule.onAllNodes(hasTestTag("game-status") and hasText("Your move")).fetchSemanticsNodes().isNotEmpty()
+            }
+            tap("game-more")
+            tap("resign")
+            tap("resign-confirm")
+            waitForTag("end-sheet")
+
+            // ☆ Save keeps the game for good.
+            waitForTag("end-save")
+            tap("end-save")
+            waitForText("★ Saved")
+            val id = vault.games.first().id
+            check(vault.isStarred(id)) { "the game was not saved for analysis" }
+
+            // Highlights: the reel plays by itself. The clock is held to look at the blunder as it lands.
+            waitForTag("end-highlights")
+            snap("85-scoreboard-save-highlights")
+            rule.mainClock.autoAdvance = false
+            tap("end-highlights")
+            rule.mainClock.advanceTimeBy(6_600)
+            waitForTag("reel-highlight")
+            waitForText("The one that hurt".uppercase())
+            waitForText("e4 was the move.")
+            snap("86-highlights-moment")
+            rule.mainClock.autoAdvance = true
+            waitForTag("reel-outro", 30_000)
+            waitForText("Not this time.")
+            snap("87-highlights-end")
+            tap("reel-close")
+            waitForTag("end-sheet")
+            tap("end-home")
+            waitForTag("home-title")
+
+            // Analyze › Your games: the saved game sits on top and opens on the analysis board.
+            tap("bar-analyze")
+            press("analyze-games")
+            waitForTag("analyze-games-page")
+            waitForTag("analyze-game-$id")
+            snap("88-analyze-your-games")
+            tap("analyze-game-$id")
+            waitForTag("analyze-game-move")
+            press("analyze-game-prev")
+            rule.waitForIdle()
+            snap("89-analyze-a-game")
+            tap("analyze-back")
+            waitForTag("analyze-games-page")
+            tap("learn-back")
+            waitForTag("home-title")
+
+            // The Chess DNA page lists it too, a tap from Rewind, with the way to bring games in.
+            tap("tab-learn")
+            press("door-dna")
+            waitForTag("dna-page")
+            press("recent-game-$id")
+            waitForTag("rewind")
+            tap("rewind-back")
+            waitForTag("dna-page")
+            press("dna-import")
+            waitForTag("import-page")
+            snap("90-import-games")
+        } finally {
+            rule.mainClock.autoAdvance = true
+            com.chessgamekiller.app.engine.Engines.install(real)
+            vault.pose(null, context = context)
         }
     }
 

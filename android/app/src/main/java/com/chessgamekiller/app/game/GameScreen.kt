@@ -114,7 +114,11 @@ import kotlinx.coroutines.launch
 
 /** A game against one rival: you, the board, the rival's moves from Stockfish, and Leo to talk it through. */
 @Composable
-fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: (String) -> Unit, onPractice: () -> Unit = {}) {
+fun GameScreen(
+    rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: (String) -> Unit, onPractice: () -> Unit = {},
+    /** Review game: opens the kept game in Rewind, by its id. */
+    onRewind: ((String) -> Unit)? = null,
+) {
     val context = LocalContext.current
     val engine = remember { Engines.get(context) }
     val sounds = remember { Sounds(context) }
@@ -127,6 +131,8 @@ fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: 
     var thinking by remember { mutableStateOf(false) }
     var resigned by remember { mutableStateOf(false) }
     var showEnd by remember { mutableStateOf(false) }
+    /** The highlight reel of the finished game, while it plays over the scoreboard. */
+    var reel by remember { mutableStateOf<com.chessgamekiller.app.games.GameReel?>(null) }
     var confirmResign by remember { mutableStateOf(false) }
     var leoReply by remember { mutableStateOf<LeoReply?>(null) }
     var leoBusy by remember { mutableStateOf(false) }
@@ -314,7 +320,7 @@ fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: 
         rivalJob?.cancel(); thinking = false
         stopJudging()
         firstWin = rival.name !in Progress.beaten
-        game = Game(); resigned = false; showEnd = false; leoReply = null; recorded = false
+        game = Game(); resigned = false; showEnd = false; leoReply = null; recorded = false; reel = null
         helped = false; armyHero = null; armyNews = emptyList()
         verdicts = emptyList(); review = null
         savedId = java.util.UUID.randomUUID().toString()
@@ -670,6 +676,9 @@ fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: 
             }
         }
         if (showEnd && over) {
+            val kept = com.chessgamekiller.app.games.Vault.game(savedId)
+            // The reel is only offered when the game has moments for one.
+            val story = kept?.let { com.chessgamekiller.app.games.GameReel.make(it) }?.takeIf { it.highlights.isNotEmpty() }
             GameEndSheet(
                 rival = rival,
                 playWhite = playWhite,
@@ -680,13 +689,16 @@ fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: 
                 news = armyNews,
                 onRematch = { newGame() },
                 onHome = { rivalJob?.cancel(); onExit() },
-                onReview = { showEnd = false; review = game.moves.size },
+                // Review game is Rewind, as on the iPhone; a game that was not kept steps through its moves here.
+                onReview = { if (kept != null && onRewind != null) onRewind(savedId) else { showEnd = false; review = game.moves.size } },
                 onPractice = { keepSlips(); onPractice() },
                 onDismiss = { showEnd = false },
                 saved = if (game.moves.isEmpty()) null else com.chessgamekiller.app.games.Vault.isStarred(savedId),
                 onSave = { toggleSaved() },
+                onHighlights = story?.let { r -> { reel = r } },
             )
         }
+        reel?.let { playing -> com.chessgamekiller.app.games.ReelScreen(playing) { reel = null } }
     }
 
     if (confirmResign) {

@@ -104,6 +104,8 @@ fun GameEndSheet(
     /** ☆ Save: whether this game is kept for Analyze › Your games, and the tap that flips it. Null: no star. */
     saved: Boolean? = null,
     onSave: () -> Unit = {},
+    /** Leo's short story of the game, when it has moments for one. */
+    onHighlights: (() -> Unit)? = null,
 ) {
     val quiet = remember { MutableInteractionSource() }
     Box(Modifier.fillMaxSize()) {
@@ -205,6 +207,7 @@ fun GameEndSheet(
                     Link(if (saved) "★ Saved" else "☆ Save", "end-save", tight, onSave)
                 }
             }
+            if (onHighlights != null) Link("▶  Highlights", "end-highlights", false, onHighlights)
         }
     }
 }
