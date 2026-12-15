@@ -293,7 +293,7 @@ internal fun HomeRibbon(actions: HomeActions, modifier: Modifier = Modifier) {
                 // The gold "?": the army's film, any time.
                 Box(
                     Modifier.size(30.dp).clip(CircleShape).border(1.dp, Palette.gold.copy(alpha = 0.8f), CircleShape)
-                        .clickable { com.chessgamekiller.app.show.Show.again(context, "army-film") }.testTag("ribbon-army-film"),
+                        .clickable { com.chessgamekiller.app.show.Show.again(context, "army-film", then = actions.army) }.testTag("ribbon-army-film"),
                     contentAlignment = Alignment.Center,
                 ) { Text("?", style = Type.button.copy(fontSize = 14.sp, color = Palette.gold)) }
             }
@@ -303,16 +303,18 @@ internal fun HomeRibbon(actions: HomeActions, modifier: Modifier = Modifier) {
 
 /**
  * "Meet your army", on Home until its film has been watched: a still of the film, one line on
- * what the army is, and Watch. The film plays over the app; afterwards Your army joins the ribbon.
+ * what the army is, and Watch. The film plays over the app and ends on Your army; afterwards Your
+ * army joins the ribbon.
  */
 @Composable
-internal fun ArmyIntroCard(modifier: Modifier = Modifier) {
+internal fun ArmyIntroCard(modifier: Modifier = Modifier, onArmy: () -> Unit = {}) {
     val context = LocalContext.current
     val shape = RoundedCornerShape(24.dp)
     Row(
         modifier.fillMaxWidth().card(padding = 0.dp, hero = true)
             .clickable {
-                com.chessgamekiller.app.show.Show.again(context, "army-film")
+                // After the film, or its Skip, you land on Your army, as on the iPhone.
+                com.chessgamekiller.app.show.Show.again(context, "army-film", then = onArmy)
                 Army.markFilmSeen()
             }
             .height(132.dp)

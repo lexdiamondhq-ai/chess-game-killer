@@ -22,18 +22,22 @@ object Show {
 
     private const val PREFS = "films"
 
+    /** Where the film leads once it is over or skipped (the army's film lands on Your army). */
+    private var after: (() -> Unit)? = null
+
     /** Plays [name] over the app unless it has played before, or the app is under test. */
     fun once(context: Context, name: String) {
         if (UnderTest.on || film != null || !Films.has(context, name)) return
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (prefs.getBoolean(name, false)) return
         prefs.edit().putBoolean(name, true).apply()
+        after = null
         film = name
     }
 
-    /** Plays [name] again, from a Watch the film button. */
-    fun again(context: Context, name: String) {
-        if (Films.has(context, name)) film = name
+    /** Plays [name] again, from a Watch the film button; [then] runs when it ends or is skipped. */
+    fun again(context: Context, name: String, then: (() -> Unit)? = null) {
+        if (Films.has(context, name)) { after = then; film = name } else then?.invoke()
     }
 
     fun seen(context: Context, name: String) =
@@ -42,7 +46,12 @@ object Show {
     fun markSeen(context: Context, name: String) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(name, true).apply()
 
-    fun close() { film = null }
+    fun close() {
+        film = null
+        val next = after
+        after = null
+        next?.invoke()
+    }
 }
 
 /** When Begin rises over each film's last frame; films without one give way at their end. */

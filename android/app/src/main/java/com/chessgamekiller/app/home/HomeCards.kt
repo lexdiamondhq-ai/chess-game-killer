@@ -257,40 +257,6 @@ fun TraitPlate(label: String, text: String, tint: Color, mark: String, modifier:
     }
 }
 
-/** For today's hero, as on the iPhone: Today's Move, its board, and one gold Play. */
-@Composable
-internal fun TodaysMoveHero(actions: HomeActions, modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    val library = remember { com.chessgamekiller.app.learn.Library.get(context) }
-    val puzzle = remember { library.dailyPuzzle() }
-    val played = com.chessgamekiller.app.learn.Training.playedDailyToday
-    Row(
-        modifier.fillMaxWidth().card(padding = 14.dp, hero = true).clickable { actions.learn("daily") }.testTag("tile-daily"),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (puzzle != null) {
-            BoardThumb(puzzle.shownFen, Modifier.size(108.dp).border(0.75.dp, Polish.edge(Edge.CARD), RoundedCornerShape(6.dp)))
-            Spacer(Modifier.width(14.dp))
-        }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text("TODAY'S MOVE", style = eyebrow)
-            Text(
-                if (played) "Played today" else (puzzle?.headline ?: "One move a day"),
-                style = Type.title.copy(fontSize = 21.sp, fontWeight = FontWeight.Normal, lineHeight = 26.sp), maxLines = 2,
-            )
-            Text(
-                when {
-                    played -> "Next one tomorrow"
-                    Progress.streak > 0 -> "Keep your ${Progress.streak}-day streak"
-                    else -> "One move a day, the same for everyone"
-                },
-                style = Type.small.copy(fontSize = 12.sp), maxLines = 1,
-            )
-            if (!played) Pill("Play", main = true, icon = "▶", modifier = Modifier.padding(top = 7.dp)) { actions.learn("daily") }
-        }
-    }
-}
-
 /**
  * The four rooms as picture doors, as on the iPhone's Rooms sheet: New game (the rivals' hall),
  * the Trophy Hall, Famous Games and the Dungeon. Each is an arch with what is inside and its name

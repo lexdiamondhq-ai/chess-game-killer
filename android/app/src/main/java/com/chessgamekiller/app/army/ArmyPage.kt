@@ -53,11 +53,10 @@ import com.chessgamekiller.app.ui.polishedEdge
 val ArmySlot.tag: String get() = "army-" + title.lowercase().replace(' ', '-')
 
 /** What stands under a piece that has no name yet: "e-Pawn", "Knight". */
-private val ArmySlot.shortTitle: String get() = if (isPawn) title else title.substringAfter(' ')
 
 /** Three dots: one lit for each rank earned past Recruit. */
 @Composable
-private fun RankDots(rank: ArmyRank, modifier: Modifier = Modifier) {
+internal fun RankDots(rank: ArmyRank, modifier: Modifier = Modifier) {
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         repeat(3) { i ->
             val on = i < rank.ordinal
@@ -65,30 +64,6 @@ private fun RankDots(rank: ArmyRank, modifier: Modifier = Modifier) {
                 Modifier.size(5.dp).clip(CircleShape).background(if (on) Palette.gold else Palette.ink.copy(alpha = 0.16f)),
             )
         }
-    }
-}
-
-@Composable
-private fun PieceCell(slot: ArmySlot, modifier: Modifier = Modifier, onOpen: () -> Unit) {
-    val record = Army.record(slot)
-    val shape = RoundedCornerShape(16.dp)
-    Column(
-        modifier.clip(shape).background(Palette.ink.copy(alpha = 0.045f)).polishedEdge(shape, Edge.GLASS)
-            .clickable(onClick = onOpen).padding(vertical = 10.dp, horizontal = 4.dp).testTag(slot.tag),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        PieceArt(slot.piece(true), Modifier.size(46.dp))
-        Text(
-            record.name ?: slot.shortTitle,
-            style = Type.small.copy(
-                fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                // A Legend's name is written in gold.
-                color = if (record.rank == ArmyRank.LEGEND) Palette.gold else if (record.name != null) Palette.ink else Palette.inkSoft,
-            ),
-            maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 4.dp),
-        )
-        RankDots(record.rank, Modifier.padding(top = 5.dp))
     }
 }
 
@@ -113,6 +88,8 @@ fun ArmyPage(onDone: () -> Unit) {
     var retiring by remember { mutableStateOf(false) }
     var openName by rememberSaveable { mutableStateOf<String?>(null) }
     var renaming by remember { mutableStateOf<String?>(null) }
+    /** The piece tapped on the board: it shines gold and its plate shows under the board. */
+    var focused by rememberSaveable { mutableStateOf<String?>(null) }
 
     Page("Your army", "page-army", onDone = onDone, doneTag = "army-done", more = { menu = true }, moreTag = "army-more") {
         Column(Modifier.padding(horizontal = 20.dp).padding(top = 6.dp)) {
@@ -136,14 +113,20 @@ fun ArmyPage(onDone: () -> Unit) {
                 }
             }
         }
-        Column(Modifier.padding(horizontal = 16.dp).padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            val pawns = ArmySlot.entries.filter { it.isPawn }
-            val pieces = ArmySlot.entries.filter { !it.isPawn }
-            for (row in (pawns + pieces).chunked(4)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (slot in row) PieceCell(slot, Modifier.weight(1f)) { openName = slot.name }
-                }
-            }
+        // The army as it lines up for a game, on a strip of the Noir board. A tapped piece shines
+        // gold and its name shows on the plate; the plate, or a second tap, opens its story.
+        val shown = ArmyRanks.shown(focused?.let { ArmySlot.valueOf(it) }) { Army.record(it).xp }
+        Column(
+            Modifier.padding(horizontal = 16.dp).padding(top = 18.dp).fillMaxWidth().card(padding = 16.dp, radius = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            ArmyNoirBoard(focused = shown) { slot -> if (slot == shown) openName = slot.name else focused = slot.name }
+            ArmyNameplate(shown) { openName = shown.name }
+            Text(
+                "Tap any piece to meet it",
+                style = androidx.compose.ui.text.TextStyle(fontFamily = Fonts.royal, fontWeight = FontWeight.Medium, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, fontSize = 16.sp, color = Palette.inkSoft),
+            )
         }
 
         val decorated = ArmySlot.entries.filter { Army.record(it).xp > 0 }.sortedByDescending { Army.record(it).xp }.take(3)

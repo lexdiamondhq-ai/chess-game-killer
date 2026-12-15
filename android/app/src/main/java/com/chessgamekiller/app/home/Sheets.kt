@@ -3,6 +3,7 @@ package com.chessgamekiller.app.home
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -38,6 +39,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -249,7 +251,43 @@ private fun PanelRow(mark: String, title: String, detail: String, tag: String, o
 }
 
 /** One of the knight's four doors: where it sits from the knight on a 402-point-wide screen. */
-private class KnightDoor(val title: String, val tag: String, val dx: Float, val dy: Float, val open: () -> Unit, val face: @Composable () -> Unit)
+private class KnightDoor(
+    val title: String, val tag: String, val dx: Float, val dy: Float, val open: () -> Unit,
+    /** Something behind this door is waiting for you today: a small gold dot glows on its coin. */
+    val waiting: Boolean = false,
+    val face: @Composable () -> Unit,
+)
+
+/**
+ * The glowing dot on a door with something waiting (the iPhone's HomeKnightDoorDot): Today's Move
+ * until it has been played. Home has no For today card any more, so this is what calls you to it.
+ */
+@Composable
+private fun KnightDoorDot(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val still = remember { com.chessgamekiller.app.show.reducedMotion(context) || com.chessgamekiller.app.show.UnderTest.on }
+    val lit = if (still) 1f else {
+        val pulse = androidx.compose.animation.core.rememberInfiniteTransition(label = "door-dot")
+        pulse.animateFloat(
+            0f, 1f,
+            androidx.compose.animation.core.infiniteRepeatable(
+                androidx.compose.animation.core.tween(1600, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                androidx.compose.animation.core.RepeatMode.Reverse,
+            ),
+            label = "door-dot-glow",
+        ).value
+    }
+    Box(
+        modifier
+            .size(13.dp)
+            .graphicsLayer { val s = 0.94f + 0.12f * lit; scaleX = s; scaleY = s }
+            .shadow((4f + 3f * lit).dp, CircleShape, ambientColor = Color(0xFFF0CF80), spotColor = Color(0xFFF0CF80))
+            .clip(CircleShape)
+            .background(Brush.radialGradient(listOf(Color(0xFFFFF8DC), Color(0xFFF0CF80))))
+            .border(2.dp, Color(0xFF140D06), CircleShape)
+            .testTag("knight-dot"),
+    )
+}
 
 /**
  * What the gold Play knight offers, as on the iPhone (HomeKnightBranchMenu): four round gold
@@ -263,7 +301,7 @@ internal fun KnightMenu(actions: HomeActions, onClose: () -> Unit) {
     val ink = Color(0xFF2A1C08)
     val doors = listOf(
         KnightDoor("Training", "knight-training", -254f, -82f, { actions.learn("today") }) { TabIcon(TabKind.LEARN, ink, Modifier.size(26.dp)) },
-        KnightDoor("Today's Move", "knight-daily", -208f, -199f, { actions.learn("daily") }) { Text("♟", style = Type.title.copy(fontSize = 24.sp, color = ink)) },
+        KnightDoor("Today's Move", "knight-daily", -208f, -199f, { actions.learn("daily") }, waiting = !com.chessgamekiller.app.learn.Training.playedDailyToday) { Text("♟", style = Type.title.copy(fontSize = 24.sp, color = ink)) },
         KnightDoor("Puzzles", "knight-puzzles", -118f, -279f, { actions.learn("puzzles") }) { ScanGlyph(ink, Modifier.size(24.dp, 23.dp)) },
         KnightDoor("A friend", "knight-friend", -10f, -309f, { actions.people("hub") }) { KnightGlyph(Modifier.size(21.dp, 26.dp)) },
     )
@@ -302,14 +340,17 @@ internal fun KnightMenu(actions: HomeActions, onClose: () -> Unit) {
                     .testTag(door.tag),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Box(
-                    Modifier.size(coin)
-                        .shadow(14.dp, CircleShape, ambientColor = gold, spotColor = Color(0xFFA66F25))
-                        .clip(CircleShape)
-                        .background(Brush.radialGradient(0f to Color(0xFFFFF1CC), 0.45f to gold, 1f to Color(0xFFA66F25), center = Offset(58f, 48f), radius = 200f))
-                        .border(1.dp, Color.White.copy(alpha = 0.4f), CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) { door.face() }
+                Box {
+                    Box(
+                        Modifier.size(coin)
+                            .shadow(14.dp, CircleShape, ambientColor = gold, spotColor = Color(0xFFA66F25))
+                            .clip(CircleShape)
+                            .background(Brush.radialGradient(0f to Color(0xFFFFF1CC), 0.45f to gold, 1f to Color(0xFFA66F25), center = Offset(58f, 48f), radius = 200f))
+                            .border(1.dp, Color.White.copy(alpha = 0.4f), CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) { door.face() }
+                    if (door.waiting) KnightDoorDot(Modifier.align(Alignment.TopEnd).offset(x = 1.dp, y = (-1).dp))
+                }
                 Text(
                     door.title,
                     style = Type.small.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White),

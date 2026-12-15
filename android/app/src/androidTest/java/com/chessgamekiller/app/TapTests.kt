@@ -99,6 +99,8 @@ class TapTests {
         rule.onNodeWithTag("home-dna").performScrollTo()
         snap("01b-home-dna")
         rule.onNodeWithTag("game-of-the-day").performScrollTo()
+        // Home has no For today box, as on the iPhone: Today's Move is on the knight's vine.
+        check(rule.onAllNodesWithTag("tile-daily", useUnmergedTree = true).fetchSemanticsNodes().isEmpty()) { "The For today card is still on Home" }
         snap("02-home-for-today")
         // Rooms rises as a sheet of four doors with Your army under them.
         tap("tab-rooms")
@@ -242,6 +244,10 @@ class TapTests {
         for (door in listOf("knight-training", "knight-daily", "knight-puzzles", "knight-friend")) {
             rule.onNodeWithTag(door, useUnmergedTree = true).assertIsDisplayed()
         }
+        // A gold dot glows on Today's Move until it has been played.
+        val dots = rule.onAllNodesWithTag("knight-dot", useUnmergedTree = true).fetchSemanticsNodes().size
+        val played = com.chessgamekiller.app.learn.Training.playedDailyToday
+        check(dots == (if (played) 0 else 1)) { "Today's Move played: $played, but $dots dots on the vine" }
         Thread.sleep(300)
         snap("09-knight-menu")
         tap("knight-daily")
@@ -667,6 +673,96 @@ class TapTests {
         rule.onNodeWithTag("resign-confirm").assertIsDisplayed()
     }
 
+    /** The opening, Slow Motion Gold, held still at two moments: the knight in the words, and settled. */
+    @Test fun theOpeningInGoldDust() {
+        val still = com.chessgamekiller.app.show.OpeningStill
+        try {
+            for ((seconds, picture) in listOf(1.3f to "99k-opening-through-the-words", 3.1f to "99l-opening-settled")) {
+                rule.runOnUiThread { still.drawn = false; still.at = seconds }
+                waitForTag("opening")
+                rule.waitUntil(20_000) { still.drawn }
+                snap(picture)
+                rule.runOnUiThread { still.at = null }
+                rule.waitUntil(8000) { rule.onAllNodesWithTag("opening", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() }
+            }
+        } finally {
+            rule.runOnUiThread { still.at = null }
+        }
+        rule.onNodeWithTag("home-title").assertIsDisplayed()
+    }
+
+    /** Into a room of the castle through its doors, and into the rivals' hall behind the kintsugi knight. */
+    @Test fun theDoorsAndTheKnightBetweenScreens() {
+        com.chessgamekiller.app.show.Curtain.rehearsal = true
+        fun gone(tag: String) = rule.waitUntil(8000) { rule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isEmpty() }
+        try {
+            tap("tab-rooms")
+            waitForTag("page-rooms")
+            // The clock is held to look at the doors once they have shut.
+            rule.mainClock.autoAdvance = false
+            press("door-trophy-hall")
+            rule.mainClock.advanceTimeBy(390)
+            waitForTag("castle-doors")
+            snap("99i-castle-doors")
+            rule.mainClock.autoAdvance = true
+            waitForTag("trophy-hall")
+            gone("castle-doors")
+            tap("trophy-close")
+
+            tap("tab-rooms")
+            waitForTag("page-rooms")
+            rule.mainClock.autoAdvance = false
+            press("door-new-game")
+            rule.mainClock.advanceTimeBy(300)
+            waitForTag("kintsugi-knight")
+            snap("99j-kintsugi-knight")
+            rule.mainClock.autoAdvance = true
+            waitForTag("rivals-hall")
+            gone("kintsugi-knight")
+        } finally {
+            rule.mainClock.autoAdvance = true
+            com.chessgamekiller.app.show.Curtain.rehearsal = false
+        }
+    }
+
+    /** Every checkmate ends by torchlight, then the summary opens: on the 3D board. */
+    @Test fun checkmateEndsByTorchlight() = torchlight(tilted = true, picture = "99f-torchlight-3d", summary = "99g-torchlight-summary")
+
+    /** And on the flat board, which also closes in on the king. */
+    @Test fun checkmateEndsByTorchlightOnTheFlatBoard() = torchlight(tilted = false, picture = "99h-torchlight-flat", summary = null)
+
+    private fun torchlight(tilted: Boolean, picture: String, summary: String?) {
+        val was = Progress.tilted
+        val games = Progress.games
+        // The game starts one move from mate: 1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6, and Qxf7 is mate.
+        com.chessgamekiller.app.game.GameRehearsal.opening = listOf("e2e4", "e7e5", "d1h5", "b8c6", "f1c4", "g8f6")
+        try {
+            rule.runOnUiThread { Progress.chooseTilted(tilted) }
+            press("play-apprentice")
+            face()
+            rule.onNodeWithTag("board").assertIsDisplayed()
+            tap("square-h5")
+            // The clock is held to look at the torch before the summary opens.
+            rule.mainClock.autoAdvance = false
+            tap("square-f7")
+            rule.mainClock.advanceTimeBy(1_900)
+            waitForTag("torch-finale")
+            waitForText("CHECKMATE")
+            waitForText("The king has fallen.")
+            check(rule.onAllNodesWithTag("end-sheet", useUnmergedTree = true).fetchSemanticsNodes().isEmpty()) { "The summary opened before the torchlight was over" }
+            snap(picture)
+            rule.mainClock.autoAdvance = true
+            waitForTag("end-sheet", 15_000)
+            rule.onNode(hasTestTag("end-line") and hasText("You win", substring = true), useUnmergedTree = true).assertExists()
+            check(Progress.games == games) { "A rehearsed game was counted" }
+            if (summary != null) snap(summary)
+        } finally {
+            rule.mainClock.autoAdvance = true
+            com.chessgamekiller.app.game.GameRehearsal.opening = null
+            rule.runOnUiThread { Progress.chooseTilted(was) }
+        }
+    }
+
     /** A piece can be picked up and carried to its square, on the 3D board and on the flat one. */
     @Test fun piecesCanBeCarried() {
         press("play-apprentice")
@@ -803,7 +899,7 @@ class TapTests {
         }
     }
 
-    /** Your army from Rooms: sixteen pieces four to a row, a piece's own record, and the menu. */
+    /** Your army from Rooms: sixteen pieces on a strip of the Noir board, the gold name plate, a piece's own record, and the menu. */
     @Test fun yourArmyPageShowsEveryPiece() {
         val was = com.chessgamekiller.app.army.Army.records
         val seen = com.chessgamekiller.app.army.Army.filmSeen
@@ -821,8 +917,24 @@ class TapTests {
             waitForTag("army-quest")
             waitForTag("army-a-pawn")
             waitForTag("army-kingside-rook")
+            // The army stands on a strip of the Noir board; the most decorated piece shines first,
+            // with its name on the gold plate under the board.
+            waitForTag("army-board")
+            rule.onNode(hasTestTag("army-nameplate-name") and hasText("VESPER"), useUnmergedTree = true).assertExists()
+            rule.onNode(hasTestTag("army-nameplate-line") and hasText("Elite · Queen · 9 wins"), useUnmergedTree = true).assertExists()
             Thread.sleep(400)
             snap("73-army")
+            // One tap on another piece shows its plate, and the plate opens its story.
+            press("army-kingside-knight")
+            rule.onNode(hasTestTag("army-nameplate-name") and hasText("TALON"), useUnmergedTree = true).assertExists()
+            check(rule.onAllNodesWithTag("army-piece-name", useUnmergedTree = true).fetchSemanticsNodes().isEmpty()) { "One tap opened the story; it should only pick the piece" }
+            press("army-nameplate")
+            waitForTag("army-piece-name")
+            rule.onNode(hasTestTag("army-piece-name") and hasText("Talon"), useUnmergedTree = true).assertExists()
+            tap("army-piece-done")
+            // A tap picks the Queen, a second tap on her opens her story.
+            press("army-queen")
+            rule.onNode(hasTestTag("army-nameplate-name") and hasText("VESPER"), useUnmergedTree = true).assertExists()
             press("army-queen")
             waitForTag("army-piece-name")
             rule.onNode(hasTestTag("army-piece-name") and hasText("Vesper"), useUnmergedTree = true).assertExists()
@@ -962,6 +1074,13 @@ class TapTests {
                 com.chessgamekiller.app.games.DeepReviews.start(InstrumentationRegistry.getInstrumentation().targetContext)
             }
         }
+    }
+
+    /** Today's Move is on the knight's vine; Home has no card for it. */
+    private fun openTodaysMove() {
+        tap("bar-play")
+        waitForTag("knight-menu")
+        tap("knight-daily")
     }
 
     /**
@@ -1265,7 +1384,7 @@ class TapTests {
     }
 
     @Test fun todaysMoveVineAndChessDna() {
-        press("tile-daily")
+        openTodaysMove()
         waitForTag("daily")
         Thread.sleep(800)
         snap("27-todays-move")
@@ -1284,7 +1403,7 @@ class TapTests {
 
     /** Today's Move has a calendar of past Moves: a month of marks, and any past day played again for practice. */
     @Test fun pastMovesOnTheCalendar() {
-        press("tile-daily")
+        openTodaysMove()
         waitForTag("daily")
         press("daily-calendar")
         waitForTag("daily-calendar-page")

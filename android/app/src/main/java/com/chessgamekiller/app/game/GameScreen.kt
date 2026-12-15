@@ -126,11 +126,14 @@ fun GameScreen(
     DisposableEffect(Unit) { onDispose { leo.close() } }
     val scope = rememberCoroutineScope()
 
-    var game by remember { mutableStateOf(Game()) }
+    var game by remember { mutableStateOf(GameRehearsal.game()) }
     var version by remember { mutableIntStateOf(0) }
     var thinking by remember { mutableStateOf(false) }
     var resigned by remember { mutableStateOf(false) }
     var showEnd by remember { mutableStateOf(false) }
+    /** A checkmate's ending by torchlight; the summary opens when it is over. */
+    var finale by remember { mutableStateOf<TorchFinale?>(null) }
+    var finaleDone by remember { mutableStateOf(false) }
     /** The highlight reel of the finished game, while it plays over the scoreboard. */
     var reel by remember { mutableStateOf<com.chessgamekiller.app.games.GameReel?>(null) }
     var confirmResign by remember { mutableStateOf(false) }
@@ -226,7 +229,7 @@ fun GameScreen(
     /** The finished game goes to Your games with every graded move, so it can be rewound. Late grades are kept as they land. */
     fun keepGame(unfinished: Boolean = false) {
         val ended = game.isOver || resigned
-        if ((!ended && !unfinished) || game.moves.isEmpty()) return
+        if ((!ended && !unfinished) || game.moves.isEmpty() || GameRehearsal.on) return
         val won = if (resigned) false else game.whiteWon?.let { it == playWhite }
         com.chessgamekiller.app.games.Vault.record(
             com.chessgamekiller.app.games.SavedGame.build(
@@ -252,9 +255,17 @@ fun GameScreen(
     fun finished() {
         if (game.isOver) {
             val won = game.whiteWon?.let { it == playWhite }
-            sounds.playEnd(won)
-            showEnd = true
-            if (!recorded) {
+            val torch = TorchFinale.of(game.position, game.status, playWhite)
+            if (torch != null) {
+                // Every checkmate: the dark, the torch on the fallen king and a war horn first.
+                finale = torch; finaleDone = false
+                sounds.playHorn()
+            } else {
+                sounds.playEnd(won)
+                showEnd = true
+            }
+            // A rehearsed game (the tap tests' one move from mate) counts for nothing.
+            if (!recorded && !GameRehearsal.on) {
                 recorded = true
                 val score = when (won) { true -> 1.0; false -> 0.0; null -> 0.5 }
                 Progress.record(rival, score)
@@ -310,6 +321,7 @@ fun GameScreen(
         if (game.moves.isEmpty()) return
         helped = true
         undos++
+        finale = null; finaleDone = false
         stopJudging()
         game.undo()
         if (game.position.whiteToMove != playWhite && game.moves.isNotEmpty()) game.undo()
@@ -324,6 +336,7 @@ fun GameScreen(
         stopJudging()
         firstWin = rival.name !in Progress.beaten
         game = Game(); resigned = false; showEnd = false; leoReply = null; recorded = false; reel = null
+        finale = null; finaleDone = false
         helped = false; armyHero = null; armyNews = emptyList()
         verdicts = emptyList(); review = null
         savedId = java.util.UUID.randomUUID().toString()
@@ -332,7 +345,9 @@ fun GameScreen(
         if (!playWhite) rivalMove() else lookAhead()
     }
 
-    LaunchedEffect(Unit) { if (!playWhite) rivalMove() else lookAhead() }
+    LaunchedEffect(Unit) { if (game.position.whiteToMove != playWhite) rivalMove() else lookAhead() }
+    // The torchlight stays behind the summary, and goes with it.
+    LaunchedEffect(showEnd) { if (!showEnd && finaleDone) { finale = null; finaleDone = false } }
     // The board steps back for three seconds, then returns to the game.
     LaunchedEffect(peek) {
         val shown = peek ?: return@LaunchedEffect
@@ -487,23 +502,35 @@ fun GameScreen(
                 val peeked = peek?.let { v -> Position.fromFen(v.fenBefore)?.let { it to v } }
                 val shownPly = review?.coerceIn(0, game.moves.size)
                 val boardPosition = peeked?.first ?: shownPly?.let { if (it == 0) game.start else game.moves[it - 1].after } ?: position
-                com.chessgamekiller.app.ui.GameBoard(
-                    position = boardPosition,
+                TorchStage(
+                    finale = finale,
                     flipped = flipped,
-                    lastMove = when {
-                        peeked != null -> null
-                        shownPly != null -> game.moves.getOrNull(shownPly - 1)?.move
-                        else -> game.lastMove
+                    onDone = {
+                        if (!finaleDone) {
+                            finaleDone = true
+                            sounds.playEnd(game.whiteWon?.let { it == playWhite })
+                            showEnd = true
+                        }
                     },
-                    arrows = when {
-                        peeked != null -> listOfNotNull(peeked.second.bestUci?.let { Move.fromUci(it) }?.let { com.chessgamekiller.app.ui.BoardArrow(it.from, it.to, com.chessgamekiller.app.ui.BoardArrow.Tone.BEST) })
-                        shownPly != null -> emptyList()
-                        else -> leoReply?.arrows ?: emptyList()
-                    },
-                    highlights = if (peeked != null || shownPly != null) emptySet() else leoReply?.squares ?: hinted?.let { setOf(it.from, it.to) } ?: emptySet(),
-                    interactive = playerToMove && !thinking && !over && peeked == null,
-                    onMove = ::play,
-                )
+                ) {
+                    com.chessgamekiller.app.ui.GameBoard(
+                        position = boardPosition,
+                        flipped = flipped,
+                        lastMove = when {
+                            peeked != null -> null
+                            shownPly != null -> game.moves.getOrNull(shownPly - 1)?.move
+                            else -> game.lastMove
+                        },
+                        arrows = when {
+                            peeked != null -> listOfNotNull(peeked.second.bestUci?.let { Move.fromUci(it) }?.let { com.chessgamekiller.app.ui.BoardArrow(it.from, it.to, com.chessgamekiller.app.ui.BoardArrow.Tone.BEST) })
+                            shownPly != null -> emptyList()
+                            else -> leoReply?.arrows ?: emptyList()
+                        },
+                        highlights = if (peeked != null || shownPly != null) emptySet() else leoReply?.squares ?: hinted?.let { setOf(it.from, it.to) } ?: emptySet(),
+                        interactive = playerToMove && !thinking && !over && peeked == null,
+                        onMove = ::play,
+                    )
+                }
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(44.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -777,6 +804,14 @@ private fun VerdictLine(verdict: Verdict, peeking: Boolean, onPeek: () -> Unit) 
             Icon(Icons.Filled.Visibility, contentDescription = null, tint = if (peeking) Palette.gold else Palette.inkFaint, modifier = Modifier.size(14.dp))
         }
     }
+}
+
+/** Tap tests start a game some moves in: one move from mate, for the torchlight ending. */
+object GameRehearsal {
+    var opening: List<String>? = null
+    val on: Boolean get() = opening != null
+
+    fun game(): Game = Game().also { g -> opening?.forEach { g.playUci(it) } }
 }
 
 fun statusText(status: GameStatus, resigned: Boolean, playWhite: Boolean, whiteWon: Boolean?): String = when {
