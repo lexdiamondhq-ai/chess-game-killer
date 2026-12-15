@@ -27,7 +27,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -139,16 +142,44 @@ fun SettingsPage(onDone: () -> Unit) {
         Choices(listOf("3D", "Flat"), if (Progress.tilted) 0 else 1, "board") { Progress.chooseTilted(it == 0) }
         Column(Modifier.padding(horizontal = 16.dp).padding(top = 10.dp).fillMaxWidth().card(padding = 4.dp)) {
             Toggle("Confirm moves", "Asks before your move is sent, in games against people. Not in Blitz or Bullet.", Progress.confirmMoves, "toggle-confirm") { Progress.chooseConfirmMoves(it) }
+            Box(Modifier.padding(horizontal = 14.dp).fillMaxWidth().height(0.7.dp).background(Palette.line))
+            Toggle("Coordinates", "The letters and numbers along the flat board's edge. Off hides them.", Progress.coordinatesOn, "toggle-coordinates") { Progress.chooseCoordinates(it) }
         }
         SectionTitle("Pieces", note = Progress.pieceSet.title)
         PieceSets()
-        SectionTitle("Sound")
+        SectionTitle("Coach")
+        Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().card(padding = 4.dp)) {
+            Toggle("Move hints", "Leo's picks are ready each time you open the coach. Off for a fair game: they wait until you ask.", Progress.moveHints, "toggle-hints") { Progress.chooseMoveHints(it) }
+            Box(Modifier.padding(horizontal = 14.dp).fillMaxWidth().height(0.7.dp).background(Palette.line))
+            Toggle("Runner-up in the coach", "The coach lists a second choice too.", Progress.runnerUp, "toggle-runner-up") { Progress.chooseRunnerUp(it) }
+            Box(Modifier.padding(horizontal = 14.dp).fillMaxWidth().height(0.7.dp).background(Palette.line))
+            Toggle("Move grades", "Rates each move you play, from Best to Blunder.", Progress.moveGrades, "toggle-grades") { Progress.chooseMoveGrades(it) }
+            Box(Modifier.padding(horizontal = 14.dp).fillMaxWidth().height(0.7.dp).background(Palette.line))
+            Toggle("Coach's voice", "Leo reads lessons and answers aloud. The words always show.", Progress.coachVoice, "toggle-voice") { Progress.chooseCoachVoice(it) }
+        }
+        run {
+            // Game review: how deep Leo looks in Rewind. The same choice as the switch there.
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val levels = com.chessgamekiller.app.games.ReviewLevel.entries
+            var level by remember { mutableStateOf(com.chessgamekiller.app.games.RewindSettings.level(context)) }
+            SectionTitle("Game review")
+            Choices(levels.map { it.title }, levels.indexOf(level), "review") {
+                level = levels[it]
+                com.chessgamekiller.app.games.RewindSettings.keep(context, level)
+            }
+            Text(level.blurb, style = Type.small.copy(fontSize = 12.sp), modifier = Modifier.padding(horizontal = 20.dp).padding(top = 8.dp).testTag("review-blurb"))
+        }
+        SectionTitle("Sound and feel")
         Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().card(padding = 4.dp)) {
             Toggle("Board sounds", "Wooden pieces on every move", Progress.soundsOn, "toggle-sounds") { Progress.chooseSounds(it) }
             Box(Modifier.padding(horizontal = 14.dp).fillMaxWidth().height(0.7.dp).background(Palette.line))
             Toggle("Home music", "\"The Long Winter\" on Today", Progress.musicOn, "toggle-music") { Progress.chooseMusic(it) }
             Box(Modifier.padding(horizontal = 14.dp).fillMaxWidth().height(0.7.dp).background(Palette.line))
             Toggle("Rival themes", "Each rival's music under the game", Progress.themesOn, "toggle-themes") { Progress.chooseThemes(it) }
+            Box(Modifier.padding(horizontal = 14.dp).fillMaxWidth().height(0.7.dp).background(Palette.line))
+            Toggle("Haptics", "A light tap as each move lands and on the coach", Progress.hapticsOn, "toggle-haptics") { Progress.chooseHaptics(it) }
+            Box(Modifier.padding(horizontal = 14.dp).fillMaxWidth().height(0.7.dp).background(Palette.line))
+            Toggle("Rival banter", "Rivals talk to you during the game.", Progress.banterOn, "toggle-banter") { Progress.chooseBanter(it) }
         }
         SectionTitle("Premium")
         run {

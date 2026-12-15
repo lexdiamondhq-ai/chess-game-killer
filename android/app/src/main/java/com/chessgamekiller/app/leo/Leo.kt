@@ -152,7 +152,9 @@ class LeoClient(
                     "answer" -> emit(reply.copy(answer = line.optString("text")))
                     "voice" -> {
                         val audio = line.optString("audio", "")
-                        if (audio.isNotEmpty()) playMp3(audio) else reply.answer?.let { speak(it) }
+                        // Coach's voice (You > Settings): off, the answer is only shown.
+                        if (!com.chessgamekiller.app.Progress.coachVoice) Unit
+                        else if (audio.isNotEmpty()) playMp3(audio) else reply.answer?.let { speak(it) }
                     }
                     "error" -> {
                         emit(reply.copy(error = reply.error ?: "Leo lost his words. Try again."))
