@@ -27,6 +27,10 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -42,6 +46,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.chessgamekiller.app.Progress
@@ -118,6 +123,25 @@ data class TorchFinale(
         /** The words sit on the half of the board away from the king, so they never cover him. */
         fun wordsHeight(kingY: Float, height: Float): Float = height * (if (kingY < height / 2) 0.74f else 0.26f)
     }
+}
+
+/**
+ * How the night thins toward the king: clear at the middle, full night at the rim and beyond.
+ * Painted once without the graphics chip, 0 to 1, so the finale only has to stretch a picture.
+ */
+private val NightFalloff: ImageBitmap by lazy {
+    val side = 384
+    val bitmap = android.graphics.Bitmap.createBitmap(side, side, android.graphics.Bitmap.Config.ARGB_8888)
+    val night = Night.toArgb() and 0x00FFFFFF
+    fun at(alpha: Float) = ((alpha * 255).roundToInt() shl 24) or night
+    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.DITHER_FLAG)
+    paint.shader = android.graphics.RadialGradient(
+        side / 2f, side / 2f, side / 2f,
+        intArrayOf(at(0f), at(0.11f), at(0.69f), at(1f)), floatArrayOf(0f, 0.18f, 0.42f, 1f),
+        android.graphics.Shader.TileMode.CLAMP,
+    )
+    android.graphics.Canvas(bitmap).drawRect(0f, 0f, side.toFloat(), side.toFloat(), paint)
+    bitmap.asImageBitmap()
 }
 
 /** For now: the tap tests switch the finale's layers on one by one, to find the one the test phone cannot draw. */
@@ -292,15 +316,27 @@ private fun DrawScope.drawTorch(
     val pool = unit * 1.62f * breath
 
     // 1. Night falls over everything but a pool of light around the king.
-    if (TorchProbe.has(TorchProbe.NIGHT)) drawRect(
-        Brush.radialGradient(
-            0f to Night.copy(alpha = 0f),
-            0.18f to Night.copy(alpha = 0.10f * dark),
-            0.42f to Night.copy(alpha = 0.62f * dark),
-            1f to Night.copy(alpha = nightStrength * dark),
-            center = king, radius = max(pool * 3.6f, unit * 4f),
-        ),
-    )
+    // The falloff is a small picture stretched over the board, with plain night around it: a
+    // four-step gradient drawn by the graphics chip stopped the test phone dead.
+    if (TorchProbe.has(TorchProbe.NIGHT)) {
+        val reach = max(pool * 3.6f, unit * 4f)
+        val left = (king.x - reach).roundToInt(); val top = (king.y - reach).roundToInt()
+        val side = (reach * 2f).roundToInt().coerceAtLeast(1)
+        val strength = nightStrength * dark
+        drawImage(
+            NightFalloff, dstOffset = IntOffset(left, top), dstSize = IntSize(side, side),
+            alpha = strength, filterQuality = FilterQuality.Medium,
+        )
+        val night = Night.copy(alpha = strength)
+        val right = (left + side).toFloat(); val bottom = (top + side).toFloat()
+        if (left > 0) drawRect(night, Offset.Zero, Size(left.toFloat(), size.height))
+        if (right < size.width) drawRect(night, Offset(right, 0f), Size(size.width - right, size.height))
+        val from = max(0f, left.toFloat()); val to = minOf(size.width, right)
+        if (to > from) {
+            if (top > 0) drawRect(night, Offset(from, 0f), Size(to - from, top.toFloat()))
+            if (bottom < size.height) drawRect(night, Offset(from, bottom), Size(to - from, size.height - bottom))
+        }
+    }
 
     // 2. The torch: warm champagne gold on a win, crimson and amber ember light on a loss.
     if (TorchProbe.has(TorchProbe.TORCH)) drawRect(
