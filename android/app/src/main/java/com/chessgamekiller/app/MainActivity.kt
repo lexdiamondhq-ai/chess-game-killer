@@ -163,7 +163,7 @@ fun App() {
             .onFailure { e -> linkProblem = e.message }
     }
 
-    // The lava opening as the app starts (not under the tap tests, and not when coming back).
+    // The Slow Motion Gold opening as the app starts (not under the tap tests, and not when coming back).
     var opened by rememberSaveable { mutableStateOf(com.chessgamekiller.app.show.UnderTest.on) }
     val context = androidx.compose.ui.platform.LocalContext.current
 
@@ -311,13 +311,14 @@ fun App() {
                     learn = { learnRoute = it; screen = "learn" },
                     people = { peopleRoute = it; screen = "people" },
                     openGame = ::openGame,
-                    hall = { screen = "hall" },
-                    famous = { screen = "famous" },
+                    // The big jumps go through the kintsugi knight; the castle's rooms through its doors.
+                    hall = { com.chessgamekiller.app.show.Curtain.knight(hero = true) { screen = "hall" } },
+                    famous = { com.chessgamekiller.app.show.Curtain.castleDoors { screen = "famous" } },
                     rival = { rivalName = it.name; rivalFrom = "home"; screen = "rival" },
-                    trophy = { screen = "trophy" },
-                    dungeon = { screen = "dungeon" },
-                    army = { screen = "army" },
-                    games = { gamesFrom = "home"; screen = "games" },
+                    trophy = { com.chessgamekiller.app.show.Curtain.castleDoors { screen = "trophy" } },
+                    dungeon = { com.chessgamekiller.app.show.Curtain.castleDoors { screen = "dungeon" } },
+                    army = { com.chessgamekiller.app.show.Curtain.knight { screen = "army" } },
+                    games = { com.chessgamekiller.app.show.Curtain.knight { gamesFrom = "home"; screen = "games" } },
                 ),
             )
         }
@@ -333,6 +334,8 @@ fun App() {
         com.chessgamekiller.app.premium.PremiumOffer()
         // Learn's, Chess DNA's and the rooms' films, the first time; then the opening over everything.
         com.chessgamekiller.app.show.ShowFilm()
+        // The knight and the castle doors between screens, over all of them.
+        com.chessgamekiller.app.show.CurtainHost()
         if (!opened) {
             com.chessgamekiller.app.show.Opening {
                 opened = true
@@ -341,6 +344,8 @@ fun App() {
                 if (screen != "first-run") com.chessgamekiller.app.show.Show.once(context, "intro-film")
             }
         }
+        // The tap tests look at the opening held still.
+        com.chessgamekiller.app.show.OpeningStill.at?.let { com.chessgamekiller.app.show.Opening(frozenAt = it) {} }
     }
 
     linkProblem?.let { why ->

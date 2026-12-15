@@ -357,7 +357,7 @@ private fun Hairline() {
 /**
  * The page that sits over the board, in the iPhone's order: your games against people (or Play a
  * friend), Next game, the gold Training and Your army ribbon, Meet your army until its film is
- * watched, your Chess DNA in its gold frame, and For today (Today's Move, then the game of the day).
+ * watched, your Chess DNA in its gold frame, and the game of the day.
  */
 @Composable
 private fun TodaySheet(day: ClassicGame?, actions: HomeActions, modifier: Modifier = Modifier) {
@@ -378,14 +378,14 @@ private fun TodaySheet(day: ClassicGame?, actions: HomeActions, modifier: Modifi
         SectionTitle("Next game")
         RivalPager(actions)
         HomeRibbon(actions, Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp))
-        if (!com.chessgamekiller.app.army.Army.filmSeen) ArmyIntroCard(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp))
+        if (!com.chessgamekiller.app.army.Army.filmSeen) ArmyIntroCard(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), onArmy = actions.army)
         val graded = com.chessgamekiller.app.learn.Dna.graded.size
         SectionTitle("Your Chess DNA", note = if (graded > 0) "$graded ${if (graded == 1) "game" else "games"}" else null)
         DnaHomeCard(actions, Modifier.padding(horizontal = 16.dp))
-        SectionTitle("For today")
-        TodaysMoveHero(actions, Modifier.padding(horizontal = 16.dp))
+        // No For today box any more, as on the iPhone: Today's Move lives on the knight's vine,
+        // with a glowing dot on its coin until it has been played.
         if (day != null) {
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(16.dp))
             Row(
                 Modifier.padding(horizontal = 16.dp).fillMaxWidth().card(padding = 12.dp).clickable { actions.replay(day) }.testTag("game-of-the-day"),
                 verticalAlignment = Alignment.CenterVertically,

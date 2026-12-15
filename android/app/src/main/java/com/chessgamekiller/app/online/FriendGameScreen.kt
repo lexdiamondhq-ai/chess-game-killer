@@ -118,6 +118,10 @@ fun FriendGameScreen(
     var lastSeenChat by remember(code) { mutableLongStateOf(0L) }
     var tick by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
+    /** A checkmate's ending by torchlight, as against the rivals. */
+    var finale by remember { mutableStateOf<com.chessgamekiller.app.game.TorchFinale?>(null) }
+    var finaleWon by remember { mutableStateOf<Boolean?>(null) }
+
     fun take(next: GameState) {
         val before = state
         if (before != null && next.moves.size < before.moves.size && next.code == before.code) return
@@ -126,7 +130,14 @@ fun FriendGameScreen(
             next.san.lastOrNull()?.let { sounds.playMove(it) }
         }
         if (before != null && !before.over && next.over) {
-            sounds.playEnd(if (next.winner == null) null else next.winner == seat)
+            val won = if (next.winner == null) null else next.winner == seat
+            val torch = Position.fromFen(next.fen)
+                ?.takeIf { it.inCheck && it.legalMoves().isEmpty() }
+                ?.let { com.chessgamekiller.app.game.TorchFinale.of(it, com.chessgamekiller.chess.GameStatus.CHECKMATE, playWhite = seat == "white") }
+            if (torch != null) {
+                finale = torch; finaleWon = won
+                sounds.playHorn()
+            } else sounds.playEnd(won)
         }
         // The game moved on under a move still in the hand: put it back.
         if (before == null || next.moves.size != before.moves.size || next.over) held = null
@@ -294,14 +305,25 @@ fun FriendGameScreen(
 
                 Plate(s, them, tick, seat = seat)
                 Box {
-                    com.chessgamekiller.app.ui.GameBoard(
-                        position = position,
+                    com.chessgamekiller.app.game.TorchStage(
+                        finale = finale,
                         flipped = (seat == "black") != turned,
-                        lastMove = lastMove,
-                        interactive = myTurn && held == null,
-                        onMove = ::play,
                         modifier = Modifier.padding(horizontal = 6.dp),
-                    )
+                        onDone = {
+                            if (finale != null) {
+                                finale = null
+                                sounds.playEnd(finaleWon)
+                            }
+                        },
+                    ) {
+                        com.chessgamekiller.app.ui.GameBoard(
+                            position = position,
+                            flipped = (seat == "black") != turned,
+                            lastMove = lastMove,
+                            interactive = myTurn && held == null,
+                            onMove = ::play,
+                        )
+                    }
                     // A tap on the board takes the move in your hand back.
                     if (held != null) Box(Modifier.matchParentSize().clickable(remember { MutableInteractionSource() }, null) { held = null }.testTag("confirm-board"))
                 }

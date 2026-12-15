@@ -37,6 +37,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.sp
 import com.chessgamekiller.app.show.Show
 import com.chessgamekiller.app.ui.Fonts
@@ -71,7 +73,7 @@ fun Modifier.castleCard(padding: Dp = 16.dp, radius: Dp = 20.dp): Modifier {
 /**
  * One room of the castle, full screen, as on the iPhone (CastleRoom): its short film the first
  * time you walk in, then the room over its own picture, darkened toward the floor. The bar has a
- * cross, the room's name carved in gold, and Watch again for the film.
+ * cross, the room's name carved in gold, and a round play button to watch the film again.
  */
 @Composable
 fun CastleRoom(
@@ -98,19 +100,23 @@ fun CastleRoom(
                         .border(0.75.dp, Color.White.copy(alpha = 0.22f), CircleShape).clickable(onClick = onBack).testTag(closeTag),
                     contentAlignment = Alignment.Center,
                 ) { Text("✕", style = Type.button.copy(fontSize = 14.sp, color = Color.White.copy(alpha = 0.9f))) }
+                // The room's name keeps clear of both round buttons, as on the iPhone (52 either side).
                 Text(
                     title.uppercase(),
                     style = TextStyle(fontFamily = Fonts.carved, fontWeight = FontWeight.Bold, fontSize = 16.sp, letterSpacing = 4.sp, color = Castle.gold),
-                    maxLines = 1, modifier = Modifier.align(Alignment.Center),
+                    maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.align(Alignment.Center).padding(horizontal = 52.dp).testTag("$tag-title"),
                 )
-                val pill = RoundedCornerShape(50)
-                Row(
-                    Modifier.align(Alignment.CenterEnd).clip(pill).border(0.75.dp, Castle.gold.copy(alpha = 0.55f), pill)
-                        .clickable { Show.again(context, film) }.padding(horizontal = 10.dp, vertical = 7.dp).testTag("$tag-film"),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("Watch again ▶", style = Type.small.copy(fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = Castle.gold), maxLines = 1)
-                }
+                // Watch again: a round play button, the twin of the cross.
+                Box(
+                    Modifier.align(Alignment.CenterEnd).size(40.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f))
+                        .border(0.75.dp, Castle.gold.copy(alpha = 0.55f), CircleShape)
+                        .clickable(onClickLabel = "Watch again") { Show.again(context, film) }
+                        .semantics { contentDescription = "Watch again" }
+                        .testTag("$tag-film"),
+                    contentAlignment = Alignment.Center,
+                ) { Text("▶", style = Type.button.copy(fontSize = 13.sp, color = Castle.gold)) }
             }
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
                 content()

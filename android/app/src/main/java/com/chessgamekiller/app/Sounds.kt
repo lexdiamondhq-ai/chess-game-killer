@@ -24,6 +24,7 @@ class Sounds(context: Context) {
     private val check = pool.load(context, R.raw.check, 1)
     private val win = pool.load(context, R.raw.win, 1)
     private val defeat = pool.load(context, R.raw.defeat, 1)
+    private val horn = pool.load(context, R.raw.checkmate_horn, 1)
 
     fun playMove(san: String) {
         if (!Progress.soundsOn) return
@@ -34,6 +35,12 @@ class Sounds(context: Context) {
             else -> moves[take++ % moves.size]
         }
         pool.play(id, 1f, 1f, 1, 0, 1f)
+    }
+
+    /** The war horn as the mated king is left in the torchlight. */
+    fun playHorn() {
+        if (!Progress.soundsOn) return
+        pool.play(horn, 0.9f, 0.9f, 1, 0, 1f)
     }
 
     fun playEnd(won: Boolean?) {
