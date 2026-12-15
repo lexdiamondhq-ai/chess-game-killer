@@ -761,7 +761,7 @@ fun LevelCheckScreen(onFinish: (Int?) -> Unit) {
                         style = Type.body.copy(fontSize = 15.sp, color = Palette.inkSoft), textAlign = TextAlign.Center,
                     )
                     Column(Modifier.fillMaxWidth().card(padding = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        for ((glyph, line) in listOf("◷" to "Ten puzzles, about two minutes", "⇅" to "Harder after a solve, easier after a miss", "✋" to "No hints, one try each")) {
+                        for ((glyph, line) in listOf("◷" to "Ten puzzles, about two minutes", "⇅" to "Harder after a solve, easier after a miss", "✕" to "No hints, one try each")) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(glyph, fontSize = 18.sp, color = Palette.gold, modifier = Modifier.width(34.dp))
                                 Text(line, style = Type.body.copy(fontSize = 15.sp))

@@ -491,10 +491,14 @@ fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: 
         // of the screen with your line, Leo's orb, Undo and Flip. The orb opens the coach in it.
         run {
             val dockShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+            // The open coach stands on the page's own color: through bare glass the board and
+            // the move line showed between Leo's words.
+            val backing by androidx.compose.animation.core.animateFloatAsState(if (coachOpen) 1f else 0f, androidx.compose.animation.core.tween(190), label = "coach backing")
             Column(
                 Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
+                    .background(Palette.night.copy(alpha = backing), dockShape)
                     .glass(dockShape)
                     // Touches on the glass stay on the glass: nothing under the open coach moves.
                     .pointerInput(Unit) { detectTapGestures { } }
