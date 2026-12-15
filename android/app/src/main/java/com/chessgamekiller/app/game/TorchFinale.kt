@@ -200,29 +200,34 @@ fun TorchStage(
             } else Modifier,
         ) {
             board()
-            if (finale != null) {
-                TorchFinaleLayer(
-                    // Exactly the board's size: the board may sit in a scrolling column.
-                    modifier = Modifier.matchParentSize(),
-                    finale = finale,
-                    // Reduce Motion: once the dark is coming in, the finished picture stands still.
-                    seconds = if (still && seconds > 0.4f) TorchFinale.length else seconds,
-                    still = still,
-                    project = { size ->
-                        if (tilted) {
-                            val k = size.width / BoardArt.width
-                            val c = BoardArt.side(flipped).centers[finale.king]
-                            // The king's body stands above the middle of his square.
-                            Offset(c.x * k, c.y * k - size.width / 8.6f * 0.55f)
-                        } else {
-                            val s = TorchFinale.flatSpot(finale.king, flipped)
-                            Offset(s.x * size.width, s.y * size.height)
-                        }
-                    },
-                    unit = { size -> if (tilted) size.width / 8.6f else size.width / 8f },
-                    skip = { if (seconds < TorchFinale.length) { seconds = TorchFinale.length } },
-                )
-            }
+        }
+        // The finale lies over the board and does not close in with it, so the words keep their
+        // size and place. The board closes in around the king's own square, so he stays put.
+        if (finale != null) {
+            TorchFinaleLayer(
+                // Exactly the board's size: the board may sit in a scrolling column.
+                modifier = Modifier.matchParentSize(),
+                finale = finale,
+                // Reduce Motion: once the dark is coming in, the finished picture stands still.
+                seconds = if (still && seconds > 0.4f) TorchFinale.length else seconds,
+                still = still,
+                zoom = if (closing) TorchFinale.zoomAt(seconds) else 1f,
+                // The flat board ends at its frame; the 3D board's picture has air above the far rank.
+                framed = !tilted,
+                project = { size ->
+                    if (tilted) {
+                        val k = size.width / BoardArt.width
+                        val c = BoardArt.side(flipped).centers[finale.king]
+                        // The king's body stands above the middle of his square.
+                        Offset(c.x * k, c.y * k - size.width / 8.6f * 0.55f)
+                    } else {
+                        val s = TorchFinale.flatSpot(finale.king, flipped)
+                        Offset(s.x * size.width, s.y * size.height)
+                    }
+                },
+                unit = { size -> if (tilted) size.width / 8.6f else size.width / 8f },
+                skip = { if (seconds < TorchFinale.length) { seconds = TorchFinale.length } },
+            )
         }
     }
 }
@@ -234,6 +239,8 @@ private fun TorchFinaleLayer(
     finale: TorchFinale,
     seconds: Float,
     still: Boolean,
+    zoom: Float,
+    framed: Boolean,
     project: (Size) -> Offset,
     unit: (Size) -> Float,
     skip: () -> Unit,
@@ -254,8 +261,9 @@ private fun TorchFinaleLayer(
         val king = project(size)
         val u = unit(size)
 
-        Canvas(Modifier.fillMaxSize()) {
-            drawTorch(finale, seconds, still, king, u, torch, ember, emberGlow)
+        // The light is as wide as the squares it falls on, which grow as the board closes in.
+        Canvas(Modifier.fillMaxSize().then(if (framed) Modifier.clipToBounds() else Modifier)) {
+            drawTorch(finale, seconds, still, king, u * zoom, torch, ember, emberGlow)
         }
 
         // "Checkmate", as if cut into stone, and the line under it.
