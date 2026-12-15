@@ -487,9 +487,9 @@ fun CoordinatesScreen(onExit: () -> Unit, random: Random = Random.Default) {
 
 /** A board with no pieces and no labels: sixty-four squares to tap. Each is tagged "coord-e4". */
 @Composable
-private fun EmptyBoard(flipped: Boolean, flashes: Map<Int, Boolean>, enabled: Boolean, modifier: Modifier = Modifier, onTap: (Int) -> Unit) {
+internal fun EmptyBoard(flipped: Boolean, flashes: Map<Int, Boolean>, enabled: Boolean, modifier: Modifier = Modifier, tag: String = "coordinates-board", onTap: (Int) -> Unit) {
     val shape = RoundedCornerShape(6.dp)
-    Column(modifier.fillMaxWidth().aspectRatio(1f).clip(shape).border(1.dp, Palette.gold.copy(alpha = 0.45f), shape).testTag("coordinates-board")) {
+    Column(modifier.fillMaxWidth().aspectRatio(1f).clip(shape).border(1.dp, Palette.gold.copy(alpha = 0.45f), shape).testTag(tag)) {
         for (row in 0..7) {
             Row(Modifier.fillMaxWidth().weight(1f)) {
                 for (col in 0..7) {

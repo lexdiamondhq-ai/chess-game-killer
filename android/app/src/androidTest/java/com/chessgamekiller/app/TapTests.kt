@@ -25,6 +25,12 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import androidx.compose.ui.semantics.SemanticsProperties
+import com.chessgamekiller.app.learn.PuzzleLibrary
+import com.chessgamekiller.app.learn.PuzzleReviewQueue
+import com.chessgamekiller.app.learn.Puzzles
+import com.chessgamekiller.app.learn.Repertoire
+import com.chessgamekiller.app.learn.Think
 import com.chessgamekiller.app.online.Online
 import com.chessgamekiller.app.online.PlayServer
 import kotlinx.coroutines.runBlocking
@@ -661,21 +667,224 @@ class TapTests {
         rule.onNodeWithTag("lesson-say").assertIsDisplayed()
     }
 
+    /** What a tagged line of words says right now. */
+    private fun textOf(tag: String): String =
+        rule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().config[SemanticsProperties.Text].joinToString("") { it.text }
+
+    /** Two real puzzles from the pack, so a test knows the answers: a two-move fork (Qxc6+, then Qxa8+) and a mate in one (Qh4). */
+    private val twoPuzzles = "id,fen,moves,rating,themes\n" +
+        "hCcuC,r3k2r/p3qppp/2p2n2/3p1b2/Q2P4/2N1P3/PP1nBPPP/R4RK1 b kq - 1 14,d2f1 a4c6 f5d7 c6a8,951,fork middlegame\n" +
+        "Fdgpr,8/8/2q2kpp/5p2/3Q4/6P1/5KP1/8 b - - 9 64,f6g5 d4h4,1150,endgame mateIn1 queenEndgame\n"
+
+    /** Runs [body] with only those two puzzles in the app, then gives the real pack back. */
+    private fun withTwoPuzzles(reviews: PuzzleReviewQueue = PuzzleReviewQueue(), body: () -> Unit) {
+        val pack = PuzzleLibrary.parse(twoPuzzles.toByteArray())
+        rule.runOnUiThread { Puzzles.pose(pack, 1000, reviews); Think.pose() }
+        try { body() } finally { rule.runOnUiThread { Puzzles.pose(null) } }
+    }
+
+    /** Rated puzzles from the Lichess pack, then a Puzzle Rush started and ended from the same room. */
     @Test fun puzzlesPlayAndGoOn() {
         tap("tab-learn")
         press("door-puzzles")
         waitForTag("puzzles-page")
         snap("24-puzzles")
         press("puzzles-start")
-        waitForTag("drill-prompt")
+        waitForTag("puzzle-room")
+        // The pack is read once, in the background.
+        waitForTag("drill-prompt", 40_000)
         waitForEnabled("drill-show")
         snap("25-puzzle")
         press("drill-show")
-        waitForTag("drill-next", 10_000)
+        waitForTag("puzzle-next", 20_000)
+        rule.onNodeWithTag("puzzle-change", useUnmergedTree = true).assertExists()
         snap("26-puzzle-shown")
-        press("drill-next")
-        waitForTag("drill-show")
+        press("puzzle-next")
         waitForEnabled("drill-show")
+        tap("puzzle-mode-rush")
+        waitForTag("rush-card")
+        snap("26c-rush-start")
+        press("rush-start")
+        waitForTag("rush-bar")
+        waitForTag("drill-prompt")
+        Thread.sleep(700)
+        snap("26d-rush")
+        tap("rush-end")
+        waitForTag("rush-end-confirm")
+        tap("rush-end-confirm")
+        waitForTag("rush-over")
+        snap("26e-rush-over")
+        tap("puzzles-close")
+        waitForTag("puzzles-page")
+    }
+
+    /** A missed puzzle comes back in Review and is solved; then Cycles starts a set of twenty. */
+    @Test fun reviewAndCyclesPlay() {
+        withTwoPuzzles(PuzzleReviewQueue().missed("Fdgpr", Puzzles.today - 1, 0)) {
+            tap("tab-learn")
+            press("door-puzzles")
+            waitForTag("puzzles-page")
+            press("puzzles-review")
+            waitForTag("review-room")
+            waitForTag("drill-prompt")
+            waitForText("1 of 1")
+            Thread.sleep(1300) // their move plays first
+            tap("square-d4"); tap("square-h4")
+            waitForTag("review-result")
+            snap("27-review")
+            press("review-next")
+            waitForTag("review-done")
+            snap("27b-review-done")
+            press("review-finish")
+            waitForTag("puzzles-page")
+        }
+        try {
+            // Cycles needs the whole pack: it reads again now.
+            press("puzzles-cycles")
+            waitForTag("cycles-room")
+            waitForTag("cycles-start", 40_000)
+            snap("28-cycles-start")
+            press("cycles-begin")
+            waitForTag("cycles-count", 30_000)
+            waitForText("1 of 20")
+            waitForEnabled("drill-show")
+            snap("28b-cycles")
+            press("drill-show")
+            waitForTag("cycles-next", 20_000)
+            press("cycles-next")
+            waitForText("2 of 20")
+            tap("cycles-close")
+            waitForTag("puzzles-page")
+        } finally {
+            rule.runOnUiThread { Puzzles.pose(null) }
+        }
+    }
+
+    /** The Openings door: a family, a line, a first move played, and the line added to the repertoire. */
+    @Test fun openingsLearnALine() {
+        try {
+            tap("tab-learn")
+            press("door-openings")
+            waitForTag("openings-page")
+            snap("29-openings")
+            press("opening-family-italian-game")
+            waitForTag("opening-family-page")
+            snap("29b-opening-family")
+            rule.onAllNodesWithTag("opening-line", useUnmergedTree = true)[0].performClick()
+            waitForTag("opening-line-page")
+            Thread.sleep(600)
+            tap("square-e2"); tap("square-e4")
+            Thread.sleep(1000)
+            snap("29c-opening-line")
+            press("opening-add")
+            waitForText("Added")
+            press("learn-back")
+            waitForTag("opening-family-page")
+            press("learn-back")
+            waitForTag("openings-page")
+            snap("29d-openings-repertoire")
+        } finally {
+            rule.runOnUiThread { Repertoire.pose(emptyList()) }
+        }
+    }
+
+    /** The Calculation door: Coordinates takes the square asked for, Board scan shows a position, Guess the Move opens a game. */
+    @Test fun calculationRoomsPlay() {
+        tap("tab-learn")
+        press("door-calculation")
+        waitForTag("calculation-page")
+        snap("30-calculation")
+        press("calc-coordinates")
+        waitForTag("coordinates-room")
+        snap("30b-coordinates")
+        press("coordinates-start")
+        waitForTag("coordinates-target", 12_000)
+        tap("coord-${textOf("coordinates-target")}")
+        waitForText("✓ 1")
+        snap("30c-coordinates-playing")
+        tap("coordinates-close")
+        waitForTag("calculation-page")
+
+        press("calc-scan")
+        waitForTag("scan-room")
+        waitForEnabled("scan-begin", 40_000)
+        snap("30d-scan-start")
+        press("scan-begin")
+        waitForTag("scan-kind", 40_000)
+        waitForEnabled("scan-done", 12_000)
+        snap("30e-scan")
+        press("scan-done")
+        waitForTag("scan-next")
+        snap("30f-scan-shown")
+        tap("scan-close")
+        waitForTag("calculation-page")
+
+        press("calc-guess")
+        waitForTag("guess-page")
+        snap("30g-guess-games")
+        rule.onAllNodesWithTag("guess-game", useUnmergedTree = true)[0].performClick()
+        waitForTag("guess-screen")
+        Thread.sleep(600)
+        snap("30h-guess-the-move")
+        tap("guess-close")
+        waitForTag("guess-page")
+        press("learn-back")
+        waitForTag("calculation-page")
+    }
+
+    /** Find my level from Today's card, then Candidate moves and See ahead, each with a known answer. */
+    @Test fun theLevelCheckCandidatesAndSeeAhead() {
+        withTwoPuzzles {
+            tap("tab-learn")
+            press("learn-level-check")
+            waitForTag("level-intro")
+            snap("31-level-intro")
+            waitForEnabled("level-start")
+            press("level-start")
+            waitForTag("level-message")
+            Thread.sleep(1300) // their move plays first
+            tap("square-d4"); tap("square-h4")
+            waitForText("Solved.")
+            snap("31b-level-solved")
+            // The second puzzle is passed. The pack of two is then out, so the result shows.
+            waitForText("Find the best move", 10_000)
+            waitForEnabled("level-pass")
+            Thread.sleep(900)
+            snap("31c-level-puzzle")
+            press("level-pass")
+            waitForTag("level-result", 12_000)
+            snap("31d-level-result")
+            press("level-done")
+            waitForTag("learn-today")
+
+            press("door-calculation")
+            waitForTag("calculation-page")
+            press("calc-candidates")
+            waitForTag("candidates-room")
+            waitForText("Which moves deserve a closer look", 20_000)
+            tap("square-a4"); tap("square-c6")
+            waitForTag("candidate-0")
+            snap("32-candidates-list")
+            press("candidates-check")
+            waitForTag("candidates-verdict", 40_000)
+            rule.onNode(hasText("Winner on your list +2", substring = true), useUnmergedTree = true).assertExists()
+            snap("32b-candidates-verdict")
+            press("candidates-line")
+            waitForText("The winning line", 20_000)
+            snap("32c-candidates-line")
+            tap("candidates-close")
+            waitForTag("calculation-page")
+
+            press("calc-see-ahead")
+            waitForTag("ahead-room")
+            waitForTag("ahead-line", 20_000)
+            snap("33-see-ahead")
+            tap("square-c6"); tap("square-a8")
+            waitForText("Yes, Qxa8+")
+            snap("33b-see-ahead-right")
+            tap("ahead-close")
+            waitForTag("calculation-page")
+        }
     }
 
     /** Blunder Shield: two cards, the ring, a pick, Leo's word on it, and the next position. */

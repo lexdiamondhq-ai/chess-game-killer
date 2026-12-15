@@ -93,6 +93,8 @@ object Training {
     var skills by mutableStateOf<Map<String, SkillStat>>(emptyMap()); private set
     /** Day to Today's Move outcome. */
     var daily by mutableStateOf<Map<Long, Outcome>>(emptyMap()); private set
+    /** The rating the level check found, if it was taken. */
+    var placement by mutableStateOf<Int?>(null); private set
     /** Drills seen lately, so a session brings new ones. */
     private var recent: List<String> = emptyList()
 
@@ -112,7 +114,7 @@ object Training {
     fun resetForTests() {
         prefs = null
         xp = 0; rating = 600.0; attempts = 0; lessonsDone = emptyMap(); days = emptyMap(); skills = emptyMap()
-        daily = emptyMap(); recent = emptyList()
+        daily = emptyMap(); recent = emptyList(); placement = null
     }
 
     private fun read(o: JSONObject) {
@@ -134,6 +136,7 @@ object Training {
             d.keys().asSequence().mapNotNull { key -> runCatching { key.toLong() to Outcome.valueOf(d.getString(key)) }.getOrNull() }.toMap()
         } ?: emptyMap()
         recent = o.optJSONArray("recent")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList()
+        placement = if (o.has("placement")) o.optInt("placement") else null
     }
 
     private fun save() {
@@ -147,6 +150,7 @@ object Training {
         o.put("skills", JSONObject().apply { skills.forEach { (k, v) -> put(k, JSONArray(listOf(v.seen, v.clean))) } })
         o.put("daily", JSONObject().apply { daily.forEach { (k, v) -> put(k.toString(), v.name) } })
         o.put("recent", JSONArray(recent.takeLast(400)))
+        placement?.let { o.put("placement", it) }
         p.edit().putString("state", o.toString()).apply()
     }
 
@@ -163,6 +167,22 @@ object Training {
         note(xpEarned, highlight)
         save()
     }
+
+    /** Whether to offer the level check: early on, before the learner has taken it. */
+    val offersLevelCheck: Boolean get() = placement == null && days.size < 3
+
+    /**
+     * Starts the training at the level the check found, so a strong player skips the basics: the drills are
+     * pitched a little under it, and never lower than they already were.
+     */
+    fun applyLevel(placed: Int) {
+        placement = placed
+        rating = maxOf(rating, (placed - LEVEL_MARGIN).coerceIn(400.0, 2400.0))
+        save()
+    }
+
+    /** How far below the learner's level the drills start. */
+    const val LEVEL_MARGIN = 100.0
 
     /** Chance of solving a drill of [difficulty] at [rating] (Elo). */
     fun expected(rating: Double, difficulty: Double) = 1.0 / (1.0 + 10.0.pow((difficulty - rating) / 400.0))

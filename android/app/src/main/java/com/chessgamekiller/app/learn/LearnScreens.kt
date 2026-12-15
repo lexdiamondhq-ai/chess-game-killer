@@ -98,6 +98,34 @@ fun LearnHost(start: String, onExit: () -> Unit, onPlay: (Rival) -> Unit, onAskL
                 )
             } ?: LaunchedEffect(route) { pop() }
             route == "vine" -> VinePage(library, onBack = ::pop)
+            // Puzzles on the Lichess pack. The room itself counts the free fifteen a day and the one free Rush.
+            route == "puzzle-room" -> PuzzleRoom(startRush = false, library = library, onExit = ::pop)
+            route == "puzzle-rush" -> PuzzleRoom(startRush = true, library = library, onExit = ::pop)
+            route == "puzzle-review" -> PuzzleReviewScreen(library, onExit = ::pop)
+            route == "puzzle-cycles" -> PuzzleCyclesScreen(library, onExit = ::pop)
+            // Openings
+            route == "openings" -> OpeningsPage(onBack = ::pop, open = ::push)
+            route == "openings-all" -> OpeningsAllPage(onBack = ::pop, open = ::push)
+            route.startsWith("opening-family:") -> OpeningFamilyPage(route.removePrefix("opening-family:"), onBack = ::pop, open = ::push)
+            route.startsWith("opening-line:") -> OpeningLineScreen(route.removePrefix("opening-line:"), onBack = ::pop, openGame = { push("guess:$it") })
+            route == "repertoire" -> RepertoirePage(onBack = ::pop, open = ::push)
+            route == "repertoire-review" -> RepertoireReviewScreen(onExit = ::pop)
+            // Calculation
+            route == "calculation" -> CalculationPage(onBack = ::pop, open = ::push)
+            route == "candidates" -> CandidateMovesScreen(onExit = ::pop)
+            route == "see-ahead" -> SeeAheadScreen(onExit = ::pop)
+            route == "board-scan" -> BoardScanScreen(onExit = ::pop)
+            route == "coordinates" -> CoordinatesScreen(onExit = ::pop)
+            route == "guess" -> GuessGamesPage(onBack = ::pop, open = ::push)
+            route.startsWith("guess:") -> GuessTheMoveScreen(route.removePrefix("guess:"), onExit = ::pop)
+            route == "level-check" -> LevelCheckScreen { rating ->
+                // The level sets where training starts and where rated puzzles are pitched.
+                if (rating != null) {
+                    Training.applyLevel(rating)
+                    Puzzles.calibrate(rating)
+                }
+                pop()
+            }
             route == "daily" -> DailyScreen(library, onExit = ::pop)
             route == "shield" -> BlunderShieldScreen(library, onExit = ::pop)
             else -> {

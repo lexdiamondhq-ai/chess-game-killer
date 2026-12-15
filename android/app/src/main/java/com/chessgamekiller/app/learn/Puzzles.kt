@@ -244,6 +244,26 @@ class PuzzleLibrary private constructor(
         return read(nearest)
     }
 
+    /**
+     * A puzzle within [window] of [near] that [accept]s and is not one of [avoid]; null when none turns up.
+     * With [tag], only puzzles carrying that Lichess tag. A big window is sampled, a small one is read through.
+     */
+    fun pickWhere(near: Int, window: Int, avoid: Set<String>, random: Random, tag: String? = null, accept: (LichessPuzzle) -> Boolean): LichessPuzzle? {
+        val pool: IntArray? = if (tag == null) null else (byTag[tag] ?: return null)
+        val lo = firstAtLeast(near - window, pool)
+        val hi = firstAtLeast(near + window + 1, pool)
+        val span = hi - lo
+        if (span <= 0) return null
+        val from = random.nextInt(span)
+        val tries = minOf(span, 300)
+        for (k in 0 until tries) {
+            val place = if (span <= 300) lo + (from + k) % span else lo + random.nextInt(span)
+            val found = at(pool?.get(place) ?: place) ?: continue
+            if (found.id !in avoid && accept(found)) return found
+        }
+        return null
+    }
+
     /** Up to [limit] puzzles within [window] of [level], in a random order: what a Cycles set is mixed from. */
     fun sample(level: Int, window: Int, limit: Int, random: Random): List<LichessPuzzle> {
         val lo = firstAtLeast(level - window)
@@ -673,6 +693,8 @@ object Puzzles {
     var random: Random = Random.Default
 
     const val RECENT_LIMIT = 400
+    /** The puzzles played lately, for the rooms that pick their own. */
+    val recentIds: Set<String> get() = recent.toSet()
     val today: Long get() = LocalDate.now().toEpochDay()
 
     val theme: PuzzleTheme get() = PuzzleTheme.named(themeId)
