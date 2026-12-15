@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -317,10 +318,13 @@ private fun DrawScope.drawTorch(
         val left = (king.x - reach).roundToInt(); val top = (king.y - reach).roundToInt()
         val side = (reach * 2f).roundToInt().coerceAtLeast(1)
         val strength = nightStrength * dark
-        drawImage(
-            NightFalloff, dstOffset = IntOffset(left, top), dstSize = IntSize(side, side),
-            alpha = strength, filterQuality = FilterQuality.Medium,
-        )
+        // The picture is wider than the board: it stays inside the board's own frame.
+        clipRect {
+            drawImage(
+                NightFalloff, dstOffset = IntOffset(left, top), dstSize = IntSize(side, side),
+                alpha = strength, filterQuality = FilterQuality.Medium,
+            )
+        }
         val night = Night.copy(alpha = strength)
         val right = (left + side).toFloat(); val bottom = (top + side).toFloat()
         if (left > 0) drawRect(night, Offset.Zero, Size(left.toFloat(), size.height))
