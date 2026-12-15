@@ -222,3 +222,43 @@ private fun GameCard(game: SavedGame, onOpen: () -> Unit, onDelete: () -> Unit) 
         }
     }
 }
+
+/** The newest few games in a short list (the Chess DNA page), each a tap from Rewind, then the way to all of them. */
+@Composable
+fun RecentGames(games: List<SavedGame>, onOpen: (String) -> Unit, onAll: () -> Unit, modifier: Modifier = Modifier, count: Int = 3) {
+    Column(modifier.fillMaxWidth().card(padding = 0.dp).testTag("recent-games")) {
+        for (game in games.take(count)) {
+            Row(
+                Modifier.fillMaxWidth().clickable(onClickLabel = "Rewind the game") { onOpen(game.id) }.padding(horizontal = 16.dp, vertical = 12.dp).testTag("recent-game-${game.id}"),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OpponentCoin(game, 34)
+                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(game.opponent, style = Type.heading.copy(fontSize = 15.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        Text(
+                            game.result.title, maxLines = 1,
+                            style = Type.small.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (game.result == GameResult.WIN) Palette.gold else Palette.inkSoft),
+                            modifier = Modifier.padding(start = 6.dp),
+                        )
+                    }
+                    val parts = listOfNotNull(game.accuracy?.let { "$it% accuracy" }, game.movesLabel, whenPlayed(game.date))
+                    Text(parts.joinToString(" · "), style = Type.small.copy(fontSize = 12.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (game.leftToRewrite > 0) Text("${game.leftToRewrite} to fix", style = Type.small.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold), maxLines = 1)
+                Text("  ›", style = Type.small.copy(fontSize = 14.sp, color = Palette.inkFaint))
+            }
+            Box(Modifier.padding(start = 62.dp).fillMaxWidth().height(0.7.dp).background(Palette.line))
+        }
+        Row(
+            Modifier.fillMaxWidth().clickable(onClick = onAll).padding(horizontal = 16.dp, vertical = 14.dp).testTag("recent-games-all"),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                if (games.size > count) "All ${games.size} games" else "Open Rewind",
+                style = Type.button.copy(fontSize = 14.sp, color = Palette.gold), modifier = Modifier.weight(1f),
+            )
+            Text("›", style = Type.small.copy(fontSize = 14.sp, color = Palette.inkFaint))
+        }
+    }
+}

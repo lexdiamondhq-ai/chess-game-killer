@@ -133,6 +133,8 @@ fun App() {
     var rewindReview by rememberSaveable { mutableStateOf(false) }
     /** Where Your games was opened from. */
     var gamesFrom by rememberSaveable { mutableStateOf("home") }
+    /** The kept game on the analysis board, when one was opened from Analyze › Your games. */
+    var analyzeGame by rememberSaveable { mutableStateOf<String?>(null) }
     var linkProblem by remember { mutableStateOf<String?>(null) }
 
     fun openGame(code: String) { friendCode = code; screen = "friend" }
@@ -170,8 +172,8 @@ fun App() {
         screen = "welcome"
     }
 
-    fun analyze(start: AnalyzeStart, fen: String? = null, from: String = "home") {
-        analyzeFen = fen; analyzeStart = start; analyzeFrom = from; screen = "analyze"
+    fun analyze(start: AnalyzeStart, fen: String? = null, from: String = "home", game: String? = null) {
+        analyzeFen = fen; analyzeStart = start; analyzeFrom = from; analyzeGame = game; screen = "analyze"
     }
 
     // One place for the game in the tree, so its state lives on while Analyze sits over it.
@@ -228,6 +230,12 @@ fun App() {
         if (screen == "trophy") com.chessgamekiller.app.rooms.TrophyHall(onBack = { screen = "home" })
         if (screen == "dungeon") com.chessgamekiller.app.rooms.DungeonRoom(onBack = { screen = "home" })
         if (screen == "army") com.chessgamekiller.app.army.ArmyPage(onDone = { screen = "home" })
+        if (screen == "analyze-games") {
+            com.chessgamekiller.app.games.AnalyzeGamesScreen(
+                onBack = { screen = "home" },
+                onOpen = { analyze(AnalyzeStart.POSITION, from = "analyze-games", game = it.id) },
+            )
+        }
         if (screen == "games") {
             com.chessgamekiller.app.games.GamesScreen(
                 onBack = { screen = gamesFrom },
@@ -254,6 +262,7 @@ fun App() {
                 start = analyzeStart,
                 startFen = analyzeFen,
                 onExit = { screen = analyzeFrom },
+                gameId = analyzeGame,
             )
         }
         if (screen == "home") {
@@ -341,6 +350,8 @@ fun App() {
                     GoldButton("Scan a photo", modifier = Modifier.fillMaxWidth().testTag("analyze-photo")) { choosingAnalyze = false; analyze(AnalyzeStart.PICK_PHOTO) }
                     QuietButton("Take a photo", modifier = Modifier.fillMaxWidth().testTag("analyze-camera")) { choosingAnalyze = false; analyze(AnalyzeStart.TAKE_PHOTO) }
                     QuietButton("Set up a board", modifier = Modifier.fillMaxWidth().testTag("home-board")) { choosingAnalyze = false; analyze(AnalyzeStart.POSITION) }
+                    // Saved games first, then the rest, to step through move by move.
+                    QuietButton("★ Your games", modifier = Modifier.fillMaxWidth().testTag("analyze-games")) { choosingAnalyze = false; screen = "analyze-games" }
                 }
             },
             confirmButton = {},

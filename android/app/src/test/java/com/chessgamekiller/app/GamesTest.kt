@@ -3,18 +3,29 @@ package com.chessgamekiller.app
 import com.chessgamekiller.app.game.Grade
 import com.chessgamekiller.app.game.Rival
 import com.chessgamekiller.app.game.Verdict
+import com.chessgamekiller.app.engine.SimpleEngine
 import com.chessgamekiller.app.games.DeepReview
 import com.chessgamekiller.app.games.DeepReviewEvent
 import com.chessgamekiller.app.games.DeepReviewPart
 import com.chessgamekiller.app.games.DeepReviewRequest
+import com.chessgamekiller.app.games.GameImportBuilder
+import com.chessgamekiller.app.games.GameImportException
+import com.chessgamekiller.app.games.GameImportGrader
+import com.chessgamekiller.app.games.GameImporter
 import com.chessgamekiller.app.games.GameResult
+import com.chessgamekiller.app.games.ImportedGame
 import com.chessgamekiller.app.games.LineExplorer
+import com.chessgamekiller.app.games.OnlineGameSource
+import com.chessgamekiller.app.games.OnlineGames
+import com.chessgamekiller.app.games.OnlineSite
+import com.chessgamekiller.app.games.Pgn
 import com.chessgamekiller.app.games.RewindNote
 import com.chessgamekiller.app.games.SavedGame
 import com.chessgamekiller.app.games.SavedMoment
 import com.chessgamekiller.app.games.Vault
 import com.chessgamekiller.app.games.footText
 import com.chessgamekiller.app.games.whenPlayed
+import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -271,6 +282,154 @@ class GamesTest {
             assertNotNull(Vault.game("c"))
         } finally {
             Vault.pose(null)
+        }
+    }
+
+    // Games brought in from Chess.com and Lichess
+
+    private val pgn = "[Event \"Live Chess\"]\n[White \"Alex\"]\n\n" +
+        "1. e4 {[%clk 0:02:59]} 1... e5 {[%clk 0:02:58]} 2. Qh5 (2. Nf3 Nc6) 2... Nc6 \$1 3.Bc4 Nf6?? 4. Qxf7# 1-0\n"
+
+    @Test fun aPgnGivesItsMoves() {
+        assertEquals(listOf("e4", "e5", "Qh5", "Nc6", "Bc4", "Nf6??", "Qxf7#"), Pgn.moves(pgn))
+        assertEquals(listOf("e4", "e5"), Pgn.moves("1. e4 e5 1/2-1/2"))
+        assertEquals(emptyList<String>(), Pgn.moves("[Result \"*\"]\n\n*"))
+        // The moves replay into the same game the app would have kept, marks and all.
+        assertEquals(mateUci, GameImportBuilder.replay(Pgn.moves(pgn)))
+        assertEquals(listOf("e1g1"), GameImportBuilder.replay(listOf("0-0"), com.chessgamekiller.chess.Position.fromFen("4k3/8/8/8/8/8/8/4K2R w K - 0 1")!!))
+        assertNull(GameImportBuilder.replay(listOf("e4", "Ke7")))
+        assertEquals("O-O-O", GameImportBuilder.cleanSan("0-0-0!?"))
+    }
+
+    @Test fun usernamesAreCheckedBeforeAnythingIsAsked() {
+        assertEquals("Alex_1-b", OnlineGames.cleaned("Alex_1-b"))
+        assertEquals("trimmed", OnlineGames.cleaned("  trimmed "))
+        assertNull(OnlineGames.cleaned("a"))
+        assertNull(OnlineGames.cleaned("has space"))
+        assertNull(OnlineGames.cleaned("ünï"))
+        assertNull(OnlineGames.cleaned("a/b"))
+        assertNull(OnlineGames.lichessUrl("a/b", 10))
+        assertTrue(OnlineGames.lichessUrl("Alex", 10)!!.startsWith("https://lichess.org/api/games/user/Alex?max=10&"))
+        assertEquals("https://api.chess.com/pub/player/alex/games/archives", OnlineGames.chessComArchivesUrl("Alex"))
+        assertTrue(OnlineGames.isStandardStart("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 3 9"))
+        assertFalse(OnlineGames.isStandardStart("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1"))
+    }
+
+    @Test fun lichessGamesAreRead() {
+        val lines = listOf(
+            """{"id":"abc","variant":"standard","status":"mate","createdAt":1700000000000,"lastMoveAt":1700000300000,"players":{"white":{"user":{"name":"Alex"},"rating":1500},"black":{"aiLevel":3}},"winner":"white","moves":"e4 e5 Qh5 Nc6 Bc4 Nf6 Qxf7#"}""",
+            """{"id":"var","variant":"chess960","status":"mate","players":{"white":{},"black":{}},"moves":"e4"}""",
+            """{"id":"live","variant":"standard","status":"started","players":{"white":{},"black":{}},"moves":"e4"}""",
+            """{"id":"empty","variant":"standard","status":"resign","players":{"white":{},"black":{}},"moves":""}""",
+            "not json",
+        )
+        val games = OnlineGames.parseLichess(lines.joinToString("\n"))
+        assertEquals(1, games.size)
+        val game = games[0]
+        assertEquals(OnlineSite.LICHESS, game.site)
+        assertEquals("lichess:abc", game.sourceId)
+        assertEquals("Alex", game.white)
+        assertEquals("Stockfish level 3", game.black)
+        assertEquals(1500, game.whiteRating)
+        assertNull(game.blackRating)
+        assertEquals(true, game.whiteWon)
+        assertEquals(1700000300000L, game.date)
+        assertEquals(7, game.moves.size)
+        assertEquals(true, game.playerIsWhite("alex"))
+        assertNull(game.playerIsWhite("nobody"))
+    }
+
+    @Test fun chessComGamesAreRead() {
+        fun player(name: String, rating: Int, result: String) = JSONObject().put("username", name).put("rating", rating).put("result", result)
+        val month = JSONObject().put("games", JSONArray()
+            .put(JSONObject().put("uuid", "u1").put("rules", "chess").put("end_time", 1700000000).put("pgn", pgn)
+                .put("white", player("Alex", 1200, "win")).put("black", player("Bo", 1250, "checkmated")))
+            .put(JSONObject().put("uuid", "u2").put("rules", "chess960").put("end_time", 1700000900).put("pgn", pgn)
+                .put("white", player("Alex", 1200, "win")).put("black", player("Bo", 1250, "checkmated")))
+            .put(JSONObject().put("url", "https://www.chess.com/game/live/777").put("end_time", 1700000500).put("pgn", "1. e4 e5 1/2-1/2")
+                .put("white", player("Cy", 900, "agreed")).put("black", player("Alex", 1210, "agreed")))
+            .put(JSONObject().put("uuid", "u4").put("end_time", 1700000950).put("pgn", "1. e4 e5 *")
+                .put("white", player("Alex", 1200, "")).put("black", player("Bo", 1250, ""))),
+        ).toString()
+        val games = OnlineGames.parseChessComMonth(month)
+        assertEquals(listOf("777", "u1"), games.map { it.gameId })
+        assertNull(games[0].whiteWon)
+        assertEquals(false, games[0].playerIsWhite("ALEX"))
+        assertEquals(true, games[1].whiteWon)
+        assertEquals(1700000000000L, games[1].date)
+        assertEquals(1250, games[1].blackRating)
+        assertEquals("chess.com:u1", games[1].sourceId)
+        assertEquals(7, games[1].moves.size)
+        assertEquals(emptyList<ImportedGame>(), OnlineGames.parseChessComMonth("oops"))
+        val archives = """{"archives":["https://api.chess.com/pub/player/alex/games/2026/11","https://elsewhere.example/x"]}"""
+        assertEquals(listOf("https://api.chess.com/pub/player/alex/games/2026/11"), OnlineGames.parseChessComArchives(archives))
+    }
+
+    private val online = ImportedGame(OnlineSite.LICHESS, "abc", "Alex", "Bo", 1500, 1480, true, 1_700_000_000_000, listOf("e4", "e5", "Qh5", "Nc6", "Bc4", "Nf6??", "Qxf7#"))
+
+    @Test fun anOnlineGameIsGraded() = runBlocking {
+        val grader = GameImportGrader(SimpleEngine())
+        val game = grader.grade(online, "alex")!!
+        assertEquals("Bo", game.opponent)
+        assertTrue(game.playerIsWhite)
+        assertEquals(GameResult.WIN, game.result)
+        assertTrue(game.isImported)
+        assertTrue(game.isPlayersOwn)
+        assertFalse(game.awaitsGrading)
+        assertEquals("lichess:abc", game.sourceId)
+        assertEquals(1480, game.opponentRating)
+        assertEquals("Nf6", game.moves[5])
+        assertEquals(listOf(1, 3, 5, 7), game.moments.map { it.ply })
+        assertTrue(game.moments.all { it.byWhite })
+        assertEquals(Grade.CHECKMATE, game.moments.last().grade)
+        assertNotNull(game.accuracy)
+        assertEquals(game, SavedGame.from(JSONObject(game.json().toString())))
+
+        val asBlack = grader.grade(online, "Bo")!!
+        assertEquals(GameResult.LOSS, asBlack.result)
+        assertEquals("Alex", asBlack.opponent)
+        assertEquals(1500, asBlack.opponentRating)
+        assertEquals(listOf(2, 4, 6), asBlack.moments.map { it.ply })
+        assertTrue(asBlack.moments.none { it.byWhite })
+
+        assertNull(grader.grade(online, "nobody"))
+        assertNull(grader.grade(online.copy(moves = listOf("e4", "Ke7")), "alex"))
+        // A game kept without grades (one against a person) is graded in place.
+        val bare = mateGame().copy(rival = null, moments = emptyList(), accuracy = null)
+        assertTrue(bare.awaitsGrading)
+        val read = grader.grade(bare)!!
+        assertEquals(bare.id, read.id)
+        assertEquals(true, read.graded)
+        assertEquals(listOf(1, 3, 5, 7), read.moments.map { it.ply })
+    }
+
+    @Test fun theImporterBringsInOnlyNewGames() = runBlocking {
+        val source = object : OnlineGameSource {
+            override suspend fun recentGames(site: OnlineSite, username: String, count: Int) =
+                listOf(online, online.copy(gameId = "def", date = online.date + 1000))
+        }
+        val missing = object : OnlineGameSource {
+            override suspend fun recentGames(site: OnlineSite, username: String, count: Int): List<ImportedGame> =
+                throw GameImportException.noSuchPlayer(site, username)
+        }
+        try {
+            Vault.pose(emptyList())
+            GameImporter.reset()
+            GameImporter.run(OnlineSite.LICHESS, " Alex ", SimpleEngine(), null, source)
+            assertEquals(GameImporter.Phase.Finished(2), GameImporter.phase)
+            assertEquals(listOf("lichess:def", "lichess:abc"), Vault.games.map { it.sourceId })
+            assertEquals(GameImporter.Account(OnlineSite.LICHESS, "Alex"), GameImporter.account)
+            // Asked again, nothing is brought in twice.
+            GameImporter.run(OnlineSite.LICHESS, "Alex", SimpleEngine(), null, source)
+            assertEquals(GameImporter.Phase.Finished(0), GameImporter.phase)
+            assertEquals(2, Vault.games.size)
+            GameImporter.run(OnlineSite.LICHESS, "no good", SimpleEngine(), null, source)
+            assertTrue((GameImporter.phase as GameImporter.Phase.Failed).message.contains("username"))
+            GameImporter.run(OnlineSite.CHESS_COM, "Alex", SimpleEngine(), null, missing)
+            assertEquals(GameImporter.Phase.Failed("Chess.com has no player called Alex."), GameImporter.phase)
+        } finally {
+            Vault.pose(null)
+            GameImporter.reset()
         }
     }
 }

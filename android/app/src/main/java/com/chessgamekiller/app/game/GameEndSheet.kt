@@ -101,6 +101,9 @@ fun GameEndSheet(
     onReview: () -> Unit,
     onPractice: () -> Unit,
     onDismiss: () -> Unit,
+    /** ☆ Save: whether this game is kept for Analyze › Your games, and the tap that flips it. Null: no star. */
+    saved: Boolean? = null,
+    onSave: () -> Unit = {},
 ) {
     val quiet = remember { MutableInteractionSource() }
     Box(Modifier.fillMaxSize()) {
@@ -193,9 +196,14 @@ fun GameEndSheet(
             GoldButton("Rematch", modifier = Modifier.padding(top = 18.dp).fillMaxWidth().testTag("end-play-again"), onClick = onRematch)
 
             Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Link("Home", "end-home", onHome)
+                val tight = saved != null
+                Link("Home", "end-home", tight, onHome)
                 Text("·", style = Type.small.copy(color = Palette.inkFaint))
-                Link("Review game", "end-review", onReview)
+                Link("Review game", "end-review", tight, onReview)
+                if (saved != null) {
+                    Text("·", style = Type.small.copy(color = Palette.inkFaint))
+                    Link(if (saved) "★ Saved" else "☆ Save", "end-save", tight, onSave)
+                }
             }
         }
     }
@@ -233,9 +241,11 @@ private fun Hairline() {
 }
 
 @Composable
-private fun Link(text: String, tag: String, onClick: () -> Unit) {
+private fun Link(text: String, tag: String, tight: Boolean = false, onClick: () -> Unit) {
     Box(
-        Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).defaultMinSize(minWidth = 64.dp, minHeight = 44.dp).padding(horizontal = 14.dp).testTag(tag),
+        // Three links share the row once ☆ Save is there, so each gives up a little room.
+        Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).defaultMinSize(minWidth = if (tight) 48.dp else 64.dp, minHeight = 44.dp)
+            .padding(horizontal = if (tight) 8.dp else 14.dp).testTag(tag),
         contentAlignment = Alignment.Center,
     ) {
         Text(text, style = Type.button.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Palette.inkSoft))
