@@ -620,6 +620,16 @@ class TapTests {
         }
     }
 
+    /**
+     * Lets [ms] go by for the app. A wait inside a screen runs on the test's own clock, which a
+     * sleeping test does not move, so the clock is moved as well.
+     */
+    private fun letPass(ms: Long) {
+        Thread.sleep(minOf(ms, 700))
+        rule.mainClock.advanceTimeBy(ms)
+        rule.waitForIdle()
+    }
+
     private fun waitForTag(tag: String, ms: Long = 8000) =
         rule.waitUntil(ms) { rule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
 
@@ -679,7 +689,9 @@ class TapTests {
     /** Runs [body] with only those two puzzles in the app, then gives the real pack back. */
     private fun withTwoPuzzles(reviews: PuzzleReviewQueue = PuzzleReviewQueue(), body: () -> Unit) {
         val pack = PuzzleLibrary.parse(twoPuzzles.toByteArray())
-        rule.runOnUiThread { Puzzles.pose(pack, 1000, reviews); Think.pose() }
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        // The phone's own record is read first: read after the pose, it would take the pose's place.
+        rule.runOnUiThread { Puzzles.load(context); Think.load(context); Puzzles.pose(pack, 1000, reviews); Think.pose() }
         try { body() } finally { rule.runOnUiThread { Puzzles.pose(null) } }
     }
 
@@ -728,7 +740,7 @@ class TapTests {
             waitForTag("review-room")
             waitForTag("drill-prompt")
             waitForText("1 of 1")
-            Thread.sleep(1300) // their move plays first
+            waitForEnabled("drill-show") // their move plays first
             tap("square-d4"); tap("square-h4")
             waitForTag("review-result")
             snap("27-review")
@@ -842,7 +854,7 @@ class TapTests {
             waitForEnabled("level-start")
             press("level-start")
             waitForTag("level-message")
-            Thread.sleep(1300) // their move plays first
+            letPass(1500) // their move plays first
             tap("square-d4"); tap("square-h4")
             waitForText("Solved.")
             snap("31b-level-solved")
