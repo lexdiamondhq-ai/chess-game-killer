@@ -467,6 +467,7 @@ enum class Jewel(val colors: List<Color>) {
     RUBY(listOf(Color(0xFFB3263E), Color(0xFF5A0F1F))),
     SAPPHIRE(listOf(Color(0xFF2B5BC0), Color(0xFF102A63))),
     AMBER(listOf(Color(0xFFC98A2E), Color(0xFF6B3F0E))),
+    VIOLET(listOf(Color(0xFF8F3A93), Color(0xFF47134C))),
 }
 
 /** A door's own stone: a fine gold drawing on a deep jewel tile. */

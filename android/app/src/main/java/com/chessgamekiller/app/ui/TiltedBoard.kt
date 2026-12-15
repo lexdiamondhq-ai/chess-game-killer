@@ -12,7 +12,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -29,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -197,18 +197,17 @@ fun TiltedBoard(
     val targets = selected?.let { s -> legal.filter { it.from == s }.map { it.to }.toSet() } ?: emptySet()
     val checkSquare = if (position.inCheck) position.kingSquare(position.whiteToMove) else -1
 
-    // The move under way: what stood where before, and the glide from there.
-    var before by remember { mutableStateOf(position) }
-    val glide = remember { Animatable(1f) }
-    var glides by remember { mutableStateOf<List<Glide>>(emptyList()) }
+    // The move under way: what stood where before, and the glide from there. The glide starts
+    // on the very frame the position changes, so a piece never shows on its new square first.
+    val follower = remember { GlideFollower(position) }
+    val glides = remember(position.fen) { follower.take(position) }
+    val glide = remember(position.fen) { Animatable(if (glides.isEmpty()) 1f else 0f) }
+    // The piece in your hand: where it was picked up, and where the finger is now.
+    var carried by remember { mutableStateOf<Int?>(null) }
+    var carryPoint by remember { mutableStateOf<Offset?>(null) }
     LaunchedEffect(position.fen) {
-        val moves = glidesBetween(before, position)
-        before = position
-        if (moves.isEmpty()) { glides = emptyList(); return@LaunchedEffect }
-        glides = moves
-        glide.snapTo(0f)
-        glide.animateTo(1f, tween(if (moves.any { it.knight }) 460 else 380, easing = FastOutSlowInEasing))
-        glides = emptyList()
+        carried = null; carryPoint = null
+        if (glide.value < 1f) glide.animateTo(1f, tween(if (glides.any { it.knight }) 460 else 380, easing = FastOutSlowInEasing))
     }
     val throb by rememberInfiniteTransition(label = "check").animateFloat(
         1f, 0.4f, infiniteRepeatable(tween(420), RepeatMode.Reverse), label = "throb",
@@ -252,9 +251,61 @@ fun TiltedBoard(
             return onStone
         }
 
+        /** The square whose stone lies under a point: where a carried piece would be set down. */
+        fun stoneAt(point: Offset): Int? = (point / k).let { p -> (0..63).firstOrNull { inside(side, it, p) } }
+
+        fun mine(square: Int?): Boolean =
+            interactive && square != null && position[square] != '.' && position[square].isUpperCase() == position.whiteToMove
+
+        // The finger: the piece under it is picked the moment it lands; a finger that travels
+        // carries the piece, and it is set down on the square it is let go over.
+        var fresh by remember { mutableStateOf(false) }
+        val hands by rememberUpdatedState(
+            BoardHands(
+                down = { at ->
+                    val square = squareAt(at)
+                    if (square != null && mine(square)) {
+                        fresh = selected != square
+                        selected = square
+                        true
+                    } else false
+                },
+                tap = { at ->
+                    val square = squareAt(at)
+                    when {
+                        square == null -> selected = null
+                        mine(square) -> if (!fresh) selected = null
+                        else -> tap(square)
+                    }
+                },
+                carry = { start, now ->
+                    if (carried == null) carried = squareAt(start)?.takeIf { mine(it) }
+                    if (carried != null) carryPoint = now
+                },
+                drop = { at ->
+                    val from = carried
+                    val to = stoneAt(at)
+                    carried = null; carryPoint = null
+                    if (from != null && to != null && legal.any { it.from == from && it.to == to }) {
+                        if (position.needsPromotion(from, to)) promotion = from to to
+                        else { follower.placed = from; onMove(Move(from, to)) }
+                        selected = null
+                    }
+                },
+                cancel = { carried = null; carryPoint = null },
+            ),
+        )
+        val hover = carryPoint?.let { stoneAt(it) }?.takeIf { it in targets }
+
         Canvas(
-            Modifier.fillMaxSize().pointerInput(position.fen, interactive, selected, flipped, set) {
-                detectTapGestures { offset -> squareAt(offset)?.let(::tap) ?: run { selected = null } }
+            Modifier.fillMaxSize().pointerInput(flipped, set) {
+                boardTouches(
+                    onDown = { hands.down(it) },
+                    onTap = { hands.tap(it) },
+                    onCarry = { start, now -> hands.carry(start, now) },
+                    onDrop = { _, at -> hands.drop(at) },
+                    onCancel = { hands.cancel() },
+                )
             },
         ) {
             drawImage(side.board, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()), filterQuality = FilterQuality.High)
@@ -267,15 +318,17 @@ fun TiltedBoard(
                     drawPath(quad(side, checkSquare), Marks.check.copy(alpha = throb), style = Stroke(width = 4f))
                 }
                 for (t in targets) drawTarget(side, t, capture = position[t] != '.')
+                hover?.let { drawPath(quad(side, it, inset = 0.04f), Marks.accent, style = Stroke(width = 5f)) }
 
                 // The pieces, back to front, the moving ones on their way.
                 val moving = glides.associateBy { it.to }
                 val fading = glides.mapNotNull { it.taken?.let { taken -> it.to to taken } }
                 data class Stand(val piece: Char, val at: Offset, val scale: Float, val alpha: Float)
                 val stands = mutableListOf<Stand>()
+                val inHand = carried?.takeIf { carryPoint != null && position[it] != '.' }
                 for (sq in 0..63) {
                     val c = position[sq]
-                    if (c == '.') continue
+                    if (c == '.' || sq == inHand) continue
                     val g = moving[sq]
                     if (g != null && glide.value < 1f) {
                         val t = glide.value
@@ -302,6 +355,19 @@ fun TiltedBoard(
                     )
                 }
                 for (a in arrows) drawArrow(side, a)
+                // The piece in your hand, a little larger, standing just above the finger.
+                val point = carryPoint
+                if (inHand != null && point != null) {
+                    val sprite = BoardArt.sprite(set, position[inHand], flipped)
+                    val scale = side.scales[inHand] * 1.18f
+                    val foot = point / k - Offset(0f, squareWidth(side, inHand) * 0.35f)
+                    drawImage(
+                        sprite.image,
+                        dstOffset = IntOffset((foot.x - sprite.foot.x * scale).roundToInt(), (foot.y - sprite.foot.y * scale).roundToInt()),
+                        dstSize = IntSize((sprite.image.width * scale).roundToInt(), (sprite.image.height * scale).roundToInt()),
+                        filterQuality = FilterQuality.High,
+                    )
+                }
             }
         }
 
@@ -353,28 +419,6 @@ private fun pieceWords(c: Char): String {
         'k' -> "king"; 'q' -> "queen"; 'r' -> "rook"; 'b' -> "bishop"; 'n' -> "knight"; else -> "pawn"
     }
     return "$color $kind"
-}
-
-/** One piece gliding from one square to another; [taken] is the piece it lands on. */
-private data class Glide(val from: Int, val to: Int, val knight: Boolean, val taken: Char?)
-
-/** The pieces that moved between two positions: the mover, and the rook in a castle. */
-private fun glidesBetween(a: Position, b: Position): List<Glide> {
-    val left = (0..63).filter { a[it] != '.' && a[it] != b[it] }
-    val arrived = (0..63).filter { b[it] != '.' && a[it] != b[it] }
-    if (left.size > 4 || arrived.size > 2) return emptyList()
-    val out = mutableListOf<Glide>()
-    val used = mutableSetOf<Int>()
-    for (to in arrived) {
-        val c = b[to]
-        // A promotion lands a new piece: it glides from where its pawn stood.
-        val from = left.firstOrNull { it !in used && a[it] == c }
-            ?: left.firstOrNull { it !in used && a[it].lowercaseChar() == 'p' && a[it].isUpperCase() == c.isUpperCase() }
-            ?: continue
-        used += from
-        out += Glide(from, to, c.lowercaseChar() == 'n', a[to].takeIf { it != '.' })
-    }
-    return out
 }
 
 private fun squareWidth(side: BoardArt.Side, sq: Int): Float {

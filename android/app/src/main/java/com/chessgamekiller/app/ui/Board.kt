@@ -1,11 +1,21 @@
 package com.chessgamekiller.app.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -96,7 +106,19 @@ fun ChessBoard(
 ) {
     var selected by remember { mutableStateOf<Int?>(null) }
     var promotion by remember { mutableStateOf<Pair<Int, Int>?>(null) }
-    LaunchedEffect(position.fen) { selected = null }
+    // The move under way glides from its old square (the iPhone's snappy 0.22 s), starting on
+    // the very frame the position changes. A piece set down by hand is already there.
+    val follower = remember { GlideFollower(position) }
+    val glides = remember(position.fen) { follower.take(position) }
+    val glide = remember(position.fen) { Animatable(if (glides.isEmpty()) 1f else 0f) }
+    // The piece in your hand: where it was picked up, and where the finger is now.
+    var carried by remember { mutableStateOf<Int?>(null) }
+    var carryPoint by remember { mutableStateOf<Offset?>(null) }
+    var fresh by remember { mutableStateOf(false) }
+    LaunchedEffect(position.fen) {
+        selected = null; carried = null; carryPoint = null
+        if (glide.value < 1f) glide.animateTo(1f, tween(220, easing = FastOutSlowInEasing))
+    }
 
     val legal = remember(position.fen) { position.legalMoves() }
     val targets = selected?.let { s -> legal.filter { it.from == s }.map { it.to }.toSet() } ?: emptySet()
@@ -119,13 +141,75 @@ fun ChessBoard(
         }
     }
 
+    fun mine(square: Int?): Boolean =
+        interactive && onSquareTap == null && square != null && position[square] != '.' && position[square].isUpperCase() == position.whiteToMove
+
+    /** The square under a point on a board [width] wide. */
+    fun squareAt(point: Offset, width: Float): Int? {
+        val col = (point.x / (width / 8f)).toInt()
+        val row = (point.y / (width / 8f)).toInt()
+        if (point.x < 0f || point.y < 0f || col !in 0..7 || row !in 0..7) return null
+        return (if (flipped) row else 7 - row) * 8 + (if (flipped) 7 - col else col)
+    }
+
+    // The finger: the piece under it is picked the moment it lands; a finger that travels
+    // carries the piece, and it is set down on the square it is let go over.
+    var boardWidth by remember { mutableStateOf(0f) }
+    val hands by rememberUpdatedState(
+        BoardHands(
+            down = { at ->
+                val square = squareAt(at, boardWidth)
+                if (square != null && mine(square)) {
+                    fresh = selected != square
+                    selected = square
+                    true
+                } else false
+            },
+            tap = { at ->
+                val square = squareAt(at, boardWidth)
+                when {
+                    square == null -> selected = null
+                    mine(square) -> if (!fresh) selected = null
+                    else -> tap(square)
+                }
+            },
+            carry = { start, now ->
+                if (carried == null) carried = squareAt(start, boardWidth)?.takeIf { mine(it) }
+                if (carried != null) carryPoint = now
+            },
+            drop = { at ->
+                val from = carried
+                val to = squareAt(at, boardWidth)
+                carried = null; carryPoint = null
+                if (from != null && to != null && legal.any { it.from == from && it.to == to }) {
+                    if (position.needsPromotion(from, to)) promotion = from to to
+                    else { follower.placed = from; onMove(Move(from, to)) }
+                    selected = null
+                }
+            },
+            cancel = { carried = null; carryPoint = null },
+        ),
+    )
+    val hover = carryPoint?.let { squareAt(it, boardWidth) }?.takeIf { it in targets }
+    val inHand = carried?.takeIf { carryPoint != null && position[it] != '.' }
+    val landing = glides.map { it.to }.toSet()
+
     BoxWithConstraints(
         modifier
             .fillMaxWidth()
             .aspectRatio(1f)
             .clip(RoundedCornerShape(6.dp))
             .border(1.dp, Palette.gold.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
-            .then(if (tagged) Modifier.testTag("board") else Modifier),
+            .then(if (tagged) Modifier.testTag("board") else Modifier)
+            .pointerInput(Unit) {
+                boardTouches(
+                    onDown = { boardWidth = size.width.toFloat(); hands.down(it) },
+                    onTap = { hands.tap(it) },
+                    onCarry = { start, now -> hands.carry(start, now) },
+                    onDrop = { _, at -> hands.drop(at) },
+                    onCancel = { hands.cancel() },
+                )
+            },
     ) {
         val cell = maxWidth / 8
         Column(Modifier.fillMaxSize()) {
@@ -153,13 +237,11 @@ fun ChessBoard(
                                     },
                                 )
                                 .then(if (tagged) Modifier.testTag("square-${squareName(sq)}") else Modifier)
-                                .semantics {
+                                .then(if (sq == hover) Modifier.border(3.dp, Palette.hintDot) else Modifier)
+                                .semantics(mergeDescendants = true) {
                                     contentDescription = squareName(sq) + if (piece != '.') ", " + pieceName(piece) else ""
-                                }
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null,
-                                ) { tap(sq) },
+                                    onClick { tap(sq); true }
+                                },
                             contentAlignment = Alignment.Center,
                         ) {
                             if (sq == checkSquare) {
@@ -173,7 +255,15 @@ fun ChessBoard(
                                 Image(
                                     painterResource(pieceDrawable(piece)),
                                     contentDescription = null,
-                                    modifier = Modifier.fillMaxSize().padding(cell * 0.06f),
+                                    modifier = Modifier.fillMaxSize().padding(cell * 0.06f).then(
+                                        when {
+                                            // In your hand: a faint print stays on its square.
+                                            sq == inHand -> Modifier.alpha(0.3f)
+                                            // On its way here: the gliding copy stands in until it lands.
+                                            sq in landing -> Modifier.graphicsLayer { alpha = if (glide.value < 1f) 0f else 1f }
+                                            else -> Modifier
+                                        },
+                                    ),
                                 )
                             }
                             labels[sq]?.let { word ->
@@ -203,6 +293,50 @@ fun ChessBoard(
                     }
                 }
             }
+        }
+        // The pieces on their way: each slides from its old square, and a taken piece fades under it.
+        fun corner(sq: Int): Offset {
+            val col = if (flipped) 7 - fileOf(sq) else fileOf(sq)
+            val row = if (flipped) rankOf(sq) else 7 - rankOf(sq)
+            return Offset(col.toFloat(), row.toFloat())
+        }
+        for (g in glides) {
+            val piece = position[g.to]
+            if (piece == '.') continue
+            val from = corner(g.from); val to = corner(g.to)
+            g.taken?.let { taken ->
+                Image(
+                    painterResource(pieceDrawable(taken)),
+                    contentDescription = null,
+                    modifier = Modifier
+                        .offset { IntOffset((to.x * cell.toPx()).roundToInt(), (to.y * cell.toPx()).roundToInt()) }
+                        .size(cell).padding(cell * 0.06f)
+                        .graphicsLayer { alpha = (1f - glide.value).coerceIn(0f, 1f) },
+                )
+            }
+            Image(
+                painterResource(pieceDrawable(piece)),
+                contentDescription = null,
+                modifier = Modifier
+                    .offset {
+                        val at = from + (to - from) * glide.value
+                        IntOffset((at.x * cell.toPx()).roundToInt(), (at.y * cell.toPx()).roundToInt())
+                    }
+                    .size(cell).padding(cell * 0.06f)
+                    .graphicsLayer { alpha = if (glide.value < 1f) 1f else 0f },
+            )
+        }
+        // The piece in your hand, a little larger, riding just above the finger.
+        val point = carryPoint
+        if (inHand != null && point != null) {
+            val big = cell * 1.5f
+            Image(
+                painterResource(pieceDrawable(position[inHand])),
+                contentDescription = null,
+                modifier = Modifier
+                    .offset { IntOffset((point.x - big.toPx() / 2).roundToInt(), (point.y - big.toPx() * 0.85f).roundToInt()) }
+                    .size(big),
+            )
         }
         if (arrows.isNotEmpty()) {
             Canvas(Modifier.fillMaxSize()) {

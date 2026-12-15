@@ -47,6 +47,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.chessgamekiller.app.Progress
 import com.chessgamekiller.app.home.Jewel
+import com.chessgamekiller.app.premium.Premium
+import com.chessgamekiller.app.premium.PremiumFeature
 import com.chessgamekiller.app.home.JewelGold
 import com.chessgamekiller.app.home.JewelTile
 import com.chessgamekiller.app.ui.ChessBoard
@@ -152,6 +154,11 @@ private fun TodayCard(plan: Plan, open: (String) -> Unit) {
             if (own > 0) Chip("$own from your games")
         }
         GoldButton(if (done) "Train more" else "Start", modifier = Modifier.fillMaxWidth().testTag("learn-start")) { open("today") }
+        if (Training.offersLevelCheck) Text(
+            "Already a strong player? Find your level in 2 minutes",
+            style = Type.small.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Palette.gold), textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().clickable { open("level-check") }.padding(vertical = 4.dp).testTag("learn-level-check"),
+        )
     }
 }
 
@@ -369,15 +376,32 @@ private fun Doors(library: Library, open: (String) -> Unit, askLeo: () -> Unit) 
     val endgames = com.chessgamekiller.app.rooms.Endgames
     val style = Dna.style()?.first
     val toFix = Dna.slips(null).size
+    remember { Puzzles.load(context); Repertoire.load(context); Think.load(context); Vision.load(context); true }
+    val linesDue = Repertoire.due().size
+    val reviews = if (Premium.opens(PremiumFeature.PUZZLE_REVIEW)) Puzzles.reviewsDue else 0
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Door("Puzzles", "Rating ${Training.puzzleRating}", Jewel.AMETHYST, "♞", Modifier.weight(1f).testTag("door-puzzles")) { open("puzzles") }
+            Door("Puzzles", "Rating ${Puzzles.rating}", Jewel.AMETHYST, "♞", Modifier.weight(1f).testTag("door-puzzles"), badge = reviews.takeIf { it > 0 }) { open("puzzles") }
             Door("Lessons", "${Training.lessonsDone.keys.count { library.lesson(it) != null }} of ${library.lessons.size} watched", Jewel.JADE, "♗",
                 Modifier.weight(1f).testTag("door-lessons")) { open("lessons") }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Door("Openings", when {
+                linesDue > 0 -> "$linesDue to review"
+                Repertoire.entries.isEmpty() -> "Build your repertoire"
+                Repertoire.entries.size == 1 -> "1 line learned"
+                else -> "${Repertoire.entries.size} lines learned"
+            }, Jewel.SAPPHIRE, "♙", Modifier.weight(1f).testTag("door-openings"), badge = linesDue.takeIf { it > 0 }) { open("openings") }
             Door("Endgames", if (endgames.solved.isEmpty()) "${endgames.studies.size} must-know endings" else "${endgames.solved.size} of ${endgames.studies.size} solved",
                 Jewel.RUBY, "♔", Modifier.weight(1f).testTag("door-endgames")) { open("endgames") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Door("Calculation", when {
+                Think.rounds > 0 -> "Candidates best ${Think.bestRound}"
+                Vision.scanStatus != null -> "Board scan ${Vision.scanStatus?.lowercase()}"
+                Vision.coordinatesStatus != null -> "Coordinates ${Vision.coordinatesStatus?.lowercase()}"
+                else -> "See further, miss less"
+            }, Jewel.VIOLET, "♛", Modifier.weight(1f).testTag("door-calculation")) { open("calculation") }
             Door("Chess DNA", when {
                 toFix > 0 -> "$toFix ${if (toFix == 1) "position" else "positions"} to fix"
                 style != null -> style
@@ -588,39 +612,52 @@ fun LessonsPage(library: Library, onBack: () -> Unit, open: (String) -> Unit) {
 fun PuzzlesPage(library: Library, onBack: () -> Unit, open: (String) -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().testTag("puzzles-page")) {
         LearnTopBar("Learn", "Puzzles", onBack)
-        Text("One winning idea to find in each position, picked to your level.",
+        val context = LocalContext.current
+        remember { Puzzles.load(context); true }
+        Text("Positions from real games on Lichess, each with one winning idea to find.",
             style = Type.small.copy(fontSize = 14.sp, lineHeight = 20.sp), modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
         val frame = RoundedCornerShape(24.dp)
         Column(
             Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp).fillMaxWidth().polishedEdge(frame, Edge.LIT).card(padding = 18.dp, hero = true),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            val seen = Training.skills.values.sumOf { it.seen }
-            val clean = Training.skills.values.sumOf { it.clean }
-            Eyebrow("Rated")
-            Text("${Training.puzzleRating}", style = Type.title.copy(fontSize = 44.sp, fontFamily = Fonts.display))
-            Text(if (seen == 0) "Ten puzzles find your level." else "$clean of $seen solved first try", style = Type.small.copy(fontSize = 12.5.sp))
-            Text("Every theme, picked to your level", style = Type.body.copy(fontSize = 14.sp), modifier = Modifier.padding(top = 4.dp))
-            GoldButton("▶  Play", modifier = Modifier.fillMaxWidth().padding(top = 6.dp).testTag("puzzles-start")) { open("mixed") }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Eyebrow("Rated")
+                    Text("${Puzzles.rating}", style = Type.title.copy(fontSize = 44.sp, fontFamily = Fonts.display), modifier = Modifier.testTag("puzzles-rating"))
+                }
+                if (Puzzles.streak > 1) RoomChip("${Puzzles.streak} in a row")
+            }
+            Text(
+                if (Puzzles.played == 0) "Your puzzle rating moves with every puzzle." else "Best ${Puzzles.highestRating} · ${Puzzles.solved} of ${Puzzles.played} solved",
+                style = Type.small.copy(fontSize = 12.5.sp),
+            )
+            Text(
+                if (Puzzles.theme.id.isEmpty()) "Every theme, picked to your level" else "Theme: ${Puzzles.theme.name}",
+                style = Type.body.copy(fontSize = 14.sp), modifier = Modifier.padding(top = 4.dp),
+            )
+            GoldButton("▶  Play", modifier = Modifier.fillMaxWidth().padding(top = 6.dp).testTag("puzzles-start")) { open("puzzle-room") }
         }
         Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Eyebrow("More ways to play")
             Box(Modifier.padding(start = 12.dp).weight(1f).height(0.75.dp).background(Palette.ink.copy(alpha = 0.14f)))
         }
-        Row(
-            Modifier.padding(horizontal = 16.dp).fillMaxWidth().card(padding = 14.dp, radius = 20.dp).clickable { open("shield") }.testTag("puzzles-shield"),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            JewelTile(Jewel.AMBER, 40.dp) { Text("♜", fontSize = 20.sp, color = JewelGold) }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Blunder Shield", style = Type.heading.copy(fontSize = 17.sp))
-                Text("Two moves, and one is a trap. Pick the safe one before the ring runs out. Your own game mistakes come first.",
-                    style = Type.small.copy(fontSize = 12.sp), maxLines = 3)
-            }
-            Spacer(Modifier.width(10.dp))
-            Text(if (Progress.shieldBest > 0) "Best ${Progress.shieldBest}  ›" else "›", style = Type.small.copy(color = Palette.gold, fontWeight = FontWeight.SemiBold))
-        }
+        val cyclesOpen = Premium.opens(PremiumFeature.PUZZLE_CYCLES)
+        val reviewOpen = Premium.opens(PremiumFeature.PUZZLE_REVIEW)
+        RoomRow("♝", "Puzzle Rush", "Three minutes, three strikes. They get harder as you go.", "puzzles-rush",
+            value = if (Puzzles.rushBest > 0) "Best ${Puzzles.rushBest}" else null) { open("puzzle-rush") }
+        RoomRow("♜", "Blunder Shield", "Two moves, and one is a trap. Pick the safe one before the ring runs out. Your own game mistakes come first.", "puzzles-shield",
+            value = if (Progress.shieldBest > 0) "Best ${Progress.shieldBest}" else null) { open("shield") }
+        RoomRow("♞", "Cycles", "The Woodpecker method: the same puzzles, faster every round, until the patterns are instant.", "puzzles-cycles",
+            value = if (cyclesOpen) Puzzles.cycleStatus else "Premium") { if (cyclesOpen) open("puzzle-cycles") else Premium.offer(PremiumFeature.PUZZLE_CYCLES) }
+        RoomRow("♛", "Review", "Puzzles you missed come back just before you'd forget them.", "puzzles-review",
+            value = when {
+                !reviewOpen -> "Premium"
+                Puzzles.reviewsDue == 0 -> "All caught up"
+                else -> "${Puzzles.reviewsDue} due"
+            }) { if (reviewOpen) open("puzzle-review") else Premium.offer(PremiumFeature.PUZZLE_REVIEW) }
+        Text("Puzzles come from the Lichess database, free for everyone.", style = Type.small.copy(fontSize = 12.sp, color = Palette.inkFaint),
+            textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
         Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Eyebrow("By skill")
             Box(Modifier.padding(horizontal = 12.dp).weight(1f).height(0.75.dp).background(Palette.ink.copy(alpha = 0.14f)))

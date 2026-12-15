@@ -50,6 +50,15 @@ enum class PremiumFeature(val free: Allowance?, val premium: Allowance?, val tit
     ),
     LESSONS(null, null, "Every lesson", "The first 5 lessons are free. Premium opens all 15, and every new pack."),
     RIVALS(null, null, "Every rival", "Beat each rival to meet the next. Premium opens all six from day one."),
+    // The training rooms, with the iPhone's own lines.
+    PUZZLE_RUSH(Allowance.perDay(1), null, "Puzzle Rush", "That's today's free Puzzle Rush. Premium rushes as often as you like."),
+    OPENING_DRILL(Allowance.perDay(1), null, "Opening drills", "That's today's free opening drill. Premium drills all 3,865 openings."),
+    CALCULATION_DRILL(Allowance.perDay(1), null, "Calculation drills", "That's today's free See ahead. Premium has no limit."),
+    PUZZLE_CYCLES(null, null, "Puzzle Cycles", "Cycles, the Woodpecker method, comes with Premium."),
+    PUZZLE_REVIEW(null, null, "Puzzle Review", "Your review queue of missed puzzles comes with Premium."),
+    TRAINING_ROOMS(null, null, "Every training room", "Candidate moves and Guess the Move come with Premium."),
+    ALL_OPENINGS(null, null, "Every opening", "The popular openings are free. Premium opens all 3,865 named lines and search."),
+    MASTER_GAMES(null, null, "Master games", "Browsing master games, and how players at your level answer, come with Premium."),
     ;
 
     val isLocked: Boolean get() = free == null

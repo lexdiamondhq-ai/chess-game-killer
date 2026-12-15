@@ -4,6 +4,11 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -246,12 +251,13 @@ fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: 
         }
     }
 
-    fun play(move: Move) {
+    /** [graded] is off for a move Leo plays for you: it was his, not yours. */
+    fun play(move: Move, graded: Boolean = true) {
         if (!playerToMove || thinking || over) return
         val before = game.position
         val ply = game.moves.size
         val played = runCatching { game.play(move) }.getOrNull() ?: return
-        judge(before, played.move, ply, game)
+        if (graded) judge(before, played.move, ply, game)
         sounds.playMove(played.san)
         if (played.san.endsWith("+")) com.chessgamekiller.app.show.RivalTheme.stepBack()
         leoReply = null
@@ -324,6 +330,34 @@ fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: 
     val hinted = hint?.takeIf { it.first == position.fen && playerToMove && !thinking && !over }?.second
     var coachOpen by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
+    // The open coach (the iPhone's CoachOrb, expanded): the score, Leo's picks once asked for,
+    // and the talk box once Talk it through is pressed.
+    var talking by remember { mutableStateOf(false) }
+    var picksOn by remember { mutableStateOf(false) }
+    var picks by remember { mutableStateOf<Pair<String, List<Pick>>?>(null) }
+    var score by remember { mutableStateOf<Pair<String, com.chessgamekiller.app.engine.Eval>?>(null) }
+    LaunchedEffect(coachOpen, version, over) {
+        if (!coachOpen || over || game.position.whiteToMove != playWhite) return@LaunchedEffect
+        lookAhead()
+        val fen = game.position.fen
+        val line = ahead[0]?.takeIf { it.first == fen }?.second?.await() ?: return@LaunchedEffect
+        score = fen to line.eval
+    }
+    LaunchedEffect(coachOpen, picksOn, version, over) {
+        if (!coachOpen || !picksOn || over || !rival.allowsHelp || game.position.whiteToMove != playWhite) return@LaunchedEffect
+        val here = game.position
+        if (picks?.first == here.fen) return@LaunchedEffect
+        helped = true
+        val found = engine.analyze(here.fen, Judge.DEPTH, 2, Judge.TIME_MS).mapNotNull { line ->
+            val move = line.moves.firstOrNull()?.let { Move.fromUci(it) }?.let { here.normalize(it) }?.takeIf { here.isLegal(it) } ?: return@mapNotNull null
+            Pick(move, here.san(move), line.eval)
+        }
+        picks = here.fen to found.distinctBy { it.move.uci }.take(2)
+    }
+    // Your last move's grade, for the orb's face and the open coach.
+    val lastMine = (game.moves.size - 1 downTo 0).firstOrNull { (it % 2 == 0) == playWhite }
+    val lastVerdict = verdicts.firstOrNull { it.ply == lastMine }
+    val view = androidx.compose.ui.platform.LocalView.current
     val lead = rivalLead(position, playWhite)
 
     // The game as on the iPhone (ContentView): Home, the game's title and ••• in the bar; the
@@ -331,7 +365,9 @@ fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: 
     // Tilted / Flat switch; and a floating glass dock with your line, Leo's orb and Undo and Flip.
     Box(Modifier.fillMaxSize().background(Palette.night)) {
         com.chessgamekiller.app.ui.RoomLight(Modifier.fillMaxWidth().height(320.dp))
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        // The dock lies over the foot of the page, as on the iPhone: opening the coach moves
+        // nothing above it, so the board never shifts or redraws under your finger.
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(bottom = 100.dp)) {
             Row(
                 Modifier.fillMaxWidth().height(54.dp).padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -450,39 +486,83 @@ fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: 
                 }
             }
 
-            // The dock, as the iPhone's board style draws it: Home's glass sheet across the foot
-            // of the screen with your line, Leo's orb, Undo and Flip. The orb opens Leo in it.
+        }
+        // The dock, as the iPhone's board style draws it: Home's glass sheet across the foot
+        // of the screen with your line, Leo's orb, Undo and Flip. The orb opens the coach in it.
+        run {
             val dockShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+            // The open coach stands on the page's own color: through bare glass the board and
+            // the move line showed between Leo's words.
+            val backing by androidx.compose.animation.core.animateFloatAsState(if (coachOpen) 1f else 0f, androidx.compose.animation.core.tween(190), label = "coach backing")
             Column(
                 Modifier
-                    .padding(top = 8.dp)
+                    .align(Alignment.BottomCenter)
                     .fillMaxWidth()
+                    .background(Palette.night.copy(alpha = backing), dockShape)
                     .glass(dockShape)
+                    // Touches on the glass stay on the glass: nothing under the open coach moves.
+                    .pointerInput(Unit) { detectTapGestures { } }
                     .navigationBarsPadding()
-                    .animateContentSize(),
+                    .animateContentSize(androidx.compose.animation.core.tween(190, easing = androidx.compose.animation.core.FastOutSlowInEasing)),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Box(Modifier.padding(top = 7.dp).size(36.dp, 5.dp).clip(CircleShape).background(Palette.ink.copy(alpha = 0.22f)))
+                // The grabber: a tap or a pull down closes the coach.
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (coachOpen) Modifier
+                                .clickable(
+                                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                                    indication = null, onClickLabel = "Close the coach",
+                                ) { coachOpen = false }
+                                .pointerInput(Unit) { detectVerticalDragGestures { _, drag -> if (drag > 4f) coachOpen = false } }
+                                .testTag("coach-close")
+                            else Modifier,
+                        )
+                        .padding(top = 7.dp, bottom = if (coachOpen) 9.dp else 0.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Box(Modifier.size(36.dp, 5.dp).clip(CircleShape).background(Palette.ink.copy(alpha = 0.22f))) }
                 if (coachOpen && !over) {
-                    LeoPanel(
-                        reply = leoReply,
-                        busy = leoBusy,
-                        modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp),
-                        onAsk = { said, typed ->
-                            if (leoBusy) return@LeoPanel
-                            leoBusy = true
-                            leoReply = LeoReply()
-                            val fen = game.position.fen
-                            scope.launch {
-                                leo.talk(
-                                    fen = fen, said = said, typed = typed, reveal = true,
-                                    talkContext = TalkContext.GAME,
-                                    lastMove = game.lastMove?.uci, voice = true,
-                                ) { leoReply = it }
-                                leoBusy = false
-                            }
-                        },
-                    )
+                    CoachPanel(
+                        rival = rival,
+                        thinking = thinking,
+                        reading = reading > 0 && lastVerdict == null,
+                        last = lastVerdict,
+                        score = score?.takeIf { it.first == position.fen && playerToMove }?.second,
+                        picksOn = picksOn,
+                        picks = picks?.takeIf { it.first == position.fen && playerToMove && !thinking }?.second,
+                        talking = talking,
+                        canResign = game.moves.isNotEmpty(),
+                        onPeek = { coachOpen = false; shownVerdict = it; peek = it },
+                        onShowPicks = { picksOn = true },
+                        // Points at the move on the board and leaves the move to you.
+                        onPoint = { pick -> helped = true; hint = position.fen to pick.move; coachOpen = false },
+                        onPlay = { pick -> helped = true; coachOpen = false; play(pick.move, graded = false) },
+                        onTalk = { talking = !talking },
+                        onAnalyze = { coachOpen = false; onAnalyze(game.position.fen) },
+                        onResign = { confirmResign = true },
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
+                    ) {
+                        LeoPanel(
+                            reply = leoReply,
+                            busy = leoBusy,
+                            onAsk = { said, typed ->
+                                if (leoBusy) return@LeoPanel
+                                leoBusy = true
+                                leoReply = LeoReply()
+                                val fen = game.position.fen
+                                scope.launch {
+                                    leo.talk(
+                                        fen = fen, said = said, typed = typed, reveal = true,
+                                        talkContext = TalkContext.GAME,
+                                        lastMove = game.lastMove?.uci, voice = true,
+                                    ) { leoReply = it }
+                                    leoBusy = false
+                                }
+                            },
+                        )
+                    }
                 }
                 Row(Modifier.fillMaxWidth().height(80.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     // Your line: "Your move" in bold green, and what you have taken.
@@ -524,7 +604,18 @@ fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: 
                         won = game.whiteWon?.let { it == playWhite } ?: (if (resigned) false else null),
                         share = (0.5f - lead * 0.04f).coerceIn(0.05f, 0.95f),
                         open = coachOpen,
-                        onClick = { coachOpen = !coachOpen },
+                        // Your last move's grade on its face; while the newest waits, it steps aside.
+                        grade = lastVerdict?.grade?.takeIf { reading == 0 },
+                        onClick = {
+                            view.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+                            coachOpen = !coachOpen
+                            if (!coachOpen) talking = false
+                        },
+                        // A hold goes straight to Talk it through, as on the iPhone.
+                        onHold = {
+                            view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                            coachOpen = true; talking = true
+                        },
                         modifier = Modifier.padding(horizontal = 6.dp),
                     )
                     Row(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -854,11 +945,18 @@ private fun DockButton(
  * rival's in grey, meeting at the tick at the top when it is even; inside, sparkles, the rival's
  * coin breathing while it thinks, or the result once the game is over. A tap opens Leo.
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun CoachOrb(
     rival: Rival, thinking: Boolean, over: Boolean, won: Boolean?, share: Float, open: Boolean,
-    onClick: () -> Unit, modifier: Modifier = Modifier,
+    grade: Grade?, onClick: () -> Unit, onHold: () -> Unit, modifier: Modifier = Modifier,
 ) {
+    // It answers the finger at once: the orb dips the moment it is touched.
+    val touch = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by touch.collectIsPressedAsState()
+    val dip by androidx.compose.animation.core.animateFloatAsState(
+        if (pressed) 0.9f else 1f, androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 900f), label = "dip",
+    )
     val accent = Palette.gold
     val shown by androidx.compose.animation.core.animateFloatAsState(if (over) (if (won == true) 1f else if (won == false) 0f else 0.5f) else share, label = "share")
     val breath = androidx.compose.animation.core.rememberInfiniteTransition(label = "breath")
@@ -871,10 +969,18 @@ private fun CoachOrb(
     Box(
         modifier
             .size(68.dp)
+            .graphicsLayer { scaleX = dip; scaleY = dip }
             .clip(CircleShape)
             .background(faint.copy(alpha = if (Palette.dark) 0.055f else 0.04f))
             .border(0.75.dp, Brush.linearGradient(listOf(accent.copy(alpha = if (open) 0.8f else 0.35f), faint.copy(alpha = 0.08f))), CircleShape)
-            .clickable(onClick = onClick)
+            .combinedClickable(
+                interactionSource = touch,
+                indication = androidx.compose.foundation.LocalIndication.current,
+                onClickLabel = if (open) "Close the coach" else "Open the coach",
+                onLongClickLabel = "Talk it through",
+                onLongClick = onHold,
+                onClick = onClick,
+            )
             .testTag("coach-orb"),
         contentAlignment = Alignment.Center,
     ) {
@@ -892,6 +998,7 @@ private fun CoachOrb(
             over && won == true -> Text("♛", style = Type.title.copy(fontSize = 24.sp, color = accent))
             over && won == false -> Icon(Icons.Filled.Flag, null, tint = Palette.ink.copy(alpha = 0.85f), modifier = Modifier.size(22.dp))
             over -> Text("½", style = Type.title.copy(fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Palette.inkSoft))
+            grade != null -> Box(Modifier.testTag("orb-grade")) { GradeMark(grade, gradeColor(grade)) }
             else -> Icon(Icons.Filled.AutoAwesome, null, tint = accent, modifier = Modifier.size(22.dp))
         }
     }
