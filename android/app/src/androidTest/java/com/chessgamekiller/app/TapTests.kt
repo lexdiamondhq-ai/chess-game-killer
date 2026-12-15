@@ -741,11 +741,30 @@ class TapTests {
             press("play-apprentice")
             face()
             rule.onNodeWithTag("board").assertIsDisplayed()
+            // For now: the finale's layers come on one by one, each named in the phone's log.
+            val probe = com.chessgamekiller.app.game.TorchProbe
+            fun mark(what: String) { android.util.Log.i("TorchProbe", what); Thread.sleep(700) }
+            rule.runOnUiThread { probe.parts = 0 }
+            mark("board up, tilted=$tilted")
             tap("square-h5")
+            mark("queen on h5")
             // The clock is held to look at the torch before the summary opens.
             rule.mainClock.autoAdvance = false
             tap("square-f7")
+            mark("mate played, nothing drawn")
             rule.mainClock.advanceTimeBy(1_900)
+            rule.waitForIdle()
+            mark("1.9 s in, nothing drawn")
+            var on = 0
+            for ((part, name) in listOf(probe.NIGHT to "night", probe.TORCH to "torch", probe.EMBERS to "embers", probe.WORDS to "words", probe.WORDS_BACK to "words background", probe.SHADOW to "words shadow")) {
+                on = on or part
+                mark("turning on: $name")
+                rule.runOnUiThread { probe.parts = on }
+                rule.mainClock.advanceTimeBy(32)
+                rule.waitForIdle()
+                Thread.sleep(700)
+                mark("alive with: $name")
+            }
             waitForTag("torch-finale")
             waitForText("CHECKMATE")
             waitForText("The king has fallen.")
@@ -758,6 +777,7 @@ class TapTests {
             if (summary != null) snap(summary)
         } finally {
             rule.mainClock.autoAdvance = true
+            rule.runOnUiThread { com.chessgamekiller.app.game.TorchProbe.parts = 63 }
             com.chessgamekiller.app.game.GameRehearsal.opening = null
             rule.runOnUiThread { Progress.chooseTilted(was) }
         }
