@@ -180,6 +180,17 @@ fun SettingsPage(onDone: () -> Unit, onGuide: () -> Unit = {}) {
             Toggle("Haptics", "A light tap as each move lands and on the coach", Progress.hapticsOn, "toggle-haptics") { Progress.chooseHaptics(it) }
             Box(Modifier.padding(horizontal = 14.dp).fillMaxWidth().height(0.7.dp).background(Palette.line))
             Toggle("Rival banter", "Rivals talk to you during the game.", Progress.banterOn, "toggle-banter") { Progress.chooseBanter(it) }
+            Box(Modifier.padding(horizontal = 14.dp).fillMaxWidth().height(0.7.dp).background(Palette.line))
+            // The daily reminder: planned on the phone, at most one a day. Turning it on asks for alerts once.
+            val reminders = com.chessgamekiller.app.remind.DailyReminders
+            val phone = androidx.compose.ui.platform.LocalContext.current
+            val askAlerts = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { reminders.refresh(phone) }
+            Toggle("Daily reminder", "One a day at the hour you usually play, only on a day you haven't played yet.", reminders.on, "toggle-reminder") { on ->
+                reminders.choose(phone, on)
+                if (on && !com.chessgamekiller.app.online.Alerts.allowed(phone) && android.os.Build.VERSION.SDK_INT >= 33) {
+                    runCatching { askAlerts.launch(android.Manifest.permission.POST_NOTIFICATIONS) }
+                }
+            }
         }
         SectionTitle("Premium")
         run {

@@ -56,6 +56,7 @@ class MainActivity : ComponentActivity() {
         com.chessgamekiller.app.games.Vault.load(this)
         com.chessgamekiller.app.first.TipBook.load(this)
         com.chessgamekiller.app.you.Portraits.load(this)
+        com.chessgamekiller.app.remind.DailyReminders.load(this)
         com.chessgamekiller.app.games.DeepReviews.start(this)
         com.chessgamekiller.app.online.Alerts.start(this)
         com.chessgamekiller.app.online.Alerts.register(this)
@@ -82,6 +83,8 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         // Back from Google Play, or from days away: ask whether Premium is on.
         com.chessgamekiller.app.premium.PlayStore.refresh()
+        // The daily reminders are planned again from today, each time the app comes up.
+        com.chessgamekiller.app.remind.DailyReminders.refresh(this)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -93,8 +96,11 @@ class MainActivity : ComponentActivity() {
 /** A challenge link opened from Messages, a browser or an alert: the game's code, waiting for the app to open it. */
 object Links {
     var code by mutableStateOf<String?>(null)
+    /** The daily reminder was tapped: Today's Move is asked for. */
+    var daily by mutableStateOf(false)
 
     fun take(intent: Intent?) {
+        if (intent?.getStringExtra("link") == "daily") { daily = true; return }
         // An alert's tap: Firebase hands the alert's data as extras.
         (intent?.getStringExtra("game") ?: intent?.getStringExtra("code"))?.let { found ->
             if (found.length == 6) { code = found.uppercase(); return }
@@ -179,6 +185,15 @@ fun App() {
 
     fun analyze(start: AnalyzeStart, fen: String? = null, from: String = "home", game: String? = null) {
         analyzeFen = fen; analyzeStart = start; analyzeFrom = from; analyzeGame = game; screen = "analyze"
+    }
+
+    // A tap on the daily reminder opens Today's Move.
+    val reminded = Links.daily
+    LaunchedEffect(reminded) {
+        if (!reminded) return@LaunchedEffect
+        Links.daily = false
+        // Only from Home: a game or a lesson under way is never swept aside by a reminder.
+        if (screen == "home") { learnRoute = "daily"; screen = "learn" }
     }
 
     // The welcome's first game starts once the intro film over it has ended.

@@ -35,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -132,7 +133,9 @@ fun LearnHost(start: String, onExit: () -> Unit, onPlay: (Rival) -> Unit, onAskL
                 }
                 pop()
             }
-            route == "daily" -> DailyScreen(library, onExit = ::pop)
+            route == "daily" -> DailyScreen(library, onExit = ::pop, onCalendar = { push("daily-calendar") })
+            route == "daily-calendar" -> DailyCalendarPage(library, onBack = ::pop, open = ::push)
+            route.startsWith("daily-day:") -> DailyScreen(library, onExit = ::pop, day = route.removePrefix("daily-day:").toLongOrNull() ?: Training.today)
             route == "shield" -> BlunderShieldScreen(library, onExit = ::pop)
             else -> {
                 val plan = remember(route) { planFor(route, library) }
@@ -405,26 +408,43 @@ fun SessionScreen(plan: Plan, library: Library, onExit: () -> Unit, rated: Boole
 
 /** One puzzle a day, the same as on the iPhone. Played once; after that it shows the answer until tomorrow. */
 @Composable
-fun DailyScreen(library: Library, onExit: () -> Unit) {
-    val puzzle = remember { library.dailyPuzzle() }
+fun DailyScreen(library: Library, onExit: () -> Unit, day: Long = Training.today, onCalendar: (() -> Unit)? = null) {
+    // A day from the calendar is played for practice: it is never recorded and never locks.
+    val practice = day != Training.today
+    val puzzle = remember(day) { library.dailyPuzzle(day) }
     Column(Modifier.fillMaxSize().testTag("daily")) {
-        LearnTopBar("Today's Move" + (puzzle?.let { " · No. ${it.number} · ${it.difficulty}" } ?: ""), puzzle?.headline ?: "Today's Move", onExit)
+        LearnTopBar(
+            (if (practice) DailyCalendar.dayName(day) else "Today's Move") + (puzzle?.let { " · No. ${it.number} · ${it.difficulty}" } ?: ""),
+            puzzle?.headline ?: "Today's Move", onExit,
+        )
+        // The calendar of past Moves, as on the iPhone.
+        if (onCalendar != null && !practice) Text(
+            "Past Moves  ›",
+            style = Type.small.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Palette.gold),
+            modifier = Modifier.align(Alignment.End).padding(end = 12.dp).clickable(onClick = onCalendar).padding(horizontal = 8.dp, vertical = 8.dp).testTag("daily-calendar"),
+        )
         if (puzzle == null) {
             Text("Today's Move is missing from this build.", style = Type.body, modifier = Modifier.padding(20.dp))
-        } else DailyBoard(puzzle, library, onExit)
+        } else DailyBoard(puzzle, library, onExit, practice)
     }
 }
 
 @Composable
-private fun ColumnScope.DailyBoard(puzzle: DailyPuzzle, library: Library, onExit: () -> Unit) {
+private fun ColumnScope.DailyBoard(puzzle: DailyPuzzle, library: Library, onExit: () -> Unit, practice: Boolean = false) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val sounds = remember { Sounds(context) }
     run {
-        val playedBefore = remember { Training.playedDailyToday }
+        val playedBefore = remember { !practice && Training.playedDailyToday }
         val state = remember {
             DrillState(puzzle.asDrill(), scope, Engines.get(context), library.course.lines, puzzle.headline, sounds,
-                success = "That's today's move.", onFinished = { Training.recordDaily(it) }).also { s ->
+                success = if (practice) "That was the move." else "That's today's move.", onFinished = {
+                    if (!practice) {
+                        Training.recordDaily(it)
+                        // Today is done: today's reminder is taken back, and this hour is remembered for the next ones.
+                        com.chessgamekiller.app.remind.DailyReminders.notePlayed(context)
+                    }
+                }).also { s ->
                 if (playedBefore) { s.begin(); scope.launch { delay(700); s.reveal() } } else s.begin()
             }
         }
@@ -432,7 +452,12 @@ private fun ColumnScope.DailyBoard(puzzle: DailyPuzzle, library: Library, onExit
             DrillPanel(state) {
                 Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val result = Training.daily[Training.today]
-                    Text(
+                    if (practice) Text(
+                        "Played for practice. Past Moves never count toward the streak.",
+                        style = Type.small.copy(color = Palette.gold, fontWeight = FontWeight.SemiBold),
+                        modifier = Modifier.testTag("daily-practice"),
+                    )
+                    else Text(
                         when (result) {
                             Outcome.FIRST_TRY -> "Found first try."
                             Outcome.WITH_HINT, Outcome.AFTER_MISTAKE -> "Found, with a little help."
@@ -442,7 +467,7 @@ private fun ColumnScope.DailyBoard(puzzle: DailyPuzzle, library: Library, onExit
                         style = Type.small.copy(color = Palette.gold, fontWeight = FontWeight.SemiBold),
                         modifier = Modifier.testTag("daily-locked"),
                     )
-                    QuietButton("Back to Learn", modifier = Modifier.fillMaxWidth()) { onExit() }
+                    QuietButton(if (practice) "Back to the calendar" else "Back to Learn", modifier = Modifier.fillMaxWidth().testTag("daily-leave")) { onExit() }
                 }
             }
         }

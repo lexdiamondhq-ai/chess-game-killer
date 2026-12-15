@@ -1280,6 +1280,46 @@ class TapTests {
         snap("29-chess-dna")
     }
 
+    /** Today's Move has a calendar of past Moves: a month of marks, and any past day played again for practice. */
+    @Test fun pastMovesOnTheCalendar() {
+        press("tile-daily")
+        waitForTag("daily")
+        press("daily-calendar")
+        waitForTag("daily-calendar-page")
+        // It opens on this month with today picked, and today's card offers today's Move.
+        rule.onNodeWithTag("calendar-tally", useUnmergedTree = true).assertExists()
+        rule.onNodeWithTag("calendar-card", useUnmergedTree = true).assertExists()
+        check(rule.onAllNodesWithTag("calendar-after", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()) { "No way to step a month" }
+        Thread.sleep(300)
+        snap("99c-calendar")
+        val today = java.time.LocalDate.now()
+        val first = com.chessgamekiller.app.learn.DailyCalendar.epoch
+        // A past day, when there is one: yesterday, in this month or the one before.
+        if (today > first) {
+            val yesterday = today.minusDays(1)
+            if (yesterday.month != today.month) {
+                press("calendar-before")
+                rule.waitForIdle()
+            }
+            press("calendar-day-${yesterday.dayOfMonth}")
+            waitForTag("calendar-play")
+            rule.onNode(hasAnyAncestor(hasTestTag("calendar-play")) and hasText("Play it for practice"), useUnmergedTree = true).assertExists()
+            snap("99d-calendar-past-day")
+            press("calendar-play")
+            waitForTag("daily")
+            // A past Move has no calendar link of its own, and playing it never marks today as done.
+            check(rule.onAllNodesWithTag("daily-calendar", useUnmergedTree = true).fetchSemanticsNodes().isEmpty()) { "A past Move offered the calendar again" }
+            val before = com.chessgamekiller.app.learn.Training.playedDailyToday
+            Thread.sleep(600)
+            snap("99e-past-move")
+            press("learn-back")
+            waitForTag("daily-calendar-page")
+            check(com.chessgamekiller.app.learn.Training.playedDailyToday == before) { "A past Move changed today's record" }
+        }
+        press("learn-back")
+        waitForTag("daily")
+    }
+
     /** Learn's Endgames door: the library, then one position played against the perfect defender. */
     @Test fun endgamesHoldADraw() {
         tap("tab-learn")
