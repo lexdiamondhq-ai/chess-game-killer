@@ -459,7 +459,9 @@ class TapTests {
             check(!Progress.moveGrades) { "Move grades stayed on" }
             press("toggle-grades")
             press("review-grandmaster")
-            rule.onNodeWithTag("review-blurb").assertIsDisplayed()
+            // The line under the three choices says what the pick does; it may sit just below the fold.
+            rule.onNodeWithTag("review-blurb", useUnmergedTree = true).performScrollTo()
+            rule.onNodeWithTag("review-blurb", useUnmergedTree = true).assertExists()
             snap("91-settings-coach")
             press("review-club")
             press("toggle-banter")
