@@ -50,6 +50,11 @@
             </intent-filter>
         </activity>
 
+        <!-- The daily reminder, planned on the phone itself (remind/DailyReminders.kt). -->
+        <receiver
+            android:name=".remind.ReminderReceiver"
+            android:exported="false" />
+
         <!-- Alerts from the game server through Firebase (online/Alerts.kt). -->
         <service
             android:name=".online.AlertService"

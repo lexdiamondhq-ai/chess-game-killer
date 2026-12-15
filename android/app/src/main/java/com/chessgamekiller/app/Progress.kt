@@ -59,6 +59,37 @@ object Progress {
     var streak by mutableIntStateOf(0)
         private set
     var beaten by mutableStateOf<Set<String>>(emptySet()); private set
+    // You > Settings switches the iPhone has (Views/SettingsSheet.swift), each kept under its own key.
+    /** The letters and numbers along the flat board's edge. */
+    var coordinatesOn by mutableStateOf(true)
+        private set
+    /** Each of your moves is rated, from Best to Blunder. */
+    var moveGrades by mutableStateOf(true)
+        private set
+    /** Leo's picks are ready each time the coach opens. Off, they wait until asked for. */
+    var moveHints by mutableStateOf(false)
+        private set
+    /** The coach lists a second choice too. */
+    var runnerUp by mutableStateOf(true)
+        private set
+    /** Rivals talk to you during the game. */
+    var banterOn by mutableStateOf(true)
+        private set
+    /** A light tap under the finger on moves and on the coach. */
+    var hapticsOn by mutableStateOf(true)
+        private set
+    /** Leo reads lessons and answers aloud. The words always show. */
+    var coachVoice by mutableStateOf(true)
+        private set
+    /** The first run's four pages have been seen (or skipped). */
+    var welcomeSeen by mutableStateOf(false)
+        private set
+    /** The welcome's answer to "How much chess have you played?", by its name; null until answered. */
+    var experience by mutableStateOf<String?>(null)
+        private set
+    /** The rival the welcome picked to start against, until someone is beaten. */
+    var firstRival by mutableStateOf<Rival?>(null)
+        private set
     /** Blunder Shield: the most safe picks in a row, ever. */
     var shieldBest by mutableIntStateOf(0)
         private set
@@ -77,6 +108,16 @@ object Progress {
         confirmMoves = prefs.getBoolean("confirmMoves", true)
         pieceSet = runCatching { com.chessgamekiller.app.ui.PieceSet.valueOf(prefs.getString("pieceSet", null)!!) }.getOrDefault(com.chessgamekiller.app.ui.PieceSet.STONE)
         introSeen = prefs.getBoolean("introSeen", false)
+        welcomeSeen = prefs.getBoolean("welcomeSeen", false)
+        experience = prefs.getString("experience", null)
+        firstRival = prefs.getString("firstRival", null)?.let { name -> Rival.entries.firstOrNull { it.name == name } }
+        coordinatesOn = prefs.getBoolean("coordinates", true)
+        moveGrades = prefs.getBoolean("moveGrades", true)
+        moveHints = prefs.getBoolean("moveHints", false)
+        runnerUp = prefs.getBoolean("runnerUp", true)
+        banterOn = prefs.getBoolean("banter", true)
+        hapticsOn = prefs.getBoolean("haptics", true)
+        coachVoice = prefs.getBoolean("coachVoice", true)
         roomFilmsSeen = prefs.getStringSet("roomFilms", emptySet())!!.toSet()
         rating = prefs.getInt("rating", 0).takeIf { it > 0 }
         games = prefs.getInt("games", 0)
@@ -161,6 +202,29 @@ object Progress {
     fun chooseConfirmMoves(on: Boolean) { confirmMoves = on; prefs.edit().putBoolean("confirmMoves", on).apply() }
     fun chooseTilted(on: Boolean) { tilted = on; prefs.edit().putBoolean("tilted", on).apply() }
     fun choosePieceSet(value: com.chessgamekiller.app.ui.PieceSet) { pieceSet = value; prefs.edit().putString("pieceSet", value.name).apply() }
+    fun chooseCoordinates(on: Boolean) { coordinatesOn = on; prefs.edit().putBoolean("coordinates", on).apply() }
+    fun chooseMoveGrades(on: Boolean) { moveGrades = on; prefs.edit().putBoolean("moveGrades", on).apply() }
+    fun chooseMoveHints(on: Boolean) { moveHints = on; prefs.edit().putBoolean("moveHints", on).apply() }
+    fun chooseRunnerUp(on: Boolean) { runnerUp = on; prefs.edit().putBoolean("runnerUp", on).apply() }
+    fun chooseBanter(on: Boolean) { banterOn = on; prefs.edit().putBoolean("banter", on).apply() }
+    fun chooseHaptics(on: Boolean) { hapticsOn = on; prefs.edit().putBoolean("haptics", on).apply() }
+    fun chooseCoachVoice(on: Boolean) { coachVoice = on; prefs.edit().putBoolean("coachVoice", on).apply() }
+    fun markWelcomeSeen() { welcomeSeen = true; prefs.edit().putBoolean("welcomeSeen", true).apply() }
+
+    /**
+     * The welcome's answer: the first rival, hints for a beginner, and where the rating starts
+     * (the iPhone's WelcomeChoice.apply). The rating only moves while no game has been played.
+     */
+    fun startFrom(answer: String, rival: Rival, startingRating: Int, hints: Boolean) {
+        experience = answer; firstRival = rival; moveHints = hints
+        val edit = prefs.edit().putString("experience", answer).putString("firstRival", rival.name).putBoolean("moveHints", hints)
+        if (games == 0) {
+            rating = startingRating; bestRating = startingRating
+            edit.putInt("rating", startingRating).putInt("bestRating", startingRating)
+        }
+        edit.apply()
+    }
+
     fun markIntroSeen() { introSeen = true; prefs.edit().putBoolean("introSeen", true).apply() }
     fun markRoomFilmSeen(room: String) { roomFilmsSeen = roomFilmsSeen + room; prefs.edit().putStringSet("roomFilms", roomFilmsSeen).apply() }
 
@@ -169,7 +233,12 @@ object Progress {
         private set
 
     /** The rival up next: the first open one not yet beaten, never back to the Apprentice once you have climbed. */
-    val upNext: Rival get() = Rival.current(beaten, bestRating, allOpen = com.chessgamekiller.app.premium.Premium.isPremium)
+    val upNext: Rival get() {
+        val allOpen = com.chessgamekiller.app.premium.Premium.isPremium
+        // Until someone is beaten, the rival the welcome picked comes first.
+        firstRival?.takeIf { beaten.isEmpty() && (allOpen || Rival.open(it, beaten, bestRating)) }?.let { return it }
+        return Rival.current(beaten, bestRating, allOpen = allOpen)
+    }
 
     /**
      * A finished game: [score] is 1 for a win, 0.5 for a draw, 0 for a loss. The rating moves

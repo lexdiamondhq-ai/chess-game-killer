@@ -84,7 +84,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /** How deep "Show me" goes, remembered between games. */
-private object RewindSettings {
+/** Game review (You > Settings, and the switch in Rewind): how deep Leo looks at what could have been. */
+object RewindSettings {
     fun level(context: Context): ReviewLevel =
         context.getSharedPreferences("games", Context.MODE_PRIVATE).getString("rewind.level", null)
             ?.let { name -> ReviewLevel.entries.firstOrNull { it.name == name } } ?: ReviewLevel.CLUB

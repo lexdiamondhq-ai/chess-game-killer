@@ -141,6 +141,8 @@ fun GameScreen(
     var recorded by remember { mutableStateOf(false) }
     /** Undo or a hint helped in this game: the army earns half for it, as on the iPhone. */
     var helped by remember { mutableStateOf(false) }
+    /** How many times a move was taken back since the screen opened: the first one gets a tip. */
+    var undos by remember { mutableStateOf(0) }
     /** What this game earned the army: the Piece of the Match and any new ranks, for the scoreboard. */
     var armyHero by remember { mutableStateOf<com.chessgamekiller.app.army.MatchHero?>(null) }
     var armyNews by remember { mutableStateOf<List<com.chessgamekiller.app.army.ArmyNews>>(emptyList()) }
@@ -307,6 +309,7 @@ fun GameScreen(
         // Back to the player's own turn: one or two moves.
         if (game.moves.isEmpty()) return
         helped = true
+        undos++
         stopJudging()
         game.undo()
         if (game.position.whiteToMove != playWhite && game.moves.isNotEmpty()) game.undo()
@@ -373,7 +376,8 @@ fun GameScreen(
     // The open coach (the iPhone's CoachOrb, expanded): the score, Leo's picks once asked for,
     // and the talk box once Talk it through is pressed.
     var talking by remember { mutableStateOf(false) }
-    var picksOn by remember { mutableStateOf(false) }
+    // Move hints (You > Settings): on, the picks are ready the moment the coach opens.
+    var picksOn by remember { mutableStateOf(Progress.moveHints) }
     var picks by remember { mutableStateOf<Pair<String, List<Pick>>?>(null) }
     var score by remember { mutableStateOf<Pair<String, com.chessgamekiller.app.engine.Eval>?>(null) }
     LaunchedEffect(coachOpen, version, over) {
@@ -398,6 +402,10 @@ fun GameScreen(
     val lastMine = (game.moves.size - 1 downTo 0).firstOrNull { (it % 2 == 0) == playWhite }
     val lastVerdict = verdicts.firstOrNull { it.ply == lastMine }
     val view = androidx.compose.ui.platform.LocalView.current
+    // Haptics (You > Settings): a light tick as each move lands, yours and the rival's.
+    LaunchedEffect(game.moves.size) {
+        if (game.moves.isNotEmpty() && Progress.hapticsOn) view.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+    }
     val lead = rivalLead(position, playWhite)
 
     // The game as on the iPhone (ContentView): Home, the game's title and ••• in the bar; the
@@ -555,6 +563,10 @@ fun GameScreen(
                     .animateContentSize(androidx.compose.animation.core.tween(190, easing = androidx.compose.animation.core.FastOutSlowInEasing)),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
+                // A tip, once: what the circle is after your first move, what Undo costs after the first one.
+                com.chessgamekiller.app.first.GameTips(
+                    playerMoves = (game.moves.size + if (playWhite) 1 else 0) / 2, undos = undos, blocked = coachOpen || over,
+                )
                 // The grabber: a tap or a pull down closes the coach.
                 Box(
                     Modifier
@@ -633,7 +645,7 @@ fun GameScreen(
                         // The grade of the move in view: your last one for a few seconds, or the
                         // one Review game has stepped to. A slip can be tapped to see what was missed.
                         val graded = review?.let { r -> verdicts.firstOrNull { it.ply == r - 1 } } ?: shownVerdict
-                        if (graded != null) VerdictLine(graded, peeking = peek == graded) { peek = if (peek == graded) null else graded }
+                        if (graded != null && Progress.moveGrades) VerdictLine(graded, peeking = peek == graded) { peek = if (peek == graded) null else graded }
                         else if (hinted != null) Text(
                             "Hint · ${position.san(hinted)}",
                             style = Type.small.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = Palette.gold), maxLines = 1,
@@ -654,15 +666,15 @@ fun GameScreen(
                         share = (0.5f - lead * 0.04f).coerceIn(0.05f, 0.95f),
                         open = coachOpen,
                         // Your last move's grade on its face; while the newest waits, it steps aside.
-                        grade = lastVerdict?.grade?.takeIf { reading == 0 },
+                        grade = lastVerdict?.grade?.takeIf { reading == 0 && Progress.moveGrades },
                         onClick = {
-                            view.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+                            if (Progress.hapticsOn) view.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
                             coachOpen = !coachOpen
                             if (!coachOpen) talking = false
                         },
                         // A hold goes straight to Talk it through, as on the iPhone.
                         onHold = {
-                            view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                            if (Progress.hapticsOn) view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
                             coachOpen = true; talking = true
                         },
                         modifier = Modifier.padding(horizontal = 6.dp),
@@ -964,7 +976,8 @@ private fun RivalCard(rival: Rival, line: String, taken: List<Char>, active: Boo
                     Spacer(Modifier.width(8.dp))
                     Taken(taken, lead = 0)
                 }
-                RivalWords(line, rival)
+                // Rival banter (You > Settings): off, the rival plays in silence.
+                if (Progress.banterOn) RivalWords(line, rival)
             }
         }
     }

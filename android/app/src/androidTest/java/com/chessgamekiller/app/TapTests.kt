@@ -136,9 +136,13 @@ class TapTests {
         tap("tab-you")
         waitForTag("you-panel")
         snap("09a-you-dark")
+        // The portrait row opens the picker, as on the iPhone; a tap outside the panel goes back to Today.
         tap("you-portrait")
-        waitForTag("people-hub")
-        tap("people-back")
+        waitForTag("portrait-page")
+        tap("portrait-done")
+        waitForTag("you-panel")
+        tap("tab-today")
+        rule.onNodeWithTag("home-title").assertIsDisplayed()
         // A game by night: the Berserker's storm behind his card.
         challenge("berserker", snapHall = "09b-rivals-hall", snapPage = "09c-rival-page")
         face()
@@ -432,6 +436,131 @@ class TapTests {
             rule.mainClock.autoAdvance = true
             com.chessgamekiller.app.engine.Engines.install(real)
             vault.pose(null, context = context)
+        }
+    }
+
+    /** Settings: the coach's switches, how deep the game review looks, and the feel of the board. Each one is kept. */
+    @Test fun settingsHoldTheNewSwitches() {
+        settings {
+            press("toggle-coordinates")
+            check(!Progress.coordinatesOn) { "Coordinates stayed on" }
+            press("toggle-coordinates")
+            check(Progress.coordinatesOn) { "Coordinates did not come back" }
+            press("toggle-runner-up")
+            check(!Progress.runnerUp) { "Runner-up stayed on" }
+            press("toggle-runner-up")
+            press("toggle-grades")
+            check(!Progress.moveGrades) { "Move grades stayed on" }
+            press("toggle-grades")
+            press("review-grandmaster")
+            // The line under the three choices says what the pick does; it may sit just below the fold.
+            rule.onNodeWithTag("review-blurb", useUnmergedTree = true).performScrollTo()
+            rule.onNodeWithTag("review-blurb", useUnmergedTree = true).assertExists()
+            snap("91-settings-coach")
+            press("review-club")
+            press("toggle-banter")
+            check(!Progress.banterOn) { "Rival banter stayed on" }
+            press("toggle-banter")
+            press("toggle-haptics")
+            check(!Progress.hapticsOn) { "Haptics stayed on" }
+            press("toggle-haptics")
+            snap("92-settings-feel")
+        }
+    }
+
+    /** How it works, from Settings: the gestures, the rules, tips again, and the welcome's four pages once more. */
+    @Test fun howItWorksAndTheWelcomeAgain() {
+        com.chessgamekiller.app.first.Welcome.rehearsal = true
+        try {
+            tap("tab-you")
+            waitForTag("you-panel")
+            tap("you-settings")
+            waitForTag("page-you")
+            press("settings-guide")
+            waitForTag("guide-page")
+            rule.onNodeWithTag("gesture-coach", useUnmergedTree = true).assertIsDisplayed()
+            snap("93-how-it-works")
+            press("rule-king")
+            press("guide-tips")
+            waitForText("Tips will show again")
+            press("guide-welcome")
+            waitForTag("welcome-flow")
+            snap("94-welcome-hello")
+            tap("welcome-next")
+            waitForTag("welcome-level-casual")
+            press("welcome-level-casual")
+            snap("95-welcome-level")
+            tap("welcome-next")
+            waitForTag("welcome-board")
+            press("welcome-view-flat")
+            check(!Progress.tilted) { "Flat was not picked" }
+            press("welcome-view-3d")
+            check(Progress.tilted) { "3D was not picked" }
+            snap("96-welcome-board")
+            // Back goes one page back, and Continue comes forward again.
+            tap("welcome-back")
+            waitForTag("welcome-level-casual")
+            tap("welcome-next")
+            waitForTag("welcome-board")
+            tap("welcome-next")
+            waitForTag("rule-help")
+            snap("97-welcome-rules")
+            // Replayed from Settings there is no game to start: the last button says Done.
+            rule.onNode(hasAnyAncestor(hasTestTag("welcome-next")) and hasText("Done"), useUnmergedTree = true).assertIsDisplayed()
+            check(rule.onAllNodesWithTag("welcome-look-around", useUnmergedTree = true).fetchSemanticsNodes().isEmpty()) { "A replay offered to look around" }
+            tap("welcome-next")
+            rule.waitUntil(8000) { rule.onAllNodesWithTag("welcome-flow", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() }
+            waitForTag("guide-page")
+            check(com.chessgamekiller.app.first.Welcome.lastAnswer == com.chessgamekiller.app.first.Experience.CASUAL) { "The welcome did not end on the level that was tapped" }
+            tap("guide-done")
+            waitForTag("page-you")
+            tap("settings-done")
+            rule.onNodeWithTag("home-title").assertIsDisplayed()
+        } finally {
+            com.chessgamekiller.app.first.Welcome.rehearsal = false
+        }
+    }
+
+    /** Your portrait: a picture from the Vault shows on the You panel, and Remove takes it off again. */
+    @Test fun aPortraitFromTheVault() {
+        tap("tab-you")
+        waitForTag("you-panel")
+        tap("you-portrait")
+        waitForTag("portrait-page")
+        rule.onNode(hasTestTag("portrait-current") and hasText("No portrait yet"), useUnmergedTree = true).assertIsDisplayed()
+        press("portrait-wolf")
+        rule.onNode(hasTestTag("portrait-current") and hasText("Wolf Knight"), useUnmergedTree = true).assertIsDisplayed()
+        check(com.chessgamekiller.app.you.Portraits.serverName == "wolf") { "Friends would not be sent the Wolf Knight" }
+        snap("98-portrait-vault")
+        press("portrait-jade")
+        rule.onNode(hasTestTag("portrait-current") and hasText("Imperial Jade"), useUnmergedTree = true).assertIsDisplayed()
+        tap("portrait-done")
+        waitForTag("you-panel")
+        snap("99-you-with-portrait")
+        tap("you-portrait")
+        waitForTag("portrait-page")
+        press("portrait-remove")
+        rule.onNode(hasTestTag("portrait-current") and hasText("No portrait yet"), useUnmergedTree = true).assertIsDisplayed()
+        check(com.chessgamekiller.app.you.Portraits.serverName == null) { "The portrait was not removed" }
+        tap("portrait-done")
+        waitForTag("you-panel")
+        tap("tab-today")
+        rule.onNodeWithTag("home-title").assertIsDisplayed()
+    }
+
+    /** A tip is one line over the game's dock: a tap puts it away. */
+    @Test fun aTipShowsOnceAndGoesWithATap() {
+        com.chessgamekiller.app.first.TipBook.pose(com.chessgamekiller.app.first.Tip.COACH)
+        try {
+            press("play-apprentice")
+            face()
+            rule.onNodeWithTag("board").assertIsDisplayed()
+            waitForTag("tip-coach")
+            snap("99b-game-tip")
+            tap("tip-coach")
+            rule.waitUntil(5000) { rule.onAllNodesWithTag("tip-coach", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() }
+        } finally {
+            com.chessgamekiller.app.first.TipBook.pose(null)
         }
     }
 
@@ -1153,6 +1282,46 @@ class TapTests {
         snap("29-chess-dna")
     }
 
+    /** Today's Move has a calendar of past Moves: a month of marks, and any past day played again for practice. */
+    @Test fun pastMovesOnTheCalendar() {
+        press("tile-daily")
+        waitForTag("daily")
+        press("daily-calendar")
+        waitForTag("daily-calendar-page")
+        // It opens on this month with today picked, and today's card offers today's Move.
+        rule.onNodeWithTag("calendar-tally", useUnmergedTree = true).assertExists()
+        rule.onNodeWithTag("calendar-card", useUnmergedTree = true).assertExists()
+        check(rule.onAllNodesWithTag("calendar-after", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()) { "No way to step a month" }
+        Thread.sleep(300)
+        snap("99c-calendar")
+        val today = java.time.LocalDate.now()
+        val first = com.chessgamekiller.app.learn.DailyCalendar.epoch
+        // A past day, when there is one: yesterday, in this month or the one before.
+        if (today > first) {
+            val yesterday = today.minusDays(1)
+            if (yesterday.month != today.month) {
+                press("calendar-before")
+                rule.waitForIdle()
+            }
+            press("calendar-day-${yesterday.dayOfMonth}")
+            waitForTag("calendar-play")
+            rule.onNode(hasAnyAncestor(hasTestTag("calendar-play")) and hasText("Play it for practice"), useUnmergedTree = true).assertExists()
+            snap("99d-calendar-past-day")
+            press("calendar-play")
+            waitForTag("daily")
+            // A past Move has no calendar link of its own, and playing it never marks today as done.
+            check(rule.onAllNodesWithTag("daily-calendar", useUnmergedTree = true).fetchSemanticsNodes().isEmpty()) { "A past Move offered the calendar again" }
+            val before = com.chessgamekiller.app.learn.Training.playedDailyToday
+            Thread.sleep(600)
+            snap("99e-past-move")
+            press("learn-back")
+            waitForTag("daily-calendar-page")
+            check(com.chessgamekiller.app.learn.Training.playedDailyToday == before) { "A past Move changed today's record" }
+        }
+        press("learn-back")
+        waitForTag("daily")
+    }
+
     /** Learn's Endgames door: the library, then one position played against the perfect defender. */
     @Test fun endgamesHoldADraw() {
         tap("tab-learn")
@@ -1315,7 +1484,7 @@ class TapTests {
             // Whatever screen a part stopped on, come back to Today.
             repeat(4) {
                 if (rule.onAllNodesWithTag("home-title").fetchSemanticsNodes().isNotEmpty()) return
-                for (back in listOf("rival-not-today", "rival-page-close", "game-back", "friend-back", "people-back", "learn-back", "premium-close", "hall-close", "famous-close", "settings-done", "rooms-close", "learn-done")) {
+                for (back in listOf("rival-not-today", "rival-page-close", "game-back", "friend-back", "people-back", "learn-back", "premium-close", "hall-close", "famous-close", "guide-done", "portrait-done", "settings-done", "rooms-close", "learn-done")) {
                     if (rule.onAllNodesWithTag(back, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()) { runCatching { tap(back) }; rule.waitForIdle(); break }
                 }
                 runCatching { tap("tab-today") }

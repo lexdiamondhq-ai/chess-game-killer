@@ -100,7 +100,7 @@ fun ChessBoard(
     onMove: (Move) -> Unit = {},
     onSquareTap: ((Int) -> Unit)? = null,
     /** Letters and numbers on the edge squares; off on a small board. */
-    coordinates: Boolean = true,
+    coordinates: Boolean = com.chessgamekiller.app.Progress.coordinatesOn,
     /** Square tags for the tap tests; off on a small board so they stay unique. */
     tagged: Boolean = true,
 ) {

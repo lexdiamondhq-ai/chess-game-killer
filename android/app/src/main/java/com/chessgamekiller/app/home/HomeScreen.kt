@@ -132,7 +132,10 @@ class HomeActions(
 fun HomeScreen(tab: TabKind, onTab: (TabKind) -> Unit, actions: HomeActions) {
     var knightOpen by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     var settingsOpen by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
-    val home = { settingsOpen = false; onTab(TabKind.TODAY) }
+    var guideOpen by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    var welcomeAgain by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    var portraitOpen by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    val home = { settingsOpen = false; guideOpen = false; portraitOpen = false; onTab(TabKind.TODAY) }
     Box(Modifier.fillMaxSize().background(Palette.night)) {
         if (tab == TabKind.LEARN) LearnPage(actions, onDone = home) else TodayPage(actions)
         BottomBar(
@@ -143,9 +146,19 @@ fun HomeScreen(tab: TabKind, onTab: (TabKind) -> Unit, actions: HomeActions) {
             modifier = Modifier.align(Alignment.BottomCenter),
         )
         if (tab == TabKind.ROOMS) RoomsSheet(actions, onClose = home)
-        if (tab == TabKind.YOU && !settingsOpen) YouPanel(actions, onSettings = { settingsOpen = true }, onClose = home)
-        if (tab == TabKind.YOU && settingsOpen) SettingsPage(onDone = home)
+        if (tab == TabKind.YOU && !settingsOpen) YouPanel(actions, onSettings = { settingsOpen = true }, onClose = home, onPortrait = { portraitOpen = true })
+        if (tab == TabKind.YOU && !settingsOpen && portraitOpen) com.chessgamekiller.app.you.PortraitPicker(onDone = { portraitOpen = false })
+        if (tab == TabKind.YOU && settingsOpen) SettingsPage(onDone = home, onGuide = { guideOpen = true })
+        // How it works, over Settings; and the welcome's four pages again, over that.
+        if (tab == TabKind.YOU && settingsOpen && guideOpen) {
+            com.chessgamekiller.app.first.GuidePage(onDone = { guideOpen = false }, onReplayWelcome = { welcomeAgain = true })
+        }
+        if (welcomeAgain) com.chessgamekiller.app.first.WelcomeFlow(canStartGame = false) { _, _ -> welcomeAgain = false }
         if (knightOpen) KnightMenu(actions, onClose = { knightOpen = false })
+        // Once a game has been played: what the bar's two gold buttons do, told once.
+        if (tab == TabKind.TODAY && !knightOpen) com.chessgamekiller.app.first.HomeTip(
+            Progress.games, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 92.dp),
+        )
     }
 }
 

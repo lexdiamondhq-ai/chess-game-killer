@@ -186,7 +186,8 @@ fun CoachPanel(
                             style = Type.small.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Palette.inkSoft),
                             modifier = Modifier.defaultMinSize(minHeight = 36.dp).padding(top = 8.dp),
                         )
-                        else -> picks.forEachIndexed { rank, pick -> PickRow(pick, rank, onPoint = { onPoint(pick) }, onPlay = { onPlay(pick) }) }
+                        // Runner-up in the coach (You > Settings): off, only the best move is listed.
+                        else -> picks.take(if (com.chessgamekiller.app.Progress.runnerUp) picks.size else 1).forEachIndexed { rank, pick -> PickRow(pick, rank, onPoint = { onPoint(pick) }, onPlay = { onPlay(pick) }) }
                     }
                 }
             }

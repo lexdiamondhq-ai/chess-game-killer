@@ -30,6 +30,8 @@ data class Clock(val initial: Int, val increment: Int) {
 /** One side of a game, as the server shows it. */
 data class SeatState(
     val name: String?,
+    /** Their Vault portrait, by name (PROTOCOL.md, `portrait`); null for none or one this app doesn't have. */
+    val portrait: String? = null,
     val seated: Boolean,
     val online: Boolean,
     val reaction: String?,
@@ -38,6 +40,7 @@ data class SeatState(
     companion object {
         fun from(o: JSONObject?): SeatState = SeatState(
             name = o?.optStringOrNull("name"),
+            portrait = o?.optStringOrNull("portrait"),
             seated = o?.optBoolean("seated") ?: false,
             online = o?.optBoolean("online") ?: false,
             reaction = o?.optJSONObject("reaction")?.optStringOrNull("kind"),
@@ -164,10 +167,13 @@ data class LobbyReply(val seekId: String?, val token: String?, val match: Ticket
 object PlayServer {
     var base = PLAY_SERVER
 
+    /** Your Vault portrait goes with your name, by its name only; a photo of your own never leaves the phone. */
+    private fun JSONObject.withPortrait(): JSONObject = apply { com.chessgamekiller.app.you.Portraits.serverName?.let { put("portrait", it) } }
+
     suspend fun create(name: String, side: String, clock: Clock?, days: Int?, player: String): Ticket {
         val body = JSONObject().put("name", name).put("side", side)
             .put("clock", if (days == null && clock != null) clock.json() else JSONObject.NULL)
-            .put("look", "classic").put("player", player)
+            .put("look", "classic").put("player", player).withPortrait()
         if (days != null) body.put("days", days)
         val o = send("POST", "api/games", body)
         return Ticket(o.getString("code"), o.getString("seat"), o.getString("token"), o.optJSONObject("game")?.let(GameState::from))
@@ -176,7 +182,7 @@ object PlayServer {
     suspend fun game(code: String): GameState = GameState.from(send("GET", "api/games/$code").getJSONObject("game"))
 
     suspend fun join(code: String, name: String, player: String, token: String? = null): Ticket {
-        val o = send("POST", "api/games/$code/join", JSONObject().put("name", name).put("player", player), token)
+        val o = send("POST", "api/games/$code/join", JSONObject().put("name", name).put("player", player).withPortrait(), token)
         return Ticket(code.uppercase(), o.getString("seat"), o.getString("token"), o.optJSONObject("game")?.let(GameState::from))
     }
 
@@ -208,7 +214,7 @@ object PlayServer {
     suspend fun seek(name: String, clock: Clock?, days: Int?, player: String): LobbyReply {
         val body = JSONObject().put("name", name)
             .put("clock", if (days == null && clock != null) clock.json() else JSONObject.NULL)
-            .put("look", "classic").put("player", player)
+            .put("look", "classic").put("player", player).withPortrait()
         if (days != null) body.put("days", days)
         return lobbyReply(send("POST", "api/lobby/seeks", body))
     }
@@ -216,7 +222,7 @@ object PlayServer {
     suspend fun checkSeek(id: String, token: String) = lobbyReply(send("POST", "api/lobby/seeks/$id", JSONObject(), token))
     suspend fun cancelSeek(id: String, token: String) = lobbyReply(send("POST", "api/lobby/seeks/$id/cancel", JSONObject(), token))
     suspend fun takeSeek(id: String, name: String, player: String) =
-        lobbyReply(send("POST", "api/lobby/seeks/$id/play", JSONObject().put("name", name).put("look", "classic").put("player", player)))
+        lobbyReply(send("POST", "api/lobby/seeks/$id/play", JSONObject().put("name", name).put("look", "classic").put("player", player).withPortrait()))
 
     private fun lobbyReply(o: JSONObject): LobbyReply {
         val match = o.optJSONObject("match")?.let {

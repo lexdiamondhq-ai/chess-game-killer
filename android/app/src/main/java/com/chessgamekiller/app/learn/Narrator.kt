@@ -22,7 +22,7 @@ class Narrator(private val context: Context) {
     /** Says a line out loud, stopping whatever was playing. Quiet when sounds are off in You. */
     fun say(text: String?, onDone: () -> Unit = {}) {
         stop()
-        if (text.isNullOrBlank() || !Progress.soundsOn) { onDone(); return }
+        if (text.isNullOrBlank() || !Progress.soundsOn || !Progress.coachVoice) { onDone(); return }
         val ok = runCatching {
             val fd = context.assets.openFd("narration/${fileName(text.trim())}.mp3")
             val p = MediaPlayer()
