@@ -139,9 +139,11 @@ jobs:
           disable-animations: true
           working-directory: android
           script: |
+            nohup adb logcat -v time > ../logcat.txt 2>&1 &
             ./gradlew --no-daemon :app:connectedDebugAndroidTest -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true || touch ../tests-failed
             adb pull /sdcard/Android/data/com.chessgamekiller.app/files/screens ../screens || true
             if [ -f ../tests-failed ]; then grep -h -B2 -A14 "<failure" app/build/outputs/androidTest-results/connected/debug/*.xml | cut -c1-400 || true; fi
+            if [ -f ../tests-failed ]; then echo "--- the phone's own log, last lines ---"; grep -v -E " V/| D/" ../logcat.txt | tail -n 220 | cut -c1-300 || true; echo "--- crashes in the phone's log ---"; grep -n -E "FATAL|AndroidRuntime|Fatal signal|lowmemorykiller|Watchdog|ShutdownThread|OutOfMemory" ../logcat.txt | tail -n 60 | cut -c1-300 || true; free -m || true; sudo dmesg | grep -i -E "killed process|out of memory" | tail -n 5 || true; fi
             test ! -f ../tests-failed
 
       - name: Keep the pictures on the draft release
