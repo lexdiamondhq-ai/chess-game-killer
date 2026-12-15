@@ -144,13 +144,6 @@ private val NightFalloff: ImageBitmap by lazy {
     bitmap.asImageBitmap()
 }
 
-/** For now: the tap tests switch the finale's layers on one by one, to find the one the test phone cannot draw. */
-object TorchProbe {
-    const val NIGHT = 1; const val TORCH = 2; const val EMBERS = 4; const val WORDS = 8; const val WORDS_BACK = 16; const val SHADOW = 32
-    var parts by androidx.compose.runtime.mutableIntStateOf(63)
-    fun has(part: Int) = parts and part != 0
-}
-
 private val Night = Color(0xFF050302)
 private val VictoryTorch = Color(0xFFF5D076)
 private val VictoryEmber = Color(0xFFF6DF9F)
@@ -174,7 +167,8 @@ fun TorchStage(
     board: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
-    val still = remember { reducedMotion(context) }
+    // The tap tests' rehearsed mate is played in full, whatever the phone says about motion.
+    val still = remember { reducedMotion(context) && !GameRehearsal.on }
     val tilted = Progress.tilted && remember { BoardArt.load(context) }
     var seconds by remember(finale) { mutableFloatStateOf(0f) }
     val done by rememberUpdatedState(onDone)
@@ -268,12 +262,12 @@ private fun TorchFinaleLayer(
         val y = TorchFinale.wordsHeight(king.y, size.height)
         val titleSize = with(density) { max(20.dp.toPx(), u * 0.62f).toSp() }
         val lineSize = with(density) { max(13.dp.toPx(), u * 0.30f).toSp() }
-        if (TorchProbe.has(TorchProbe.WORDS)) Column(
+        Column(
             Modifier
                 .align(Alignment.TopCenter)
                 .offset { IntOffset(0, (y - u * 0.75f + (1 - shown) * 8f * density.density).roundToInt()) }
                 .graphicsLayer { alpha = shown }
-                .then(if (TorchProbe.has(TorchProbe.WORDS_BACK)) Modifier.background(Brush.radialGradient(listOf(Night.copy(alpha = 0.55f), Night.copy(alpha = 0f)), radius = max(with(density) { 140.dp.toPx() }, u * 4f))) else Modifier)
+                .background(Brush.radialGradient(listOf(Night.copy(alpha = 0.55f), Night.copy(alpha = 0f)), radius = max(with(density) { 140.dp.toPx() }, u * 4f)))
                 .padding(horizontal = with(density) { (u * 0.6f).toDp() }, vertical = with(density) { (u * 0.3f).toDp() }),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(with(density) { max(4.dp.toPx(), u * 0.12f).toDp() }),
@@ -289,7 +283,7 @@ private fun TorchFinaleLayer(
                     letterSpacing = (titleSize.value * 0.2f).sp,
                     color = stone,
                     // Cut into the stone: the torch's warmth on the letters.
-                    shadow = if (TorchProbe.has(TorchProbe.SHADOW)) Shadow(color = torch.copy(alpha = 0.45f), offset = Offset(0f, 2f), blurRadius = 14f * density.density) else null,
+                    shadow = Shadow(color = torch.copy(alpha = 0.45f), offset = Offset(0f, 2f), blurRadius = 14f * density.density),
                 ),
                 modifier = Modifier.testTag("torch-title"),
             )
@@ -318,7 +312,7 @@ private fun DrawScope.drawTorch(
     // 1. Night falls over everything but a pool of light around the king.
     // The falloff is a small picture stretched over the board, with plain night around it: a
     // four-step gradient drawn by the graphics chip stopped the test phone dead.
-    if (TorchProbe.has(TorchProbe.NIGHT)) {
+    run {
         val reach = max(pool * 3.6f, unit * 4f)
         val left = (king.x - reach).roundToInt(); val top = (king.y - reach).roundToInt()
         val side = (reach * 2f).roundToInt().coerceAtLeast(1)
@@ -339,7 +333,7 @@ private fun DrawScope.drawTorch(
     }
 
     // 2. The torch: warm champagne gold on a win, crimson and amber ember light on a loss.
-    if (TorchProbe.has(TorchProbe.TORCH)) drawRect(
+    drawRect(
         Brush.radialGradient(
             listOf(torch.copy(alpha = (0.32f * dark * breath).coerceIn(0f, 1f)), torch.copy(alpha = (0.13f * dark * breath).coerceIn(0f, 1f)), torch.copy(alpha = 0f)),
             center = Offset(king.x, king.y - unit * 0.15f), radius = pool,
@@ -349,7 +343,7 @@ private fun DrawScope.drawTorch(
 
     // 3. Embers drifting up from the torch once the king is lit, gone by the end.
     val lit = seconds - TorchFinale.lead
-    if (lit <= 0f || still || !TorchProbe.has(TorchProbe.EMBERS)) return
+    if (lit <= 0f || still) return
     val fadeOut = 1f - TorchFinale.ease((seconds - (TorchFinale.length - 0.5f)) / 0.5f)
     for (index in 0 until 18) {
         val seed = index.toFloat()

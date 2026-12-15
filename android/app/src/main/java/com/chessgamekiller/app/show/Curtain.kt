@@ -146,7 +146,8 @@ fun CurtainHost() {
         value = withContext(Dispatchers.IO) { runCatching { BitmapFactory.decodeResource(context.resources, R.drawable.kintsugi_knight_veins)?.asImageBitmap() }.getOrNull() }
     }
     val run = Curtain.run ?: return
-    val still = remember { reducedMotion(context) }
+    // A rehearsed move is shown in full, whatever the phone says about motion.
+    val still = remember(run) { reducedMotion(context) && !Curtain.rehearsal }
     val haptics = LocalHapticFeedback.current
     var progress by remember(run) { mutableFloatStateOf(0f) }
     var swapped by remember(run) { mutableStateOf(false) }
