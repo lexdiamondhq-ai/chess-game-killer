@@ -75,6 +75,10 @@ class DrillState(
     private val hintText: String? = null,
     private val wrongText: String? = null,
     private val feedback: Map<String, String> = emptyMap(),
+    /** Puzzle Rush and the level check: one wrong move ends the puzzle, and there is no hint. */
+    val strict: Boolean = false,
+    /** Against the clock: the waits are about half as long, and a miss shows only the right first move. */
+    private val hurried: Boolean = false,
     private val onFinished: (Outcome) -> Unit = {},
 ) {
     private val start = Position.fromFen(drill.fen) ?: Position.start()
@@ -96,8 +100,10 @@ class DrillState(
 
     val kind: String get() = drill.type
     val learnerWhite: Boolean = faced.whiteToMove
-    private var mistakes = 0
+    private var mistakes by mutableStateOf(0)
     private var hints = 0
+    /** Wrong moves so far: the Cycles clock stops at the first one. */
+    val slips: Int get() = mistakes
     private var index = 0
     private val found = mutableSetOf<String>()
     private var playoutMoves = 0
@@ -116,7 +122,7 @@ class DrillState(
     fun begin() {
         scope.launch {
             if (drill.setup != null && faced !== start) {
-                delay(450)
+                delay(if (hurried) 250 else 450)
                 playUci(drill.setup)
             }
             if (kind == "safe") uciArrow(drill.move, BoardArrow.Tone.INFO)?.let { arrows = listOf(it) }
@@ -197,11 +203,11 @@ class DrillState(
         playUci(uci)
         busy = true
         scope.launch {
-            delay(700)
+            delay(if (hurried) 500 else 700)
             position = before
             lastMove = beforeLast
             busy = false
-            if (mistakes >= 3) reveal()
+            if (strict || mistakes >= 3) reveal()
         }
     }
 
@@ -307,7 +313,7 @@ class DrillState(
     // MARK: Help
 
     fun hint() {
-        if (busy || done) return
+        if (busy || done || strict) return
         hints += 1
         good = null
         when (kind) {
@@ -354,10 +360,10 @@ class DrillState(
             "playout" -> finish(Outcome.MISSED, "Keep at it: this one comes with practice. It'll be back.", false)
             else -> scope.launch {
                 busy = true
-                val rest = drill.solution.drop(index)
+                val rest = drill.solution.drop(index).let { if (hurried) it.take(1) else it }
                 for ((i, uci) in rest.withIndex()) {
                     if (i % 2 == 0) uciArrow(uci, BoardArrow.Tone.GOOD)?.let { arrows = listOf(it) }
-                    delay(650)
+                    delay(if (hurried) 450 else 650)
                     playUci(uci)
                 }
                 finish(Outcome.MISSED, "Here's how it goes. " + (success ?: drill.explain ?: ""), false)
@@ -374,6 +380,9 @@ fun DrillPanel(
     flipped: Boolean = !state.learnerWhite,
     yesLabel: String = "Yes",
     noLabel: String = "No",
+    /** Whether Hint and Show me are offered. A strict drill never has a hint. */
+    hints: Boolean = true,
+    shows: Boolean = true,
     footer: @Composable () -> Unit = {},
 ) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -409,9 +418,10 @@ fun DrillPanel(
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                QuietButton("Hint", modifier = Modifier.weight(1f).testTag("drill-hint"), enabled = !state.busy) { state.hint() }
-                QuietButton("Show me", modifier = Modifier.weight(1f).testTag("drill-show"), enabled = !state.busy) { state.reveal() }
+            val hint = hints && !state.strict
+            if (hint || shows) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (hint) QuietButton("Hint", modifier = Modifier.weight(1f).testTag("drill-hint"), enabled = !state.busy) { state.hint() }
+                if (shows) QuietButton("Show me", modifier = Modifier.weight(1f).testTag("drill-show"), enabled = !state.busy) { state.reveal() }
             }
         } else {
             footer()

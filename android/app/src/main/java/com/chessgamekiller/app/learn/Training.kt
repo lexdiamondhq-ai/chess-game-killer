@@ -158,6 +158,12 @@ object Training {
         Progress.markActiveDay()
     }
 
+    /** Practice outside the rated drills (an opening line, Guess the Move, a training room): it counts toward the day. */
+    fun recordPractice(xpEarned: Int, highlight: String? = null) {
+        note(xpEarned, highlight)
+        save()
+    }
+
     /** Chance of solving a drill of [difficulty] at [rating] (Elo). */
     fun expected(rating: Double, difficulty: Double) = 1.0 / (1.0 + 10.0.pow((difficulty - rating) / 400.0))
 

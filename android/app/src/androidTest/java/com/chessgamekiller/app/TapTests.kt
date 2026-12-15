@@ -50,7 +50,12 @@ class TapTests {
         // With a dialog up there are two windows: take the top one.
         val roots = rule.onAllNodes(isRoot())
         val count = roots.fetchSemanticsNodes().size
-        val bitmap = roots[count - 1].captureToImage().asAndroidBitmap()
+        // A capture that lands in the middle of a layout pass fails now and then: let the screen settle and take it once more.
+        val bitmap = runCatching { roots[count - 1].captureToImage() }.getOrElse {
+            Thread.sleep(400)
+            rule.waitForIdle()
+            roots[count - 1].captureToImage()
+        }.asAndroidBitmap()
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val dir = File(context.getExternalFilesDir(null), "screens").apply { mkdirs() }
         File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
@@ -393,11 +398,12 @@ class TapTests {
         fun at(square: String) = rule.onNodeWithTag("square-$square", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.center - origin
         val start = at(from)
         val end = at(to)
-        board.performTouchInput {
-            down(start)
-            for (i in 1..8) moveTo(start + (end - start) * (i / 8f), delayMillis = 16)
-            up()
-        }
+        // In three parts, so the board draws between them as it does under a real finger.
+        board.performTouchInput { down(start); moveTo(start + (end - start) * 0.25f, delayMillis = 16) }
+        rule.waitForIdle()
+        board.performTouchInput { for (i in 3..8) moveTo(start + (end - start) * (i / 8f), delayMillis = 16) }
+        rule.waitForIdle()
+        board.performTouchInput { up() }
         rule.waitForIdle()
     }
 
@@ -440,7 +446,7 @@ class TapTests {
         press("play-apprentice")
         face()
         rule.onNodeWithTag("board").assertIsDisplayed()
-        Thread.sleep(500)
+        waitForYourMove()
         carry("e2", "e4")
         rule.waitUntil(8000) {
             rule.onAllNodes(hasTestTag("move-list") and hasText("1. e4", substring = true)).fetchSemanticsNodes().isNotEmpty()
@@ -862,7 +868,12 @@ class TapTests {
 
         val failed = mutableListOf<String>()
         fun part(name: String, body: () -> Unit) {
-            runCatching(body).onFailure { failed += "$name: ${it.message?.take(200)}" }
+            runCatching(body).onFailure { e ->
+                // Where it came from, so a failure can be told apart from a slow emulator.
+                val root = generateSequence(e) { it.cause }.last()
+                val frames = root.stackTrace.filter { "chessgamekiller" in it.className || "compose" in it.className }.take(8).joinToString("\n") { "    at $it" }
+                failed += "$name: ${e.message?.take(200)}\n$frames"
+            }
         }
         fun home() {
             // Whatever screen a part stopped on, come back to Today.

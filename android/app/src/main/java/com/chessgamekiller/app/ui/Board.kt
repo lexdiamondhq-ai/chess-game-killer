@@ -181,7 +181,7 @@ fun ChessBoard(
                 val from = carried
                 val to = squareAt(at, boardWidth)
                 carried = null; carryPoint = null
-                if (from != null && to != null && to in targets && selected == from) {
+                if (from != null && to != null && legal.any { it.from == from && it.to == to }) {
                     if (position.needsPromotion(from, to)) promotion = from to to
                     else { follower.placed = from; onMove(Move(from, to)) }
                     selected = null
