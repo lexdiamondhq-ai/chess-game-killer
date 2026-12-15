@@ -508,8 +508,13 @@ private fun Plate(s: GameState?, side: String, tick: Long, seat: String) {
         Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp).glass(shape).padding(horizontal = 12.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // A portrait when there is one: your own (photo or Vault), or the Vault picture your friend's phone named.
+        val theirs = if (you) null else com.chessgamekiller.app.you.VaultPortrait.named(info?.portrait)
+        val mine = you && com.chessgamekiller.app.you.Portraits.isSet
+        if (mine) com.chessgamekiller.app.you.MyPortraitCoin(40.dp, Modifier.testTag("plate-portrait-you")) {}
+        else if (theirs != null) com.chessgamekiller.app.you.PortraitCoin(theirs, 40.dp, Modifier.testTag("plate-portrait-friend"))
         // The seal: dark wax in a double gold ring, with the player's letter pressed in.
-        Box(
+        else Box(
             Modifier.size(40.dp).clip(CircleShape)
                 .background(Brush.radialGradient(listOf(Color(0xFF2B2219), Color(0xFF0D0B09))))
                 .border(1.3.dp, Brush.verticalGradient(listOf(Palette.goldTop, Palette.goldFoot)), CircleShape)

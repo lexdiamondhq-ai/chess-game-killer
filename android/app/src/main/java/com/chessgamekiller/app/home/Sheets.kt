@@ -159,7 +159,7 @@ private fun ArmyRow(actions: HomeActions, leave: () -> Unit, modifier: Modifier 
  * Settings and Premium. Everything that used to fill the You page is behind Settings.
  */
 @Composable
-internal fun YouPanel(actions: HomeActions, onSettings: () -> Unit, onClose: () -> Unit) {
+internal fun YouPanel(actions: HomeActions, onSettings: () -> Unit, onClose: () -> Unit, onPortrait: () -> Unit = {}) {
     BackHandler(onBack = onClose)
     val context = LocalContext.current
     val quiet = remember { MutableInteractionSource() }
@@ -182,17 +182,20 @@ internal fun YouPanel(actions: HomeActions, onSettings: () -> Unit, onClose: () 
         ) {
             // Who you are: your seal, your name, and your numbers.
             val name = Online.shownName
-            Row(Modifier.fillMaxWidth().clickable { onClose(); actions.people("hub") }.padding(horizontal = 14.dp, vertical = 12.dp).testTag("you-portrait"), verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.size(46.dp).clip(CircleShape)
-                        .background(Brush.radialGradient(0f to Color(0xFFFFF1CC), 0.45f to Color(0xFFE8C27A), 1f to Color(0xFFA66F25), center = Offset(40f, 34f), radius = 150f))
-                        .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        name.take(1).uppercase(),
-                        style = TextStyle(fontFamily = Fonts.carved, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Color(0xFF2A1C08)),
-                    )
+            // The row opens the portrait picker, as on the iPhone: your photo or a picture from the Vault.
+            Row(Modifier.fillMaxWidth().clickable(onClick = onPortrait).padding(horizontal = 14.dp, vertical = 12.dp).testTag("you-portrait"), verticalAlignment = Alignment.CenterVertically) {
+                com.chessgamekiller.app.you.MyPortraitCoin(46.dp) {
+                    Box(
+                        Modifier.size(46.dp).clip(CircleShape)
+                            .background(Brush.radialGradient(0f to Color(0xFFFFF1CC), 0.45f to Color(0xFFE8C27A), 1f to Color(0xFFA66F25), center = Offset(40f, 34f), radius = 150f))
+                            .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            name.take(1).uppercase(),
+                            style = TextStyle(fontFamily = Fonts.carved, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Color(0xFF2A1C08)),
+                        )
+                    }
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {

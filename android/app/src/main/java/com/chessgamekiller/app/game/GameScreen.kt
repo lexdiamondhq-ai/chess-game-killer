@@ -141,6 +141,8 @@ fun GameScreen(
     var recorded by remember { mutableStateOf(false) }
     /** Undo or a hint helped in this game: the army earns half for it, as on the iPhone. */
     var helped by remember { mutableStateOf(false) }
+    /** How many times a move was taken back since the screen opened: the first one gets a tip. */
+    var undos by remember { mutableStateOf(0) }
     /** What this game earned the army: the Piece of the Match and any new ranks, for the scoreboard. */
     var armyHero by remember { mutableStateOf<com.chessgamekiller.app.army.MatchHero?>(null) }
     var armyNews by remember { mutableStateOf<List<com.chessgamekiller.app.army.ArmyNews>>(emptyList()) }
@@ -307,6 +309,7 @@ fun GameScreen(
         // Back to the player's own turn: one or two moves.
         if (game.moves.isEmpty()) return
         helped = true
+        undos++
         stopJudging()
         game.undo()
         if (game.position.whiteToMove != playWhite && game.moves.isNotEmpty()) game.undo()
@@ -560,6 +563,10 @@ fun GameScreen(
                     .animateContentSize(androidx.compose.animation.core.tween(190, easing = androidx.compose.animation.core.FastOutSlowInEasing)),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
+                // A tip, once: what the circle is after your first move, what Undo costs after the first one.
+                com.chessgamekiller.app.first.GameTips(
+                    playerMoves = (game.moves.size + if (playWhite) 1 else 0) / 2, undos = undos, blocked = coachOpen || over,
+                )
                 // The grabber: a tap or a pull down closes the coach.
                 Box(
                     Modifier

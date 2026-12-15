@@ -119,7 +119,7 @@ fun LearnPage(actions: HomeActions, onDone: () -> Unit) {
  * board and its pieces, sound, Premium, and the app's own small print.
  */
 @Composable
-fun SettingsPage(onDone: () -> Unit) {
+fun SettingsPage(onDone: () -> Unit, onGuide: () -> Unit = {}) {
     Page("Settings", "page-you", onDone = onDone, doneTag = "settings-done") {
         Row(
             Modifier.padding(horizontal = 16.dp, vertical = 16.dp).fillMaxWidth().card(padding = 12.dp),
@@ -199,6 +199,10 @@ fun SettingsPage(onDone: () -> Unit) {
                 }
                 Text("›", style = Type.body.copy(color = Palette.gold, fontSize = 18.sp))
             }
+        }
+        SectionTitle("Help")
+        Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().card(padding = 4.dp)) {
+            LinkRow("How it works", "settings-guide", onClick = onGuide)
         }
         SectionTitle("About")
         Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().card(), verticalArrangement = Arrangement.spacedBy(6.dp)) {

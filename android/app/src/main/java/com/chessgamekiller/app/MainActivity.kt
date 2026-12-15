@@ -54,6 +54,8 @@ class MainActivity : ComponentActivity() {
         com.chessgamekiller.app.rooms.Dungeon.load(this)
         com.chessgamekiller.app.online.Online.load(this)
         com.chessgamekiller.app.games.Vault.load(this)
+        com.chessgamekiller.app.first.TipBook.load(this)
+        com.chessgamekiller.app.you.Portraits.load(this)
         com.chessgamekiller.app.games.DeepReviews.start(this)
         com.chessgamekiller.app.online.Alerts.start(this)
         com.chessgamekiller.app.online.Alerts.register(this)
@@ -111,7 +113,10 @@ object Links {
 /** Which screen is up. Kept as plain strings so it survives the app being put away. */
 @Composable
 fun App() {
-    var screen by rememberSaveable { mutableStateOf("home") }
+    // The very first open starts on the welcome's four pages; every other one on Home.
+    var screen by rememberSaveable { mutableStateOf(if (com.chessgamekiller.app.first.Welcome.shouldShow()) "first-run" else "home") }
+    /** The rival the welcome's Play asked for, waiting for the intro film to end. */
+    var afterIntro by rememberSaveable { mutableStateOf<String?>(null) }
     var tab by rememberSaveable { mutableStateOf(TabKind.TODAY) }
     var rivalName by rememberSaveable { mutableStateOf(Rival.APPRENTICE.name) }
     var playWhite by rememberSaveable { mutableStateOf(true) }
@@ -174,6 +179,15 @@ fun App() {
 
     fun analyze(start: AnalyzeStart, fen: String? = null, from: String = "home", game: String? = null) {
         analyzeFen = fen; analyzeStart = start; analyzeFrom = from; analyzeGame = game; screen = "analyze"
+    }
+
+    // The welcome's first game starts once the intro film over it has ended.
+    val filmUp = com.chessgamekiller.app.show.Show.film != null
+    LaunchedEffect(filmUp, afterIntro) {
+        val name = afterIntro ?: return@LaunchedEffect
+        if (filmUp) return@LaunchedEffect
+        afterIntro = null
+        play(Rival.valueOf(name))
     }
 
     // One place for the game in the tree, so its state lives on while Analyze sits over it.
@@ -292,6 +306,14 @@ fun App() {
                 ),
             )
         }
+        // The first run: four short pages, then the intro film once, then the first game or Home.
+        if (screen == "first-run") {
+            com.chessgamekiller.app.first.WelcomeFlow { start, rival ->
+                screen = "home"
+                com.chessgamekiller.app.show.Show.once(context, "intro-film")
+                if (start) afterIntro = rival.name
+            }
+        }
         // The Premium page, over whatever asked for it.
         com.chessgamekiller.app.premium.PremiumOffer()
         // Learn's, Chess DNA's and the rooms' films, the first time; then the opening over everything.
@@ -299,8 +321,9 @@ fun App() {
         if (!opened) {
             com.chessgamekiller.app.show.Opening {
                 opened = true
-                // "Road to the Throne" plays once, after the first opening.
-                com.chessgamekiller.app.show.Show.once(context, "intro-film")
+                // "Road to the Throne" plays once, after the first opening; on the very first
+                // open it waits for the welcome's pages.
+                if (screen != "first-run") com.chessgamekiller.app.show.Show.once(context, "intro-film")
             }
         }
     }
