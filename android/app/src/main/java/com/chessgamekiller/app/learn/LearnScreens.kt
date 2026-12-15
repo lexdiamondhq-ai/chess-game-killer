@@ -89,6 +89,12 @@ fun LearnHost(start: String, onExit: () -> Unit, onPlay: (Rival) -> Unit, onAskL
                 // Fifteen rated puzzles a day are free.
                 if (isRated(next) && !Premium.canUse(PremiumFeature.PUZZLE)) Premium.offer(PremiumFeature.PUZZLE) else push(next)
             })
+            // Your games and Rewind, opened from the Chess DNA page's Recent games.
+            route == "import" -> com.chessgamekiller.app.games.ImportGamesScreen(onBack = ::pop)
+            route == "games" -> com.chessgamekiller.app.games.GamesScreen(onBack = ::pop, onOpen = { push("rewind:$it") })
+            route.startsWith("rewind:") -> com.chessgamekiller.app.games.RewindScreen(
+                gameId = route.removePrefix("rewind:"), onBack = ::pop, onPlayAgain = { kept -> kept.theRival?.let { onPlay(it) } },
+            )
             route == "dna" -> DnaPage(onBack = ::pop, open = ::push, onPlay = { onPlay(com.chessgamekiller.app.Progress.upNext) })
             route == "endgames" -> com.chessgamekiller.app.rooms.EndgamesPage(onBack = ::pop, open = { push("endgame:$it") })
             route.startsWith("endgame:") -> com.chessgamekiller.app.rooms.Endgames.study(route.removePrefix("endgame:"))?.let { study ->

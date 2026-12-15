@@ -32,6 +32,15 @@ data class Verdict(
     val best: String?,
     val bestUci: String?,
     val fenBefore: String,
+    /** The position once the move was played. */
+    val fenAfter: String = "",
+    /** Winning chances for the mover, -1 to 1, before and after the move (kept for Rewind's line). */
+    val before: Double = 0.0,
+    val after: Double = 0.0,
+    /** The engine's whole line from the position before the move, best move first. */
+    val bestLine: List<String> = emptyList(),
+    /** The other side's best answer to the move played. */
+    val reply: String? = null,
 ) {
     /** The short line under your status, as the iPhone's dock words it. */
     val line: String get() {
@@ -148,14 +157,16 @@ object Judge {
         val san = position.san(m)
         val after = position.play(m)
         if (after.legalMoves().isEmpty() && after.inCheck) {
-            return Verdict(ply, Grade.CHECKMATE, san, m.uci, null, null, position.fen)
+            val had = before?.let { winningChances(it.eval) } ?: 1.0
+            return Verdict(ply, Grade.CHECKMATE, san, m.uci, null, null, position.fen, after.fen, had, 1.0, before?.moves.orEmpty())
         }
         val line = before ?: return null
         val bestUci = line.moves.firstOrNull() ?: return null
         val bestMove = Move.fromUci(bestUci)?.let { position.normalize(it) }
         val playedBest = bestMove == m
         val best = if (playedBest || bestMove == null || !position.isLegal(bestMove)) null else position.san(bestMove)
-        if (playedBest) return Verdict(ply, Grade.BEST, san, m.uci, null, null, position.fen)
+        val chanceBefore = winningChances(line.eval)
+        if (playedBest) return Verdict(ply, Grade.BEST, san, m.uci, null, null, position.fen, after.fen, chanceBefore, chanceBefore, line.moves)
         val reply = if (after.legalMoves().isEmpty()) null else engine.analyze(after.fen, DEPTH, 1, TIME_MS).firstOrNull()
         val afterEval = when {
             after.legalMoves().isEmpty() -> Eval(cp = 0)
@@ -164,7 +175,10 @@ object Judge {
         }
         val loss = reply?.let { materialLoss(position.fen, line.moves, listOf(m.uci) + it.moves) }
         val grade = grade(line.eval, afterEval, playedBest = false, materialLoss = loss)
-        return Verdict(ply, grade, san, m.uci, best, bestMove?.uci.takeIf { best != null }, position.fen)
+        return Verdict(
+            ply, grade, san, m.uci, best, bestMove?.uci.takeIf { best != null }, position.fen, after.fen,
+            chanceBefore, winningChances(afterEval), line.moves, reply?.moves?.firstOrNull(),
+        )
     }
 
     const val DEPTH = 12

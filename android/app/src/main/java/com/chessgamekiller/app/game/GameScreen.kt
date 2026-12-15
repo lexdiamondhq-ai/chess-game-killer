@@ -114,7 +114,11 @@ import kotlinx.coroutines.launch
 
 /** A game against one rival: you, the board, the rival's moves from Stockfish, and Leo to talk it through. */
 @Composable
-fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: (String) -> Unit, onPractice: () -> Unit = {}) {
+fun GameScreen(
+    rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: (String) -> Unit, onPractice: () -> Unit = {},
+    /** Review game: opens the kept game in Rewind, by its id. */
+    onRewind: ((String) -> Unit)? = null,
+) {
     val context = LocalContext.current
     val engine = remember { Engines.get(context) }
     val sounds = remember { Sounds(context) }
@@ -127,6 +131,8 @@ fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: 
     var thinking by remember { mutableStateOf(false) }
     var resigned by remember { mutableStateOf(false) }
     var showEnd by remember { mutableStateOf(false) }
+    /** The highlight reel of the finished game, while it plays over the scoreboard. */
+    var reel by remember { mutableStateOf<com.chessgamekiller.app.games.GameReel?>(null) }
     var confirmResign by remember { mutableStateOf(false) }
     var leoReply by remember { mutableStateOf<LeoReply?>(null) }
     var leoBusy by remember { mutableStateOf(false) }
@@ -163,6 +169,8 @@ fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: 
     var review by remember { mutableStateOf<Int?>(null) }
     /** The rival had not been beaten when this game began: a win is the first. */
     var firstWin by remember { mutableStateOf(rival.name !in Progress.beaten) }
+    /** This game's place in Your games: the same game is kept again as late grades land. */
+    var savedId by remember { mutableStateOf(java.util.UUID.randomUUID().toString()) }
 
     /** Which game this is, so the rival's lines start somewhere new and its theme from the top. */
     var gameNumber by remember { mutableIntStateOf((System.currentTimeMillis() / 1000 % 997).toInt()) }
@@ -211,6 +219,32 @@ fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: 
             verdicts.filter { (it.grade == Grade.MISTAKE || it.grade == Grade.BLUNDER) && it.bestUci != null }
                 .map { com.chessgamekiller.app.learn.Slip(it.fenBefore, it.playedUci, it.bestUci!!, "mistake", 0) },
         )
+    }
+
+    /** The finished game goes to Your games with every graded move, so it can be rewound. Late grades are kept as they land. */
+    fun keepGame(unfinished: Boolean = false) {
+        val ended = game.isOver || resigned
+        if ((!ended && !unfinished) || game.moves.isEmpty()) return
+        val won = if (resigned) false else game.whiteWon?.let { it == playWhite }
+        com.chessgamekiller.app.games.Vault.record(
+            com.chessgamekiller.app.games.SavedGame.build(
+                id = savedId, date = System.currentTimeMillis(), opponent = rival.title, rival = rival.name, playerIsWhite = playWhite,
+                result = if (!ended) com.chessgamekiller.app.games.GameResult.UNFINISHED else when (won) {
+                    true -> com.chessgamekiller.app.games.GameResult.WIN
+                    false -> com.chessgamekiller.app.games.GameResult.LOSS
+                    null -> com.chessgamekiller.app.games.GameResult.DRAW
+                },
+                accuracy = Judge.accuracy(verdicts), uci = game.moves.map { it.move.uci },
+                moments = verdicts.sortedBy { it.ply }.map { com.chessgamekiller.app.games.SavedMoment.of(it, playWhite) },
+            ),
+        )
+    }
+
+    /** ☆ Save: the game stays in Analyze › Your games for good, while it is still being played too. */
+    fun toggleSaved() {
+        val vault = com.chessgamekiller.app.games.Vault
+        if (vault.game(savedId) == null) keepGame(unfinished = true)
+        if (vault.game(savedId) != null) vault.toggleStar(savedId)
     }
 
     fun finished() {
@@ -286,9 +320,10 @@ fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: 
         rivalJob?.cancel(); thinking = false
         stopJudging()
         firstWin = rival.name !in Progress.beaten
-        game = Game(); resigned = false; showEnd = false; leoReply = null; recorded = false
+        game = Game(); resigned = false; showEnd = false; leoReply = null; recorded = false; reel = null
         helped = false; armyHero = null; armyNews = emptyList()
         verdicts = emptyList(); review = null
+        savedId = java.util.UUID.randomUUID().toString()
         gameNumber += 1
         version++
         if (!playWhite) rivalMove() else lookAhead()
@@ -302,6 +337,11 @@ fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: 
         if (peek == shown) { peek = null; if (!over) shownVerdict = null }
     }
     LaunchedEffect(over, reading) { if (over && reading == 0) keepSlips() }
+    LaunchedEffect(over, reading, verdicts.size, version) {
+        if (over) keepGame()
+        // A game saved while it is being played is kept up to its newest move.
+        else if (com.chessgamekiller.app.games.Vault.isStarred(savedId)) keepGame(unfinished = true)
+    }
     // The rival's theme under the game, quiet, until the game ends or leaves the screen.
     val themeOn = Progress.themesOn
     LaunchedEffect(over, gameNumber, themeOn) {
@@ -403,6 +443,15 @@ fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: 
                             leadingIcon = { Icon(Icons.Filled.Search, null, tint = Palette.ink) },
                             onClick = { menuOpen = false; onAnalyze(game.position.fen) },
                             modifier = Modifier.testTag("game-analyze"),
+                        )
+                        // ☆ Save keeps the game for Analyze › Your games, while it is still being played too.
+                        val starred = com.chessgamekiller.app.games.Vault.isStarred(savedId)
+                        DropdownMenuItem(
+                            text = { Text(if (starred) "Saved for analysis" else "Save for analysis", style = Type.body) },
+                            leadingIcon = { Text(if (starred) "★" else "☆", style = Type.heading.copy(fontSize = 19.sp, color = if (starred) Palette.gold else Palette.ink)) },
+                            enabled = game.moves.isNotEmpty(),
+                            onClick = { menuOpen = false; toggleSaved() },
+                            modifier = Modifier.testTag("game-save"),
                         )
                         DropdownMenuItem(
                             text = { Text("New game", style = Type.body) },
@@ -627,6 +676,9 @@ fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: 
             }
         }
         if (showEnd && over) {
+            val kept = com.chessgamekiller.app.games.Vault.game(savedId)
+            // The reel is only offered when the game has moments for one.
+            val story = kept?.let { com.chessgamekiller.app.games.GameReel.make(it) }?.takeIf { it.highlights.isNotEmpty() }
             GameEndSheet(
                 rival = rival,
                 playWhite = playWhite,
@@ -637,11 +689,16 @@ fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: 
                 news = armyNews,
                 onRematch = { newGame() },
                 onHome = { rivalJob?.cancel(); onExit() },
-                onReview = { showEnd = false; review = game.moves.size },
+                // Review game is Rewind, as on the iPhone; a game that was not kept steps through its moves here.
+                onReview = { if (kept != null && onRewind != null) onRewind(savedId) else { showEnd = false; review = game.moves.size } },
                 onPractice = { keepSlips(); onPractice() },
                 onDismiss = { showEnd = false },
+                saved = if (game.moves.isEmpty()) null else com.chessgamekiller.app.games.Vault.isStarred(savedId),
+                onSave = { toggleSaved() },
+                onHighlights = story?.let { r -> { reel = r } },
             )
         }
+        reel?.let { playing -> com.chessgamekiller.app.games.ReelScreen(playing) { reel = null } }
     }
 
     if (confirmResign) {

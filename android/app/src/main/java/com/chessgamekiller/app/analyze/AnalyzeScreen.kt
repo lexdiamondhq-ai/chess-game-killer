@@ -85,7 +85,7 @@ enum class AnalyzeStart { PICK_PHOTO, TAKE_PHOTO, POSITION }
  * Edit pieces and Rotate fix what the scanner misread, as on the iPhone.
  */
 @Composable
-fun AnalyzeScreen(start: AnalyzeStart, startFen: String?, onExit: () -> Unit) {
+fun AnalyzeScreen(start: AnalyzeStart, startFen: String?, onExit: () -> Unit, gameId: String? = null) {
     val context = LocalContext.current
     val engine = remember { Engines.get(context) }
     val scanner = remember { Scanner(context) }
@@ -93,15 +93,18 @@ fun AnalyzeScreen(start: AnalyzeStart, startFen: String?, onExit: () -> Unit) {
     DisposableEffect(Unit) { onDispose { leo.close() } }
     val scope = rememberCoroutineScope()
 
-    val initial = remember { (startFen?.let { Position.fromFen(it) } ?: Position.start()) }
+    /** A game from Your games, to step through move by move on this board. */
+    val kept = remember(gameId) { gameId?.let { com.chessgamekiller.app.games.Vault.game(it) } }
+    var keptPly by remember { mutableStateOf(kept?.moves?.size ?: 0) }
+    val initial = remember { ((kept?.finalFen ?: startFen)?.let { Position.fromFen(it) } ?: Position.start()) }
     var cells by remember { mutableStateOf(initial.board()) }
     var whiteToMove by remember { mutableStateOf(initial.whiteToMove) }
     var castlingFen by remember { mutableStateOf(initial.fen) }
-    var flipped by remember { mutableStateOf(false) }
+    var flipped by remember { mutableStateOf(kept?.playerIsWhite == false) }
     var editing by remember { mutableStateOf(false) }
     var brush by remember { mutableStateOf<Char?>(null) }
     val explored = remember { mutableStateListOf<Position>() }
-    var lastMove by remember { mutableStateOf<Move?>(null) }
+    var lastMove by remember { mutableStateOf<Move?>(kept?.let { g -> g.uciAt(g.moves.size)?.let { Move.fromUci(it) } }) }
 
     var scanning by remember { mutableStateOf(false) }
     var scanNote by remember { mutableStateOf<String?>(null) }
@@ -117,6 +120,17 @@ fun AnalyzeScreen(start: AnalyzeStart, startFen: String?, onExit: () -> Unit) {
             ?: Position.fromCells(cells, whiteToMove)
     }
     val position: Position? = explored.lastOrNull() ?: base
+
+    /** Puts the kept game's position after [to] moves on the board. */
+    fun showPly(to: Int) {
+        val game = kept ?: return
+        val at = to.coerceIn(0, game.moves.size)
+        val p = game.positions.getOrNull(at)?.let { Position.fromFen(it) } ?: return
+        keptPly = at
+        cells = p.board(); whiteToMove = p.whiteToMove; castlingFen = p.fen
+        explored.clear(); leoReply = null; scanNote = null; editing = false
+        lastMove = game.uciAt(at)?.let { Move.fromUci(it) }
+    }
 
     fun applyReading(reading: Reading) {
         cells = reading.cells
@@ -258,6 +272,21 @@ fun AnalyzeScreen(start: AnalyzeStart, startFen: String?, onExit: () -> Unit) {
                     } else {
                         EditorBoard(cells, flipped) { sq -> cells = cells.copyOf().also { it[sq] = brush ?: '.' }; castlingFen = "" }
                     }
+                }
+            }
+
+            if (kept != null && !editing) {
+                // The game, a move at a time: back, where you are, forward.
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    QuietButton("‹", enabled = keptPly > 0, modifier = Modifier.testTag("analyze-game-prev")) { showPly(keptPly - 1) }
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            if (keptPly == 0) "The start" else kept.moveName(keptPly),
+                            style = Type.heading.copy(fontSize = 16.sp), maxLines = 1, modifier = Modifier.testTag("analyze-game-move"),
+                        )
+                        Text("vs ${kept.opponent} · move ${minOf(kept.moveCount, keptPly / 2 + 1)} of ${kept.moveCount}", style = Type.small.copy(fontSize = 12.sp), maxLines = 1)
+                    }
+                    QuietButton("›", enabled = keptPly < kept.moves.size, modifier = Modifier.testTag("analyze-game-next")) { showPly(keptPly + 1) }
                 }
             }
 

@@ -119,6 +119,8 @@ class HomeActions(
     val trophy: () -> Unit = {},
     val dungeon: () -> Unit = {},
     val army: () -> Unit = {},
+    /** Opens Your games: every finished game, to rewind. */
+    val games: () -> Unit = {},
 )
 
 /**

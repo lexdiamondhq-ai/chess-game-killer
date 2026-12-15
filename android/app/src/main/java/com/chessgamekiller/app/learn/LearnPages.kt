@@ -860,6 +860,14 @@ fun DnaPage(onBack: () -> Unit, open: (String) -> Unit, onPlay: () -> Unit) {
                 Pill("Fix them", main = true, modifier = Modifier.testTag("dna-fix")) { open("fix:ALL") }
             }
         }
+        SectionTitle("Games you play online")
+        com.chessgamekiller.app.games.ImportGamesRow { open("import") }
+        // The games themselves, to rewind.
+        val kept = com.chessgamekiller.app.games.Vault.games
+        if (kept.isNotEmpty()) {
+            SectionTitle("Recent games")
+            com.chessgamekiller.app.games.RecentGames(kept, onOpen = { open("rewind:$it") }, onAll = { open("games") }, modifier = Modifier.padding(horizontal = 16.dp))
+        }
         Spacer(Modifier.height(24.dp))
     }
 }

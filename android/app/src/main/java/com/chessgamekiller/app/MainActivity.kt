@@ -53,6 +53,8 @@ class MainActivity : ComponentActivity() {
         com.chessgamekiller.app.army.Army.load(this)
         com.chessgamekiller.app.rooms.Dungeon.load(this)
         com.chessgamekiller.app.online.Online.load(this)
+        com.chessgamekiller.app.games.Vault.load(this)
+        com.chessgamekiller.app.games.DeepReviews.start(this)
         com.chessgamekiller.app.online.Alerts.start(this)
         com.chessgamekiller.app.online.Alerts.register(this)
         Links.take(intent)
@@ -125,6 +127,14 @@ fun App() {
     var friendCode by rememberSaveable { mutableStateOf("") }
     /** Where a rival's page was opened from, so its cross goes back there. */
     var rivalFrom by rememberSaveable { mutableStateOf("home") }
+    /** The kept game Rewind is showing, and where it was opened from. */
+    var rewindId by rememberSaveable { mutableStateOf("") }
+    var rewindFrom by rememberSaveable { mutableStateOf("games") }
+    var rewindReview by rememberSaveable { mutableStateOf(false) }
+    /** Where Your games was opened from. */
+    var gamesFrom by rememberSaveable { mutableStateOf("home") }
+    /** The kept game on the analysis board, when one was opened from Analyze › Your games. */
+    var analyzeGame by rememberSaveable { mutableStateOf<String?>(null) }
     var linkProblem by remember { mutableStateOf<String?>(null) }
 
     fun openGame(code: String) { friendCode = code; screen = "friend" }
@@ -162,19 +172,20 @@ fun App() {
         screen = "welcome"
     }
 
-    fun analyze(start: AnalyzeStart, fen: String? = null, from: String = "home") {
-        analyzeFen = fen; analyzeStart = start; analyzeFrom = from; screen = "analyze"
+    fun analyze(start: AnalyzeStart, fen: String? = null, from: String = "home", game: String? = null) {
+        analyzeFen = fen; analyzeStart = start; analyzeFrom = from; analyzeGame = game; screen = "analyze"
     }
 
     // One place for the game in the tree, so its state lives on while Analyze sits over it.
     Box {
-        if (screen == "game" || (screen == "analyze" && analyzeFrom == "game")) {
+        if (screen == "game" || (screen == "analyze" && analyzeFrom == "game") || (screen == "rewind" && rewindFrom == "game")) {
             GameScreen(
                 rival = Rival.valueOf(rivalName),
                 playWhite = playWhite,
                 onExit = { screen = "home" },
                 onAnalyze = { fen -> analyze(AnalyzeStart.POSITION, fen, "game") },
                 onPractice = { learnRoute = "fix:ALL"; screen = "learn" },
+                onRewind = { rewindId = it; rewindFrom = "game"; rewindReview = false; screen = "rewind" },
             )
         }
         if (screen == "replay" || (screen == "analyze" && analyzeFrom == "replay")) {
@@ -205,6 +216,7 @@ fun App() {
                 onExit = { peopleRoute = "hub"; screen = "people" },
                 onOpen = ::openGame,
                 onAnalyze = { fen -> analyze(AnalyzeStart.POSITION, fen, "friend") },
+                onReview = { rewindId = it; rewindFrom = "friend"; rewindReview = false; screen = "rewind" },
             )
         }
         if (screen == "hall") {
@@ -220,6 +232,26 @@ fun App() {
         if (screen == "trophy") com.chessgamekiller.app.rooms.TrophyHall(onBack = { screen = "home" })
         if (screen == "dungeon") com.chessgamekiller.app.rooms.DungeonRoom(onBack = { screen = "home" })
         if (screen == "army") com.chessgamekiller.app.army.ArmyPage(onDone = { screen = "home" })
+        if (screen == "analyze-games") {
+            com.chessgamekiller.app.games.AnalyzeGamesScreen(
+                onBack = { screen = "home" },
+                onOpen = { analyze(AnalyzeStart.POSITION, from = "analyze-games", game = it.id) },
+            )
+        }
+        if (screen == "games") {
+            com.chessgamekiller.app.games.GamesScreen(
+                onBack = { screen = gamesFrom },
+                onOpen = { rewindId = it; rewindFrom = "games"; rewindReview = false; screen = "rewind" },
+            )
+        }
+        if (screen == "rewind") {
+            com.chessgamekiller.app.games.RewindScreen(
+                gameId = rewindId,
+                onBack = { screen = rewindFrom },
+                opensReview = rewindReview,
+                onPlayAgain = { kept -> kept.theRival?.let { play(it) } },
+            )
+        }
         if (screen == "welcome") {
             com.chessgamekiller.app.show.RivalWelcome(
                 rival = Rival.valueOf(rivalName),
@@ -232,6 +264,7 @@ fun App() {
                 start = analyzeStart,
                 startFen = analyzeFen,
                 onExit = { screen = analyzeFrom },
+                gameId = analyzeGame,
             )
         }
         if (screen == "home") {
@@ -255,6 +288,7 @@ fun App() {
                     trophy = { screen = "trophy" },
                     dungeon = { screen = "dungeon" },
                     army = { screen = "army" },
+                    games = { gamesFrom = "home"; screen = "games" },
                 ),
             )
         }
@@ -318,6 +352,8 @@ fun App() {
                     GoldButton("Scan a photo", modifier = Modifier.fillMaxWidth().testTag("analyze-photo")) { choosingAnalyze = false; analyze(AnalyzeStart.PICK_PHOTO) }
                     QuietButton("Take a photo", modifier = Modifier.fillMaxWidth().testTag("analyze-camera")) { choosingAnalyze = false; analyze(AnalyzeStart.TAKE_PHOTO) }
                     QuietButton("Set up a board", modifier = Modifier.fillMaxWidth().testTag("home-board")) { choosingAnalyze = false; analyze(AnalyzeStart.POSITION) }
+                    // Saved games first, then the rest, to step through move by move.
+                    QuietButton("★ Your games", modifier = Modifier.fillMaxWidth().testTag("analyze-games")) { choosingAnalyze = false; screen = "analyze-games" }
                 }
             },
             confirmButton = {},
