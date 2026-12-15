@@ -16,6 +16,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -373,9 +374,94 @@ class TapTests {
         challenge("hunter")
         face()
         tap("coach-orb")
+        // The circle opens the whole coach; the talk box is behind Talk it through.
+        rule.onNodeWithTag("coach-panel").assertIsDisplayed()
+        tap("coach-talk")
         rule.onNodeWithTag("leo-input").assertIsDisplayed()
         rule.onNodeWithTag("leo-mic").assertIsDisplayed()
         snap("17-game-leo")
+    }
+
+    private fun waitForYourMove() = rule.waitUntil(20_000) {
+        rule.onAllNodes(hasTestTag("game-status") and hasText("Your move")).fetchSemanticsNodes().isNotEmpty()
+    }
+
+    /** A finger down on one square, carried to another, and let go. */
+    private fun carry(from: String, to: String) {
+        val board = rule.onNodeWithTag("board", useUnmergedTree = true)
+        val origin = board.fetchSemanticsNode().boundsInRoot.topLeft
+        fun at(square: String) = rule.onNodeWithTag("square-$square", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.center - origin
+        val start = at(from)
+        val end = at(to)
+        board.performTouchInput {
+            down(start)
+            for (i in 1..8) moveTo(start + (end - start) * (i / 8f), delayMillis = 16)
+            up()
+        }
+        rule.waitForIdle()
+    }
+
+    /** The circle in a game opens the coach: the grade, the score, Leo's picks, and a pick played for you. */
+    @Test fun theCircleOpensTheWholeCoach() {
+        press("play-apprentice")
+        face()
+        rule.onNodeWithTag("board").assertIsDisplayed()
+        tap("coach-orb")
+        rule.onNodeWithTag("coach-panel").assertIsDisplayed()
+        rule.onNode(hasTestTag("coach-detail") and hasText("Play a move", substring = true), useUnmergedTree = true).assertIsDisplayed()
+        tap("coach-close")
+        check(rule.onAllNodesWithTag("coach-panel", useUnmergedTree = true).fetchSemanticsNodes().isEmpty()) { "The grabber did not close the coach" }
+
+        tap("square-e2"); tap("square-e4")
+        waitForYourMove()
+        // The grade of 1. e4 lands on the circle's face, and the open coach says it in words.
+        waitForTag("orb-grade", 20_000)
+        tap("coach-orb")
+        rule.onNode(hasTestTag("coach-detail") and hasText("e4", substring = true), useUnmergedTree = true).assertIsDisplayed()
+        waitForTag("coach-score", 20_000)
+        tap("coach-show-picks")
+        waitForTag("coach-pick-0", 20_000)
+        Thread.sleep(300)
+        snap("77-game-coach")
+        // Leo plays his first pick for you: the coach closes and the game goes on.
+        tap("coach-play-0")
+        rule.waitUntil(20_000) {
+            rule.onAllNodes(hasTestTag("game-title") and hasText("Move 3")).fetchSemanticsNodes().isNotEmpty()
+        }
+        check(rule.onAllNodesWithTag("coach-panel", useUnmergedTree = true).fetchSemanticsNodes().isEmpty()) { "The coach stayed open after a pick was played" }
+        waitForYourMove()
+        tap("coach-orb")
+        tap("coach-resign")
+        rule.onNodeWithTag("resign-confirm").assertIsDisplayed()
+    }
+
+    /** A piece can be picked up and carried to its square, on the 3D board and on the flat one. */
+    @Test fun piecesCanBeCarried() {
+        press("play-apprentice")
+        face()
+        rule.onNodeWithTag("board").assertIsDisplayed()
+        Thread.sleep(500)
+        carry("e2", "e4")
+        rule.waitUntil(8000) {
+            rule.onAllNodes(hasTestTag("move-list") and hasText("1. e4", substring = true)).fetchSemanticsNodes().isNotEmpty()
+        }
+        waitForYourMove()
+        tap("game-flat")
+        rule.waitForIdle()
+        try {
+            carry("d2", "d4")
+            rule.waitUntil(8000) {
+                rule.onAllNodes(hasTestTag("move-list") and hasText("2. d4", substring = true)).fetchSemanticsNodes().isNotEmpty()
+            }
+            waitForYourMove()
+            // A piece let go where it cannot move goes back: no move is played.
+            carry("g1", "g5")
+            check(rule.onAllNodes(hasTestTag("move-list") and hasText("3. ", substring = true)).fetchSemanticsNodes().isEmpty()) { "A piece moved to a square it cannot reach" }
+            snap("78-game-flat-carried")
+        } finally {
+            // Back to 3D for the tests after this one.
+            tap("game-tilted")
+        }
     }
 
     /** Scrolls to a button and presses it, even where the floating bottom bar sits over it. */
@@ -842,6 +928,7 @@ class TapTests {
                     Thread.sleep(1500)
                     snap("${p}3-fight")
                     tap("coach-orb")
+                    tap("coach-talk")
                     rule.onNodeWithTag("leo-input").assertIsDisplayed()
                     Thread.sleep(500)
                     snap("${p}4-fight-leo")
