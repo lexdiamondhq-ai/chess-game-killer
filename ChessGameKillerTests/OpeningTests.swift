@@ -4,13 +4,13 @@ import UIKit
 import XCTest
 @testable import ChessGameKiller
 
-/// The opening as the app starts: "Slow Motion Gold" (Alex's pick, 2026-12-13). "Beauty of Chess"
-/// gathers in gold dots, a gold knight glides down through the words (the dots bulge like glass
-/// around it, gold dust trails it) and settles in the middle of the screen on a glowing floor, then
-/// it dissolves into Home. Smaller, centred and quicker since 2026-12-14 (3.7 s).
+/// The opening as the app starts: "Kintsugi Resonance" (Alex's pick, 2026-12-14). "Beauty of Chess"
+/// gathers dead-center in two-tone ivory & champagne dots and lifts gently into its middle-band
+/// crown while the Obsidian Kintsugi knight glides vertically down the precision spine through it,
+/// shedding gold dust and igniting molten-gold seams and radial floor micro-sparks on impact (3.7 s).
 @MainActor
 final class OpeningTests: XCTestCase {
-    /// The falling knight is in the app, with transparency, sharp enough for a 3x screen.
+    /// The falling knight and its aligned kintsugi veins overlay are in the app, with transparency, sharp at 3x.
     func testTheKnightIsInTheApp() throws {
         let image = try XCTUnwrap(UIImage(named: GildedKnightOpening.knightImageName), "the opening knight is missing")
         let cg = try XCTUnwrap(image.cgImage)
@@ -19,6 +19,16 @@ final class OpeningTests: XCTestCase {
         XCTAssertTrue(
             alpha == .premultipliedFirst || alpha == .premultipliedLast || alpha == .first || alpha == .last,
             "the knight should carry an alpha channel, got \(alpha.rawValue)"
+        )
+
+        let veins = try XCTUnwrap(UIImage(named: GildedKnightOpening.knightVeinsImageName), "the kintsugi veins overlay is missing")
+        let veinsCG = try XCTUnwrap(veins.cgImage)
+        XCTAssertEqual(veinsCG.width, cg.width, "veins width should match opening knight")
+        XCTAssertEqual(veinsCG.height, cg.height, "veins height should match opening knight")
+        let veinsAlpha = veinsCG.alphaInfo
+        XCTAssertTrue(
+            veinsAlpha == .premultipliedFirst || veinsAlpha == .premultipliedLast || veinsAlpha == .first || veinsAlpha == .last,
+            "the kintsugi veins overlay should carry an alpha channel, got \(veinsAlpha.rawValue)"
         )
     }
 
