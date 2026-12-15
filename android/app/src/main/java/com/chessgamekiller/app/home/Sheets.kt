@@ -213,8 +213,9 @@ internal fun YouPanel(actions: HomeActions, onSettings: () -> Unit, onClose: () 
                 ) { Text("?", style = Type.button.copy(fontSize = 13.sp, color = Palette.gold)) }
             }
             PanelLine()
-            val live = liveGames().size
-            PanelRow("⚔", "Your games", if (live > 0) "$live going" else "Play a friend or someone new", "you-games", onClick = { onClose(); actions.people("hub") })
+            // Every finished game, to rewind, as on the iPhone. Games still going are on Home's shelf.
+            val kept = com.chessgamekiller.app.games.Vault.games.size
+            PanelRow("⚔", "Your games", if (kept > 0) "$kept to rewind" else "Finished games land here", "you-games", onClick = { onClose(); actions.games() })
             PanelLine()
             PanelRow("⚙", "Settings", "Look, board, pieces and sound", "you-settings", onClick = onSettings)
             PanelLine()

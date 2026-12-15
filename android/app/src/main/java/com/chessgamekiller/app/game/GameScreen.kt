@@ -163,6 +163,8 @@ fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: 
     var review by remember { mutableStateOf<Int?>(null) }
     /** The rival had not been beaten when this game began: a win is the first. */
     var firstWin by remember { mutableStateOf(rival.name !in Progress.beaten) }
+    /** This game's place in Your games: the same game is kept again as late grades land. */
+    var savedId by remember { mutableStateOf(java.util.UUID.randomUUID().toString()) }
 
     /** Which game this is, so the rival's lines start somewhere new and its theme from the top. */
     var gameNumber by remember { mutableIntStateOf((System.currentTimeMillis() / 1000 % 997).toInt()) }
@@ -210,6 +212,24 @@ fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: 
         com.chessgamekiller.app.learn.Dna.noteFresh(
             verdicts.filter { (it.grade == Grade.MISTAKE || it.grade == Grade.BLUNDER) && it.bestUci != null }
                 .map { com.chessgamekiller.app.learn.Slip(it.fenBefore, it.playedUci, it.bestUci!!, "mistake", 0) },
+        )
+    }
+
+    /** The finished game goes to Your games with every graded move, so it can be rewound. Late grades are kept as they land. */
+    fun keepGame() {
+        if (!(game.isOver || resigned) || game.moves.isEmpty()) return
+        val won = if (resigned) false else game.whiteWon?.let { it == playWhite }
+        com.chessgamekiller.app.games.Vault.record(
+            com.chessgamekiller.app.games.SavedGame.build(
+                id = savedId, date = System.currentTimeMillis(), opponent = rival.title, rival = rival.name, playerIsWhite = playWhite,
+                result = when (won) {
+                    true -> com.chessgamekiller.app.games.GameResult.WIN
+                    false -> com.chessgamekiller.app.games.GameResult.LOSS
+                    null -> com.chessgamekiller.app.games.GameResult.DRAW
+                },
+                accuracy = Judge.accuracy(verdicts), uci = game.moves.map { it.move.uci },
+                moments = verdicts.sortedBy { it.ply }.map { com.chessgamekiller.app.games.SavedMoment.of(it, playWhite) },
+            ),
         )
     }
 
@@ -289,6 +309,7 @@ fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: 
         game = Game(); resigned = false; showEnd = false; leoReply = null; recorded = false
         helped = false; armyHero = null; armyNews = emptyList()
         verdicts = emptyList(); review = null
+        savedId = java.util.UUID.randomUUID().toString()
         gameNumber += 1
         version++
         if (!playWhite) rivalMove() else lookAhead()
@@ -302,6 +323,7 @@ fun GameScreen(rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: 
         if (peek == shown) { peek = null; if (!over) shownVerdict = null }
     }
     LaunchedEffect(over, reading) { if (over && reading == 0) keepSlips() }
+    LaunchedEffect(over, reading, verdicts.size) { if (over) keepGame() }
     // The rival's theme under the game, quiet, until the game ends or leaves the screen.
     val themeOn = Progress.themesOn
     LaunchedEffect(over, gameNumber, themeOn) {

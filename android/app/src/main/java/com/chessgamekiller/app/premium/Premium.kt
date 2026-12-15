@@ -59,6 +59,13 @@ enum class PremiumFeature(val free: Allowance?, val premium: Allowance?, val tit
     TRAINING_ROOMS(null, null, "Every training room", "Candidate moves and Guess the Move come with Premium."),
     ALL_OPENINGS(null, null, "Every opening", "The popular openings are free. Premium opens all 3,865 named lines and search."),
     MASTER_GAMES(null, null, "Master games", "Browsing master games, and how players at your level answer, come with Premium."),
+    // Your games, with the iPhone's own lines.
+    FULL_REWIND(Allowance.perDay(1), null, "Full Rewind", "Today's free full Rewind is used. The line and key moments stay free for every game."),
+    DEEP_REVIEW(
+        null, Allowance.perDay(20), "Deep reviews",
+        "The line and key moments are free for every game. With Premium your coach talks you through the whole game, up to 20 games a day.",
+        "That's a lot of reviews for one day: your coach needs a rest. More tomorrow, and the ones you've heard are yours to hear again.",
+    ),
     ;
 
     val isLocked: Boolean get() = free == null

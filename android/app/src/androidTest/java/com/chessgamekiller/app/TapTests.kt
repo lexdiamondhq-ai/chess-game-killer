@@ -620,6 +620,130 @@ class TapTests {
         }
     }
 
+    /** A kept game of sixteen plies against the Hunter: every White move graded, and 4. Ba4 a mistake with Bxc6 to find. */
+    private fun keptGame(): com.chessgamekiller.app.games.SavedGame {
+        val uci = listOf("e2e4", "e7e5", "g1f3", "b8c6", "f1b5", "a7a6", "b5a4", "g8f6", "e1g1", "f8e7", "f1e1", "b7b5", "a4b3", "d7d6", "c2c3", "e8g8")
+        val bare = com.chessgamekiller.app.games.SavedGame.build(
+            id = "kept", date = System.currentTimeMillis() - 3_600_000, opponent = "The Hunter", rival = "HUNTER", playerIsWhite = true,
+            result = com.chessgamekiller.app.games.GameResult.WIN, accuracy = 88, uci = uci, moments = emptyList(),
+        )
+        val moments = (0 until 8).map { i ->
+            val ply = i * 2 + 1
+            val slip = ply == 7
+            com.chessgamekiller.app.games.SavedMoment(
+                ply, if (slip) com.chessgamekiller.app.game.Grade.MISTAKE else com.chessgamekiller.app.game.Grade.BEST,
+                bare.moves[ply - 1], uci[ply - 1], true, bare.positions[ply - 1], bare.positions[ply],
+                best = if (slip) "Bxc6" else null, bestUci = if (slip) "b5c6" else null,
+                bestLine = if (slip) listOf("b5c6", "d7c6", "e1g1") else emptyList(),
+                before = if (slip) 0.3 else 0.1, after = if (slip) 0.0 else 0.1,
+            )
+        }
+        return bare.copy(moments = moments)
+    }
+
+    /**
+     * Your games from the You panel: the list with its week card, Rewind on a kept game (steps, the
+     * moment's word, Show me and its line), Take it back to find the better move, and Leo's deep review
+     * from a stand-in server, the board following his words.
+     */
+    @Test fun yourGamesRewindAndLeosReview() {
+        val server = com.chessgamekiller.app.games.DeepReviewServer.live
+        val words = "Here the bishop stepped back, and the knight on c6 was there for the taking. " +
+            "Taking it doubles the pawns and leaves the pawn on e5 short of a friend, which is a small thing that grows. " +
+            "Look for the capture first, every time, before a quiet move."
+        val standIn = com.chessgamekiller.app.games.DeepReviewTransport {
+            kotlinx.coroutines.flow.flow {
+                emit(com.chessgamekiller.app.games.DeepReviewEvent.Review(com.chessgamekiller.app.games.DeepReview("leo", listOf(
+                    com.chessgamekiller.app.games.DeepReviewPart("The opening", "intro", null, "You came out well, with every piece finding a good square before the fight began, and that is how a game should start."),
+                    com.chessgamekiller.app.games.DeepReviewPart("The knight on c6", "mistake", 7, words),
+                    com.chessgamekiller.app.games.DeepReviewPart("One habit", "habit", null, "Look at every capture before you move."),
+                ))))
+                for (part in 0..2) emit(com.chessgamekiller.app.games.DeepReviewEvent.Voice(part, null))
+                emit(com.chessgamekiller.app.games.DeepReviewEvent.Done)
+            }
+        }
+        rule.runOnUiThread {
+            com.chessgamekiller.app.games.Vault.pose(listOf(keptGame()))
+            com.chessgamekiller.app.games.DeepReviews.pose(null)
+            com.chessgamekiller.app.games.DeepReviewServer.live = standIn
+        }
+        try {
+            tap("tab-you")
+            waitForTag("you-panel")
+            waitForText("1 to rewind")
+            tap("you-games")
+            waitForTag("games")
+            waitForTag("games-week")
+            check(textOf("games-week-left") == "1") { "one moment is left this week, the card says ${textOf("games-week-left")}" }
+            check(textOf("game-foot-kept") == "1 moment to rewrite") { textOf("game-foot-kept") }
+            waitForText("8 moves")
+            Thread.sleep(300)
+            snap("80-your-games")
+
+            // Rewind opens on the first moment to fix, from before it was played.
+            tap("game-card-kept")
+            waitForTag("rewind")
+            check(textOf("rewind-position") == "Move 4 of 8") { textOf("rewind-position") }
+            check(textOf("rewind-tag") == "Free piece missed") { textOf("rewind-tag") }
+            check(textOf("rewind-moments") == "1 of 1 moments") { textOf("rewind-moments") }
+            snap("81-rewind")
+            press("rewind-prev")
+            check(textOf("rewind-position") == "Move 3 of 8") { textOf("rewind-position") }
+            press("rewind-next")
+            check(textOf("rewind-position") == "Move 4 of 8") { textOf("rewind-position") }
+
+            // Show me walks the better line; every move of it can be tapped.
+            press("rewind-show")
+            waitForTag("explorer-card")
+            waitForTag("explorer-step-3")
+            press("explorer-step-1")
+            waitForText("Bxc6")
+            check(textOf("explorer-sentence").isNotBlank()) { "the line says nothing about Bxc6" }
+            Thread.sleep(300)
+            snap("82-rewind-line")
+
+            // Try it myself: the position from the game, and the better move to find.
+            press("explorer-try")
+            waitForTag("chance")
+            waitForTag("drill-prompt")
+            snap("83-second-chance")
+            tap("square-b5"); tap("square-c6")
+            waitForTag("chance-rewritten")
+            press("chance-done")
+            waitForTag("rewind")
+            check(textOf("rewind-tag") == "Rewritten") { textOf("rewind-tag") }
+            check(com.chessgamekiller.app.games.Vault.game("kept")?.leftToRewrite == 0) { "the moment was not kept as rewritten" }
+
+            // Leo's deep review: his words in parts, the board going to the move he talks about.
+            press("rewind-next"); press("rewind-next")
+            check(textOf("rewind-position") == "Move 5 of 8") { textOf("rewind-position") }
+            press("rewind-deep")
+            waitForTag("deep-card")
+            waitForText("You came out well")
+            check(textOf("deep-chapter") == "The opening") { textOf("deep-chapter") }
+            press("deep-next")
+            waitForText("the bishop stepped back")
+            check(textOf("deep-chapter") == "The knight on c6") { textOf("deep-chapter") }
+            rule.waitUntil(5000) { textOf("rewind-position") == "Move 4 of 8" }
+            check(textOf("deep-count") == "2 of 3") { textOf("deep-count") }
+            snap("84-deep-review")
+            press("deep-close")
+            waitForTag("rewind-deep")
+            press("rewind-back")
+            waitForTag("games")
+            check(textOf("game-foot-kept") == "All rewritten") { textOf("game-foot-kept") }
+            check(textOf("games-week-fixed") == "1") { textOf("games-week-fixed") }
+            tap("learn-back")
+            rule.onNodeWithTag("home-title").assertIsDisplayed()
+        } finally {
+            rule.runOnUiThread {
+                com.chessgamekiller.app.games.DeepReviewServer.live = server
+                com.chessgamekiller.app.games.Vault.pose(null, context = InstrumentationRegistry.getInstrumentation().targetContext)
+                com.chessgamekiller.app.games.DeepReviews.start(InstrumentationRegistry.getInstrumentation().targetContext)
+            }
+        }
+    }
+
     /**
      * Lets [ms] go by for the app. A wait inside a screen runs on the test's own clock, which a
      * sleeping test does not move, so the clock is moved as well.

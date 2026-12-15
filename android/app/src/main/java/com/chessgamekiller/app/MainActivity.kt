@@ -53,6 +53,8 @@ class MainActivity : ComponentActivity() {
         com.chessgamekiller.app.army.Army.load(this)
         com.chessgamekiller.app.rooms.Dungeon.load(this)
         com.chessgamekiller.app.online.Online.load(this)
+        com.chessgamekiller.app.games.Vault.load(this)
+        com.chessgamekiller.app.games.DeepReviews.start(this)
         com.chessgamekiller.app.online.Alerts.start(this)
         com.chessgamekiller.app.online.Alerts.register(this)
         Links.take(intent)
@@ -125,6 +127,12 @@ fun App() {
     var friendCode by rememberSaveable { mutableStateOf("") }
     /** Where a rival's page was opened from, so its cross goes back there. */
     var rivalFrom by rememberSaveable { mutableStateOf("home") }
+    /** The kept game Rewind is showing, and where it was opened from. */
+    var rewindId by rememberSaveable { mutableStateOf("") }
+    var rewindFrom by rememberSaveable { mutableStateOf("games") }
+    var rewindReview by rememberSaveable { mutableStateOf(false) }
+    /** Where Your games was opened from. */
+    var gamesFrom by rememberSaveable { mutableStateOf("home") }
     var linkProblem by remember { mutableStateOf<String?>(null) }
 
     fun openGame(code: String) { friendCode = code; screen = "friend" }
@@ -220,6 +228,20 @@ fun App() {
         if (screen == "trophy") com.chessgamekiller.app.rooms.TrophyHall(onBack = { screen = "home" })
         if (screen == "dungeon") com.chessgamekiller.app.rooms.DungeonRoom(onBack = { screen = "home" })
         if (screen == "army") com.chessgamekiller.app.army.ArmyPage(onDone = { screen = "home" })
+        if (screen == "games") {
+            com.chessgamekiller.app.games.GamesScreen(
+                onBack = { screen = gamesFrom },
+                onOpen = { rewindId = it; rewindFrom = "games"; rewindReview = false; screen = "rewind" },
+            )
+        }
+        if (screen == "rewind") {
+            com.chessgamekiller.app.games.RewindScreen(
+                gameId = rewindId,
+                onBack = { screen = rewindFrom },
+                opensReview = rewindReview,
+                onPlayAgain = { kept -> kept.theRival?.let { play(it) } },
+            )
+        }
         if (screen == "welcome") {
             com.chessgamekiller.app.show.RivalWelcome(
                 rival = Rival.valueOf(rivalName),
@@ -255,6 +277,7 @@ fun App() {
                     trophy = { screen = "trophy" },
                     dungeon = { screen = "dungeon" },
                     army = { screen = "army" },
+                    games = { gamesFrom = "home"; screen = "games" },
                 ),
             )
         }
