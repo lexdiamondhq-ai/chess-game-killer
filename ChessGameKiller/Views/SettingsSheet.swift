@@ -235,15 +235,10 @@ struct SettingsSheet: View {
                             }
                             .buttonStyle(.plain)
                             rule
-                            // The GPL, which Stockfish comes under, gives every player the source.
-                            Link(destination: URL(string: "https://github.com/lexdiamondhq-ai/chess-game-killer")!) {
-                                LinkRowLabel(title: "Source code", symbol: "chevron.left.forwardslash.chevron.right", theme: theme)
-                            }
-                            .buttonStyle(.plain)
-                            rule
                             // The licenses must stay in the app (Stockfish and the cburnett pieces are GPL,
                             // ChessKit is MIT), but not as a row of their own: tapping Version opens them
-                            // (Alex picked B, 2026-11-24).
+                            // (Alex picked B, 2026-11-24). The GPL's offer of the source lives at the foot
+                            // of that page, not as a Settings row (Alex picked A, 2026-12-15).
                             NavigationLink {
                                 LicensesView(theme: theme)
                             } label: {
