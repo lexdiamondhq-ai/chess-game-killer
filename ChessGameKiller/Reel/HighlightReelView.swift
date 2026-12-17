@@ -229,18 +229,21 @@ struct HighlightReelView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @State private var started = Date()
+    @State private var pausedAt: Date?
     @State private var finished = false
     @State private var spoken = -1
     @State private var exporting = false
     @State private var exported: URL?
     @State private var exportFailed = false
     @State private var exportTask: Task<Void, Never>?
+    @State private var voiceTask: Task<Void, Never>?
 
     var body: some View {
         ZStack(alignment: .top) {
             GeometryReader { geo in
                 TimelineView(.animation(paused: finished || scenePhase != .active)) { context in
-                    let t = finished ? reel.length : min(reel.length, context.date.timeIntervalSince(started))
+                    let effectiveNow = pausedAt ?? context.date
+                    let t = finished ? reel.length : max(0, min(reel.length, effectiveNow.timeIntervalSince(started)))
                     // The picture runs edge to edge; the wordmark is in the bar, its place kept below it.
                     ReelFrame(reel: reel, theme: theme, time: t, wordmarkTop: geo.safeAreaInsets.top + 30,
                               showsWordmark: false)
@@ -248,11 +251,11 @@ struct HighlightReelView: View {
                 }
                 .ignoresSafeArea()
             }
-            .task(id: started) {
-                finished = false
+            .task(id: "\(started.timeIntervalSince1970)-\(pausedAt != nil)") {
+                guard !finished, pausedAt == nil else { return }
                 let remaining = max(0, reel.length - Date().timeIntervalSince(started))
                 try? await Task.sleep(for: .seconds(remaining + 0.1))
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled, pausedAt == nil else { return }
                 finished = true
             }
             // One slim line: Close, the name, then Play again and Share as plain gold icons.
@@ -268,8 +271,11 @@ struct HighlightReelView: View {
                 .accessibilityLabel("Close")
                 Spacer()
                 Button {
+                    voiceTask?.cancel()
+                    voiceTask = nil
                     CoachVoice.shared.stop()
                     finished = false
+                    pausedAt = scenePhase == .active ? nil : Date()
                     started = Date()
                     spoken = -1
                 } label: {
@@ -301,9 +307,21 @@ struct HighlightReelView: View {
             CoachVoice.shared.beginLesson()
             started = Date()
         }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active {
+                voiceTask?.cancel()
+                voiceTask = nil
+                CoachVoice.shared.stop()
+                if !finished, pausedAt == nil { pausedAt = Date() }
+            } else if let paused = pausedAt {
+                started = started.addingTimeInterval(Date().timeIntervalSince(paused))
+                pausedAt = nil
+            }
+        }
         .onDisappear {
             exportTask?.cancel()
             exportTask = nil
+            removeExportedFolder()
             stopVoice()
         }
         // The page's light or dark, kept to the reel so the game behind it stays as it is.
@@ -377,21 +395,36 @@ struct HighlightReelView: View {
     }
 
     private func speak(_ index: Int) {
-        guard index > spoken, reel.narration.indices.contains(index) else { return }
+        guard scenePhase == .active, index > spoken, reel.narration.indices.contains(index) else { return }
         spoken = index
         let text = reel.narration[index].text
-        Task { await CoachVoice.shared.say(text) }
+        voiceTask?.cancel()
+        voiceTask = Task { await CoachVoice.shared.say(text) }
     }
 
     private func stopVoice() {
+        voiceTask?.cancel()
+        voiceTask = nil
         CoachVoice.shared.endLesson()
+    }
+
+    private func removeExportedFolder() {
+        guard let url = exported else { return }
+        try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
+        exported = nil
     }
 
     private func export() async {
         exporting = true
         defer { exporting = false }
+        removeExportedFolder()
         do {
-            exported = try await ReelExporter.export(reel, theme: theme)
+            let url = try await ReelExporter.export(reel, theme: theme)
+            guard !Task.isCancelled else {
+                try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
+                return
+            }
+            exported = url
         } catch is CancellationError {
             return
         } catch {

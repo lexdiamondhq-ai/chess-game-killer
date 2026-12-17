@@ -206,11 +206,19 @@ enum CandidateJudge {
     static func finalEvaluation(of uci: String, in fen: String) -> Evaluation? {
         guard let position = Position(fen: fen) else { return nil }
         var board = Board(position: position)
-        guard TrainingChess.play(uci, on: &board) != nil else { return nil }
+        guard let move = TrainingChess.play(uci, on: &board) else { return nil }
+        if move.checkState == .checkmate { return .mate(1) }
         switch board.state {
         case .checkmate: return .mate(1)
         case .draw(reason: .stalemate): return .centipawns(0)
-        default: return nil
+        default:
+            let side = board.position.sideToMove
+            let hasMoves = board.position.pieces.contains { piece in
+                piece.color == side && !board.legalMoves(forPieceAt: piece.square).isEmpty
+            }
+            guard !hasMoves else { return nil }
+            let inCheck = PositionDraft(fen: board.position.fen)?.isInCheck(side) ?? false
+            return inCheck ? .mate(1) : .centipawns(0)
         }
     }
 }

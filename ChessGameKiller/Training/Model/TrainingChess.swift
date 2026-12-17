@@ -13,6 +13,12 @@ enum TrainingChess {
         fen.split(separator: " ").prefix(2).joined(separator: " ")
     }
 
+    /// Placement, side to move, castling rights, and en passant square: full identity
+    /// for comparing live boards against expected starting/checkpoint positions.
+    static func positionKey(_ fen: String) -> String {
+        fen.split(separator: " ").prefix(4).joined(separator: " ")
+    }
+
     /// The side to move in a FEN.
     static func sideToMove(_ fen: String) -> Piece.Color? {
         Position(fen: fen)?.sideToMove
@@ -42,22 +48,13 @@ enum TrainingChess {
     /// Plays one move, finishing a promotion with the piece the move names (a queen if none).
     @discardableResult
     static func play(_ uci: String, on board: inout Board) -> Move? {
-        guard
-            let squares = Notation.squares(of: uci),
-            board.position.piece(at: squares.from)?.color == board.position.sideToMove,
-            board.canMove(pieceAt: squares.from, to: squares.to),
-            let move = board.move(pieceAt: squares.from, to: squares.to)
-        else { return nil }
-        if case .promotion(let pawnMove) = board.state {
-            return board.completePromotion(of: pawnMove, to: promotionKind(of: uci) ?? .queen)
-        }
-        return move
+        Notation.playUCI(uci, on: &board)
     }
 
     /// The piece a move promotes to, from its fifth letter ("e7e8n").
     static func promotionKind(of uci: String) -> Piece.Kind? {
         guard uci.count == 5, let letter = uci.last else { return nil }
-        return Piece.Kind(rawValue: letter.uppercased())
+        return Notation.validPromotionKind(letter)
     }
 
     /// Every legal move for the side to move, in engine notation. Promotions
@@ -78,7 +75,12 @@ enum TrainingChess {
 
     static func isCheckmate(_ board: Board) -> Bool {
         if case .checkmate = board.state { return true }
-        return false
+        let side = board.position.sideToMove
+        let hasMoves = board.position.pieces.contains { piece in
+            piece.color == side && !board.legalMoves(forPieceAt: piece.square).isEmpty
+        }
+        guard !hasMoves else { return false }
+        return PositionDraft(fen: board.position.fen)?.isInCheck(side) ?? false
     }
 
     static func givesCheck(_ move: Move) -> Bool {

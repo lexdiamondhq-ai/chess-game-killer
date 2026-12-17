@@ -36,6 +36,9 @@ struct ChessGameKillerApp: App {
             ? Showcase.keptGame() ?? KeptGames.shared.matchAtLaunch() : nil
         // A tapped daily reminder opens Today's Move.
         UNUserNotificationCenter.current().delegate = DailyNotificationDelegate.shared
+        if !Self.isUnitTestHost {
+            Task.detached(priority: .utility) { ReelExporter.sweepOrphanedExports() }
+        }
     }
 
     var body: some Scene {

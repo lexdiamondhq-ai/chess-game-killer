@@ -989,7 +989,8 @@ final class MatchController {
         startedAt = kept.startedAt
         wasAssisted = kept.assisted
         sawHints = kept.hinted ?? false
-        if let white = kept.whiteSeconds, let black = kept.blackSeconds {
+        if let white = kept.whiteSeconds, let black = kept.blackSeconds,
+           white.isFinite, black.isFinite {
             clock?.restore(white: .seconds(white), black: .seconds(black))
         }
         // The work owed for the position as it stands now starts once the board is in sight.
@@ -1493,8 +1494,7 @@ final class MatchController {
     /// A move for the side to move when the engine has nothing: mate if there is one,
     /// otherwise the most valuable safe-looking capture, otherwise any legal move.
     private func fallbackMove() -> String? {
-        let board = game.board
-        let position = board.position
+        guard let position = Position(fen: game.fen) else { return nil }
         let value: (Piece.Kind) -> Int = { kind in
             switch kind {
             case .pawn: return 1
@@ -1506,7 +1506,7 @@ final class MatchController {
         }
         var best: (move: String, score: Int)?
         for piece in position.pieces where piece.color == game.sideToMove {
-            for target in board.legalMoves(forPieceAt: piece.square) {
+            for target in game.legalMoves(forPieceAt: piece.square) {
                 let uci = piece.square.notation + target.notation
                 let probe = GameModel(position: position)
                 guard probe.playEngineMove(uci) else { continue }
@@ -1523,10 +1523,10 @@ final class MatchController {
     /// Any legal move for the side to move, in engine notation; `chance` picks which.
     /// A pawn reaching the last rank becomes a queen (the four-letter form does that).
     private func randomLegalMove() -> String? {
-        let board = game.board
-        let moves = board.position.pieces
+        let moves = game.pieces
+            .map(\.piece)
             .filter { $0.color == game.sideToMove }
-            .flatMap { piece in board.legalMoves(forPieceAt: piece.square).map { piece.square.notation + $0.notation } }
+            .flatMap { piece in game.legalMoves(forPieceAt: piece.square).map { piece.square.notation + $0.notation } }
             .sorted()
         guard !moves.isEmpty else { return nil }
         let index = max(0, min(moves.count - 1, Int(chance() * Double(moves.count))))

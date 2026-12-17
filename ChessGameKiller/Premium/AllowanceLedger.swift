@@ -49,8 +49,11 @@ struct AllowanceLedger {
     func giveBack(_ feature: PremiumFeature, key: String? = nil, allowance: PremiumFeature.Allowance, now: Date = .now) {
         var entry = current(feature, allowance: allowance, now: now)
         guard entry.count > 0 else { return }
+        if let key {
+            guard let index = entry.keys.lastIndex(of: key) else { return }
+            entry.keys.remove(at: index)
+        }
         entry.count -= 1
-        if let key, let index = entry.keys.lastIndex(of: key) { entry.keys.remove(at: index) }
         save(entry, for: feature)
     }
 

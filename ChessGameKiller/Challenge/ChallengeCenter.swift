@@ -445,6 +445,7 @@ final class ChallengeInvite {
             center.store.add(record)
             // Sent or accepted a challenge: the iPhone asks once to allow alerts for it.
             PhoneAlerts.askIfNeeded()
+            guard case .invite(let shown)? = center.screen, shown === self else { return }
             center.play(record, initial: ticket.game)
         } catch is CancellationError {
         } catch let error as ChallengeError {

@@ -323,6 +323,7 @@ struct SessionSummary: View {
 
     @State private var shown = false
     @State private var doneLine: String?
+    @State private var promotionLine: String?
     /// The app-wide daily streak, when the app provides it.
     @Environment(DailyStore.self) private var daily: DailyStore?
 
@@ -402,6 +403,9 @@ struct SessionSummary: View {
             if doneLine == nil {
                 doneLine = store.library?.course.lines.sessionDone.randomElement()
             }
+            if promotionLine == nil {
+                promotionLine = store.library?.course.lines.promotion.randomElement()
+            }
             withAnimation(.easeOut(duration: 1.1).delay(0.2)) { shown = true }
         }
         .sensoryFeedback(.success, trigger: shown) { _, _ in hapticsOn }
@@ -467,7 +471,7 @@ struct SessionSummary: View {
             Text("Promoted to \(rank.title)!")
                 .font(.display(.title3, weight: .semibold))
                 .foregroundStyle(gold)
-            Text(store.library?.course.lines.promotion.randomElement() ?? "A new rank. Well earned.")
+            Text(promotionLine ?? "A new rank. Well earned.")
                 .font(.app(.subheadline))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)

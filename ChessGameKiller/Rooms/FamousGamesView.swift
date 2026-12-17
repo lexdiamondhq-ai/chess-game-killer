@@ -178,6 +178,10 @@ final class FamousGamePlayer {
         story = FamousGameStory.opening(for: game)
     }
 
+    deinit {
+        task?.cancel()
+    }
+
     var finished: Bool { index >= game.moves.count }
 
     private static func freshBoard() -> GameModel {
@@ -199,6 +203,7 @@ final class FamousGamePlayer {
                 let told = self.stepForward(sound: true)
                 try? await Task.sleep(for: told ? FamousGamePlayer.storyPause : FamousGamePlayer.pace)
             }
+            guard !Task.isCancelled else { return }
             self?.playing = false
         }
     }
@@ -251,7 +256,9 @@ final class FamousGamePlayer {
         }
     }
 
-    func cancel() { task?.cancel() }
+    func cancel() {
+        pause()
+    }
 }
 
 struct FamousGameTheater: View {
@@ -261,6 +268,7 @@ struct FamousGameTheater: View {
     var explore: ((String) -> Void)?
     @State private var player: FamousGamePlayer
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
 
     init(game: ClassicGame, theme: BoardTheme, explore: ((String) -> Void)? = nil) {
         self.game = game
@@ -307,6 +315,9 @@ struct FamousGameTheater: View {
         // Its own scheme, so the title reads on the board's backdrop (it opens from a dark room).
         .screenScheme(theme)
         .onAppear { player.play() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { player.pause() }
+        }
         .onDisappear { player.cancel() }
     }
 

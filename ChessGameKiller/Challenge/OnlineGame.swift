@@ -151,6 +151,26 @@ final class OnlineGame {
     private(set) var unreadChat = 0
     /// The newest friend message already seen, in server milliseconds.
     @ObservationIgnored private var chatReadUpTo: Double = 0
+    /// The newest friend message already shown as a bubble, in server milliseconds.
+    @ObservationIgnored private var chatBubbledUpTo: Double = 0
+
+    deinit {
+        for observer in observers { NotificationCenter.default.removeObserver(observer) }
+        if let live {
+            Task { @MainActor in
+                live.onMessage = nil
+                live.onConnectionChange = nil
+                live.onEnd = nil
+                live.stop()
+            }
+        }
+        pollTask?.cancel()
+        moveTask?.cancel()
+        deadlineTask?.cancel()
+        toastTask?.cancel()
+        replayTask?.cancel()
+        for task in bubbleTasks.values { task.cancel() }
+    }
 
     /// The bubble showing over each side's line, if any.
     private(set) var bubbles: [FriendSeat: Bubble] = [:]
@@ -337,6 +357,9 @@ final class OnlineGame {
         }
         scheduleDeadline()
         refreshIdleTimer()
+        if phase == .playing, let pending, moveTask == nil {
+            dispatch(pending)
+        }
         if replayMoves != nil { startReplay() } else { markSeen() }
     }
 
@@ -505,15 +528,20 @@ final class OnlineGame {
     private func tellChat(from previous: FriendGameState?, to new: FriendGameState) {
         guard previous != nil else {
             markChatRead()
+            chatBubbledUpTo = max(chatBubbledUpTo, new.chat.last(where: { $0.seat == opponentSeat })?.at ?? 0)
             return
         }
         let fresh = new.chat.filter { $0.seat == opponentSeat && $0.at > chatReadUpTo }
         guard let newest = fresh.last else { return }
         if chatOpen {
             markChatRead()
+            chatBubbledUpTo = max(chatBubbledUpTo, newest.at)
         } else {
             unreadChat = fresh.count
-            showBubble(Bubble(id: 0, text: newest.text), on: opponentSeat)
+            if newest.at > chatBubbledUpTo {
+                chatBubbledUpTo = newest.at
+                showBubble(Bubble(id: 0, text: newest.text), on: opponentSeat)
+            }
         }
     }
 
@@ -569,10 +597,12 @@ final class OnlineGame {
         if let old = state, Self.isOlder(new, than: old) { return }
         // A move the player has just made goes out before the board follows the server.
         noticeOwnMove()
-        if serverClock == nil {
-            serverClock = ChallengeServerClock(serverNow: new.now)
-        } else {
-            serverClock?.note(serverNow: new.now)
+        if new.now > 0 {
+            if serverClock == nil {
+                serverClock = ChallengeServerClock(serverNow: new.now)
+            } else {
+                serverClock?.note(serverNow: new.now)
+            }
         }
         let previous = state
         state = new
@@ -735,7 +765,7 @@ final class OnlineGame {
     /// The player moved on the board: the move goes to the server with its place in the game.
     private func noticeOwnMove() {
         let game = match.game
-        guard phase == .playing, pending == nil, held == nil, game.pendingPromotion == nil,
+        guard phase == .playing, replayMoves == nil, pending == nil, held == nil, game.pendingPromotion == nil,
               boardBase + game.moves.count == boardMoves.count + 1,
               let played = game.lastPlayed, played.color == seat.color else { return }
         let move = PendingMove(uci: played.uci, san: played.san, ply: boardMoves.count, at: serverNow())
@@ -1114,6 +1144,13 @@ final class OnlineGame {
         pending = nil
         releaseHeld()
         deadlineTask?.cancel()
+        for task in bubbleTasks.values { task.cancel() }
+        bubbleTasks = [:]
+        bubbles = [:]
+        chatReadUpTo = 0
+        chatBubbledUpTo = 0
+        unreadChat = 0
+        reclaimedAway = nil
         dropReplay()
         var fresh = FriendGame(code: next, token: token, seat: newSeat, state: game)
         if fresh.opponentName == nil { fresh.opponentName = record.opponentName }

@@ -35,13 +35,20 @@ final class Premium {
     @ObservationIgnored private(set) var unlimited: Bool
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var updates: Task<Void, Never>?
+    @ObservationIgnored private var startupTask: Task<Void, Never>?
     @ObservationIgnored private var started = false
+    @ObservationIgnored private var entitlementGen = 0
 
     init(defaults: UserDefaults = .standard, isPremium: Bool? = nil, unlimited: Bool = false) {
         self.defaults = defaults
         self.ledger = AllowanceLedger(defaults: defaults)
         self.unlimited = unlimited
         self.isPremium = isPremium ?? defaults.bool(forKey: Self.activeKey)
+    }
+
+    deinit {
+        updates?.cancel()
+        startupTask?.cancel()
     }
 
     /// The app's own: unlimited under XCTest (so tests and their pictures aren't counted),
@@ -128,15 +135,18 @@ final class Premium {
     func start() {
         guard !started else { return }
         started = true
+        updates?.cancel()
         updates = Task { [weak self] in
             for await update in Transaction.updates {
+                guard !Task.isCancelled else { break }
                 if case .verified(let transaction) = update { await transaction.finish() }
                 await self?.refreshEntitlement()
             }
         }
-        Task {
-            await loadProducts()
-            await refreshEntitlement()
+        startupTask?.cancel()
+        startupTask = Task { [weak self] in
+            await self?.loadProducts()
+            await self?.refreshEntitlement()
         }
     }
 
@@ -159,11 +169,14 @@ final class Premium {
     /// `keepingActive`: right after a purchase, an empty answer means StoreKit hasn't caught up
     /// yet, not that the subscription ended, so it doesn't turn Premium off.
     func refreshEntitlement(keepingActive: Bool = false) async {
+        entitlementGen += 1
+        let gen = entitlementGen
         var active = false
         for await result in Transaction.currentEntitlements {
             guard case .verified(let transaction) = result, Self.grants(transaction) else { continue }
             active = true
         }
+        guard gen == entitlementGen else { return }
         #if DEBUG
         // A screenshot launch forced Premium on; leave it.
         if defaults.string(forKey: "premium") != nil { return }
@@ -202,7 +215,10 @@ final class Premium {
                 await transaction.finish()
                 // The App Store just said yes: open Premium now rather than waiting for
                 // currentEntitlements, which can lag behind a fresh purchase (most of all in Sandbox).
-                if Self.grants(transaction) { setPremium(true) }
+                if Self.grants(transaction) {
+                    entitlementGen += 1
+                    setPremium(true)
+                }
                 await refreshEntitlement(keepingActive: true)
             case .pending:
                 problem = "Your purchase is waiting for approval. Premium opens once it's approved."
@@ -217,6 +233,7 @@ final class Premium {
     }
 
     func restore() async {
+        guard !isRestoring else { return }
         problem = nil
         isRestoring = true
         defer { isRestoring = false }

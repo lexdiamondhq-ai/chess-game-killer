@@ -142,10 +142,15 @@ final class CalcRunner {
 
     /// A different move that also mates at once is just as right.
     private func isOtherMate(_ guess: String) -> Bool {
-        guard let fen = finalFEN, var board = TrainingChess.board(after: [], from: fen) else { return false }
-        let move = TrainingChess.legalMoves(in: board).first { $0.hasPrefix(guess) }
-        guard let move, TrainingChess.play(move, on: &board) != nil else { return false }
-        return TrainingChess.isCheckmate(board)
+        guard let fen = finalFEN, let board = TrainingChess.board(after: [], from: fen) else { return false }
+        guard let match = TrainingChess.legalMoves(in: board).first(where: { $0.hasPrefix(guess) }) else { return false }
+        let variants = match.count == 5
+            ? ["q", "r", "b", "n"].map { String(match.prefix(4)) + $0 }
+            : [match]
+        return variants.contains { uci in
+            var copy = board
+            return TrainingChess.play(uci, on: &copy) != nil && TrainingChess.isCheckmate(copy)
+        }
     }
 
     func giveUp() {

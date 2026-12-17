@@ -177,7 +177,7 @@ final class LineExplorer {
     /// Follows another move from here: the line becomes that move and what the engine expects after it.
     func follow(_ branch: LineBranch) {
         let kept = Array(steps.prefix(cursor))
-        steps = kept + Self.steps(for: branch.moves, from: fen, startingAt: cursor, limit: level.depth - cursor)
+        steps = kept + Self.steps(for: branch.moves, from: fen, startingAt: cursor, limit: max(1, level.depth - cursor))
         cursor = min(steps.count, cursor + 1)
         selected = nil
         refresh()

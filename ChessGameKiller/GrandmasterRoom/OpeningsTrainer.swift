@@ -50,8 +50,9 @@ final class OpeningDrillRunner {
     /// Finishes a promotion with the piece the player chose, and checks it against the line.
     func promote(to kind: Piece.Kind) {
         guard !isDone, board.pendingPromotion != nil else { return }
+        let before = board.moveCount
         board.promote(to: kind)
-        if let played = board.lastPlayed { moved(played) }
+        if board.moveCount != before, let played = board.lastPlayed { moved(played) }
     }
 
     private func moved(_ played: PlayedMove) {
@@ -91,7 +92,10 @@ final class OpeningDrillRunner {
             while self.index < self.moves.count, self.board.sideToMove != self.side {
                 try? await Task.sleep(for: .milliseconds(450))
                 guard !Task.isCancelled else { return }
-                self.board.playEngineMove(self.moves[self.index])
+                guard self.board.playEngineMove(self.moves[self.index]) else {
+                    self.isDone = true
+                    return
+                }
                 MoveSound.play(in: self.board)
                 self.index += 1
             }

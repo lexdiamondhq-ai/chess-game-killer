@@ -247,7 +247,10 @@ struct ContentView: View {
                 router.onboardingActive = onboarding
             }
             .onChange(of: router.isBlockingExternalLinks) { _, blocked in
-                if !blocked, DailyLink.pending { openDaily() }
+                if !blocked {
+                    if DailyLink.pending { openDaily() }
+                    if LiveGameLink.pending { openLiveGame() }
+                }
             }
             .onChange(of: welcomeSeen) { _, seen in
                 // Settings › How it works › Replay the welcome.
@@ -572,6 +575,10 @@ struct ContentView: View {
                 if match.isOver { recordGame() }
             }
             .onChange(of: match.gameNumber) { _, _ in
+                newsTurn?.cancel()
+                newsTurn = nil
+                newsQueue.removeAll()
+                armyNews = nil
                 coach.gameStarted()
                 announceGrudge()
                 // Nothing on screen carries over from the last game.
@@ -920,13 +927,12 @@ struct ContentView: View {
         GeometryReader { screen in
             let showBroadcast = hallOpen && screen.size.width > screen.size.height
             ZStack {
-                uprightGame(screen)
-                    .opacity(showBroadcast ? 0 : 1)
-                    .allowsHitTesting(!showBroadcast)
-                    .accessibilityHidden(showBroadcast)
                 if showBroadcast {
                     // The phone is on its side against the Ashen King or the Cub: his scene.
                     BroadcastView(match: match, theme: theme)
+                        .transition(.opacity)
+                } else {
+                    uprightGame(screen)
                         .transition(.opacity)
                 }
             }

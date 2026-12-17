@@ -528,6 +528,12 @@ final class RivalSoulTests: XCTestCase {
         XCTAssertFalse(match.hadHelp)
     }
 
+    func testMoveTraitsRejectsInvalidPromotionAndOpponentMove() {
+        let promotionFEN = "7k/P7/8/8/8/8/8/K7 w - - 0 1"
+        XCTAssertNil(MoveTraits.of(move: "a7a8k", reply: nil, fen: promotionFEN))
+        XCTAssertNotNil(MoveTraits.of(move: "a7a8q", reply: nil, fen: promotionFEN))
+    }
+
     // MARK: Pictures
 
     func testPictures() async throws {

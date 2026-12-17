@@ -103,6 +103,7 @@ final class BroadcastFilmView: UIView {
     ///   (the rain least of all) ever stands still. Nil for a film that holds its last frame.
     func show(_ url: URL, fade: CFTimeInterval, handover: Double?) {
         showing += 1
+        current = nil
         let number = showing
         let wait = fadeEnds - CACurrentMediaTime()
         guard wait > 0 else {
@@ -130,11 +131,13 @@ final class BroadcastFilmView: UIView {
         // film this screen held.
         let firstFrame = CMTime(value: 1, timescale: 24)
         var times = [NSValue(time: firstFrame)]
-        if let handover { times.append(NSValue(time: CMTime(seconds: handover, preferredTimescale: 600))) }
+        if let handover, handover.isFinite, handover > 0.05 {
+            times.append(NSValue(time: CMTime(seconds: handover, preferredTimescale: 600)))
+        }
         let token = player.addBoundaryTimeObserver(forTimes: times, queue: .main) { [weak self, weak player] in
             MainActor.assumeIsolated {
-                guard let self, let player, number == self.showing else { return }
-                if player.currentTime().seconds < 1 {
+                guard let self, player != nil, number == self.showing else { return }
+                if self.arriving {
                     self.reveal(back, number: number, fade: fade)
                 } else {
                     self.onEnd?()

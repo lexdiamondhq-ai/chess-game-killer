@@ -76,8 +76,9 @@ final class GuessRunner {
     /// Finishes a promotion with the piece the player chose, and judges the guess.
     func promote(to kind: Piece.Kind) {
         guard phase == .guessing, board.pendingPromotion != nil else { return }
+        let before = board.moveCount
         board.promote(to: kind)
-        if let played = board.lastPlayed { judge(played) }
+        if board.moveCount != before, let played = board.lastPlayed { judge(played) }
     }
 
     /// The opponent's moves play by themselves; then it's the player's turn.
@@ -88,7 +89,10 @@ final class GuessRunner {
             while self.index < self.game.moves.count, self.board.sideToMove != self.hero {
                 try? await Task.sleep(for: .milliseconds(550))
                 guard !Task.isCancelled else { return }
-                self.board.playEngineMove(self.game.moves[self.index])
+                guard self.board.playEngineMove(self.game.moves[self.index]) else {
+                    self.finish()
+                    return
+                }
                 MoveSound.play(in: self.board)
                 self.index += 1
             }
@@ -146,7 +150,10 @@ final class GuessRunner {
             }
             try? await Task.sleep(for: .milliseconds(900))
             guard !Task.isCancelled else { return }
-            self.board.playEngineMove(gm)
+            guard self.board.playEngineMove(gm) else {
+                self.finish()
+                return
+            }
             MoveSound.play(in: self.board)
             self.index += 1
             try? await Task.sleep(for: .milliseconds(500))
@@ -159,15 +166,11 @@ final class GuessRunner {
     /// 0 to 9 by how much winning chance the guess gives up compared with the grandmaster's
     /// move. Nil when the engine couldn't check it.
     private func score(_ mine: String, against gm: String, fen: String) async -> Int? {
-        guard let engine,
-              let afterMine = TrainingChess.fen(after: [mine], from: fen),
-              let afterGM = TrainingChess.fen(after: [gm], from: fen) else { return nil }
-        let mineLines = await engine.analyze(fen: afterMine, depth: 14, lines: 1, maxTimeMs: 700)
-        guard !Task.isCancelled else { return nil }
-        let gmLines = await engine.analyze(fen: afterGM, depth: 14, lines: 1, maxTimeMs: 700)
-        guard !Task.isCancelled,
-              let m = mineLines.first?.evaluation.flipped.winningChances,
-              let g = gmLines.first?.evaluation.flipped.winningChances else { return nil }
+        guard let engine, let position = Position(fen: fen) else { return nil }
+        guard let m = await winningChances(after: mine, from: position, engine: engine),
+              !Task.isCancelled,
+              let g = await winningChances(after: gm, from: position, engine: engine),
+              !Task.isCancelled else { return nil }
         let loss = g - m
         switch loss {
         case ..<0.03: return 9
@@ -175,6 +178,20 @@ final class GuessRunner {
         case ..<0.15: return 4
         case ..<0.3: return 2
         default: return 0
+        }
+    }
+
+    private func winningChances(after uci: String, from position: Position, engine: ChessEngine) async -> Double? {
+        let probe = GameModel(position: position)
+        guard probe.playEngineMove(uci) else { return nil }
+        switch probe.state {
+        case .checkmate:
+            return 1.0
+        case .draw:
+            return 0.0
+        default:
+            let lines = await engine.analyze(fen: probe.fen, depth: 14, lines: 1, maxTimeMs: 700)
+            return lines.first?.evaluation.flipped.winningChances
         }
     }
 

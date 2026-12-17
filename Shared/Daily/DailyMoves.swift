@@ -70,15 +70,19 @@ enum DailyMoves {
 
     /// 1 on October 1, 2026, 2 the day after, and so on. Never below 1, even with the clock set back.
     static func dayNumber(for date: Date, calendar: Calendar = .current) -> Int {
-        guard let start = calendar.date(from: epoch) else { return 1 }
-        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: start),
-                                           to: calendar.startOfDay(for: date)).day ?? 0
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = calendar.timeZone
+        guard let start = gregorian.date(from: epoch) else { return 1 }
+        let days = gregorian.dateComponents([.day], from: gregorian.startOfDay(for: start),
+                                            to: gregorian.startOfDay(for: date)).day ?? 0
         return max(1, days + 1)
     }
 
     /// "2026-10-29", in the player's own calendar: the name of a day everywhere in the daily habit.
     static func dayKey(_ date: Date, calendar: Calendar = .current) -> String {
-        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = calendar.timeZone
+        let parts = gregorian.dateComponents([.year, .month, .day], from: date)
         return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
     }
 

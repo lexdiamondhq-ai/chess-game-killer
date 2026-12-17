@@ -19,18 +19,12 @@ enum SpeechListenerError: Error, Equatable {
 /// `isAvailable == false`, never a crash.
 @MainActor
 final class SpeechListener: TalkListener {
-    private struct SavedAudio {
-        let category: AVAudioSession.Category
-        let mode: AVAudioSession.Mode
-        let options: AVAudioSession.CategoryOptions
-    }
-
     private var recognizer: SFSpeechRecognizer?
     private var audioEngine: AVAudioEngine?
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
-    /// The audio setup before listening, put back afterwards (the game's quiet effects, or a lesson's).
-    private var savedAudio: SavedAudio?
+    /// Tracks whether this listener switched the audio session to `.playAndRecord`.
+    private var holdsListeningAudio = false
     private var onText: (@MainActor (String) -> Void)?
     private var onLevel: (@MainActor (Double) -> Void)?
     /// After the button comes up, the recognizer gets a moment for the last words.
@@ -76,7 +70,7 @@ final class SpeechListener: TalkListener {
             throw SpeechListenerError.noMicrophone
         }
 
-        savedAudio = SavedAudio(category: audio.category, mode: audio.mode, options: audio.categoryOptions)
+        holdsListeningAudio = true
         do {
             try Self.setUpForListening(audio)
         } catch {
@@ -111,7 +105,9 @@ final class SpeechListener: TalkListener {
             let level = SpeechListener.level(rms: rms)
             Task { @MainActor in self?.heardLevel(level, generation: current) }
         }
-        input.installTap(onBus: 0, bufferSize: 1024, format: format,
+        // Pass `nil` for the tap format so AVAudioEngine uses the active hardware format even
+        // if Bluetooth/route transitions occur during setup (avoids format-mismatch exceptions).
+        input.installTap(onBus: 0, bufferSize: 1024, format: nil,
                          block: SpeechListener.tap(feeding: request, report: report))
         engine.prepare()
         do {
@@ -158,6 +154,8 @@ final class SpeechListener: TalkListener {
     func cancel() {
         stopAudio()
         endRecognition()
+        heard = ""
+        committed = ""
     }
 
     // MARK: Results
@@ -281,7 +279,15 @@ final class SpeechListener: TalkListener {
             guard raw == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue else { return }
             Task { @MainActor in self?.cancel() }
         }
-        audioObservers = [interrupt, route]
+        let config = center.addObserver(forName: .AVAudioEngineConfigurationChange,
+                                        object: audioEngine, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.cancel() }
+        }
+        let reset = center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification,
+                                       object: AVAudioSession.sharedInstance(), queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.cancel() }
+        }
+        audioObservers = [interrupt, route, config, reset]
     }
 
     private func removeAudioObservers() {
@@ -334,11 +340,14 @@ final class SpeechListener: TalkListener {
     }
 
     private func restoreAudio() {
-        guard let saved = savedAudio else { return }
-        savedAudio = nil
+        guard holdsListeningAudio else { return }
+        holdsListeningAudio = false
         let audio = AVAudioSession.sharedInstance()
         try? audio.setActive(false, options: .notifyOthersOnDeactivation)
-        try? audio.setCategory(saved.category, mode: saved.mode, options: saved.options)
+        // Clear `.playAndRecord` first so `SoundBoss.listening()` sees false when reconciling
+        // back to the highest active owner's audio mode.
+        try? audio.setCategory(.ambient, mode: .default, options: [.mixWithOthers])
+        SoundBoss.shared.reconcileAudioSession()
         Task { @MainActor in CoachVoice.pickUpMusic() }
     }
 

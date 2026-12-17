@@ -61,7 +61,11 @@ struct CoordinatesView: View {
         }
         .sensoryFeedback(.impact(weight: .light), trigger: drill.phase) { _, new in hapticsOn && new != .ready }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { drill.syncClock() }
+            if phase == .active {
+                drill.syncClock()
+            } else {
+                drill.pauseForBackground()
+            }
         }
         .onDisappear { drill.stop() }
     }

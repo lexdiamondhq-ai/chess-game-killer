@@ -12,6 +12,15 @@ enum ReelExporter {
 
     enum Failure: Error { case writer, frame }
 
+    /// Removes orphaned `reel-*` folders and `reel-silent-*.mp4` files left behind in temp storage.
+    nonisolated static func sweepOrphanedExports(in directory: URL = FileManager.default.temporaryDirectory) {
+        let fm = FileManager.default
+        guard let items = try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else { return }
+        for item in items where item.lastPathComponent.hasPrefix("reel-") {
+            try? fm.removeItem(at: item)
+        }
+    }
+
     static func export(_ reel: GameReel, theme: BoardTheme) async throws -> URL {
         let root = FileManager.default.temporaryDirectory
         let silent = root.appendingPathComponent("reel-silent-\(UUID().uuidString).mp4")
@@ -19,15 +28,23 @@ enum ReelExporter {
 
         let folder = root.appendingPathComponent("reel-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var succeeded = false
+        defer {
+            if !succeeded {
+                try? FileManager.default.removeItem(at: folder)
+            }
+        }
         let final = folder.appendingPathComponent("Chess highlights.mp4")
 
         try await writeFrames(reel, theme: theme, to: silent)
         try Task.checkCancellation()
         if try await addVoice(reel, video: silent, to: final) {
+            succeeded = true
             return final
         }
         try Task.checkCancellation()
         try FileManager.default.moveItem(at: silent, to: final)
+        succeeded = true
         return final
     }
 
@@ -51,6 +68,12 @@ enum ReelExporter {
         guard writer.canAdd(input) else { throw Failure.writer }
         writer.add(input)
         guard writer.startWriting() else { throw Failure.writer }
+        var finishedWriting = false
+        defer {
+            if !finishedWriting && writer.status == .writing {
+                writer.cancelWriting()
+            }
+        }
         writer.startSession(atSourceTime: .zero)
 
         let frames = Int(reel.length * Double(fps))
@@ -88,6 +111,7 @@ enum ReelExporter {
         input.markAsFinished()
         await writer.finishWriting()
         guard writer.status == .completed else { throw Failure.writer }
+        finishedWriting = true
     }
 
     private static func pixelBuffer(from image: CGImage, size: CGSize, pool: CVPixelBufferPool?) -> CVPixelBuffer? {
@@ -148,7 +172,12 @@ enum ReelExporter {
         }
         session.outputURL = url
         session.outputFileType = .mp4
-        await session.export()
+        try await withTaskCancellationHandler {
+            await session.export()
+        } onCancel: {
+            session.cancelExport()
+        }
+        try Task.checkCancellation()
         return session.status == .completed
     }
 }
