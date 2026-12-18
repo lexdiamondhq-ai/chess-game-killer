@@ -96,7 +96,7 @@ class LeoClient(
             return
         }
         var last: LeoReply? = null
-        send(fen, said, typed, reveal, talkContext, lastMove, voice) { last = it; update(it) }
+        send(fen, said, typed, reveal, talkContext, lastMove, voice, update = { last = it; update(it) })
         // A talk that never got an answer costs nothing.
         if (last?.answer == null && last?.error != null) premium.giveBack(feature)
     }

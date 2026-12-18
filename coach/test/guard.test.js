@@ -151,7 +151,8 @@ test("a challenge is ours for five minutes and can't be made up", async () => {
   assert.equal(await challengeHolds(env, challenge, NOW + 60_000), true);
   assert.equal(await challengeHolds(env, challenge, NOW + 6 * 60_000), false);
   assert.equal(await challengeHolds({ ANTHROPIC_API_KEY: "another" }, challenge, NOW), false);
-  assert.equal(await challengeHolds(env, challenge.slice(0, -2) + "AA", NOW), false);
+  const forged = challenge.slice(0, -2) + (challenge.endsWith("AA") ? "BB" : "AA");
+  assert.equal(await challengeHolds(env, forged, NOW), false);
   assert.equal(await challengeHolds(env, "", NOW), false);
   assert.equal(await challengeHolds(env, undefined, NOW), false);
   assert.notEqual(await newChallenge(env, NOW), challenge);
