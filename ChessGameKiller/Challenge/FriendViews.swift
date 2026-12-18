@@ -141,6 +141,11 @@ struct FriendInviteBanner: View {
     let open: () -> Void
     let close: () -> Void
 
+    /// The line under the name: "challenges you · 10+0 · you play Black".
+    static func subline(_ detail: String) -> String {
+        detail.isEmpty ? "challenges you" : "challenges you · \(detail)"
+    }
+
     /// The window it floats over: the game screen is dark whatever the home's tone.
     @Environment(\.colorScheme) private var scheme
 
@@ -148,14 +153,18 @@ struct FriendInviteBanner: View {
         HStack(spacing: 12) {
             PersonAvatar(person: note.from, size: 40, theme: theme)
             VStack(alignment: .leading, spacing: 2) {
-                Text("\(note.from.name) challenges you")
+                // The name has the first line to itself and the sentence goes on under it, so a
+                // long name no longer cuts "challenges you" short.
+                Text(note.from.name)
                     .font(theme.challengeFont(15, .semibold))
                     .lineLimit(1)
-                Text(note.detail)
+                Text(Self.subline(note.detail))
                     .font(theme.challengeFont(13))
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
+            .accessibilityElement(children: .combine)
             Spacer(minLength: 6)
             // The pill is the button's own label, so the whole gold shape takes the tap and not
             // only the word.

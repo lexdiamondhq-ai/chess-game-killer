@@ -10,6 +10,13 @@ final class ChallengeTests: XCTestCase {
     private var defaults: UserDefaults!
     private static let suite = "ChallengeTests"
 
+    /// The invite banner's second line carries the rest of the sentence, so the name alone can
+    /// never cut "challenges you" short.
+    func testTheInviteBannerSublineIsAWholeSentence() {
+        XCTAssertEqual(FriendInviteBanner.subline("10+0 · you play Black"), "challenges you · 10+0 · you play Black")
+        XCTAssertEqual(FriendInviteBanner.subline(""), "challenges you")
+    }
+
     override func setUp() async throws {
         defaults = UserDefaults(suiteName: Self.suite)
         defaults.removePersistentDomain(forName: Self.suite)

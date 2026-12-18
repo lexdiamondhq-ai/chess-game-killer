@@ -25,17 +25,21 @@ struct CoordinatesView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let boardSide: CGFloat = max(200, min(geo.size.width - TrainingBoardView.sideRoom, geo.size.height * 0.47, 560))
+            // After a round the board gives some of its height to Leo's note, which sits above it,
+            // so the note is read whole and not cut at the buttons.
+            let boardShare: CGFloat = drill.phase == .finished ? 0.36 : 0.47
+            let boardSide: CGFloat = max(200, min(geo.size.width - TrainingBoardView.sideRoom, geo.size.height * boardShare, 560))
             VStack(spacing: 0) {
                 RoomHeader(title: "Coordinates", subtitle: subtitle) { close() }
                 ScrollView {
                     VStack(spacing: 14) {
                         stage
-                        board(side: boardSide)
                         if drill.phase == .finished {
                             RoomMessage(text: drill.message(sideName: sideName), tone: tone, theme: theme)
                                 .padding(.horizontal, 16)
-                        } else {
+                        }
+                        board(side: boardSide)
+                        if drill.phase != .finished {
                             orientation
                         }
                     }
