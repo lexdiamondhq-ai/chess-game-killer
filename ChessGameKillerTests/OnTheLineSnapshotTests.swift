@@ -105,7 +105,7 @@ final class OnTheLineSnapshotTests: XCTestCase {
         for dark in [true, false] {
             let palette = HomeAuroraPalette(dark: dark)
             let card = VStack {
-                HomeAuroraSection(title: "Next game", palette: palette)
+                HomeAuroraSection(title: "Rivals", palette: palette)
                 HomeAuroraArmyIntro(palette: palette, watch: {})
                     .padding(.horizontal, 16)
                 Spacer()

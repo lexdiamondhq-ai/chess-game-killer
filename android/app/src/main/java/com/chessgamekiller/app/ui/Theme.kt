@@ -288,7 +288,7 @@ fun Modifier.card(padding: androidx.compose.ui.unit.Dp = 16.dp, radius: androidx
         .padding(padding)
 }
 
-/** A section's heading, as on the iPhone: "Next game" in the serif, a short gold rule under it, a note at the right. */
+/** A section's heading, as on the iPhone: "Rivals" in the serif, a short gold rule under it, a note at the right. */
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier, note: String? = null) {
     androidx.compose.foundation.layout.Column(modifier.padding(start = 20.dp, end = 20.dp, top = 26.dp, bottom = 14.dp)) {
