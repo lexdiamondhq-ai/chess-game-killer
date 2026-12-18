@@ -652,10 +652,10 @@ struct RivalHallFilm<Ending: View>: View {
         .accessibilityHint(ended ? "" : "Ends the film")
         .accessibilityAction(.escape) { player?.pause(); close() }
         .task { await play() }
-        .onDisappear {
-            player?.pause()
-            SoundBoss.shared.releaseAudio(.rivalFilm)
-        }
+        // The hall hands the films' sound back when it closes (`RivalsHall.onDisappear`). Not
+        // here: a film swiped away disappears after the next one has started, and would take
+        // the sound from it.
+        .onDisappear { player?.pause() }
         // The end can be posted off the main thread: brought back to it before the words rise.
         .onReceive(NotificationCenter.default.publisher(for: AVPlayerItem.didPlayToEndTimeNotification)
             .receive(on: DispatchQueue.main)) { note in

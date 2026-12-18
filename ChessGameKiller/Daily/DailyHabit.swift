@@ -66,6 +66,19 @@ struct DailyRecord: Codable, Equatable {
     }
 }
 
+extension DailyRecord {
+    /// Days saved in the phone's own calendar by an older build, renamed (`Trainer.gregorianDay`).
+    mutating func renameOldDays(calendar: Calendar = .current, now: Date = .now) {
+        let fix: (String) -> String = { Trainer.gregorianDay($0, writtenIn: calendar, now: now) }
+        streak.lastDay = streak.lastDay.map(fix)
+        streak.restDay = streak.restDay.map(fix)
+        day = day.map(fix)
+        moveDay = moveDay.map(fix)
+        if let mark = lastMark { lastMark?.day = fix(mark.day) }
+        moveResults = Dictionary(moveResults.map { (fix($0.key), $0.value) }, uniquingKeysWith: { kept, _ in kept })
+    }
+}
+
 /// A streak milestone, carried by one piece of the army for good.
 struct StreakMark: Codable, Equatable {
     var days: Int

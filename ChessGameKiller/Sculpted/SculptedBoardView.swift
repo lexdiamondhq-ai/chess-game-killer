@@ -129,7 +129,6 @@ struct SculptedBoardView: View {
                 }
                 if browsing == nil {
                     squareElements(camera: camera, size: size)
-                        .accessibilityHidden(game.pendingPromotion != nil && !match.isOver)
                     // Called once the checking piece has landed, with the red under the king.
                     CheckCalloutLayer(game: game, color: theme.check, landing: { game in
                         game.lastPlayed.map { SculptedBoardScene.landingDelay(for: $0, in: game) } ?? 0

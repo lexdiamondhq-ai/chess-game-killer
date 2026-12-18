@@ -927,12 +927,14 @@ struct ContentView: View {
         GeometryReader { screen in
             let showBroadcast = hallOpen && screen.size.width > screen.size.height
             ZStack {
+                // Kept alive under the scene: turning the phone back finds the game as it was left.
+                uprightGame(screen)
+                    .opacity(showBroadcast ? 0 : 1)
+                    .allowsHitTesting(!showBroadcast)
+                    .accessibilityHidden(showBroadcast)
                 if showBroadcast {
                     // The phone is on its side against the Ashen King or the Cub: his scene.
                     BroadcastView(match: match, theme: theme)
-                        .transition(.opacity)
-                } else {
-                    uprightGame(screen)
                         .transition(.opacity)
                 }
             }

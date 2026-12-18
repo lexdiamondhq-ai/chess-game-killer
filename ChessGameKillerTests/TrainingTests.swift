@@ -831,3 +831,41 @@ final class SessionRunnerTests: XCTestCase {
         XCTAssertEqual(second.lastDay, "2026-11-02")
     }
 }
+
+/// Older builds saved day names in the phone's own calendar; they are renamed to Gregorian at load.
+final class OldDayNameTests: XCTestCase {
+    private let tz = TimeZone(identifier: "Asia/Bangkok")!
+
+    private func calendar(_ id: Calendar.Identifier) -> Calendar {
+        var c = Calendar(identifier: id)
+        c.timeZone = tz
+        return c
+    }
+
+    private var now: Date {
+        var g = calendar(.gregorian)
+        g.timeZone = tz
+        return g.date(from: DateComponents(year: 2026, month: 12, day: 18, hour: 12))!
+    }
+
+    func testBuddhistDayIsRenamed() {
+        XCTAssertEqual(Trainer.gregorianDay("2569-12-17", writtenIn: calendar(.buddhist), now: now), "2026-12-17")
+    }
+
+    func testJapaneseDayIsRenamed() {
+        XCTAssertEqual(Trainer.gregorianDay("0008-12-17", writtenIn: calendar(.japanese), now: now), "2026-12-17")
+    }
+
+    func testGregorianNamesStayAsTheyAre() {
+        XCTAssertEqual(Trainer.gregorianDay("2026-12-17", writtenIn: calendar(.buddhist), now: now), "2026-12-17")
+        XCTAssertEqual(Trainer.gregorianDay("2026-12-17", writtenIn: calendar(.japanese), now: now), "2026-12-17")
+        XCTAssertEqual(Trainer.gregorianDay("2026-12-17", writtenIn: calendar(.gregorian), now: now), "2026-12-17")
+    }
+
+    func testAStreakSavedOnABuddhistPhoneKeepsGoing() {
+        var progress = TrainingProgress()
+        progress.streak.lastDay = "2569-12-17"
+        progress.renameOldDays(calendar: calendar(.buddhist), now: now)
+        XCTAssertEqual(progress.streak.lastDay, "2026-12-17")
+    }
+}

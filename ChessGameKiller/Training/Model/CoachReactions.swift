@@ -169,25 +169,27 @@ final class CoachReactions: Reacting {
         }
         let playing: Bool = play(line, coach: coach)
         guard playing, !lesson, let player else {
-            if !lesson, previewAudioActive {
-                previewAudioActive = false
-                Self.setPreviewAudio(false)
-            }
+            if !lesson { endPreviewAudio() }
             return playing ? self.player?.duration : nil
         }
         previewEnd?.cancel()
         previewEnd = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(player.duration + 0.3))
-            guard !Task.isCancelled, let self, self.player === player || self.player == nil else { return }
+            // A newer hello cancels this one; anything else that took the player since (a drill's
+            // reaction) still leaves the hello's loud sound to hand back.
+            guard !Task.isCancelled, let self else { return }
             self.previewEnd = nil
-            if self.previewAudioActive {
-                self.previewAudioActive = false
-                if !CoachVoice.shared.lessonAudioActive {
-                    Self.setPreviewAudio(false)
-                }
-            }
+            self.endPreviewAudio()
         }
         return player.duration
+    }
+
+    /// Hands the hello's out-loud sound back, whatever started meanwhile: a lesson keeps its own
+    /// claim on the sound and its own cover on the music, so nothing of the hello's may be left.
+    private func endPreviewAudio() {
+        guard previewAudioActive else { return }
+        previewAudioActive = false
+        Self.setPreviewAudio(false)
     }
 
     /// Out loud on silent while a hello plays (mixing with any music), then back to the game's
@@ -213,12 +215,7 @@ final class CoachReactions: Reacting {
         previewEnd = nil
         player?.stop()
         player = nil
-        if previewAudioActive {
-            previewAudioActive = false
-            if !CoachVoice.shared.lessonAudioActive {
-                Self.setPreviewAudio(false)
-            }
-        }
+        endPreviewAudio()
     }
 
     @discardableResult

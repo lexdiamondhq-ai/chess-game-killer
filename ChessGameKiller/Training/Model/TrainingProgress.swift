@@ -42,6 +42,16 @@ struct TrainingProgress: Codable, Equatable {
     }
 }
 
+extension TrainingProgress {
+    /// Days saved in the phone's own calendar by an older build, renamed (`Trainer.gregorianDay`).
+    mutating func renameOldDays(calendar: Calendar = .current, now: Date = .now) {
+        let fix: (String) -> String = { Trainer.gregorianDay($0, writtenIn: calendar, now: now) }
+        streak.lastDay = streak.lastDay.map(fix)
+        streak.restDay = streak.restDay.map(fix)
+        days = Dictionary(days.map { (fix($0.key), $0.value) }, uniquingKeysWith: { kept, _ in kept })
+    }
+}
+
 /// One day of training, as the vine on Learn remembers it: the XP earned and what was done.
 struct DayNote: Codable, Equatable {
     var xp = 0
@@ -346,6 +356,23 @@ enum Trainer {
         let parts = day.split(separator: "-").compactMap { Int($0) }
         guard parts.count == 3 else { return nil }
         return gregorian(calendar).date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
+    }
+
+    /// A day name saved by an older build, which wrote days in the phone's own calendar
+    /// ("2569-12-17" on a Buddhist-calendar phone, "0008-12-17" on a Japanese one), as the
+    /// Gregorian name every build writes now. A name that is already Gregorian comes back
+    /// unchanged, so this is safe to run on every launch.
+    static func gregorianDay(_ day: String, writtenIn calendar: Calendar = .current, now: Date = .now) -> String {
+        guard calendar.identifier != .gregorian else { return day }
+        let parts = day.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3 else { return day }
+        // The app's first day is in 2026: a year from then up to next year is Gregorian already.
+        let thisYear = gregorian(calendar).component(.year, from: now)
+        guard !(2026...(thisYear + 1)).contains(parts[0]) else { return day }
+        let era = calendar.component(.era, from: now)
+        guard let date = calendar.date(from: DateComponents(era: era, year: parts[0], month: parts[1], day: parts[2]))
+        else { return day }
+        return dayString(date, calendar: calendar)
     }
 
     /// 0 = not started, 1 = learned, 2 = strong, 3 = mastered.

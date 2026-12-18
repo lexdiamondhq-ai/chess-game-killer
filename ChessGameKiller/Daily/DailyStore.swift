@@ -27,9 +27,11 @@ final class DailyStore {
     /// The app's store, carrying over the training streak the first time.
     static func live(trainingStreak: Streak) -> DailyStore {
         let url = ProgressFile.url("daily.json")
-        let saved = ProgressFile.read(DailyRecord.self, at: url) ?? DailyRecord()
+        let read = ProgressFile.read(DailyRecord.self, at: url) ?? DailyRecord()
+        var saved = read
+        saved.renameOldDays()
         let store = DailyStore(state: DailyRules.seeded(saved, training: trainingStreak), fileURL: url)
-        if !saved.seeded { store.save() }
+        if !saved.seeded || saved != read { store.save() }
         return store
     }
 

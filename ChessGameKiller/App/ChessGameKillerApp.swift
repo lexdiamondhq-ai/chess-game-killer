@@ -24,6 +24,7 @@ struct ChessGameKillerApp: App {
         LookIntroduction.applyOnce()
         HintsIntroduction.applyOnce()
         HomeLayouts.settle()
+        DungeonCells.renameOldDays()
         // Before the showcase, which may ask for the flat board for a screenshot.
         SculptedSetting.settle()
         // Every bar's title in the display face, set before any bar is made.

@@ -38,6 +38,9 @@ final class Premium {
     @ObservationIgnored private var startupTask: Task<Void, Never>?
     @ObservationIgnored private var started = false
     @ObservationIgnored private var entitlementGen = 0
+    /// Just bought: until then an empty answer from the App Store never turns Premium off,
+    /// whichever check asks (the app coming forward as the payment sheet closes asks too).
+    @ObservationIgnored private var boughtUntil: Date?
 
     init(defaults: UserDefaults = .standard, isPremium: Bool? = nil, unlimited: Bool = false) {
         self.defaults = defaults
@@ -181,7 +184,8 @@ final class Premium {
         // A screenshot launch forced Premium on; leave it.
         if defaults.string(forKey: "premium") != nil { return }
         #endif
-        if keepingActive && isPremium && !active { return }
+        let justBought = boughtUntil.map { Date.now < $0 } ?? false
+        if (keepingActive || justBought) && isPremium && !active { return }
         setPremium(active)
     }
 
@@ -217,6 +221,7 @@ final class Premium {
                 // currentEntitlements, which can lag behind a fresh purchase (most of all in Sandbox).
                 if Self.grants(transaction) {
                     entitlementGen += 1
+                    boughtUntil = Date.now.addingTimeInterval(60)
                     setPremium(true)
                 }
                 await refreshEntitlement(keepingActive: true)

@@ -47,7 +47,8 @@ final class TrainingStore {
     /// The app's store: the bundled course and the progress saved on this device.
     static func live() -> TrainingStore {
         let url = ProgressFile.url("training-progress.json")
-        let progress = ProgressFile.read(TrainingProgress.self, at: url) ?? TrainingProgress()
+        var progress = ProgressFile.read(TrainingProgress.self, at: url) ?? TrainingProgress()
+        progress.renameOldDays()
         return TrainingStore(library: TrainingLibrary.shared, progress: progress, fileURL: url)
     }
 

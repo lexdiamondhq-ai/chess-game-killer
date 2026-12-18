@@ -214,7 +214,6 @@ struct BoardView: View {
     private func boardContent(size sq: CGFloat) -> some View {
         ZStack(alignment: .topLeading) {
             squares(size: sq)
-                .accessibilityHidden(game.pendingPromotion != nil && !match.isOver)
             pieces(size: sq)
             if theme.spritePieces {
                 dotsOverPieces(size: sq)

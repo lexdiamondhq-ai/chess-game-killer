@@ -41,6 +41,14 @@ enum DungeonCells {
         defaults.dictionary(forKey: escapesKey) as? [String: String] ?? [:]
     }
 
+    /// Escapes saved under the phone's own calendar by an older build, renamed (`Trainer.gregorianDay`).
+    static func renameOldDays(_ defaults: UserDefaults = .standard, calendar: Calendar = .current, now: Date = .now) {
+        let old = escapes(defaults)
+        let new = Dictionary(old.map { (Trainer.gregorianDay($0.key, writtenIn: calendar, now: now), $0.value) },
+                             uniquingKeysWith: { kept, _ in kept })
+        if new != old { defaults.set(new, forKey: escapesKey) }
+    }
+
     static func escapedCount(_ defaults: UserDefaults = .standard) -> Int { escapes(defaults).count }
 
     static func escapedToday(_ date: Date = .now, defaults: UserDefaults = .standard) -> Bool {

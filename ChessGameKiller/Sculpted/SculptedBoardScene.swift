@@ -2144,6 +2144,8 @@ final class SculptedBoardScene {
         light(for: framing)
         for node in nodes.values {
             node.root.removeAction(forKey: "pose")
+            // A piece still rising out of the stone (`appear`) had its fade-in cut with the pose.
+            node.root.opacity = 1
             node.root.removeAction(forKey: "shiver")
             node.root.simdPosition = SculptedCamera.position(of: node.piece.square)
             node.model.removeAllActions()
