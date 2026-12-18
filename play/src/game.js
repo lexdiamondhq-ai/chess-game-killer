@@ -36,6 +36,9 @@ export const ACTIONS = [
   "claim_win", // retired: leaving no longer loses a game; older apps get cannot_claim
   "report_name",
   "report_cheating",
+  "report_chat",
+  "block",
+  "unblock",
   "react_nice",
   "react_whoa",
   "react_hmm",
@@ -53,7 +56,9 @@ export const CHAT_GAP_MS = 700;
 export const CHAT_KEEP = 60;
 
 /** The reports a player can make about the other side, by action type. */
-export const REPORTS = { report_name: "name", report_cheating: "cheating" };
+export const REPORTS = { report_name: "name", report_cheating: "cheating", report_chat: "chat" };
+/** The newest chat lines that go along with a report. */
+export const REPORT_CHAT_LINES = 20;
 
 const DAY = 24 * 60 * 60 * 1000;
 /** A game nobody joins expires after 7 days. */
@@ -665,7 +670,11 @@ export function act(game, seat, type, now, extra = {}) {
       return fail(out, "cannot_claim", "Leaving doesn't end a game. Your friend's clock keeps running.");
     case "report_name":
     case "report_cheating":
+    case "report_chat":
       return report(game, seat, REPORTS[type], now, out);
+    case "block":
+    case "unblock":
+      return setBlock(game, seat, type === "block", now, out);
     case "cancel":
       if (status === "over") return fail(out, "game_over", GAME_OVER);
       if (status === "active") return fail(out, "bad_request", "Your friend has already joined. You can abort or resign instead.");
@@ -739,6 +748,7 @@ function react(game, seat, kind, now, out) {
   if (!REACTIONS.includes(kind)) return fail(out, "bad_request", "Unknown action.");
   const player = game[seat];
   if (!player || !game[other(seat)]) return fail(out, "bad_request", NOT_JOINED);
+  if (isBlockedBy(game, seat)) return out; // blocked: nothing reaches the other side, and nothing says so
   if (player.reaction && now - player.reaction.at < REACTION_GAP_MS) return out;
   player.reaction = { kind, at: now };
   touch(game, out, now);
@@ -755,6 +765,7 @@ function chat(game, seat, input, now, out) {
   if (!game[seat] || !game[other(seat)]) return fail(out, "bad_request", NOT_JOINED);
   const text = cleanChat(input);
   if (text === null) return fail(out, "bad_chat", "Let's keep it friendly.");
+  if (isBlockedBy(game, seat)) return out; // blocked: the line is dropped, and nothing says so
   game.chat ??= [];
   const last = [...game.chat].reverse().find((line) => line.seat === seat);
   if (last && now - last.at < CHAT_GAP_MS) return fail(out, "too_fast", "One moment, then send again.");
@@ -779,7 +790,36 @@ function report(game, seat, reason, now, out) {
   game.reports.push(entry);
   if (reason === "name") them.name = DEFAULT_NAME;
   touch(game, out, now);
-  out.report = { code: game.code, ...entry, status: statusOf(game) };
+  out.report = {
+    code: game.code,
+    ...entry,
+    status: statusOf(game),
+    byName: game[seat] ? game[seat].name : null,
+    chat: (game.chat ?? []).slice(-REPORT_CHAT_LINES).map((line) => ({ seat: line.seat, text: line.text, at: line.at })),
+  };
+  return out;
+}
+
+/** True when the other side has blocked `seat` in this game. */
+function isBlockedBy(game, seat) {
+  return Array.isArray(game.blocks) && game.blocks.includes(other(seat));
+}
+
+/**
+ * `seat` blocks (or unblocks) the other player. In this game their chat lines and bubbles stop
+ * arriving and no rematch can be made; the room also tells the Directory (out.block), which keeps
+ * the two apart everywhere else. The view never shows it: the blocked side isn't told.
+ */
+function setBlock(game, seat, on, now, out) {
+  if (!game[other(seat)]) return fail(out, "bad_request", "Nobody has joined yet, so there's no one to block.");
+  const blocks = new Set(game.blocks ?? []);
+  if (on) blocks.add(seat);
+  else blocks.delete(seat);
+  game.blocks = [...blocks];
+  // A rematch on offer between them is withdrawn, unless its game was already made.
+  if (on && game.rematch && !game.rematch.code) game.rematch = null;
+  touch(game, out, now);
+  out.block = { by: seat, on };
   return out;
 }
 
@@ -787,6 +827,7 @@ function askForRematch(game, seat, now, out) {
   if (!game.result) return fail(out, "bad_request", "You can ask for a rematch once the game is over.");
   if (!game.white || !game.black) return fail(out, "bad_request", "Nobody joined this game, so there's no one to play a rematch with.");
   if (game.rematch && game.rematch.code) return out; // already made: switch to rematch.code
+  if (Array.isArray(game.blocks) && game.blocks.length > 0) return fail(out, "bad_request", "A rematch isn't on offer for this game.");
   if (!game.rematch) {
     game.rematch = { by: seat, code: null };
     touch(game, out, now);

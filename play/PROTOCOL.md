@@ -43,9 +43,19 @@ link by text or email; the friend opens it in the app or plays right in the brow
 - **Screenshots are reported.** The app posts `screenshot` when the player takes one (and `recording` when screen
   recording starts). The other side gets a notice; the counts are in the GameState.
 - **Names are filtered.** A name that is a slur or plainly obscene (util.js `isOffensiveName`) becomes `"Player"`.
-- **Reports.** A player may post `report_name` or `report_cheating` about the other side, during or after the game.
-  A name report replaces that name with `"Player"` at once (in rematches too). Each kind counts once per player and
-  is written to the worker's logs as a `player_report` line (Cloudflare dashboard → Workers → play → Logs).
+- **Reports.** A player may post `report_name`, `report_cheating` or `report_chat` about the other side, during or
+  after the game. A name report replaces that name with `"Player"` at once (in rematches too). Each kind counts once
+  per player. A report is written to the worker's logs as a `player_report` line and kept for 90 days in the
+  Directory (the game code, both players, the reason and the newest 20 chat lines), where the owner reads it:
+  `GET /api/admin/reports` with `Authorization: Bearer {ADMIN_KEY}` (a secret of at least 24 characters, set with
+  `wrangler secret put ADMIN_KEY`; without it the address answers 404). Answers `{ "reports": [{ "id", "at", "code",
+  "reason", "reporter": { "name", "username" }, "reported": { "name", "username", "reportsAgainst" }, "chat" }] }`.
+- **Block.** A player may post `block` (and later `unblock`) about the other side. From then on, in that game, the
+  blocked side's chat lines and bubbles are dropped without an error, a rematch on offer is withdrawn and no new one
+  can be asked for. When both seats sent a player key, the Directory keeps the block: neither player finds the other
+  in search or in their list of people, challenges between them are deleted and new ones refused, and the lobby
+  never pairs them (a quick pairing skips the other; taking them on by name answers `not_found`). The GameState
+  never shows a block, so the blocked side isn't told.
 
 ## GameState
 
@@ -133,7 +143,7 @@ instead of the Authorization header, so a browser can report `away` with `naviga
   - `away`, `back` (presence, see Fair play),
   - `screenshot`, `recording` (reported to the other side; counted only while the game is `active`),
   - `claim_win` (retired: always `cannot_claim` 409, kept so older apps get a clear answer),
-  - `report_name`, `report_cheating` (see Fair play; `bad_request` before anyone joined).
+  - `report_name`, `report_cheating`, `report_chat`, `block`, `unblock` (see Fair play; `bad_request` before anyone joined).
   - `react_nice`, `react_whoa`, `react_hmm`, `react_gg`: a quick bubble for the other side, during the game or after
     it (`bad_request` before anyone joined). The latest is the seat's `reaction` (`{ "kind": "nice", "at": ms }`, or
     `null`); one sent sooner than 1.5 s after the last is dropped quietly.
@@ -241,6 +251,7 @@ Every call is `POST /api/friends/{part}` with a JSON body that always has `"play
 | `phone` | `{ "player", "phone": token\|null, "sandbox"?, "platform"? }` | `200 { "phone": true\|false }`: keeps the phone's push token for alerts, or with `null` forgets it. An iPhone sends Apple's token (`sandbox` true for a build from Xcode); an Android phone sends its Firebase token with `"platform": "android"`. No username needed |
 
 `Person` is `{ "username", "name", "online" }`. All of these count against the moves-and-actions rate limit.
+| `forget` | `{ "player" }` | `200 { "deleted": true }`: **delete my account**. Removes the username and name, the list of people, challenges to and from the player, the phone's push token, blocks either way, the online rating, any place in the lobby and the Today's Move marks. Reports are kept (up to 90 days) but no longer tied to the player. Games already played keep the name typed for them until they expire (30 days after they end). No username needed |
 
 ## Phone alerts
 

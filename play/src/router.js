@@ -68,6 +68,7 @@ async function route(request, env, url) {
   }
   if (path === "/api/lobby" || path.startsWith("/api/lobby/")) return lobbyRequest(request, env, url, path);
   if (path.startsWith("/api/friends/")) return friendsRequest(request, env, path);
+  if (path === "/api/admin/reports" || path === "/api/admin/reports/") return reportsRequest(request, env, url);
   const daily = DAILY_PATH.exec(path);
   if (daily) return dailyRequest(request, env, daily[1]);
   const game = GAME_PATH.exec(path);
@@ -321,7 +322,7 @@ async function lobbyRequest(request, env, url, path) {
 // ---------------------------------------------------------------------------
 // Friends by @username (PROTOCOL.md, "Friends by username")
 
-const FRIENDS_PATH = /^\/api\/friends\/(me|claim|search|people|invite|inbox|dismiss|phone)\/?$/;
+const FRIENDS_PATH = /^\/api\/friends\/(me|claim|search|people|invite|inbox|dismiss|phone|forget)\/?$/;
 
 function directory(env) {
   return env.DIRECTORY.get(env.DIRECTORY.idFromName("directory"));
@@ -356,6 +357,13 @@ async function friendsRequest(request, env, path) {
     }
     case "people":
       return fromRoom(await dir.people({ playerHash }));
+    case "forget": {
+      // Delete my account: the username, friends, challenges, phone and blocks, then the rating and lobby place.
+      const gone = await dir.forget({ playerHash });
+      if (gone.status !== 200) return fromRoom(gone);
+      if (env.LOBBY) await lobbyRoom(env).forget({ playerHash });
+      return jsonResponse({ deleted: true }, 200);
+    }
     case "inbox":
       return fromRoom(await dir.inbox({ playerHash }));
     case "dismiss":
@@ -385,6 +393,34 @@ async function friendsRequest(request, env, path) {
     }
   }
   return errorResponse("not_found", "There's nothing at this address.");
+}
+
+// ---------------------------------------------------------------------------
+// The owner's view of player reports
+
+/** True when two strings are equal, taking the same time whatever differs. */
+function sameSecret(a, b) {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i += 1) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+/**
+ * GET /api/admin/reports: the reports players sent in the last 90 days (game code, who, why, the
+ * recent chat), newest first. Only with "Authorization: Bearer {ADMIN_KEY}", a secret the owner sets
+ * (`wrangler secret put ADMIN_KEY`, at least 24 characters). Without the secret the address doesn't exist.
+ */
+async function reportsRequest(request, env, url) {
+  const secret = typeof env.ADMIN_KEY === "string" ? env.ADMIN_KEY.trim() : "";
+  if (secret.length < 24 || !env.DIRECTORY) return errorResponse("not_found", "There's nothing at this address.");
+  if (request.method !== "GET") return wrongMethod("GET");
+  if (await overLimit(env.JOIN_LIMITER, request)) return rateLimited();
+  const given = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+  if (!sameSecret(given, secret)) return errorResponse("unauthorized", "Send the owner's key as \"Authorization: Bearer {key}\".");
+  const limit = Number.parseInt(url.searchParams.get("limit") ?? "", 10);
+  const answer = await directory(env).reports({ limit: Number.isFinite(limit) ? limit : undefined });
+  return jsonResponse(answer.body, answer.status, { "cache-control": "no-store" });
 }
 
 // ---------------------------------------------------------------------------

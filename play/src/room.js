@@ -174,7 +174,25 @@ export class GameRoom extends DurableObject {
     await this.#settle(out);
     if (!out.ok) return refuse(out.error, out.message, this.#view());
     // Reports go to the worker's logs (Workers Logs in the Cloudflare dashboard): search "player_report".
-    if (out.report) console.log(JSON.stringify({ event: "player_report", ...out.report }));
+    if (out.report) {
+      console.log(JSON.stringify({ event: "player_report", ...out.report }));
+      // And kept in the Directory, where the owner reads them (GET /api/admin/reports).
+      await this.#toDirectory("report", {
+        code: out.report.code,
+        reason: out.report.reason,
+        reporter: rules.seatPlayer(this.game, seat),
+        reported: rules.seatPlayer(this.game, rules.other(seat)),
+        reporterName: out.report.byName,
+        reportedName: out.report.name,
+        chat: out.report.chat,
+      });
+    }
+    if (out.block) {
+      // The Directory keeps the two apart everywhere else. It needs both players' keys: a browser player has none.
+      const owner = rules.seatPlayer(this.game, seat);
+      const blocked = rules.seatPlayer(this.game, rules.other(seat));
+      if (owner && blocked) await this.#toDirectory(out.block.on ? "block" : "unblock", { owner, other: blocked });
+    }
     if (out.rematchReady) {
       try {
         await this.#makeRematch();
@@ -184,6 +202,16 @@ export class GameRoom extends DurableObject {
       }
     }
     return reply(200, { game: this.#view() });
+  }
+
+  /** Tells the Directory about a report or a block. Never throws: the game goes on either way. */
+  async #toDirectory(call, input) {
+    if (!this.env.DIRECTORY) return;
+    try {
+      await this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName("directory"))[call](input);
+    } catch (error) {
+      console.error(`directory ${call} failed:`, error && error.message);
+    }
   }
 
   /** The seat a token holds in this game, or null. */

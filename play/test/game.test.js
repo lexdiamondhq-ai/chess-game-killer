@@ -808,7 +808,9 @@ test("reporting a name hides it at once, in the rematch too", () => {
   assert.equal(out.ok, true);
   assert.equal(out.changed, true);
   assert.deepEqual(out.notices, [], "the reported player isn't told");
-  assert.deepEqual(out.report, { code: "7KQ2XM", by: "white", reason: "name", at: T0 + 5000, name: "Sam", moves: 2, status: "active" });
+  assert.deepEqual(out.report, {
+    code: "7KQ2XM", by: "white", reason: "name", at: T0 + 5000, name: "Sam", moves: 2, status: "active", byName: "Alex", chat: [],
+  });
   assert.equal(game.black.name, "Player");
   assert.equal(rules.view(game, T0 + 5000).black.name, "Player");
   // Once per kind of report.
@@ -823,6 +825,57 @@ test("reporting a name hides it at once, in the rematch too", () => {
   assert.equal(game.reports.length, 2);
   const next = rules.rematchRecord(game, "NEXT22", T0 + 9000);
   assert.equal(next.white.name, "Player");
+});
+
+test("a chat report carries the newest chat lines", () => {
+  const game = newGame();
+  for (let i = 0; i < 25; i += 1) rules.act(game, i % 2 ? "white" : "black", "chat", T0 + 1000 * (i + 1), { text: `line ${i}` });
+  const out = rules.act(game, "white", "report_chat", T0 + 60000);
+  assert.equal(out.report.reason, "chat");
+  assert.equal(out.report.byName, "Alex");
+  assert.equal(out.report.chat.length, rules.REPORT_CHAT_LINES);
+  assert.deepEqual(out.report.chat.at(-1), { seat: "black", text: "line 24", at: T0 + 25000 });
+  assert.deepEqual(out.notices, [], "the reported player isn't told");
+});
+
+test("blocking stops the other side's chat and bubbles, and nobody is told", () => {
+  const game = newGame();
+  rules.act(game, "black", "chat", T0 + 1000, { text: "hello" });
+  const out = rules.act(game, "white", "block", T0 + 2000);
+  assert.equal(out.ok, true);
+  assert.deepEqual(out.block, { by: "white", on: true });
+  assert.deepEqual(out.notices, []);
+  assert.equal("blocks" in rules.view(game, T0 + 2000), false, "the view never shows a block");
+  // The blocked side's lines and bubbles are dropped without an error.
+  const line = rules.act(game, "black", "chat", T0 + 3000, { text: "still there?" });
+  assert.equal(line.ok, true);
+  assert.equal(line.changed, false);
+  assert.equal(game.chat.length, 1);
+  const bubble = rules.act(game, "black", "react_gg", T0 + 4000);
+  assert.equal(bubble.changed, false);
+  assert.equal(game.black.reaction ?? null, null);
+  // The blocker can still write.
+  assert.equal(rules.act(game, "white", "chat", T0 + 5000, { text: "bye" }).changed, true);
+  // Unblocking lets lines through again.
+  assert.deepEqual(rules.act(game, "white", "unblock", T0 + 6000).block, { by: "white", on: false });
+  assert.equal(rules.act(game, "black", "chat", T0 + 7000, { text: "sorry" }).changed, true);
+});
+
+test("a block withdraws a rematch offer and stops new ones", () => {
+  const game = newGame();
+  play(game, "e2e4 e7e5");
+  rules.act(game, "black", "resign", T0 + 5000);
+  rules.act(game, "black", "rematch", T0 + 6000);
+  assert.deepEqual(game.rematch, { by: "black", code: null });
+  rules.act(game, "white", "block", T0 + 7000);
+  assert.equal(game.rematch, null);
+  assert.equal(rules.act(game, "black", "rematch", T0 + 8000).error, "bad_request");
+  assert.equal(rules.act(game, "white", "rematch", T0 + 9000).error, "bad_request");
+});
+
+test("there is no one to block before a friend joins", () => {
+  const game = newGame({ joined: false });
+  assert.equal(rules.act(game, "white", "block", T0 + 1000).error, "bad_request");
 });
 
 test("there is no one to report before a friend joins", () => {

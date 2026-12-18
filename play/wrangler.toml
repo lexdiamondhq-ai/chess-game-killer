@@ -15,7 +15,9 @@ binding = "ASSETS"
 run_worker_first = ["/", "/c/*", "/api/*", "/.well-known/*"]
 
 # Keep the worker's logs, so player reports ("player_report") can be read in
-# the Cloudflare dashboard: Workers & Pages → play → Logs.
+# the Cloudflare dashboard: Workers & Pages → play → Logs. Reports are also
+# kept for 90 days in the Directory: set the secret ADMIN_KEY (24+ characters,
+# `wrangler secret put ADMIN_KEY`) and read them at /api/admin/reports.
 [observability]
 enabled = true
 

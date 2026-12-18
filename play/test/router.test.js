@@ -347,3 +347,63 @@ test("an Android phone hands over its Firebase token for alerts", async () => {
   const apple = await send(env, "POST", "/api/friends/phone", { body: { player, phone: fcm } });
   assert.equal(apple.status, 400);
 });
+
+test("delete my account clears the directory and the lobby", async () => {
+  const { env } = fakeEnv();
+  const seen = [];
+  env.DIRECTORY = {
+    idFromName: (name) => ({ name }),
+    get: () => ({ forget: async (input) => { seen.push(["directory", input]); return { status: 200, body: { deleted: true } }; } }),
+  };
+  env.LOBBY = {
+    idFromName: (name) => ({ name }),
+    get: () => ({ forget: async (input) => { seen.push(["lobby", input]); return { status: 200, body: { deleted: true } }; } }),
+  };
+  const player = "c".repeat(32);
+  const ok = await send(env, "POST", "/api/friends/forget", { body: { player } });
+  assert.equal(ok.status, 200);
+  assert.deepEqual(ok.json, { deleted: true });
+  assert.deepEqual(seen.map((call) => call[0]), ["directory", "lobby"]);
+  // Only the hash of the key reaches storage, the same one for both.
+  assert.match(seen[0][1].playerHash, /^[0-9a-f]{64}$/);
+  assert.equal(seen[0][1].playerHash, seen[1][1].playerHash);
+  // No key, no delete.
+  const bad = await send(env, "POST", "/api/friends/forget", { body: { player: "nope" } });
+  assert.equal(bad.status, 400);
+  assert.equal(seen.length, 2);
+  assert.equal((await send(env, "GET", "/api/friends/forget")).status, 405);
+});
+
+test("block, unblock and a chat report are game actions", async () => {
+  const { env, called } = fakeEnv();
+  for (const type of ["block", "unblock", "report_chat"]) {
+    const response = await send(env, "POST", "/api/games/7KQ2XM/action", { body: { type }, headers: bearer });
+    assert.equal(response.status, 200, type);
+  }
+  assert.deepEqual(called("action").map((call) => call[2].type), ["block", "unblock", "report_chat"]);
+});
+
+test("the owner's report list needs the owner's key", async () => {
+  const key = "k".repeat(32);
+  const reports = [{ id: "abc", code: "7KQ2XM", reason: "chat" }];
+  const directory = {
+    idFromName: (name) => ({ name }),
+    get: () => ({ reports: async () => ({ status: 200, body: { reports } }) }),
+  };
+  // With no key set, the address doesn't exist.
+  const off = fakeEnv();
+  off.env.DIRECTORY = directory;
+  assert.equal((await send(off.env, "GET", "/api/admin/reports", { headers: { authorization: `Bearer ${key}` } })).status, 404);
+  // A short key is as good as none.
+  const weak = fakeEnv({ vars: { ADMIN_KEY: "short" } });
+  weak.env.DIRECTORY = directory;
+  assert.equal((await send(weak.env, "GET", "/api/admin/reports", { headers: { authorization: "Bearer short" } })).status, 404);
+  const on = fakeEnv({ vars: { ADMIN_KEY: key } });
+  on.env.DIRECTORY = directory;
+  assert.equal((await send(on.env, "GET", "/api/admin/reports")).status, 401);
+  assert.equal((await send(on.env, "GET", "/api/admin/reports", { headers: { authorization: "Bearer wrong" } })).status, 401);
+  const ok = await send(on.env, "GET", "/api/admin/reports", { headers: { authorization: `Bearer ${key}` } });
+  assert.equal(ok.status, 200);
+  assert.deepEqual(ok.json, { reports });
+  assert.equal((await send(on.env, "POST", "/api/admin/reports", { headers: { authorization: `Bearer ${key}` } })).status, 405);
+});
