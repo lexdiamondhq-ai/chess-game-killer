@@ -195,7 +195,7 @@ fun App() {
         Links.code = code
     }
 
-    // The Slow Motion Gold opening as the app starts (not under the tap tests, and not when coming back).
+    // The Kintsugi Resonance opening as the app starts (not under the tap tests, and not when coming back).
     var opened by rememberSaveable { mutableStateOf(com.chessgamekiller.app.show.UnderTest.on) }
     val context = androidx.compose.ui.platform.LocalContext.current
 

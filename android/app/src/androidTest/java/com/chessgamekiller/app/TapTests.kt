@@ -673,7 +673,7 @@ class TapTests {
         rule.onNodeWithTag("resign-confirm").assertIsDisplayed()
     }
 
-    /** The opening, Slow Motion Gold, held still at two moments: the knight in the words, and settled. */
+    /** The opening, Kintsugi Resonance, held still at two moments: the knight in the words, and settled with its seams lit. */
     @Test fun theOpeningInGoldDust() {
         val still = com.chessgamekiller.app.show.OpeningStill
         try {
