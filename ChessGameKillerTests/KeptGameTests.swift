@@ -279,7 +279,7 @@ final class KeptGameTests: XCTestCase {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("kept-\(UUID().uuidString).json")
         defer {
             try? FileManager.default.removeItem(at: url)
-            ProgressFile.asides(for: url).forEach { try? FileManager.default.removeItem(at: $0) }
+            for aside in ProgressFile.asides(for: url) { try? FileManager.default.removeItem(at: aside) }
         }
         // A game whose moves no longer play: it is set aside, and the app opens as on any day.
         var broken = try XCTUnwrap(gameUnderWay().kept)
@@ -305,7 +305,7 @@ final class KeptGameTests: XCTestCase {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("kept-\(UUID().uuidString).json")
         defer {
             try? FileManager.default.removeItem(at: url)
-            ProgressFile.asides(for: url).forEach { try? FileManager.default.removeItem(at: $0) }
+            for aside in ProgressFile.asides(for: url) { try? FileManager.default.removeItem(at: aside) }
         }
         let kept = try XCTUnwrap(gameUnderWay().kept)
         var json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(kept)) as? [String: Any])
