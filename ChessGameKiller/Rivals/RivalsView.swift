@@ -703,6 +703,11 @@ struct RivalWelcome: View {
     let begin: () -> Void
     let back: () -> Void
 
+    /// How loud the film's own sound plays. A film a Play button opened comes straight out of
+    /// the quiet Home music and goes straight into the quiet theme, so it plays at half
+    /// (about 6 dB down) and is not a jump. In the hall it is what you came to watch: full.
+    static func filmVolume(fromPlay: Bool) -> Float { fromPlay ? 0.5 : 1 }
+
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var player: AVPlayer?
     @State private var iris: CGFloat = 0
@@ -795,6 +800,7 @@ struct RivalWelcome: View {
         let player = AVPlayer(url: url)
         player.actionAtItemEnd = .pause
         player.isMuted = fromPlay && !RivalTheme.shared.on
+        player.volume = Self.filmVolume(fromPlay: fromPlay)
         self.player = player
         player.play()
         withAnimation(reduceMotion ? .easeOut(duration: 0.4) : .easeOut(duration: 1.8)) { iris = 1 }

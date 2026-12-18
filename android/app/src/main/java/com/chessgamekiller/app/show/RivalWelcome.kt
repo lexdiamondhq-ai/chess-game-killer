@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.sp
 import com.chessgamekiller.app.Progress
 import com.chessgamekiller.app.game.Rival
 import com.chessgamekiller.app.ui.FilmView
+import com.chessgamekiller.app.ui.Films
 import com.chessgamekiller.app.ui.Fonts
 import com.chessgamekiller.app.ui.rememberFilm
 import kotlinx.coroutines.delay
@@ -72,13 +73,13 @@ private val EndingPaleGold = Color(0xFFF3DDA8)
  * Rivals/RivalsView.swift): its film full screen, opening from a point of torchlight; then, at the
  * rival's moment, its rank, name, line and Face rise while the film plays on to its last frame.
  * A tap skips to the name; a swipe down or "Not today" goes back. Opened by Play, the film is
- * quiet with Rival themes off.
+ * quiet with Rival themes off, and plays at half volume with them on.
  */
 @Composable
 fun RivalWelcome(rival: Rival, begin: () -> Unit, back: () -> Unit) {
     val context = LocalContext.current
     val still = remember { reducedMotion(context) }
-    val player = if (UnderTest.on) null else rememberFilm("rival-${rival.slug}-film", muted = !Progress.themesOn)
+    val player = if (UnderTest.on) null else rememberFilm("rival-${rival.slug}-film", muted = !Progress.themesOn, level = Films.FROM_PLAY_VOLUME)
     val iris = remember { Animatable(if (player == null) 1f else 0f) }
     var titled by remember { mutableStateOf(player == null) }
     val scope = rememberCoroutineScope()

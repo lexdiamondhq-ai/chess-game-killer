@@ -36,15 +36,21 @@ object Films {
 
     fun uri(name: String) = "asset:///films/$name.mp4"
 
-    /** A player for one film, made ready and not yet playing. */
-    fun player(context: Context, name: String, muted: Boolean = false): ExoPlayer =
+    /**
+     * How loud a rival's welcome plays when a Play button opened it: half (about 6 dB down), as on
+     * the iPhone (RivalWelcome.filmVolume), so it is not a jump out of the quiet Home music.
+     */
+    const val FROM_PLAY_VOLUME = 0.5f
+
+    /** A player for one film, made ready and not yet playing, its sound at [level] of the file's own. */
+    fun player(context: Context, name: String, muted: Boolean = false, level: Float = 1f): ExoPlayer =
         ExoPlayer.Builder(context)
             // A film never takes the sound from music the player has on (iOS: mixWithOthers).
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), false)
             .build()
             .apply {
                 setMediaItem(MediaItem.fromUri(uri(name)))
-                volume = if (muted) 0f else 1f
+                volume = if (muted) 0f else level
                 prepare()
             }
 }
@@ -108,9 +114,9 @@ fun FilmView(
 
 /** A film's player, made once for this screen and let go when it leaves. */
 @Composable
-fun rememberFilm(name: String, muted: Boolean = false): ExoPlayer? {
+fun rememberFilm(name: String, muted: Boolean = false, level: Float = 1f): ExoPlayer? {
     val context = LocalContext.current
-    val player = remember(name) { if (Films.has(context, name)) Films.player(context, name, muted) else null }
+    val player = remember(name) { if (Films.has(context, name)) Films.player(context, name, muted, level) else null }
     DisposableEffect(player) { onDispose { player?.release() } }
     return player
 }

@@ -278,6 +278,13 @@ final class SoundBossTests: XCTestCase {
         XCTAssertEqual(FightHeat(mood: .doomed, moves: []), .breath)
     }
 
+    /// A rival's film that a Play button opened plays at half, between the quiet Home music and
+    /// the quiet theme; the same film chosen in the hall plays at full, as it always has.
+    func testARivalFilmFromPlayIsHalfAsLoudAsInTheHall() {
+        XCTAssertEqual(RivalWelcome.filmVolume(fromPlay: true), 0.5)
+        XCTAssertEqual(RivalWelcome.filmVolume(fromPlay: false), 1)
+    }
+
     /// Nothing got louder: the theme at its fullest is as loud as it has always been, and the
     /// fight only turns it down. Under a check it steps back for half a second.
     func testNothingIsLouderThanBefore() {
