@@ -998,6 +998,9 @@ class TapTests {
             com.chessgamekiller.app.games.Vault.pose(listOf(keptGame()))
             com.chessgamekiller.app.games.DeepReviews.pose(null)
             com.chessgamekiller.app.games.DeepReviewServer.live = standIn
+            // The review's AI notice is asked fresh, so the test sees it.
+            InstrumentationRegistry.getInstrumentation().targetContext
+                .getSharedPreferences("aiNotice", android.content.Context.MODE_PRIVATE).edit().remove("review").commit()
         }
         try {
             tap("tab-you")
@@ -1050,6 +1053,10 @@ class TapTests {
             press("rewind-next"); press("rewind-next")
             check(textOf("rewind-position") == "Move 5 of 8") { textOf("rewind-position") }
             press("rewind-deep")
+            // The first review asks before the game goes to the AI company.
+            waitForTag("ai-notice-review")
+            snap("83b-ai-notice")
+            press("ai-notice-agree")
             waitForTag("deep-card")
             waitForText("You came out well")
             check(textOf("deep-chapter") == "The opening") { textOf("deep-chapter") }
