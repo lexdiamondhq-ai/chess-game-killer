@@ -284,6 +284,8 @@ final class OnlineLobby {
     @ObservationIgnored private var seekID: String?
     @ObservationIgnored private var seekToken: String?
     @ObservationIgnored private var loop: Task<Void, Never>?
+    @ObservationIgnored private var isStopped = false
+    @ObservationIgnored private var isCreatingSeek = false
 
     /// How often the list and a waiting seek are checked.
     static let interval: Duration = .seconds(2)
@@ -316,6 +318,7 @@ final class OnlineLobby {
 
     /// Keeps the list fresh (and a waiting seek checked in) while the screen is up.
     func start() {
+        isStopped = false
         guard loop == nil else { return }
         // A daily seek left up earlier: still waiting for it.
         if phase == .browsing, seekID == nil, let pending = PendingDailySeek.load(defaults) {
@@ -337,6 +340,7 @@ final class OnlineLobby {
     /// The screen closed: stop checking, and leave the lobby. A daily seek stays up: its game is picked
     /// up with the player's games once someone takes it on.
     func stop() {
+        isStopped = true
         loop?.cancel()
         loop = nil
         if isWaitingDaily {
@@ -353,15 +357,17 @@ final class OnlineLobby {
     }
 
     func tick() async {
-        guard let api = center?.api else { return }
+        guard !isStopped, !Task.isCancelled, let api = center?.api else { return }
         if let id = seekID, let token = seekToken {
             do {
                 let reply = try await api.checkSeek(id, token: token)
+                guard !isStopped, !Task.isCancelled else { return }
                 if let match = reply.match {
                     await open(match)
                     return
                 }
             } catch let error as ChallengeError where error.isNotFound {
+                guard !isStopped, !Task.isCancelled else { return }
                 // The lobby lost the seek (the server restarted, say): wait again.
                 if case .searching(let clock, let days, _) = phase {
                     seekID = nil
@@ -371,14 +377,17 @@ final class OnlineLobby {
                 }
             } catch {}
         }
+        guard !isStopped, !Task.isCancelled else { return }
         do {
             let list = try await api.lobby()
+            guard !isStopped, !Task.isCancelled else { return }
             players = list.players
             waiting = list.waiting
             hasLoaded = true
             misses = 0
             if problem == ChallengeError.unreachable.message { problem = nil }
         } catch let error as ChallengeError {
+            guard !isStopped, !Task.isCancelled else { return }
             misses += 1
             if !hasLoaded { problem = error.message }
         } catch {}
@@ -389,7 +398,9 @@ final class OnlineLobby {
     /// Waits for a game at `clock` (nil: no clock), or with `days` per move, taking on the closest-rated player
     /// already waiting at the same.
     func find(clock: FriendClock?, days: Int? = nil, name: String) async {
-        guard let center, phase == .browsing || isSearching, seekID == nil else { return }
+        guard !isStopped, !isCreatingSeek, let center, phase == .browsing || isSearching, seekID == nil else { return }
+        isCreatingSeek = true
+        defer { isCreatingSeek = false }
         center.rememberName(name)
         problem = nil
         let days = clock == nil ? days : nil
@@ -398,10 +409,11 @@ final class OnlineLobby {
             let reply = try await center.api.seek(name: ChallengeName.clean(name), clock: clock, days: days, player: player)
             if let you = reply.you { self.you = you }
             if let match = reply.match {
+                guard !isStopped, !Task.isCancelled else { return }
                 await open(match)
             } else if let seek = reply.seek, let token = reply.token {
                 // Closed while the seek was being made: leave at once.
-                guard isSearching else {
+                guard isSearching, !isStopped, !Task.isCancelled else {
                     _ = try? await center.api.cancelSeek(seek.id, token: token)
                     return
                 }
@@ -478,7 +490,7 @@ final class OnlineLobby {
 
     /// Opens the game the lobby started.
     private func open(_ match: LobbyMatch) async {
-        guard let center else { return }
+        guard !isStopped, phase != .starting, let center else { return }
         found = nil
         phase = .starting
         if let pending = PendingDailySeek.load(defaults), pending.id == seekID { PendingDailySeek.save(nil, defaults) }

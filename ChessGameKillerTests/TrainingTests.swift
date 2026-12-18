@@ -808,4 +808,26 @@ final class SessionRunnerTests: XCTestCase {
         XCTAssertEqual(finisher.store.progress.sessionsDone, 1)
         XCTAssertGreaterThan(finisher.reward.xp, quitter.reward.xp * 3)
     }
+
+    func testTrainerDayStringDateAndStreakStayGregorianUnderNonGregorianCalendars() throws {
+        let tz = try XCTUnwrap(TimeZone(identifier: "America/Chicago"))
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = tz
+        let day1 = try XCTUnwrap(gregorian.date(from: DateComponents(year: 2026, month: 11, day: 1, hour: 12)))
+        let day2 = try XCTUnwrap(gregorian.date(from: DateComponents(year: 2026, month: 11, day: 2, hour: 12)))
+
+        var buddhist = Calendar(identifier: .buddhist)
+        buddhist.timeZone = tz
+        var japanese = Calendar(identifier: .japanese)
+        japanese.timeZone = tz
+
+        XCTAssertEqual(Trainer.dayString(day1, calendar: buddhist), "2026-11-01")
+        XCTAssertEqual(Trainer.dayString(day1, calendar: japanese), "2026-11-01")
+        XCTAssertNotNil(Trainer.date(from: "2026-11-01", calendar: buddhist))
+
+        let first = Trainer.streak(Streak(), trainingOn: day1, calendar: buddhist).streak
+        let second = Trainer.streak(first, trainingOn: day2, calendar: japanese).streak
+        XCTAssertEqual(second.current, 2)
+        XCTAssertEqual(second.lastDay, "2026-11-02")
+    }
 }

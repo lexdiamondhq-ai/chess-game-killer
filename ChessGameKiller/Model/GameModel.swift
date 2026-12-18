@@ -87,10 +87,10 @@ final class GameModel {
     private var nextPieceID = 0
     private var nextEventID = 0
     private var fenBeforePendingMove: String?
-    /// What the starting position really is. ChessKit only judges check and mate as a
-    /// move is made; handed a position whole, it looks at the side that isn't moving,
-    /// so a start in check would read as quiet.
-    private var startState: Board.State = .active
+    /// State computed explicitly when ChessKit's own `board.state` is incomplete:
+    /// at start-of-game (ChessKit evaluates the waiting side rather than sideToMove)
+    /// and after rebuilding the board from a sanitized FEN (such as after en passant).
+    private var overrideState: Board.State?
     /// How many of each piece each side began with, so the rails show only what was taken.
     private var startCounts: [Piece.Color: [Piece.Kind: Int]] = [:]
     /// Castling rights ChessKit keeps after the rook was captured on its home square,
@@ -103,15 +103,16 @@ final class GameModel {
         let lastMove: LastMove?
         let ledger: PieceLedger?
         let lostCastling: Set<Character>
+        let overrideState: Board.State?
     }
 
     /// Starts from the standard position, or any other (useful for lessons and tests).
     init(position: Position = .standard) {
         board = Board(position: position)
         ledger = PieceLedger(startingFrom: position)
-        startState = Self.stateAtStart(of: board)
         startCounts = Self.counts(in: position)
         noteLostCastling()
+        overrideState = Self.stateAtStart(of: board, lostCastling: lostCastling)
         syncPieces()
     }
 
@@ -141,8 +142,14 @@ final class GameModel {
         board.position.piece(at: square)
     }
 
-    /// The board's state, with the starting position judged for the side to move.
-    var state: Board.State { history.isEmpty ? startState : board.state }
+    /// The board's state, with starting or sanitized positions judged for the side to move.
+    var state: Board.State { overrideState ?? board.state }
+
+    /// Legal destination squares for `square`, excluding any castling rights whose rook was captured.
+    func legalMoves(forPieceAt square: Square) -> [Square] {
+        guard piece(at: square)?.color == sideToMove else { return [] }
+        return board.legalMoves(forPieceAt: square).filter { !isLostCastling(from: square, to: $0) }
+    }
 
     var isGameOver: Bool {
         switch state {
@@ -258,12 +265,21 @@ final class GameModel {
 
     private func pickUp(_ square: Square) {
         selected = square
-        targets = Set(board.legalMoves(forPieceAt: square).filter { !isLostCastling(from: square, to: $0) })
+        targets = Set(legalMoves(forPieceAt: square))
+    }
+
+    private static let promotionKinds: Set<Piece.Kind> = [.queen, .rook, .bishop, .knight]
+
+    private static func promotionKind(_ letter: Character) -> Piece.Kind? {
+        guard let kind = Piece.Kind(rawValue: letter.uppercased()), promotionKinds.contains(kind) else {
+            return nil
+        }
+        return kind
     }
 
     /// Finishes a pawn promotion started by `tap`.
     func promote(to kind: Piece.Kind) {
-        guard let move = pendingPromotion else { return }
+        guard let move = pendingPromotion, Self.promotionKinds.contains(kind) else { return }
         let completed = board.completePromotion(of: move, to: kind)
         pendingPromotion = nil
         promotedInPlace = true
@@ -273,16 +289,18 @@ final class GameModel {
     /// Plays a move given in engine notation ("e2e4", "e7e8q"). Returns false if it isn't legal.
     @discardableResult
     func playEngineMove(_ uci: String) -> Bool {
-        guard uci.count >= 4, pendingPromotion == nil, !isGameOver else { return false }
-        let from = Square(String(uci.prefix(2)))
-        let to = Square(String(uci.dropFirst(2).prefix(2)))
+        guard (uci.count == 4 || uci.count == 5), pendingPromotion == nil, !isGameOver else { return false }
+        guard let squares = Notation.squares(of: uci) else { return false }
+        let from = squares.from
+        let to = squares.to
         guard
             piece(at: from)?.color == sideToMove, board.canMove(pieceAt: from, to: to),
             !isLostCastling(from: from, to: to)
         else { return false }
 
         var promotion: Piece.Kind = .queen
-        if uci.count == 5, let letter = uci.last, let kind = Piece.Kind(rawValue: letter.uppercased()) {
+        if uci.count == 5 {
+            guard let letter = uci.last, let kind = Self.promotionKind(letter) else { return false }
             promotion = kind
         }
         return play(from: from, to: to, promotion: promotion)
@@ -295,6 +313,7 @@ final class GameModel {
         lastMove = snapshot.lastMove
         ledger = snapshot.ledger
         lostCastling = snapshot.lostCastling
+        overrideState = snapshot.overrideState
         lastPlayed = nil
         if pendingPromotion == nil {
             _ = moves.popLast()
@@ -310,10 +329,10 @@ final class GameModel {
         history.removeAll()
         board = Board(position: position)
         ledger = PieceLedger(startingFrom: position)
-        startState = Self.stateAtStart(of: board)
         startCounts = Self.counts(in: position)
         lostCastling = []
         noteLostCastling()
+        overrideState = Self.stateAtStart(of: board, lostCastling: lostCastling)
         lastMove = nil
         lastPlayed = nil
         pendingPromotion = nil
@@ -333,12 +352,19 @@ final class GameModel {
     /// player is asked to choose.
     @discardableResult
     private func play(from: Square, to: Square, promotion: Piece.Kind?) -> Bool {
-        let before = Snapshot(board: board, lastMove: lastMove, ledger: ledger, lostCastling: lostCastling)
+        let before = Snapshot(
+            board: board,
+            lastMove: lastMove,
+            ledger: ledger,
+            lostCastling: lostCastling,
+            overrideState: overrideState
+        )
         let fenBefore = fen
         guard let move = board.move(pieceAt: from, to: to) else {
             clearSelection()
             return false
         }
+        overrideState = nil
         history.append(before)
         promotedInPlace = false
         lastMove = LastMove(from: from, to: to)
@@ -388,6 +414,33 @@ final class GameModel {
             break
         }
 
+        let wasEnPassant = move.piece.kind == .pawn
+            && move.start.file != move.end.file
+            && history.last?.board.position.piece(at: move.end) == nil
+        noteLostCastling()
+        if wasEnPassant {
+            // ChessKit 0.17.0 leaves the en passant target square and stale halfmove clock intact
+            // after an en passant capture; rebuild from a clean FEN and recompute state.
+            var fields = board.position.fen.split(separator: " ").map(String.init)
+            if fields.count == 6 {
+                fields[3] = "-"
+                fields[4] = "0"
+                if let cleanPosition = Position(fen: fields.joined(separator: " ")) {
+                    board = Board(position: cleanPosition)
+                    overrideState = Self.stateAtStart(of: board, lostCastling: lostCastling)
+                }
+            }
+        } else if !lostCastling.isEmpty,
+                  board.state == .active || board.state == .check(color: sideToMove) {
+            let computed = Self.stateAtStart(of: board, lostCastling: lostCastling)
+            switch computed {
+            case .checkmate, .draw(reason: .stalemate):
+                overrideState = computed
+            default:
+                break
+            }
+        }
+
         lastPlayed = PlayedMove(
             uci: move.lan,
             san: move.san,
@@ -400,13 +453,12 @@ final class GameModel {
         fenBeforePendingMove = nil
         if let before = history.last?.board.position {
             var mate = false
-            if case .checkmate = board.state { mate = true }
+            if case .checkmate = state { mate = true }
             ledger?.record(from: before, to: board.position, endedInMate: mate)
         }
         moves.append(move.san)
         playedUCIs.append(move.lan)
         moveCount += 1
-        noteLostCastling()
         syncPieces()
     }
 
@@ -446,7 +498,16 @@ final class GameModel {
 
     /// Whether a king move is a castling ChessKit still offers although that rook was taken.
     private func isLostCastling(from: Square, to: Square) -> Bool {
-        guard piece(at: from)?.kind == .king else { return false }
+        Self.isLostCastling(piece: piece(at: from), from: from, to: to, lostCastling: lostCastling)
+    }
+
+    private static func isLostCastling(
+        piece: Piece?,
+        from: Square,
+        to: Square,
+        lostCastling: Set<Character>
+    ) -> Bool {
+        guard piece?.kind == .king else { return false }
         switch (from, to) {
         case (.e1, .g1): return lostCastling.contains("K")
         case (.e1, .c1): return lostCastling.contains("Q")
@@ -465,20 +526,20 @@ final class GameModel {
         return counts
     }
 
-    /// The state of a position handed to the board whole. ChessKit judges the side that
-    /// just moved, which at the start is the side that is waiting, so check, mate and
-    /// stalemate are worked out here for the side to move. (A waiting side with no
-    /// moves is reported as stalemate by ChessKit for the same reason, so that is
-    /// judged again too.)
-    private static func stateAtStart(of board: Board) -> Board.State {
-        guard board.state == .active || board.state == .draw(reason: .stalemate) else { return board.state }
+    /// The state of a position handed to the board whole or rebuilt from a sanitized FEN.
+    /// ChessKit evaluates the side that just moved rather than `sideToMove`, so check,
+    /// mate, stalemate, 50-move draw, and insufficient material are evaluated here in order.
+    private static func stateAtStart(of board: Board, lostCastling: Set<Character>) -> Board.State {
         let position = board.position
         let side = position.sideToMove
         let hasMoves = position.pieces.contains { piece in
-            piece.color == side && !board.legalMoves(forPieceAt: piece.square).isEmpty
+            piece.color == side && board.legalMoves(forPieceAt: piece.square).contains {
+                !isLostCastling(piece: piece, from: piece.square, to: $0, lostCastling: lostCastling)
+            }
         }
         let inCheck = PositionDraft(fen: position.fen)?.isInCheck(side) ?? false
         if !hasMoves { return inCheck ? .checkmate(color: side) : .draw(reason: .stalemate) }
+        if position.clock.halfmoves >= 100 { return .draw(reason: .fiftyMoves) }
         if position.hasInsufficientMaterial { return .draw(reason: .insufficientMaterial) }
         return inCheck ? .check(color: side) : .active
     }

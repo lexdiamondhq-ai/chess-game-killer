@@ -39,6 +39,8 @@ final class LessonPlayer {
     private let voice: CoachVoice
     private let sounds: SoundPlaying?
     @ObservationIgnored private var run: Task<Void, Never>?
+    @ObservationIgnored private var flashTask: Task<Void, Never>?
+    @ObservationIgnored private var voiceTask: Task<Void, Never>?
     @ObservationIgnored private var found: Set<String> = []
     /// Where the learner is in a move task's solution.
     @ObservationIgnored private var solutionIndex = 0
@@ -94,6 +96,10 @@ final class LessonPlayer {
     func close() {
         run?.cancel()
         run = nil
+        flashTask?.cancel()
+        flashTask = nil
+        voiceTask?.cancel()
+        voiceTask = nil
         voice.endLesson()
     }
 
@@ -154,6 +160,10 @@ final class LessonPlayer {
     /// The task's hint, when the learner asks for it.
     func showHint() {
         guard phase == .task, !solved, let task = step.task, let hint = task.hint else { return }
+        if game.pendingPromotion != nil {
+            game.undo()
+            game.humanColors = [game.sideToMove]
+        }
         tone = .hint
         caption = hint
         if task.type == .move, let solution = task.solution, solution.indices.contains(solutionIndex),
@@ -161,12 +171,16 @@ final class LessonPlayer {
             let mark = SquareMark(square: squares.from.notation, color: .yellow)
             if !marks.contains(mark) { marks.append(mark) }
         }
-        Task { [weak self] in await self?.voice.say(hint) }
+        voiceTask?.cancel()
+        voiceTask = Task { [weak self] in await self?.voice.say(hint) }
     }
 
     /// Shows the answer, then carries on.
     func showAnswer() {
         guard phase == .task, !solved, let task = step.task else { return }
+        if game.pendingPromotion != nil {
+            game.undo()
+        }
         switch task.type {
         case .move:
             let solution = task.solution ?? []
@@ -179,7 +193,7 @@ final class LessonPlayer {
             // Cancelling may have stopped a wrong move being taken back, or their
             // reply being played. Put the board where the answer starts from.
             if let expected = TrainingChess.fen(after: (step.moves ?? []) + Array(solution.prefix(solutionIndex)), from: starts[stepIndex]),
-               TrainingChess.key(game.fen) != TrainingChess.key(expected), let position = Position(fen: expected) {
+               TrainingChess.positionKey(game.fen) != TrainingChess.positionKey(expected), let position = Position(fen: expected) {
                 game = GameModel(position: position)
                 game.humanColors = []
             }
@@ -210,6 +224,8 @@ final class LessonPlayer {
 
     private func play(from index: Int) {
         run?.cancel()
+        flashTask?.cancel()
+        voiceTask?.cancel()
         voice.stop()
         run = Task { [weak self] in
             await self?.perform(from: index)
@@ -236,7 +252,7 @@ final class LessonPlayer {
         found = []
         solutionIndex = 0
         tone = .coach
-        if TrainingChess.key(game.fen) != TrainingChess.key(starts[index]), let position = Position(fen: starts[index]) {
+        if TrainingChess.positionKey(game.fen) != TrainingChess.positionKey(starts[index]), let position = Position(fen: starts[index]) {
             game = GameModel(position: position)
         }
         game.humanColors = []
@@ -297,8 +313,9 @@ final class LessonPlayer {
     func promote(to kind: Piece.Kind) {
         guard phase == .task, !solved, let task = step.task, task.type == .move,
               game.pendingPromotion != nil else { return }
+        let before = game.moveCount
         game.promote(to: kind)
-        if let played = game.lastPlayed {
+        if game.moveCount != before, let played = game.lastPlayed {
             sound(for: played)
             judge(played.uci, task: task)
         }
@@ -370,11 +387,13 @@ final class LessonPlayer {
             }
         } else {
             let flash = SquareMark(square: name, color: .red)
+            marks.removeAll { $0.color == .red }
             marks.append(flash)
             miss(task, saying: task.feedback?[name])
-            Task { [weak self] in
+            flashTask?.cancel()
+            flashTask = Task { [weak self] in
                 try? await Task.sleep(for: .milliseconds(700))
-                guard let self, let index = self.marks.lastIndex(of: flash) else { return }
+                guard !Task.isCancelled, let self, let index = self.marks.lastIndex(of: flash) else { return }
                 self.marks.remove(at: index)
             }
         }
@@ -415,7 +434,8 @@ final class LessonPlayer {
             }
         }
         caption = line
-        Task { [weak self] in await self?.voice.say(line) }
+        voiceTask?.cancel()
+        voiceTask = Task { [weak self] in await self?.voice.say(line) }
     }
 
     private func playMove(_ uci: String) {

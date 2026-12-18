@@ -64,6 +64,19 @@ final class DailyTests: XCTestCase {
         XCTAssertLessThan(average(6), average(1))
     }
 
+    func testDayNumberAndDayKeyIgnoreNonGregorianCalendarIdentifiers() {
+        let target = date("2026-10-29", hour: 15)
+        var buddhist = Calendar(identifier: .buddhist)
+        buddhist.timeZone = calendar.timeZone
+        var japanese = Calendar(identifier: .japanese)
+        japanese.timeZone = calendar.timeZone
+
+        XCTAssertEqual(DailyMoves.dayNumber(for: target, calendar: buddhist), 29)
+        XCTAssertEqual(DailyMoves.dayNumber(for: target, calendar: japanese), 29)
+        XCTAssertEqual(DailyMoves.dayKey(target, calendar: buddhist), "2026-10-29")
+        XCTAssertEqual(DailyMoves.dayKey(target, calendar: japanese), "2026-10-29")
+    }
+
     func testHeadlinesReadLikeAChessColumn() {
         let mate = DailyPuzzle(number: 3, id: "x", fen: "", moves: ["a", "b"], rating: 1500,
                                themes: ["mateIn2"], shownFEN: "8/8/8/8/8/8/8/8 b - - 0 1")

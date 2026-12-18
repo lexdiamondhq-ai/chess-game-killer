@@ -19,6 +19,14 @@ final class LeoSpeaker: NSObject, TalkSpeaker {
         super.init()
     }
 
+    deinit {
+        if let observer = interruptionObserver {
+            NotificationCenter.default.removeObserver(observer)
+        }
+        player?.stop()
+        waiting?.resume()
+    }
+
     func play(mp3: Data) async {
         stop()
         turn += 1
@@ -41,7 +49,10 @@ final class LeoSpeaker: NSObject, TalkSpeaker {
                 }
             }
         } onCancel: {
-            Task { @MainActor in self.stop() }
+            Task { @MainActor in
+                guard self.turn == mine else { return }
+                self.stop()
+            }
         }
         // Stopped, or a newer line took over: that already tidied up.
         guard turn == mine else { return }

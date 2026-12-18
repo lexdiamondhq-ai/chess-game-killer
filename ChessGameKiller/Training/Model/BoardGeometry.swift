@@ -176,7 +176,7 @@ struct BoardGeometry {
         guard let squares = Notation.squares(of: uci) else { return self }
         var promotion: Piece.Kind?
         if uci.count == 5, let letter = uci.last {
-            promotion = Piece.Kind(rawValue: letter.uppercased())
+            promotion = Notation.validPromotionKind(letter)
         }
         return applying(from: squares.from, to: squares.to, promotion: promotion)
     }

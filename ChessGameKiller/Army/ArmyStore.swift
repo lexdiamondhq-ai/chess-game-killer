@@ -425,7 +425,8 @@ final class ArmyStore {
     /// The piece with the most experience (the king never fights alone, so it counts too), and
     /// its name: the army's face on the widget. Nil before any game.
     var hero: (slot: ArmySlot, name: String, rank: ArmyRank)? {
-        guard let best = ArmySlot.allCases.max(by: { record(for: $0).xp < record(for: $1).xp }),
+        let active = ArmySlot.allCases.filter { army.captives[$0] == nil }
+        guard let best = active.max(by: { record(for: $0).xp < record(for: $1).xp }),
               record(for: best).xp > 0 else { return nil }
         return (best, displayName(of: best), record(for: best).rank)
     }
@@ -500,7 +501,6 @@ final class ArmyStore {
         army.lastGameID = ledger.gameID
         let standing = Set(ledger.origins.values)
         let rival = stakes.level?.rival.name ?? "the computer"
-        let heroSlot = Self.heroSlot(in: ledger, playerColor: playerColor)
         var news: [ArmyNews] = []
 
         // The stake as the game began: checked before a win can free a prisoner.
@@ -515,6 +515,7 @@ final class ArmyStore {
             news.append(ArmyNews(slot: freed, rank: record.rank, name: displayName(of: freed),
                                  kind: .rescued(rival: rival)))
         }
+        let heroSlot = Self.heroSlot(in: ledger, playerColor: playerColor, excluding: Set(army.captives.keys))
 
         for slot in ArmySlot.allCases {
             // A prisoner sits out: it earns nothing until it is won back.
@@ -637,12 +638,18 @@ final class ArmyStore {
 
     /// The player's piece that did the most this game: mate, promotion and material
     /// taken count, the busiest piece breaks a tie. Nil when no piece did anything.
-    nonisolated static func heroSlot(in ledger: PieceLedger, playerColor: Piece.Color) -> ArmySlot? {
-        let scored = ArmySlot.allCases.map { slot -> (ArmySlot, Int, Int) in
-            let game = ledger.stats(forPieceStartingOn: slot.square(for: playerColor))
-            let score = game.captureValue * 2 + (game.promoted ? 10 : 0) + (game.gaveMate ? 20 : 0)
-            return (slot, score, game.moves)
-        }
+    nonisolated static func heroSlot(
+        in ledger: PieceLedger,
+        playerColor: Piece.Color,
+        excluding: Set<ArmySlot> = []
+    ) -> ArmySlot? {
+        let scored = ArmySlot.allCases
+            .filter { !excluding.contains($0) }
+            .map { slot -> (ArmySlot, Int, Int) in
+                let game = ledger.stats(forPieceStartingOn: slot.square(for: playerColor))
+                let score = game.captureValue * 2 + (game.promoted ? 10 : 0) + (game.gaveMate ? 20 : 0)
+                return (slot, score, game.moves)
+            }
         guard let best = scored.max(by: { ($0.1, $0.2) < ($1.1, $1.2) }), best.1 > 0 else { return nil }
         return best.0
     }

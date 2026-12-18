@@ -98,10 +98,7 @@ struct MoveTraits: Equatable, Sendable {
         guard let theirKing = position.pieces.first(where: { $0.kind == .king && $0.color != me })?.square,
               let myKing = position.pieces.first(where: { $0.kind == .king && $0.color == me })?.square else { return nil }
         var board = Board(position: position)
-        guard var move = board.move(pieceAt: squares.from, to: squares.to) else { return nil }
-        if case .promotion(let pawnMove) = board.state {
-            move = board.completePromotion(of: pawnMove, to: Notation.promotionKind(uci))
-        }
+        guard let move = Notation.playUCI(uci, on: &board) else { return nil }
 
         var traits = MoveTraits()
         traits.piece = piece.kind

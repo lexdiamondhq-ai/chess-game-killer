@@ -1371,4 +1371,43 @@ final class ChallengeTests: XCTestCase {
         let kept = ChallengeStore.pruned([old, recent, going], now: now)
         XCTAssertEqual(kept.map(\.code), ["BBB333", "CCC444"])
     }
+
+    func testDeactivateThenActivateRedispatchesPendingMoveAndChatDoesNotRebubble() async {
+        let api = FakeChallengeAPI()
+        let initial = FriendGameState.sample(code: "PEND01", now: 1_000)
+        api.games[initial.code] = initial
+        api.failure = ChallengeError.unreachable
+        let game = OnlineGame(record: .sample(initial, seat: .white), api: api, sounds: nil, seen: defaults, initial: initial)
+        game.activate()
+
+        game.match.game.tap(.e2)
+        game.match.game.tap(.e4)
+        await waitUntil("first failed send attempt ran") { api.moves.count >= 1 }
+        XCTAssertNotNil(game.pending)
+
+        // Deactivate clears the retry task; clearing failure and activating must re-dispatch `pending`.
+        game.deactivate()
+        api.failure = nil
+        var after = initial
+        after.moves = ["e2e4"]
+        after.san = ["e4"]
+        after.fen = game.match.game.fen
+        after.turn = .black
+        after.now = 1_500
+        api.moveReply = { _ in after }
+        game.activate()
+        await waitUntil("pending move sent after reactivate") { game.pending == nil && api.moves.count >= 2 }
+
+        // Repeating the same opponent chat timestamp must not fire a second bubble.
+        game.deactivate()
+        var withChat = after
+        withChat.chat = [FriendGameState.ChatLine(seat: .black, text: "Nice!", at: 2_000)]
+        game.apply(withChat)
+        let firstBubbleID = game.bubbles[.black]?.id
+        XCTAssertNotNil(firstBubbleID)
+        var resend = withChat
+        resend.now = 2_500
+        game.apply(resend)
+        XCTAssertEqual(game.bubbles[.black]?.id, firstBubbleID)
+    }
 }

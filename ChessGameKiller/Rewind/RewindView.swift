@@ -147,7 +147,7 @@ struct RewindView: View {
         }
         .onAppear {
             // Opened on the better line: only when today's full Rewind allows it, without asking.
-            if opensLine, explorer == nil, Premium.shared.use(.fullRewind, key: game.id.uuidString) {
+            if opensLine, explorer == nil, focused != nil, Premium.shared.use(.fullRewind, key: game.id.uuidString) {
                 startGhost(autoplays: false)
             }
             keptCoach = reviewStore.review(for: game.id)?.speaker
@@ -404,7 +404,9 @@ struct RewindView: View {
         if let part = deep?.part, part.boardPly(in: game) == ply, let shown = reviewPosition(part) {
             return shown
         }
-        var shown = ShownPosition(fen: game.positions[min(ply, game.positions.count - 1)])
+        let fallbackFEN = game.positions.first ?? Board().position.fen
+        let index = game.positions.isEmpty ? nil : max(0, min(ply, game.positions.count - 1))
+        var shown = ShownPosition(fen: index.map { game.positions[$0] } ?? fallbackFEN)
         if let focused, let squares = Notation.squares(of: focused.uci) {
             let color = RewindPalette.hex(for: focused, rewritten: game.rewritten.contains(focused.ply))
             if focused.ply == ply + 1 {
@@ -665,7 +667,8 @@ struct RewindView: View {
     // MARK: Actions
 
     private func jump(to moment: SavedMoment) {
-        withAnimation(Motion.scene) { ply = max(0, moment.ply - 1) }
+        let clamped = max(0, min(game.moves.count, moment.ply - 1))
+        withAnimation(Motion.scene) { ply = clamped }
     }
 
     // MARK: One move at a time
