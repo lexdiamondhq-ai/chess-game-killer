@@ -19,6 +19,11 @@ enum ChallengeAction: String, Sendable {
     /// Reports about the friend. A name report hides their name at once.
     case reportName = "report_name"
     case reportCheating = "report_cheating"
+    /// Offensive chat: the owner gets the recent messages along with the report.
+    case reportChat = "report_chat"
+    /// Blocks the other player: their chat stops arriving, and the server keeps the two apart
+    /// (no challenges, not found in search, never paired online). `unblock` takes it back.
+    case block, unblock
     /// A quick bubble for the other side (see FriendReaction).
     case reactNice = "react_nice"
     case reactWhoa = "react_whoa"

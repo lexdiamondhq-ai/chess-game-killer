@@ -85,9 +85,9 @@ targets:
         INFOPLIST_KEY_UIUserInterfaceStyle: Dark
         INFOPLIST_KEY_CFBundleDisplayName: Beauty of Chess
         INFOPLIST_KEY_NSCameraUsageDescription: Take a photo of a chess board to find the best move.
-        INFOPLIST_KEY_NSMicrophoneUsageDescription: Leo listens while you hold the button to talk through your move.
-        INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: Your words become text so Leo can check your plan.
-        INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: Save highlight videos and shared positions to your photo library.
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: Your coach listens while you hold the button to talk through your move.
+        INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: Your words become text so your coach can check your plan.
+        INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: Save your highlight videos to your photo library.
         # Every screen is laid out for portrait and stays upright (AppOrientation), but one: the
         # game against the Ashen King or the Cub, which turned sideways becomes his scene (Broadcast).
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"

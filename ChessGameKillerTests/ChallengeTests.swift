@@ -991,6 +991,69 @@ final class ChallengeTests: XCTestCase {
         XCTAssertFalse(OnlineGame(record: .sample(lobby, seat: .white), api: api, sounds: nil, initial: lobby).canReport)
     }
 
+    func testOffensiveChatIsAReportOfItsOwn() async {
+        let api = FakeChallengeAPI()
+        let state = FriendGameState.sample(moves: ["e2e4", "e7e5"])
+        api.games[state.code] = state
+        let game = OnlineGame(record: .sample(state, seat: .white), api: api, sounds: nil, initial: state)
+        await game.reportOpponent(.reportChat)
+        await game.reportOpponent(.reportChat)
+        XCTAssertEqual(api.playerActions, [.reportChat])
+        XCTAssertTrue(game.reported.contains(.reportChat))
+        XCTAssertEqual(game.toast?.text, "Thanks. We'll read the chat and take a look.")
+    }
+
+    func testBlockingHidesTheOtherSidesChatAndIsRememberedForTheGame() async throws {
+        let suite = "BlockedGamesTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let api = FakeChallengeAPI()
+        var state = FriendGameState.sample(moves: ["e2e4", "e7e5"])
+        state.knowsChat = true
+        api.games[state.code] = state
+        let game = OnlineGame(record: .sample(state, seat: .white), api: api, sounds: nil, seen: defaults, initial: state)
+        XCTAssertTrue(game.canChat)
+        XCTAssertFalse(game.blockedOpponent)
+
+        await game.blockOpponent()
+        XCTAssertEqual(api.playerActions, [.block])
+        XCTAssertTrue(game.blockedOpponent)
+        XCTAssertFalse(game.canChat, "chat is put away for a blocked player")
+        XCTAssertFalse(game.canReact)
+        XCTAssertEqual(game.toast?.text, "Sam is blocked.")
+        XCTAssertTrue(BlockedGames.contains(state.code, defaults))
+
+        // A line that slipped in before the server heard of the block shows no bubble and no dot.
+        var late = state
+        late.chat.append(FriendGameState.ChatLine(seat: .black, text: "rude words", at: late.now + 1_000))
+        late.now += 2_000
+        late.updatedAt += 1
+        game.apply(late)
+        XCTAssertEqual(game.unreadChat, 0)
+        XCTAssertNil(game.bubbles[.black])
+
+        // Opened again later, the game still knows.
+        let again = OnlineGame(record: .sample(state, seat: .white), api: api, sounds: nil, seen: defaults, initial: late)
+        XCTAssertTrue(again.blockedOpponent)
+        XCTAssertFalse(again.canChat)
+
+        await again.unblockOpponent()
+        XCTAssertEqual(api.playerActions, [.block, .unblock])
+        XCTAssertFalse(again.blockedOpponent)
+        XCTAssertTrue(again.canChat)
+        XCTAssertFalse(BlockedGames.contains(state.code, defaults))
+    }
+
+    func testABlockThatNeverReachedTheServerIsNotKept() async {
+        let api = FakeChallengeAPI()
+        let state = FriendGameState.sample(moves: ["e2e4", "e7e5"])
+        api.games[state.code] = state
+        let game = OnlineGame(record: .sample(state, seat: .white), api: api, sounds: nil, initial: state)
+        api.failure = .unreachable
+        await game.blockOpponent()
+        XCTAssertFalse(game.blockedOpponent)
+    }
+
     func testTheFairPlayRulesShowOnTheFirstScreen() {
         let state = FriendGameState.sample()
         let game = OnlineGame(record: .sample(state, seat: .white), api: FakeChallengeAPI(), sounds: nil, initial: state)

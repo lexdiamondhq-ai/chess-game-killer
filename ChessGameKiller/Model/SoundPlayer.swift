@@ -13,7 +13,7 @@ enum GameSound: String, CaseIterable {
     /// piece set and with no clock press, so the computer's moves never clank (Alex, 2026-11-23).
     /// It has takes like a move (move-soft.mp3, move-soft-2.mp3, ...). Since 2026-11-27 they are
     /// real recordings of wooden pieces set down on a wooden board (Alex: the code-made tones
-    /// sounded like beeps). Source: "chess pieces" by simone_ds (Freesound), via Pixabay.
+    /// sounded like beeps). Source: "chess pieces" by simone_ds, from Pixabay (Pixabay Content License).
     case rivalMove = "move-soft"
     /// A rival's capture, as quiet and soft as its move.
     case rivalCapture = "capture-soft"

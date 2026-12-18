@@ -274,6 +274,20 @@ final class Premium {
         return await subscription.isEligibleForIntroOffer
     }
 
+    /// How long that trial lasts, from the App Store's product; the planned week before it loads.
+    func trialLength(_ plan: PremiumPlan) -> TrialLength {
+        guard let period = products[plan]?.subscription?.introductoryOffer?.period else { return .oneWeek }
+        let unit: TrialLength.Unit
+        switch period.unit {
+        case .day: unit = .day
+        case .week: unit = .week
+        case .month: unit = .month
+        case .year: unit = .year
+        @unknown default: unit = .day
+        }
+        return TrialLength(value: period.value, unit: unit)
+    }
+
     private func setPremium(_ active: Bool) {
         isPremium = active
         defaults.set(active, forKey: Self.activeKey)

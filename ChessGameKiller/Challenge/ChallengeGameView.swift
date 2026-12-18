@@ -25,7 +25,7 @@ struct ChallengeGameView: View {
     @State private var retrying = false
 
     enum Confirmation: Identifiable {
-        case resign, abort, leave, cancelChallenge, reportName, reportCheating
+        case resign, abort, leave, cancelChallenge, reportName, reportCheating, reportChat, block
 
         var id: Self { self }
     }
@@ -279,6 +279,29 @@ struct ChallengeGameView: View {
                                       systemImage: "exclamationmark.shield")
                             }
                             .disabled(game.reported.contains(.reportCheating))
+                            Button {
+                                confirming = .reportChat
+                            } label: {
+                                Label(game.reported.contains(.reportChat) ? "Chat reported" : "Offensive chat",
+                                      systemImage: "exclamationmark.bubble")
+                            }
+                            .disabled(game.reported.contains(.reportChat))
+                        }
+                        // Block (App Store guideline 1.2): their chat is hidden and they can't reach this player again.
+                        Section {
+                            if game.blockedOpponent {
+                                Button {
+                                    Task { await game.unblockOpponent() }
+                                } label: {
+                                    Label("Unblock \(game.opponentName)", systemImage: "hand.raised.slash")
+                                }
+                            } else {
+                                Button(role: .destructive) {
+                                    confirming = .block
+                                } label: {
+                                    Label("Block \(game.opponentName)", systemImage: "hand.raised")
+                                }
+                            }
                         }
                     }
                 } label: {
@@ -762,6 +785,8 @@ struct ChallengeGameView: View {
         case .cancelChallenge?: return "Cancel this challenge?"
         case .reportName?: return "Report \(game.opponentName)'s name?"
         case .reportCheating?: return "Report \(game.opponentName) for cheating?"
+        case .reportChat?: return "Report \(game.opponentName)'s chat?"
+        case .block?: return "Block \(game.opponentName)?"
         case nil: return ""
         }
     }
@@ -778,6 +803,9 @@ struct ChallengeGameView: View {
         case .cancelChallenge: return "The link stops working, and your friend can't join."
         case .reportName: return "Their name is hidden from now on, and we'll take a look."
         case .reportCheating: return "We'll take a look at this game."
+        case .reportChat: return "The recent messages in this game are sent to us to read."
+        case .block:
+            return "Their messages are hidden. They can't challenge you, find you, or be matched with you online. You can unblock them from this menu."
         }
     }
 
@@ -802,6 +830,15 @@ struct ChallengeGameView: View {
             Button("Cancel", role: .cancel) {}
         case .reportCheating:
             Button("Report cheating", role: .destructive) { Task { await game.reportOpponent(.reportCheating) } }
+            Button("Cancel", role: .cancel) {}
+        case .reportChat:
+            Button("Report chat", role: .destructive) { Task { await game.reportOpponent(.reportChat) } }
+            Button("Cancel", role: .cancel) {}
+        case .block:
+            Button("Block", role: .destructive) {
+                chatting = false
+                Task { await game.blockOpponent() }
+            }
             Button("Cancel", role: .cancel) {}
         }
     }

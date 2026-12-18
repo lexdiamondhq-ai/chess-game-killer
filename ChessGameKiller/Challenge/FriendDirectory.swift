@@ -49,6 +49,8 @@ protocol FriendDirectoryAPI: AnyObject {
     func invite(player: String, to username: String, code: String) async throws -> FriendPerson
     func inbox(player: String) async throws -> [FriendInviteNote]
     func dismiss(player: String, id: String) async throws
+    /// Delete my account: the server forgets everything it keeps under this player key.
+    func forget(player: String) async throws
 }
 
 /// The friends server over HTTPS, on the same game server as everything else.
@@ -104,6 +106,10 @@ final class LiveFriendDirectoryAPI: FriendDirectoryAPI {
 
     func dismiss(player: String, id: String) async throws {
         let _: Ignored = try await post("dismiss", ["player": player, "id": id])
+    }
+
+    func forget(player: String) async throws {
+        let _: Ignored = try await post("forget", ["player": player])
     }
 
     private func post<Reply: Decodable>(_ part: String, _ body: [String: String]) async throws -> Reply {
@@ -310,6 +316,37 @@ final class FriendDirectory {
         guard let api else { return }
         let player = player
         Task { try? await api.dismiss(player: player, id: note.id) }
+    }
+
+    /// Delete my account (Settings). The server deletes the username and name, the people played,
+    /// challenges, the phone's alert address, blocks and the online rating; then this phone forgets
+    /// its side: the username, the people, and the private player key itself, so nothing left on
+    /// the server can be tied to this phone again. Answers why not, or nil once it is done.
+    /// Nothing is cleared here unless the server said yes.
+    func deleteAccount() async -> String? {
+        guard let api else { return ChallengeError.unreachable.message }
+        do {
+            try await api.forget(player: player)
+        } catch let error as ChallengeError {
+            if case .server(_, _, let message?, _) = error { return message }
+            return error.message
+        } catch {
+            return ChallengeError.unreachable.message
+        }
+        searchTask?.cancel()
+        you = nil
+        people = []
+        added = []
+        results = []
+        inbox = []
+        isSearching = false
+        searchFailed = false
+        for key in [Self.youKey, Self.peopleKey, Self.addedKey, OnlinePlayerKey.key, PhoneAlerts.sentKey, BlockedGames.key] {
+            defaults.removeObject(forKey: key)
+        }
+        // A daily seek left waiting went with the account.
+        PendingDailySeek.save(nil, defaults)
+        return nil
     }
 
     /// A username suggested from the player's name: "Alex Medina" → "alexmedina".

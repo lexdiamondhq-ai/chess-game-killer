@@ -113,6 +113,63 @@ final class FriendDirectoryTests: XCTestCase {
         XCTAssertEqual(reply.invites.first?.detail, "No clock · you play White")
         XCTAssertEqual(reply.invites.first?.from.initial, "M")
     }
+
+    func testDeletingTheAccountClearsTheServerAndThisPhone() async {
+        let api = FakeFriendAPI()
+        api.people = [Self.jay]
+        let friends = FriendDirectory(api: api, defaults: defaults)
+        _ = await friends.claim("alex_k", name: "Alex")
+        await friends.refresh(name: "Alex")
+        friends.add(Self.maria)
+        let key = OnlinePlayerKey.current(defaults)
+        defaults.set("token|false|\(key)", forKey: PhoneAlerts.sentKey)
+        BlockedGames.set(true, for: "7KQ2XM", defaults)
+
+        let problem = await friends.deleteAccount()
+        XCTAssertNil(problem)
+        XCTAssertEqual(api.forgotten, [key], "the server is asked with the key this phone used")
+        XCTAssertNil(friends.you)
+        XCTAssertTrue(friends.people.isEmpty)
+        XCTAssertNil(defaults.string(forKey: OnlinePlayerKey.key), "the old key is gone from the phone")
+        XCTAssertNil(defaults.string(forKey: PhoneAlerts.sentKey))
+        XCTAssertFalse(BlockedGames.contains("7KQ2XM", defaults))
+        // A new launch starts clean, with a key the server has never seen.
+        let fresh = FriendDirectory(api: nil, defaults: defaults)
+        XCTAssertNil(fresh.you)
+        XCTAssertTrue(fresh.people.isEmpty)
+        XCTAssertNotEqual(OnlinePlayerKey.current(defaults), key)
+    }
+
+    func testAnAccountIsKeptWhenTheServerCouldNotBeReached() async {
+        let api = FakeFriendAPI()
+        let friends = FriendDirectory(api: api, defaults: defaults)
+        _ = await friends.claim("alex_k", name: "Alex")
+        let key = OnlinePlayerKey.current(defaults)
+        api.forgetFailure = ChallengeError.unreachable
+        let problem = await friends.deleteAccount()
+        XCTAssertEqual(problem, ChallengeError.unreachable.message)
+        XCTAssertEqual(friends.you?.username, "alex_k", "nothing is cleared until the server has deleted it")
+        XCTAssertEqual(OnlinePlayerKey.current(defaults), key)
+    }
+
+    func testEachAINoticeIsRememberedOnItsOwn() {
+        XCTAssertFalse(AINotice.scan.isAgreed(defaults))
+        AINotice.scan.agree(defaults)
+        XCTAssertTrue(AINotice.scan.isAgreed(defaults))
+        XCTAssertFalse(AINotice.talk.isAgreed(defaults), "a yes to the scan is not a yes to Talk")
+        XCTAssertFalse(AINotice.review.isAgreed(defaults))
+        AINotice.askAgain(defaults)
+        XCTAssertFalse(AINotice.scan.isAgreed(defaults))
+        // Every notice names who gets the data, in words a player can read.
+        for notice in AINotice.allCases {
+            let message = notice.message(coach: "Leo")
+            XCTAssertTrue(message.contains("Anthropic"), notice.rawValue)
+            XCTAssertTrue(message.contains("AI company"), notice.rawValue)
+            XCTAssertFalse(notice.title.isEmpty)
+        }
+        XCTAssertTrue(AINotice.talk.message(coach: "Vera").contains("ElevenLabs"))
+        XCTAssertTrue(AINotice.talk.message(coach: "Vera").contains("Vera"))
+    }
 }
 
 /// The friends server, faked: usernames claimed, people, invites sent and waiting.
@@ -148,5 +205,18 @@ final class FakeFriendAPI: FriendDirectoryAPI {
 
     func dismiss(player: String, id: String) async throws {
         inbox.removeAll { $0.id == id }
+    }
+
+    /// The player keys whose accounts were deleted.
+    private(set) var forgotten: [String] = []
+    /// Set to make a delete fail, as when the server can't be reached.
+    var forgetFailure: Error?
+
+    func forget(player: String) async throws {
+        if let forgetFailure { throw forgetFailure }
+        forgotten.append(player)
+        you = nil
+        people = []
+        inbox = []
     }
 }

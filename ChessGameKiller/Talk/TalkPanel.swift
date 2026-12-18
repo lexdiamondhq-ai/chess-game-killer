@@ -24,6 +24,8 @@ struct TalkPanel: View {
     /// A quick tap started listening, so the next tap sends.
     @State private var latched = false
     @State private var offer: PremiumFeature?
+    /// The AI notice before the first talk. Not now closes the panel: nothing is sent.
+    @State private var aiNotice: AINotice?
 
     /// The talk and the dock stop growing here, on iPad.
     private static let column: CGFloat = 560
@@ -597,7 +599,9 @@ struct TalkPanel: View {
             .interactiveDismissDisabled(session.phase == .listening)
             .onAppear {
                 session.open()
+                if !AINotice.talk.isAgreed() { aiNotice = .talk }
             }
+            .aiNotice($aiNotice) { _ in } declined: { _ in close() }
             .onDisappear {
                 session.close()
             }

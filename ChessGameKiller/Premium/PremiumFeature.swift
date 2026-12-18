@@ -180,3 +180,36 @@ enum PremiumPlan: String, CaseIterable, Identifiable {
         return saved >= 5 ? "Just \(aMonth) a month. Save \(saved)%" : "Just \(aMonth) a month"
     }
 }
+
+/// How long a plan's free trial lasts, in the words the Premium page uses. Read from the App
+/// Store's own product once it has loaded (Premium.trialLength), so the page can never say "7-day"
+/// while the store says "1 week"; before that, the planned one week.
+struct TrialLength: Equatable, Sendable {
+    enum Unit: String, Sendable {
+        case day, week, month, year
+    }
+
+    var value: Int
+    var unit: Unit
+
+    /// The trial as planned (Support/Premium.storekit: P1W).
+    static let oneWeek = TrialLength(value: 1, unit: .week)
+
+    /// Whole weeks given in days read as weeks: the App Store can report one week as 7 days.
+    init(value: Int, unit: Unit) {
+        let count = max(1, value)
+        if unit == .day, count % 7 == 0 {
+            self.value = count / 7
+            self.unit = .week
+        } else {
+            self.value = count
+            self.unit = unit
+        }
+    }
+
+    /// "1-week", "3-day": before "free trial".
+    var adjective: String { "\(value)-\(unit.rawValue)" }
+
+    /// "1 week", "3 days".
+    var span: String { "\(value) \(unit.rawValue)\(value == 1 ? "" : "s")" }
+}
