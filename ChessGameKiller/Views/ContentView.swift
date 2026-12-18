@@ -181,6 +181,20 @@ struct ContentView: View {
     /// How much of the screen the unfolded coach may take, so the board stays usable under it.
     private static let coachShare: CGFloat = 0.45
     private static let resultShare: CGFloat = 0.53
+    /// What a game in play needs above the open coach: the title bar, the players' strip, the
+    /// moves and the gaps, and a board about 250 pt across. On a short phone (an iPhone SE) the
+    /// coach gives up height for it, and its details scroll; its share left the board 208 pt.
+    private static let boardRoomOverCoach: CGFloat = 398
+    /// The open coach is never asked to be shorter than this.
+    private static let coachFloor: CGFloat = 200
+
+    /// How tall the unfolded coach stands on a screen this tall: its share, less on a short
+    /// phone during a game so the board stays playable. Taller phones are as they were.
+    static func coachHeight(screen height: CGFloat, isOver: Bool) -> CGFloat {
+        // A finished game gives the result a little more room: the board has had its say.
+        guard !isOver else { return height * resultShare }
+        return min(height * coachShare, max(coachFloor, height - boardRoomOverCoach))
+    }
     /// A finished game's summary may stand this tall when its prizes need the room (the rating,
     /// a piece's new name, a rival's coin: Alex's pick, 2026-11-28). What it grows past
     /// `resultShare` stands over the foot of the board, which keeps its size; a summary with
@@ -978,8 +992,7 @@ struct ContentView: View {
                     .padding(.bottom, 8)
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                // A finished game gives the result a little more room: the board has had its say.
-                let coachHeight = screen.size.height * (match.isOver ? Self.resultShare : Self.coachShare)
+                let coachHeight = Self.coachHeight(screen: screen.size.height, isOver: match.isOver)
                 // Its summary may grow past that, over the board, as far as its prizes need.
                 let summaryHeight: CGFloat? = match.isOver ? screen.size.height * Self.prizesShare : nil
                 if boardSheet {
