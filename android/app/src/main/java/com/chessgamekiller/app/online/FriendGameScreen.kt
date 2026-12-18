@@ -163,7 +163,7 @@ fun FriendGameScreen(
             .onSuccess { t -> t.game?.let(::take) }
             .onFailure { e ->
                 if ((e as? PlayError)?.status == 401 || (e as? PlayError)?.status == 404) ended = "refused"
-                else runCatching { PlayServer.game(code) }.onSuccess(::take).onFailure { error = it.message }
+                else runCatching { PlayServer.game(code, ticket.token) }.onSuccess(::take).onFailure { error = it.message }
             }
     }
 
@@ -195,7 +195,7 @@ fun FriendGameScreen(
         reload()
         while (true) {
             delay(3000)
-            if (!connected && ended == null) runCatching { PlayServer.game(code) }.onSuccess(::take)
+            if (!connected && ended == null) runCatching { PlayServer.game(code, ticket.token) }.onSuccess(::take)
         }
     }
     // The clocks tick.

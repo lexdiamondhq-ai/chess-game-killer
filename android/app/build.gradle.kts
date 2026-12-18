@@ -11,6 +11,14 @@ val uploadStorePassword: String? = System.getenv("UPLOAD_KEYSTORE_PASSWORD")
 val uploadKeyAlias: String? = System.getenv("UPLOAD_KEY_ALIAS")
 val uploadKeyPassword: String? = System.getenv("UPLOAD_KEY_PASSWORD")
 
+// App check (coach/src/guard.js). The Google Cloud project number Play Integrity is linked to:
+// not a secret, from the environment on GitHub or -PplayCloudProject on a computer; 0 leaves the
+// check off in the app. The debug token lets test builds through instead: only ever given as
+// -PappCheckDebugToken for a build that stays on a test phone, never written in this repository
+// and never in a release build.
+val playCloudProject: Long = ((findProperty("playCloudProject") as String?) ?: System.getenv("PLAY_CLOUD_PROJECT_NUMBER"))?.trim()?.toLongOrNull() ?: 0L
+val appCheckDebugToken: String = ((findProperty("appCheckDebugToken") as String?) ?: "").filter { it.isLetterOrDigit() || it in "-_." }
+
 android {
     namespace = "com.chessgamekiller.app"
     compileSdk = 36
@@ -24,6 +32,8 @@ android {
         versionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1)
         versionName = "1.0.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("long", "PLAY_CLOUD_PROJECT", "${playCloudProject}L")
+        buildConfigField("String", "APP_CHECK_DEBUG_TOKEN", "\"\"")
     }
 
     signingConfigs {
@@ -38,6 +48,9 @@ android {
     }
 
     buildTypes {
+        debug {
+            buildConfigField("String", "APP_CHECK_DEBUG_TOKEN", "\"$appCheckDebugToken\"")
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -80,6 +93,8 @@ dependencies {
     implementation("com.google.firebase:firebase-messaging:24.1.1")
     // Google Play Billing, for Premium.
     implementation("com.android.billingclient:billing:8.0.0")
+    // Play Integrity: Google Play vouches to the coach and the scanner that this is the real app.
+    implementation("com.google.android.play:integrity:1.4.0")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")

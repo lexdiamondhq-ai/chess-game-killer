@@ -60,7 +60,7 @@ class LiveGame(
         lastHeard = System.currentTimeMillis()
         main.removeCallbacks(pinger)
         main.postDelayed(pinger, 20_000)
-        socket = client.newWebSocket(Request.Builder().url(url).build(), object : WebSocketListener() {
+        socket = client.newWebSocket(Request.Builder().url(url).apply { for ((name, value) in com.chessgamekiller.app.AppCheck.identity()) header(name, value) }.build(), object : WebSocketListener() {
             override fun onMessage(webSocket: WebSocket, text: String) {
                 main.post { lastHeard = System.currentTimeMillis() }
                 if (text == "pong") return

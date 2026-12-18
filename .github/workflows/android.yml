@@ -100,6 +100,8 @@ jobs:
       - name: Build
         env:
           UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
+          # App check: the Google Cloud project number Play Integrity is linked to (a repository variable, not a secret).
+          PLAY_CLOUD_PROJECT_NUMBER: ${{ vars.PLAY_CLOUD_PROJECT_NUMBER }}
           UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
           UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
         run: ./gradlew --no-daemon :app:assembleDebug :app:bundleRelease
@@ -149,6 +151,9 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - name: Tap tests on an emulator
+        env:
+          # An emulator has no Google Play to vouch for it: this build, which stays on the emulator, shows the servers the test token instead.
+          ORG_GRADLE_PROJECT_appCheckDebugToken: ${{ secrets.APP_CHECK_DEBUG_TOKEN }}
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34

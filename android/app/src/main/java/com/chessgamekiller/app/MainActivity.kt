@@ -47,6 +47,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Progress.load(this)
+        AppCheck.start(this)
         com.chessgamekiller.app.premium.Premium.load(this)
         com.chessgamekiller.app.premium.PlayStore.start(this)
         com.chessgamekiller.app.learn.Training.load(this)

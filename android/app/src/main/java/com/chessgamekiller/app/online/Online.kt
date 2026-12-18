@@ -212,7 +212,7 @@ object Online {
         syncing.withLock {
             checkDailySeek()
             for (g in games.filter { it.status != "over" }) {
-                runCatching { PlayServer.game(g.code) }.onSuccess { update(it) }
+                runCatching { PlayServer.game(g.code, g.token) }.onSuccess { update(it) }
                     .onFailure { if ((it as? PlayError)?.status == 404) forget(g.code) }
             }
             findRematches()
@@ -248,7 +248,7 @@ object Online {
     /** A game the lobby made: kept, and read once so the list says who it is against and whose move. */
     suspend fun keepMatch(match: Ticket): Ticket {
         remember(match)
-        if (match.game == null) runCatching { PlayServer.game(match.code) }.onSuccess { update(it) }
+        if (match.game == null) runCatching { PlayServer.game(match.code, match.token) }.onSuccess { update(it) }
         return match
     }
 
@@ -282,10 +282,10 @@ object Online {
 
     private suspend fun findRematches() {
         for (g in rematchWatch()) {
-            val state = runCatching { PlayServer.game(g.code) }.getOrNull() ?: continue
+            val state = runCatching { PlayServer.game(g.code, g.token) }.getOrNull() ?: continue
             update(state)
             val made = takeRematch(state) ?: continue
-            runCatching { PlayServer.game(made) }.onSuccess { update(it) }
+            runCatching { PlayServer.game(made, g.token) }.onSuccess { update(it) }
         }
     }
 

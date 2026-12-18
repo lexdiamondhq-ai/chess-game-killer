@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.MediaPlayer
 import android.speech.tts.TextToSpeech
 import android.util.Base64
+import com.chessgamekiller.app.AppCheck
 import com.chessgamekiller.app.engine.ChessEngine
 import com.chessgamekiller.app.engine.EngineLine
 import com.chessgamekiller.app.ui.BoardArrow
@@ -109,7 +110,8 @@ class LeoClient(
         lastMove: String?,
         voice: Boolean,
         update: (LeoReply) -> Unit,
-    ) = withContext(Dispatchers.IO) {
+        retried: Boolean = false,
+    ): Unit = withContext(Dispatchers.IO) {
         var reply = LeoReply()
         fun emit(r: LeoReply) { reply = r; update(r) }
 
@@ -133,15 +135,24 @@ class LeoClient(
             setRequestProperty("content-type", "application/json")
         }
         try {
+            // Which app this is, the pass that says it's the real one, and the Premium proof.
+            AppCheck.sign(connection, baseUrl)
             connection.outputStream.use { it.write(body.toString().toByteArray()) }
             val status = connection.responseCode
             if (status != 200) {
-                val error = runCatching {
-                    JSONObject(connection.errorStream.bufferedReader().readText()).optString("error")
-                }.getOrNull()
-                emit(reply.copy(error = friendlyError(error)))
+                val (error, message) = AppCheck.refusal(
+                    runCatching { connection.errorStream?.bufferedReader()?.use { it.readText() } }.getOrNull(),
+                )
+                // The server didn't know this phone's pass: a new one, and once more.
+                if (AppCheck.shouldRetry(connection, baseUrl, status) && !retried) {
+                    connection.disconnect()
+                    send(fen, said, typed, reveal, talkContext, lastMove, voice, update, retried = true)
+                    return@withContext
+                }
+                emit(reply.copy(error = friendlyError(error ?: if (status == 429) "rate_limited" else null, message)))
                 return@withContext
             }
+            AppCheck.shouldRetry(connection, baseUrl, status)
             val reader = BufferedReader(InputStreamReader(connection.inputStream))
             while (true) {
                 val text = reader.readLine() ?: break
@@ -170,11 +181,12 @@ class LeoClient(
         }
     }
 
-    private fun friendlyError(code: String?): String = when (code) {
+    internal fun friendlyError(code: String?, message: String? = null): String = when (code) {
         "rate_limited" -> "Leo needs a breath. Try again in a minute."
         "daily_limit" -> "Leo has talked all he can today. He's back tomorrow."
         "bad_request" -> "Leo couldn't read this position."
-        else -> "Couldn't reach Leo. Try again."
+        // An old version, or a limit on this phone or network: the server's own plain words.
+        else -> AppCheck.line(code, message) ?: "Couldn't reach Leo. Try again."
     }
 
     private fun readChecked(line: JSONObject, before: LeoReply): LeoReply {
