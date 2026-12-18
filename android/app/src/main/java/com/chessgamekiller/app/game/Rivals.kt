@@ -126,13 +126,16 @@ enum class Rival(
         }
 
         /**
-         * The rival up next: the first open one not yet beaten, never back to the Apprentice once
-         * anyone above him is beaten (iOS RivalLadder.current).
+         * The rival up next: the first open one not yet beaten, counting from where the climb
+         * started ([start], the welcome's pick: the rivals below it were passed over, not lost to),
+         * never back to the Apprentice once anyone above him is beaten (iOS RivalLadder.current).
          */
-        fun current(beaten: Set<String>, bestRating: Int = 0, allOpen: Boolean = false): Rival {
+        fun current(beaten: Set<String>, bestRating: Int = 0, allOpen: Boolean = false, start: Rival? = null): Rival {
             val open = entries.filter { allOpen || open(it, beaten, bestRating) }
             val climbed = entries.any { it != APPRENTICE && it.name in beaten }
-            return open.firstOrNull { it.name !in beaten && !(it == APPRENTICE && climbed) } ?: open.lastOrNull() ?: APPRENTICE
+            val unbeaten = open.filter { it.name !in beaten && !(it == APPRENTICE && climbed) }
+            val from = start?.ordinal ?: 0
+            return unbeaten.firstOrNull { it.ordinal >= from } ?: unbeaten.firstOrNull() ?: open.lastOrNull() ?: APPRENTICE
         }
 
         /** What opens a locked rival: "Beat the Hunter or reach 1600". */

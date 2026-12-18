@@ -28,7 +28,10 @@ class Scanner(
     private val endpoint: String = "https://chess-game-killer-scanner.chess-game-killer.workers.dev",
 ) {
     suspend fun read(uri: Uri): Reading = withContext(Dispatchers.IO) {
-        val jpeg = prepared(uri) ?: throw ScanException("Couldn't open that picture.")
+        // A photo that is gone, still in the cloud with no connection, or too big for this phone's
+        // memory is a sentence on the page, never a closed app.
+        val jpeg = (try { prepared(uri) } catch (e: Exception) { null } catch (e: OutOfMemoryError) { null })
+            ?: throw ScanException(CANNOT_OPEN)
         val connection = (URL("$endpoint/read").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             doOutput = true
@@ -94,6 +97,8 @@ class Scanner(
     }
 
     companion object {
+        const val CANNOT_OPEN = "Could not open that photo."
+
         /** Turns the server's rows (as the picture shows them) into a board, by which edge White sits on. */
         fun parse(body: String): Reading {
             val json = runCatching { JSONObject(body) }.getOrNull() ?: throw ScanException("The scanner couldn't read that one.")

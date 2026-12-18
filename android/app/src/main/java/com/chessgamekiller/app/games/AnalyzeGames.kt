@@ -44,6 +44,8 @@ fun AnalyzeGamesScreen(onBack: () -> Unit, onOpen: (SavedGame) -> Unit) {
     remember { Vault.load(context); true }
     val saved = Vault.starredGames
     val recent = Vault.unstarredGames
+    // The system's Back goes back one screen, like the arrow, not out of the app.
+    androidx.activity.compose.BackHandler(onBack = onBack)
     Column(Modifier.fillMaxSize().background(Palette.night).testTag("analyze-games-page")) {
         LearnTopBar("Analyze", "Your games", onBack)
         LazyColumn(

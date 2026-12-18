@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -43,6 +44,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -175,6 +177,12 @@ fun AnalyzeScreen(start: AnalyzeStart, startFen: String?, onExit: () -> Unit, ga
                 // A scan that never came back costs nothing.
                 premium.giveBack(feature)
                 scanNote = e.message
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Anything else the photo or the phone throws: said on the page, and the scan given back.
+                premium.giveBack(feature)
+                scanNote = Scanner.CANNOT_OPEN
             }
             scanning = false
         }
@@ -183,7 +191,8 @@ fun AnalyzeScreen(start: AnalyzeStart, startFen: String?, onExit: () -> Unit, ga
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) scan(uri)
     }
-    var photoUri by remember { mutableStateOf<Uri?>(null) }
+    // Kept across a rebuild: the camera can outlive this screen's first life.
+    var photoUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     val shoot = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         val uri = photoUri
         if (ok && uri != null) scan(uri)
@@ -247,7 +256,8 @@ fun AnalyzeScreen(start: AnalyzeStart, startFen: String?, onExit: () -> Unit, ga
             .pointerInput(Unit) { detectTapGestures { } },
     ) {
         Column(
-            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()),
+            // imePadding: the box you type to Leo in rides above the keyboard.
+            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()),
         ) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onExit, modifier = Modifier.testTag("analyze-back")) {

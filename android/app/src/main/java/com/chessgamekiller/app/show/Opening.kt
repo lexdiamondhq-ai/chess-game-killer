@@ -131,6 +131,10 @@ fun Opening(
         }
     }
 
+    // Back during the opening skips the opening and nothing else: without this the press went
+    // to the page lying under it (on the first open, the welcome, which it closed for good).
+    androidx.activity.compose.BackHandler(enabled = frozenAt == null) { finish((OpeningBeat.skipLength * 1000).toInt()) }
+
     DisposableEffect(Unit) {
         Show.covering = true
         onDispose { Show.covering = false; runCatching { sound?.release() } }

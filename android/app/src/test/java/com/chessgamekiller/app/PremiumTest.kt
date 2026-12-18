@@ -130,6 +130,12 @@ class PremiumTest {
         // Someone who beat the Cub is past the Apprentice, and is never sent back to him.
         assertEquals(Rival.HUNTER, Rival.current(setOf(Rival.CUB.name)))
         assertEquals(Rival.ASHEN_KING, Rival.current(Rival.entries.map { it.name }.toSet()))
+        // The climb counts from the welcome's rival: a first win over the Hunter or the Berserker
+        // leads to the one above, not back down to the Cub (as on the iPhone).
+        assertEquals(Rival.BERSERKER, Rival.current(setOf(Rival.HUNTER.name), bestRating = 1200, start = Rival.HUNTER))
+        assertEquals(Rival.LIONHEART, Rival.current(setOf(Rival.BERSERKER.name), bestRating = 1600, start = Rival.BERSERKER))
+        // With everyone above the start beaten, what is left below it comes next.
+        assertEquals(Rival.CUB, Rival.current(Rival.entries.filter { it.ordinal >= Rival.HUNTER.ordinal }.map { it.name }.toSet(), start = Rival.HUNTER))
         assertEquals("Beat the Hunter or reach 1600", Rival.lockWords(Rival.BERSERKER))
         assertEquals("Beat the Lionheart", Rival.lockWords(Rival.ASHEN_KING))
     }

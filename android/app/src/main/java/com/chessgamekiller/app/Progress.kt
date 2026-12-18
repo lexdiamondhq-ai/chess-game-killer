@@ -238,7 +238,8 @@ object Progress {
         val allOpen = com.chessgamekiller.app.premium.Premium.isPremium
         // Until someone is beaten, the rival the welcome picked comes first.
         firstRival?.takeIf { beaten.isEmpty() && (allOpen || Rival.open(it, beaten, bestRating)) }?.let { return it }
-        return Rival.current(beaten, bestRating, allOpen = allOpen)
+        // After that the climb goes on from where it started, as on the iPhone.
+        return Rival.current(beaten, bestRating, allOpen = allOpen, start = firstRival)
     }
 
     /**
