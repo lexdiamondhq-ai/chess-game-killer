@@ -148,7 +148,17 @@ fun AnalyzeScreen(start: AnalyzeStart, startFen: String?, onExit: () -> Unit, ga
         if (!valid) editing = true
     }
 
+    /** The AI notice before the first scan, and the picture waiting on its answer. */
+    var aiNotice by remember { mutableStateOf<com.chessgamekiller.app.AiNotice?>(null) }
+    var waitingScan by remember { mutableStateOf<Uri?>(null) }
+
     fun scan(uri: Uri) {
+        // The first scan asks before the picture leaves the phone. Not now: it stays here.
+        if (!com.chessgamekiller.app.AiNotices.isAgreed(context, com.chessgamekiller.app.AiNotice.SCAN)) {
+            waitingScan = uri
+            aiNotice = com.chessgamekiller.app.AiNotice.SCAN
+            return
+        }
         // Three photo scans a week are free; setting up by hand always is.
         val premium = com.chessgamekiller.app.premium.Premium
         val feature = com.chessgamekiller.app.premium.PremiumFeature.SCAN
@@ -186,6 +196,14 @@ fun AnalyzeScreen(start: AnalyzeStart, startFen: String?, onExit: () -> Unit, ga
         runCatching { shoot.launch(uri) }
     }
     fun pickPhoto() = runCatching { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+
+    aiNotice?.let { notice ->
+        com.chessgamekiller.app.AiNoticeDialog(
+            notice,
+            onAgree = { aiNotice = null; val uri = waitingScan; waitingScan = null; if (uri != null) scan(uri) },
+            onNotNow = { aiNotice = null; waitingScan = null },
+        )
+    }
 
     LaunchedEffect(Unit) {
         when (start) {

@@ -1,6 +1,10 @@
 package com.chessgamekiller.app
 
+import com.chessgamekiller.app.online.ChatLine
 import com.chessgamekiller.app.online.GameState
+import com.chessgamekiller.app.online.blockedIn
+import com.chessgamekiller.app.online.newPlayerKey
+import com.chessgamekiller.app.online.visibleChat
 import com.chessgamekiller.app.online.clockText
 import com.chessgamekiller.app.online.describeClock
 import com.chessgamekiller.app.online.resultWords
@@ -53,5 +57,38 @@ class OnlineTest {
         assertEquals("You lost by checkmate", resultWords(s, "black"))
         val draw = GameState.from(JSONObject(sample).put("status", "over").put("result", JSONObject().put("winner", JSONObject.NULL).put("reason", "agreement")))
         assertTrue(resultWords(draw, "white")!!.startsWith("Draw by agreement"))
+    }
+
+    @Test fun aBlockedPlayersChatIsHidden() {
+        val chat = listOf(ChatLine("white", "hello", 1), ChatLine("black", "rude words", 2), ChatLine("white", "bye", 3))
+        assertEquals(chat, visibleChat(chat, "white", blocked = false))
+        assertEquals(listOf("hello", "bye"), visibleChat(chat, "white", blocked = true).map { it.text })
+    }
+
+    @Test fun blockedGamesAreRememberedByCode() {
+        val one = blockedIn(emptySet(), "7KQ2XM", true)
+        assertEquals(setOf("7KQ2XM"), one)
+        assertEquals(one, blockedIn(one, "7KQ2XM", true))
+        assertEquals(emptySet<String>(), blockedIn(one, "7KQ2XM", false))
+        // Old games drop off: at most 200 are kept.
+        val many = (1..250).fold(emptySet<String>()) { all, n -> blockedIn(all, "G$n", true) }
+        assertEquals(200, many.size)
+        assertTrue("G250" in many)
+    }
+
+    @Test fun aNewPlayerKeyIsWhatTheServerAsksFor() {
+        val key = newPlayerKey()
+        assertTrue(Regex("^[0-9a-f]{32}$").matches(key))
+        assertTrue(key != newPlayerKey())
+    }
+
+    @Test fun everyAiNoticeSaysWhoGetsTheData() {
+        for (notice in AiNotice.entries) {
+            assertTrue(notice.name, notice.message.contains("Anthropic"))
+            assertTrue(notice.name, notice.message.contains("AI company"))
+            assertTrue(notice.title.isNotBlank())
+        }
+        assertTrue(AiNotice.TALK.message.contains("ElevenLabs"))
+        assertEquals(3, AiNotice.entries.map { it.key }.toSet().size)
     }
 }

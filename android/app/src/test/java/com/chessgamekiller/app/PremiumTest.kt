@@ -9,6 +9,8 @@ import com.chessgamekiller.app.premium.PlayStore
 import com.chessgamekiller.app.premium.Premium
 import com.chessgamekiller.app.premium.PremiumFeature
 import com.chessgamekiller.app.premium.PremiumPlan
+import com.chessgamekiller.app.premium.trialAdjective
+import com.chessgamekiller.app.premium.trialSpan
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -20,6 +22,16 @@ import java.time.LocalDate
 /** Premium's rules on Android: the iPhone's free limits, counted per day and per week. */
 class PremiumTest {
     @After fun everythingOpenAgain() { Premium.pose(null, MapCounts()) }
+
+    @Test fun theTrialIsNamedAsTheStoreNamesIt() {
+        // Google Play reports the yearly plan's week as 7 days: the page says one week, never "7-day".
+        assertEquals("1 week", trialSpan(7))
+        assertEquals("1-week", trialAdjective(7))
+        assertEquals("2 weeks", trialSpan(14))
+        assertEquals("3 days", trialSpan(3))
+        assertEquals("3-day", trialAdjective(3))
+        assertEquals("1 day", trialSpan(1))
+    }
 
     @Test fun theFreeLimitsAreTheIPhones() {
         assertEquals(Allowance.perWeek(3), PremiumFeature.TALK.free)

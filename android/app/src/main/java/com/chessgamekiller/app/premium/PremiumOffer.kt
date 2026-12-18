@@ -150,14 +150,14 @@ fun PremiumOffer() {
                 // Before Google Play answers, the yearly plan is shown with its week free, as planned.
                 val trialDays = { p: PremiumPlan -> PlayStore.offers[p]?.trialDays ?: if (p == PremiumPlan.YEARLY && PlayStore.offers.isEmpty()) 7 else 0 }
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    PlanCard(PremiumPlan.YEARLY, yearly?.price ?: PremiumPlan.YEARLY.fallbackPrice, yearlyNote, if (trialDays(PremiumPlan.YEARLY) > 0) "${trialDays(PremiumPlan.YEARLY)} days free" else null, plan == PremiumPlan.YEARLY) { plan = PremiumPlan.YEARLY }
+                    PlanCard(PremiumPlan.YEARLY, yearly?.price ?: PremiumPlan.YEARLY.fallbackPrice, yearlyNote, if (trialDays(PremiumPlan.YEARLY) > 0) "${trialSpan(trialDays(PremiumPlan.YEARLY))} free" else null, plan == PremiumPlan.YEARLY) { plan = PremiumPlan.YEARLY }
                     PlanCard(PremiumPlan.MONTHLY, monthly?.price ?: PremiumPlan.MONTHLY.fallbackPrice, null, null, plan == PremiumPlan.MONTHLY) { plan = PremiumPlan.MONTHLY }
                 }
                 val price = PlayStore.offers[plan]?.price ?: plan.fallbackPrice
                 val days = trialDays(plan)
                 val renewal = "Renews at $price ${plan.per} until you cancel. Cancel any time in Google Play, under Subscriptions."
                 Text(
-                    if (days > 0) "$days days free, then $price ${plan.per}. $renewal" else renewal,
+                    if (days > 0) "${trialSpan(days)} free, then $price ${plan.per}. $renewal" else renewal,
                     style = Type.small.copy(fontSize = 12.sp), textAlign = TextAlign.Center, modifier = Modifier.testTag("premium-terms"),
                 )
             }
@@ -168,7 +168,7 @@ fun PremiumOffer() {
             if (!Premium.isPremium) {
                 val days = PlayStore.offers[plan]?.trialDays ?: if (plan == PremiumPlan.YEARLY && PlayStore.offers.isEmpty()) 7 else 0
                 GoldButton(
-                    if (PlayStore.purchasing != null) "Opening Google Play…" else if (days > 0) "Start $days-day free trial" else "Subscribe",
+                    if (PlayStore.purchasing != null) "Opening Google Play…" else if (days > 0) "Start ${trialAdjective(days)} free trial" else "Subscribe",
                     modifier = Modifier.fillMaxWidth().testTag("premium-buy"),
                     enabled = PlayStore.purchasing == null,
                 ) {
@@ -183,7 +183,7 @@ fun PremiumOffer() {
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 FootLink(if (PlayStore.restoring) "Restoring…" else "Restore purchases", "premium-restore") { if (!PlayStore.restoring) PlayStore.restore() }
-                FootLink("Terms of use", "premium-terms-link") { runCatching { links.openUri("https://play.google.com/about/play-terms/") } }
+                FootLink("Terms of use", "premium-terms-link") { runCatching { links.openUri("https://play.chess-game-killer.workers.dev/terms/") } }
                 FootLink("Privacy", "premium-privacy") { runCatching { links.openUri("https://play.chess-game-killer.workers.dev/privacy/") } }
             }
         }

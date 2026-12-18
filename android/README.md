@@ -7,8 +7,9 @@ scanner, and Leo (Talk It Through). It uses the same servers as the iPhone app
 - `chess/`: the rules of chess in plain Kotlin (moves, check, notation, draws), with tests.
 - `app/`: the Android app in Jetpack Compose. Package name `com.chessgamekiller.app`, the same as
   the iPhone bundle ID.
-- Stockfish 17 comes from the official Android release and is added by
-  `.github/workflows/android.yml` as `app/src/main/jniLibs/<abi>/libstockfish.so`. Without it
+- Stockfish 17 is built from its official source by `.github/workflows/android.yml`, laid out for
+  16 KB memory pages (Google Play's rule for new phones), and added as
+  `app/src/main/jniLibs/<abi>/libstockfish.so`. Without it
   (the emulator) the app falls back to a tiny stand-in engine so the screens still work.
 
 Builds run on GitHub (the Android workflow): it runs the tests, builds a debug APK and a release

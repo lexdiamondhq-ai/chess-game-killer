@@ -31,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -218,19 +219,82 @@ fun SettingsPage(onDone: () -> Unit, onGuide: () -> Unit = {}) {
         SectionTitle("About")
         Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().card(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Beauty of Chess for Android", style = Type.heading.copy(fontSize = 17.sp))
-            Text("Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · test build", style = Type.small)
+            Text("Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", style = Type.small)
             Text("Rivals play with Stockfish 17 (GPL v3), on your phone.", style = Type.small.copy(color = Palette.inkFaint))
+            // The typefaces, each under the SIL Open Font License 1.1 (the licence texts ship in assets/licenses).
+            Text(
+                "Fonts: Geist (the Geist Project Authors), Cinzel and Cinzel Decorative (Natanael Gama), Cormorant Garamond (the Cormorant Project Authors), " +
+                    "Source Serif (Adobe), Creepster (Sideshow) and New Rocker (Impallari Type), each under the SIL Open Font License 1.1.",
+                style = Type.small.copy(color = Palette.inkFaint), modifier = Modifier.testTag("about-fonts"),
+            )
         }
         // The pages the store asks every app to show: how your data is handled, and where to get help.
         val links = androidx.compose.ui.platform.LocalUriHandler.current
         Column(Modifier.padding(horizontal = 16.dp).padding(top = 10.dp).fillMaxWidth().card(padding = 4.dp)) {
             LinkRow("Privacy Policy", "link-privacy") { runCatching { links.openUri("https://play.chess-game-killer.workers.dev/privacy/") } }
             Box(Modifier.padding(horizontal = 14.dp).fillMaxWidth().height(0.7.dp).background(Palette.line))
+            LinkRow("Terms of Use", "link-terms") { runCatching { links.openUri("https://play.chess-game-killer.workers.dev/terms/") } }
+            Box(Modifier.padding(horizontal = 14.dp).fillMaxWidth().height(0.7.dp).background(Palette.line))
             LinkRow("Help and support", "link-support") { runCatching { links.openUri("https://play.chess-game-killer.workers.dev/support/") } }
             Box(Modifier.padding(horizontal = 14.dp).fillMaxWidth().height(0.7.dp).background(Palette.line))
             LinkRow("Licenses: Stockfish source code", "link-licenses") { runCatching { links.openUri("https://github.com/official-stockfish/Stockfish") } }
+            Box(Modifier.padding(horizontal = 14.dp).fillMaxWidth().height(0.7.dp).background(Palette.line))
+            LinkRow("Licenses: the fonts (SIL OFL 1.1)", "link-font-license") { runCatching { links.openUri("https://openfontlicense.org/open-font-license-official-text/") } }
         }
+        // Delete my account (the stores ask for it inside the app): what the game server keeps for this phone.
+        DeleteAccountRow()
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+/** Settings > Delete my account: asks first, deletes on the game server, then says how it went. */
+@Composable
+private fun DeleteAccountRow() {
+    val online = com.chessgamekiller.app.online.Online
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var confirming by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
+    var answer by remember { mutableStateOf<String?>(null) }
+    Column(Modifier.padding(horizontal = 16.dp).padding(top = 10.dp).fillMaxWidth().card(padding = 4.dp)) {
+        LinkRow(if (deleting) "Deleting…" else "Delete my account", "settings-delete-account") { if (!deleting) confirming = true }
+    }
+    if (confirming) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirming = false },
+            containerColor = Palette.card,
+            title = { Text("Delete your account?", style = Type.heading) },
+            text = {
+                Text(
+                    "Your @username, friends, online rating, challenges and game alerts are deleted from our server for good. " +
+                        "Online games you already played keep the name you used until they expire, 30 days after they end. " +
+                        "Your progress on this phone and your Premium plan stay.",
+                    style = Type.body,
+                )
+            },
+            confirmButton = {
+                com.chessgamekiller.app.ui.QuietButton("Delete my account", modifier = Modifier.testTag("settings-delete-confirm")) {
+                    confirming = false
+                    deleting = true
+                    scope.launch {
+                        answer = runCatching { online.deleteAccount() }.fold(
+                            onSuccess = { "Your account is deleted. If you play online again, you start fresh as a new player." },
+                            onFailure = { "Your account couldn't be deleted just now. Check your connection and try again." },
+                        )
+                        deleting = false
+                    }
+                }
+            },
+            dismissButton = { com.chessgamekiller.app.ui.QuietButton("Cancel") { confirming = false } },
+        )
+    }
+    answer?.let { words ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { answer = null },
+            containerColor = Palette.card,
+            title = { Text("Delete my account", style = Type.heading) },
+            text = { Text(words, style = Type.body, modifier = Modifier.testTag("settings-delete-answer")) },
+            confirmButton = { com.chessgamekiller.app.ui.QuietButton("OK") { answer = null } },
+        )
     }
 }
 

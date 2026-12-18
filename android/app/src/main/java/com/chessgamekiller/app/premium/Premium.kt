@@ -258,3 +258,16 @@ object Premium {
     fun rivalOpen(rival: Rival, beaten: Set<String> = Progress.beaten, bestRating: Int = Progress.bestRating): Boolean =
         opens(PremiumFeature.RIVALS) || Rival.open(rival, beaten, bestRating)
 }
+
+/**
+ * A free trial's length in the store's own words, from the days Google Play reports: whole weeks
+ * read as weeks ("1 week", as the product page says), anything else as days ("3 days").
+ */
+fun trialSpan(days: Int): String = when {
+    days > 0 && days % 7 == 0 -> (days / 7).let { if (it == 1) "1 week" else "$it weeks" }
+    days == 1 -> "1 day"
+    else -> "$days days"
+}
+
+/** The same before "free trial": "1-week", "3-day". */
+fun trialAdjective(days: Int): String = if (days > 0 && days % 7 == 0) "${days / 7}-week" else "$days-day"

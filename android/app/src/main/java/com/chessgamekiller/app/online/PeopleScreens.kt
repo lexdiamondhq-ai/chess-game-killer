@@ -127,6 +127,8 @@ private fun HubPage(onBack: () -> Unit, open: (String) -> Unit, onOpenGame: (Str
         if (yes) Alerts.register(context)
     }
     LaunchedEffect(Unit) {
+        // Playing people again after Delete my account: alerts may be signed up again.
+        Online.resumeAlerts()
         if (Alerts.ready) {
             if (Alerts.allowed(context)) Alerts.register(context)
             else if (android.os.Build.VERSION.SDK_INT >= 33 && !Online.askedForAlerts) {

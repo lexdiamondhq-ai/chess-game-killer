@@ -32,10 +32,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DragHandle
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -115,6 +118,13 @@ fun FriendGameScreen(
     var error by remember(code) { mutableStateOf<String?>(null) }
     var confirmResign by remember { mutableStateOf(false) }
     var chatOpen by remember { mutableStateOf(false) }
+    /** The More menu: report the other player, or block them (the store rules ask for both). */
+    var menuOpen by remember { mutableStateOf(false) }
+    /** A report or a block waiting on its yes: "report_name", "report_cheating", "report_chat" or "block". */
+    var confirming by remember { mutableStateOf<String?>(null) }
+    var reported by remember(code) { mutableStateOf(setOf<String>()) }
+    /** You blocked the other player in this game: their chat is hidden. */
+    val blocked = Online.isBlocked(code)
     var lastSeenChat by remember(code) { mutableLongStateOf(0L) }
     var tick by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
@@ -217,6 +227,31 @@ fun FriendGameScreen(
         }
     }
 
+    /** A report, a block or an unblock: sent to the server, then said back in the note under the board. */
+    fun safety(type: String) {
+        val name = state?.seat(them)?.name ?: "Your friend"
+        scope.launch {
+            runCatching { PlayServer.act(code, type, ticket.token) }
+                .onSuccess { next ->
+                    take(next)
+                    error = null
+                    when (type) {
+                        "block" -> { Online.setBlocked(code, true); chatOpen = false; note = "$name is blocked." }
+                        "unblock" -> { Online.setBlocked(code, false); lastSeenChat = System.currentTimeMillis(); note = "$name is unblocked." }
+                        else -> {
+                            reported = reported + type
+                            note = when (type) {
+                                "report_name" -> "Thanks. The name is hidden and we'll take a look."
+                                "report_chat" -> "Thanks. We'll read the chat and take a look."
+                                else -> "Thanks. We'll take a look at this game."
+                            }
+                        }
+                    }
+                }
+                .onFailure { e -> error = e.message }
+        }
+    }
+
     val s = state
     val inHand = pending ?: held
     val shownFen = remember(s?.fen, inHand) {
@@ -259,7 +294,7 @@ fun FriendGameScreen(
 
     BackHandler { onExit() }
 
-    val unread = s?.chat?.count { it.seat == them && it.at > lastSeenChat } ?: 0
+    val unread = if (blocked) 0 else s?.chat?.count { it.seat == them && it.at > lastSeenChat } ?: 0
     /** Flip turns the board round for a look from the other side. */
     var turned by remember(code) { mutableStateOf(false) }
 
@@ -272,6 +307,44 @@ fun FriendGameScreen(
                     Modifier.size(40.dp).glass(CircleShape).clickable(onClickLabel = "Back", onClick = onExit).testTag("friend-back"),
                     contentAlignment = Alignment.Center,
                 ) { Icon(Icons.Filled.Close, contentDescription = "Back", tint = Palette.ink, modifier = Modifier.size(18.dp)) }
+                // More: report or block, once someone sits across the board.
+                if (s != null && !s.waiting && s.reason != "cancelled") {
+                    val theirName = s.seat(them).name ?: "your friend"
+                    Box(Modifier.align(Alignment.CenterEnd)) {
+                        Box(
+                            Modifier.size(40.dp).glass(CircleShape).clickable(onClickLabel = "More") { menuOpen = true }.testTag("friend-more"),
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(Icons.Filled.MoreVert, contentDescription = "More", tint = Palette.ink, modifier = Modifier.size(18.dp)) }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }, containerColor = Palette.card) {
+                            Text("REPORT ${theirName.uppercase()}", style = Type.label, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+                            for ((type, title, done) in listOf(
+                                Triple("report_name", "Offensive name", "Name reported"),
+                                Triple("report_cheating", "Cheating", "Cheating reported"),
+                                Triple("report_chat", "Offensive chat", "Chat reported"),
+                            )) {
+                                DropdownMenuItem(
+                                    text = { Text(if (type in reported) done else title, style = Type.body) },
+                                    enabled = type !in reported,
+                                    onClick = { menuOpen = false; confirming = type },
+                                    modifier = Modifier.testTag("friend-$type"),
+                                )
+                            }
+                            if (blocked) {
+                                DropdownMenuItem(
+                                    text = { Text("Unblock $theirName", style = Type.body) },
+                                    onClick = { menuOpen = false; safety("unblock") },
+                                    modifier = Modifier.testTag("friend-unblock"),
+                                )
+                            } else {
+                                DropdownMenuItem(
+                                    text = { Text("Block $theirName", style = Type.body.copy(color = Palette.bad)) },
+                                    onClick = { menuOpen = false; confirming = "block" },
+                                    modifier = Modifier.testTag("friend-block"),
+                                )
+                            }
+                        }
+                    }
+                }
                 Column(Modifier.align(Alignment.Center).padding(horizontal = 56.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         when {
@@ -377,7 +450,7 @@ fun FriendGameScreen(
                     ) { act("rematch") }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         QuietButton("Look it over", modifier = Modifier.weight(1f).testTag("friend-analyze")) { onAnalyze(s.fen) }
-                        QuietButton(if (unread > 0) "Chat ($unread)" else "Chat", enabled = s.reason != "cancelled", modifier = Modifier.weight(1f).testTag("friend-chat")) {
+                        QuietButton(if (unread > 0) "Chat ($unread)" else "Chat", enabled = s.reason != "cancelled" && !blocked, modifier = Modifier.weight(1f).testTag("friend-chat")) {
                             chatOpen = true; lastSeenChat = System.currentTimeMillis()
                         }
                     }
@@ -408,7 +481,7 @@ fun FriendGameScreen(
                     BarItem(if (s.moves.size < 2) "Abort" else "Resign", Icons.Outlined.Flag, "friend-resign", Modifier.weight(1f)) {
                         if (s.moves.size < 2) act("abort") else confirmResign = true
                     }
-                    BarItem("Chat", Icons.Outlined.ChatBubbleOutline, "friend-chat", Modifier.weight(1f), dot = unread > 0) {
+                    BarItem("Chat", Icons.Outlined.ChatBubbleOutline, "friend-chat", Modifier.weight(1f), enabled = !blocked, dot = unread > 0) {
                         chatOpen = true; lastSeenChat = System.currentTimeMillis()
                     }
                     BarItem("Flip", Icons.Filled.Repeat, "friend-flip", Modifier.weight(1f)) { turned = !turned }
@@ -428,8 +501,30 @@ fun FriendGameScreen(
         )
     }
 
-    if (chatOpen && s != null) {
-        ChatSheet(s, seat, onSend = { act("chat", it) }, onClose = { chatOpen = false; lastSeenChat = System.currentTimeMillis() })
+    confirming?.let { type ->
+        val theirName = s?.seat(them)?.name ?: "your friend"
+        val (title, words, yes) = when (type) {
+            "report_name" -> Triple("Report $theirName's name?", "Their name is hidden from now on, and we'll take a look.", "Report name")
+            "report_cheating" -> Triple("Report $theirName for cheating?", "We'll take a look at this game.", "Report cheating")
+            "report_chat" -> Triple("Report $theirName's chat?", "The recent messages in this game are sent to us to read.", "Report chat")
+            else -> Triple(
+                "Block $theirName?",
+                "Their messages are hidden. They can't challenge you, find you, or be matched with you online. You can unblock them from this menu.",
+                "Block",
+            )
+        }
+        AlertDialog(
+            onDismissRequest = { confirming = null },
+            containerColor = Palette.card,
+            title = { Text(title, style = Type.heading) },
+            text = { Text(words, style = Type.body) },
+            confirmButton = { QuietButton(yes, modifier = Modifier.testTag("friend-safety-confirm")) { confirming = null; safety(type) } },
+            dismissButton = { QuietButton("Cancel") { confirming = null } },
+        )
+    }
+
+    if (chatOpen && s != null && !blocked) {
+        ChatSheet(s, seat, lines = visibleChat(s.chat, seat, blocked), onSend = { act("chat", it) }, onClose = { chatOpen = false; lastSeenChat = System.currentTimeMillis() })
     }
 }
 
@@ -610,7 +705,7 @@ private fun WaitingCard(s: GameState, onShare: () -> Unit, onCancel: () -> Unit)
 }
 
 @Composable
-private fun ChatSheet(s: GameState, seat: String, onSend: (String) -> Unit, onClose: () -> Unit) {
+private fun ChatSheet(s: GameState, seat: String, lines: List<ChatLine>, onSend: (String) -> Unit, onClose: () -> Unit) {
     var text by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onClose,
@@ -618,8 +713,8 @@ private fun ChatSheet(s: GameState, seat: String, onSend: (String) -> Unit, onCl
         title = { Text("Chat", style = Type.heading) },
         text = {
             Column(Modifier.imePadding(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (s.chat.isEmpty()) Text("Say hello. Keep it friendly.", style = Type.small)
-                for (line in s.chat.takeLast(12)) {
+                if (lines.isEmpty()) Text("Say hello. Keep it friendly.", style = Type.small)
+                for (line in lines.takeLast(12)) {
                     val mine = line.seat == seat
                     Text(
                         (if (mine) "You: " else "${s.seat(line.seat).name ?: "Friend"}: ") + line.text,

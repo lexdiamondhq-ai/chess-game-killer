@@ -65,10 +65,9 @@ object Online {
     fun load(context: Context) {
         if (loaded) return
         prefs = context.getSharedPreferences("online", Context.MODE_PRIVATE)
-        player = prefs.getString("player", null)?.takeIf { it.length == 32 && it.all { c -> c in "0123456789abcdef" } } ?: run {
-            val bytes = ByteArray(16).also { SecureRandom().nextBytes(it) }
-            bytes.joinToString("") { "%02x".format(it) }.also { prefs.edit().putString("player", it).apply() }
-        }
+        player = prefs.getString("player", null)?.takeIf { it.length == 32 && it.all { c -> c in "0123456789abcdef" } }
+            ?: newPlayerKey().also { prefs.edit().putString("player", it).apply() }
+        blockedGames = prefs.getStringSet("blockedGames", emptySet())?.toSet() ?: emptySet()
         name = prefs.getString("name", "") ?: ""
         username = prefs.getString("username", null)
         games = runCatching {
@@ -79,6 +78,48 @@ object Online {
 
     val askedForAlerts get() = loaded && prefs.getBoolean("askedAlerts", false)
     fun markAskedForAlerts() { prefs.edit().putBoolean("askedAlerts", true).apply() }
+
+    /**
+     * Set by Delete my account: this phone's alert token stays off the server until you next open
+     * Play people (resumeAlerts).
+     */
+    val alertsPaused get() = loaded && prefs.getBoolean("alertsPaused", false)
+    fun resumeAlerts() { if (loaded) prefs.edit().remove("alertsPaused").apply() }
+
+    // MARK: Block
+
+    /**
+     * The games in which you blocked the other player, by code, so their chat stays hidden when the
+     * game is opened again. The block itself is kept by the server (play/PROTOCOL.md, "Block").
+     */
+    var blockedGames by mutableStateOf<Set<String>>(emptySet())
+        private set
+
+    fun isBlocked(code: String) = code in blockedGames
+
+    fun setBlocked(code: String, blocked: Boolean) {
+        blockedGames = blockedIn(blockedGames, code, blocked)
+        if (loaded) prefs.edit().putStringSet("blockedGames", blockedGames).apply()
+    }
+
+    // MARK: Delete my account
+
+    /**
+     * Deletes everything the game server keeps for this phone's player key (the @username and name,
+     * your people, challenges, the alert token, blocks and the online rating), then throws the key
+     * away and makes a new one, so nothing left on the server leads back to this phone. Throws, and
+     * changes nothing here, when the server couldn't be reached.
+     */
+    suspend fun deleteAccount() {
+        PlayServer.friends("forget", body())
+        val fresh = newPlayerKey()
+        player = fresh
+        username = null
+        invites = emptyList()
+        people = emptyList()
+        blockedGames = emptySet()
+        prefs.edit().putString("player", fresh).remove("username").remove("blockedGames").putBoolean("alertsPaused", true).apply()
+    }
 
     /** The name the other player sees: the one you chose, else your @username, else "Player". */
     val shownName get() = name.ifBlank { username?.takeIf { it.isNotBlank() } ?: "Player" }
@@ -183,6 +224,17 @@ object Online {
 }
 
 fun other(side: String) = if (side == "white") "black" else "white"
+
+/** A new private player key: 32 hex characters. */
+internal fun newPlayerKey(): String = ByteArray(16).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
+
+/** The blocked games with one added or taken out. At most 200 are kept: a game is gone from the server 30 days after it ends. */
+internal fun blockedIn(games: Set<String>, code: String, blocked: Boolean): Set<String> =
+    if (blocked) (games + code).toList().takeLast(200).toSet() else games - code
+
+/** The chat a player sees: with the other side blocked, only their own lines. */
+internal fun visibleChat(chat: List<ChatLine>, seat: String, blocked: Boolean): List<ChatLine> =
+    if (blocked) chat.filter { it.seat == seat } else chat
 
 fun describeClock(state: GameState): String = when {
     state.days != null -> if (state.days == 1) "1 day a move" else "${state.days} days a move"
