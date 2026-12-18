@@ -144,6 +144,12 @@ fun GameScreen(
     var recorded by remember { mutableStateOf(false) }
     /** Undo or a hint helped in this game: the army earns half for it, as on the iPhone. */
     var helped by remember { mutableStateOf(false) }
+    /**
+     * A move a hint was showing was played, or Leo played one: a win then counts for half the
+     * rating and does not open the next rival (the iPhone's MatchController.playedHint).
+     */
+    var playedHint by remember { mutableStateOf(false) }
+    val shownHints = remember { ShownHints() }
     /** How many times a move was taken back since the screen opened: the first one gets a tip. */
     var undos by remember { mutableStateOf(0) }
     /** What this game earned the army: the Piece of the Match and any new ranks, for the scoreboard. */
@@ -268,11 +274,11 @@ fun GameScreen(
             if (!recorded && !GameRehearsal.on) {
                 recorded = true
                 val score = when (won) { true -> 1.0; false -> 0.0; null -> 0.5 }
-                Progress.record(rival, score)
+                Progress.record(rival, score, helped = playedHint)
                 // Chess DNA: Leo reads the game's moves in the background.
                 com.chessgamekiller.app.learn.Dna.recordGame(context, rival.name, playWhite, game.moves.map { it.move.uci }, score)
                 tellTheArmy(won)
-                Progress.noteGame(rival, won, game.moves.size, Judge.accuracy(verdicts))
+                Progress.noteGame(rival, won, game.moves.size, Judge.accuracy(verdicts), helped = playedHint)
             }
         }
     }
@@ -304,6 +310,8 @@ fun GameScreen(
         val before = game.position
         val ply = game.moves.size
         val played = runCatching { game.play(move) }.getOrNull() ?: return
+        // Leo's own move, or the very move a hint was showing.
+        if (!graded || shownHints.shown(before.fen, before.normalize(played.move).uci)) playedHint = true
         if (graded) judge(before, played.move, ply, game)
         sounds.playMove(played.san)
         if (played.san.endsWith("+")) com.chessgamekiller.app.show.RivalTheme.stepBack()
@@ -337,7 +345,7 @@ fun GameScreen(
         firstWin = rival.name !in Progress.beaten
         game = Game(); resigned = false; showEnd = false; leoReply = null; recorded = false; reel = null
         finale = null; finaleDone = false
-        helped = false; armyHero = null; armyNews = emptyList()
+        helped = false; playedHint = false; shownHints.clear(); armyHero = null; armyNews = emptyList()
         verdicts = emptyList(); review = null
         savedId = java.util.UUID.randomUUID().toString()
         gameNumber += 1
@@ -383,7 +391,7 @@ fun GameScreen(
         val line = ahead[0]?.takeIf { it.first == fen }?.second?.await() ?: return@LaunchedEffect
         val here = game.position
         val move = line.moves.firstOrNull()?.let { Move.fromUci(it) }?.let { here.normalize(it) }?.takeIf { here.isLegal(it) } ?: return@LaunchedEffect
-        if (here.fen == fen) hint = fen to move
+        if (here.fen == fen) { hint = fen to move; shownHints.note(fen, move.uci) }
     }
     val hinted = hint?.takeIf { it.first == position.fen && playerToMove && !thinking && !over }?.second
     var coachOpen by remember { mutableStateOf(false) }
@@ -412,6 +420,8 @@ fun GameScreen(
             Pick(move, here.san(move), line.eval)
         }
         picks = here.fen to found.distinctBy { it.move.uci }.take(2)
+        // Only the picks the coach lists count as shown (Runner-up off lists the first alone).
+        picks?.second?.take(if (Progress.runnerUp) 2 else 1)?.forEach { shownHints.note(here.fen, it.move.uci) }
     }
     // Your last move's grade, for the orb's face and the open coach.
     val lastMine = (game.moves.size - 1 downTo 0).firstOrNull { (it % 2 == 0) == playWhite }
@@ -625,7 +635,7 @@ fun GameScreen(
                         onPeek = { coachOpen = false; shownVerdict = it; peek = it },
                         onShowPicks = { picksOn = true },
                         // Points at the move on the board and leaves the move to you.
-                        onPoint = { pick -> helped = true; hint = position.fen to pick.move; coachOpen = false },
+                        onPoint = { pick -> helped = true; hint = position.fen to pick.move; shownHints.note(position.fen, pick.move.uci); coachOpen = false },
                         onPlay = { pick -> helped = true; coachOpen = false; play(pick.move, graded = false) },
                         onTalk = { talking = !talking },
                         onAnalyze = { coachOpen = false; onAnalyze(game.position.fen) },
@@ -700,9 +710,10 @@ fun GameScreen(
                             if (!coachOpen) talking = false
                         },
                         // A hold goes straight to Talk it through, as on the iPhone.
+                        // Not against the Ashen King, who allows no help: the hold only opens the coach.
                         onHold = {
                             if (Progress.hapticsOn) view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-                            coachOpen = true; talking = true
+                            coachOpen = true; talking = rival.allowsHelp
                         },
                         modifier = Modifier.padding(horizontal = 6.dp),
                     )
@@ -721,7 +732,7 @@ fun GameScreen(
             GameEndSheet(
                 rival = rival,
                 playWhite = playWhite,
-                result = GameResult.of(rival, playWhite, game.status, resigned, game.whiteWon, game.moves.lastOrNull()?.san, firstWin),
+                result = GameResult.of(rival, playWhite, game.status, resigned, game.whiteWon, game.moves.lastOrNull()?.san, firstWin, helped = playedHint),
                 verdicts = verdicts,
                 reading = reading > 0,
                 hero = armyHero,

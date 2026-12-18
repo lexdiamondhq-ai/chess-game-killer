@@ -56,7 +56,7 @@ data class GameResult(val title: String, val detail: String, val whiteWon: Boole
     val scoreline: String get() = when (whiteWon) { true -> "1 – 0"; false -> "0 – 1"; null -> "½ – ½" }
 
     companion object {
-        fun of(rival: Rival, playWhite: Boolean, status: GameStatus, resigned: Boolean, whiteWon: Boolean?, lastSan: String?, firstWin: Boolean): GameResult {
+        fun of(rival: Rival, playWhite: Boolean, status: GameStatus, resigned: Boolean, whiteWon: Boolean?, lastSan: String?, firstWin: Boolean, helped: Boolean = false): GameResult {
             val name = rival.title
             if (resigned) return GameResult("You resigned", "$name takes this one.", !playWhite)
             return when (status) {
@@ -65,7 +65,9 @@ data class GameResult(val title: String, val detail: String, val whiteWon: Boole
                     val mate = lastSan?.let { "Checkmate with $it." } ?: "Checkmate."
                     GameResult(
                         if (won) "You win" else "$name wins",
-                        if (won && firstWin) "$name falls. Your first win against him." else mate,
+                        // A hint was played: said gently, and he is not beaten yet, so no "first win".
+                        if (won && helped) "$mate ${com.chessgamekiller.app.FairPlay.HELPED_LINE}"
+                        else if (won && firstWin) "$name falls. Your first win against him." else mate,
                         whiteWon,
                     )
                 }

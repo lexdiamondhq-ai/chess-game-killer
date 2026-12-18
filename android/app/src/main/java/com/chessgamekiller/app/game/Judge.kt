@@ -103,8 +103,18 @@ object Judge {
             if (clearlyWinning(after) && byMaterial == Grade.BLUNDER) byMaterial = Grade.MISTAKE
             result = worse(result, byMaterial)
         }
+        // A move the engine scores within half a pawn of its own is never a mistake or a blunder,
+        // whatever material it gives up: that is a sacrifice the engine believes in. Walking into
+        // a forced mate still is one.
+        val walkedIntoMate = gettingMated(after) && !gettingMated(before)
+        if (!walkedIntoMate && cp(before) - cp(after) <= SOUND_MARGIN && (result == Grade.MISTAKE || result == Grade.BLUNDER)) {
+            result = Grade.INACCURACY
+        }
         return result
     }
+
+    /** How far below the engine's best, in centipawns, a move may score and never be a mistake or a blunder. */
+    const val SOUND_MARGIN = 50
 
     /** How far the side to move in [fen] is ahead in pawns once [moves] are played; null when one doesn't fit. */
     fun materialLead(fen: String, moves: List<String>): Int? {
@@ -183,4 +193,25 @@ object Judge {
 
     const val DEPTH = 12
     const val TIME_MS = 300
+}
+
+/**
+ * The moves a hint has shown in the position on the board: the lit move under your line, and
+ * Leo's picks in the open coach. Playing one of them is playing a hint, whoever's hand made the
+ * move (the iPhone's MatchController.playedHint); a hint that was showing but not followed is not.
+ */
+class ShownHints {
+    private var fen: String? = null
+    private val moves = mutableSetOf<String>()
+
+    /** [uci] was shown as a hint in the position [fen]. */
+    fun note(fen: String, uci: String) {
+        if (this.fen != fen) { this.fen = fen; moves.clear() }
+        moves += uci
+    }
+
+    /** Whether [uci], played in the position [fen], was a move a hint was showing there. */
+    fun shown(fen: String, uci: String): Boolean = this.fen == fen && uci in moves
+
+    fun clear() { fen = null; moves.clear() }
 }
