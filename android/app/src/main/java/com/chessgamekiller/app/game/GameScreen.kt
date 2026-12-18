@@ -53,6 +53,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -474,9 +475,14 @@ fun GameScreen(
         com.chessgamekiller.app.ui.RoomLight(Modifier.fillMaxWidth().height(320.dp))
         // The dock lies over the foot of the page, as on the iPhone: opening the coach moves
         // nothing above it, so the board never shifts or redraws under your finger.
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(bottom = 100.dp)) {
+        // The bars that hold words grow with the phone's font size, so no line is cut off; the
+        // room kept for the dock grows with it. At the usual size they are as they were.
+        val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+        val dockHeight = com.chessgamekiller.app.ui.Fit.barHeight(base = 80f, words = 73f, fontScale = fontScale).dp
+        val movesHeight = com.chessgamekiller.app.ui.Fit.barHeight(base = 44f, words = 18f, fontScale = fontScale).dp
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(bottom = 20.dp + dockHeight)) {
             Row(
-                Modifier.fillMaxWidth().height(54.dp).padding(horizontal = 16.dp),
+                Modifier.fillMaxWidth().heightIn(min = 54.dp).padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 BarButton(Modifier.testTag("game-back"), onClick = { rivalJob?.cancel(); onExit() }) {
@@ -576,7 +582,7 @@ fun GameScreen(
                     )
                 }
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(44.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(movesHeight),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -703,7 +709,7 @@ fun GameScreen(
                 
                     }
                 }
-                Row(Modifier.fillMaxWidth().height(80.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().height(dockHeight).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     // Your line: "Your move" in bold green, and what you have taken.
                     Column(Modifier.weight(1f).padding(start = 10.dp, end = 2.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         val green = if (Palette.dark) Color(0xFF5CCB94) else Color(0xFF1C7A4E)

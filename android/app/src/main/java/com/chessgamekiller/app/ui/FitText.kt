@@ -6,6 +6,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
@@ -48,3 +49,10 @@ fun FitText(text: String, style: TextStyle, modifier: Modifier = Modifier, maxLi
         Text(text, style = whole.shrunk(fit.first), maxLines = if (fit.second) 2 else maxLines, softWrap = wrap)
     }
 }
+
+/**
+ * The style for a label in bar chrome: it follows the phone's font size up to [most] times its
+ * design size and no further (see [Fit.capShare]), so it stays inside its coin or pill.
+ */
+@Composable
+fun TextStyle.capped(most: Float = 1.15f): TextStyle = shrunk(Fit.capShare(LocalDensity.current.fontScale, most))

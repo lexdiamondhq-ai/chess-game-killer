@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import com.chessgamekiller.app.ui.capped
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Velocity
@@ -321,7 +322,9 @@ private fun Header(modifier: Modifier = Modifier) {
                     withStyle(SpanStyle(fontStyle = FontStyle.Italic, color = Palette.gold)) { append("of") }
                     append(" Chess")
                 },
-                style = Type.title.copy(fontSize = 22.sp, fontWeight = FontWeight.Medium),
+                // Bar chrome, as on the iPhone: it follows the phone's font size a little and no
+                // further, or the title is cut off beside the three numbers.
+                style = Type.title.copy(fontSize = 22.sp, fontWeight = FontWeight.Medium).capped(),
                 maxLines = 1,
                 modifier = Modifier.weight(1f).testTag("home-title"),
             )
@@ -341,8 +344,8 @@ private fun Header(modifier: Modifier = Modifier) {
 @Composable
 private fun HeaderNumber(value: String, label: String) {
     Column(Modifier.width(52.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, style = Type.title.copy(fontSize = 17.sp, fontWeight = FontWeight.Normal, fontFeatureSettings = "tnum"), maxLines = 1)
-        Text(label.uppercase(), style = Type.small.copy(fontSize = 7.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, color = Palette.gold))
+        Text(value, style = Type.title.copy(fontSize = 17.sp, fontWeight = FontWeight.Normal, fontFeatureSettings = "tnum").capped(), maxLines = 1)
+        Text(label.uppercase(), style = Type.small.copy(fontSize = 7.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, color = Palette.gold).capped(), maxLines = 1)
     }
 }
 
@@ -569,7 +572,7 @@ private fun BottomBar(tab: TabKind, onTab: (TabKind) -> Unit, analyze: () -> Uni
                     verticalArrangement = Arrangement.Center,
                 ) {
                     TabIcon(kind, if (on) Palette.tabGold else Palette.ink.copy(alpha = 0.82f), Modifier.size(26.dp))
-                    Text(title, style = Type.small.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = if (on) Palette.ink else Palette.inkSoft), maxLines = 1)
+                    Text(title, style = Type.small.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = if (on) Palette.ink else Palette.inkSoft).capped(), maxLines = 1)
                 }
             }
         }
@@ -587,7 +590,7 @@ private fun BottomBar(tab: TabKind, onTab: (TabKind) -> Unit, analyze: () -> Uni
         ) {
             val tint = if (Palette.dark) Color(0xFFE8C27A) else Color(0xFF8A5F1E)
             ScanGlyph(tint, Modifier.size(26.dp, 25.dp))
-            Text("Analyze", style = Type.small.copy(fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold, color = tint))
+            Text("Analyze", style = Type.small.copy(fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold, color = tint).capped(), maxLines = 1)
         }
         // The gold Play coin: the Gilded knight over the word Play.
         Column(
@@ -602,7 +605,7 @@ private fun BottomBar(tab: TabKind, onTab: (TabKind) -> Unit, analyze: () -> Uni
             verticalArrangement = Arrangement.Center,
         ) {
             KnightGlyph(Modifier.size(23.dp, 28.dp))
-            Text("Play", style = Type.small.copy(fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF2A1C08)))
+            Text("Play", style = Type.small.copy(fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF2A1C08)).capped(), maxLines = 1)
         }
     }
 }
