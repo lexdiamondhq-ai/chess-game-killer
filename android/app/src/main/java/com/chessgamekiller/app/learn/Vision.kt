@@ -1,5 +1,6 @@
 package com.chessgamekiller.app.learn
 
+import com.chessgamekiller.app.readOrSetAside
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.foundation.background
@@ -273,8 +274,8 @@ object Vision {
         if (prefs != null) return
         val p = context.getSharedPreferences("vision", Context.MODE_PRIVATE)
         prefs = p
-        runCatching {
-            val o = JSONObject(p.getString("state", "{}") ?: "{}")
+        p.readOrSetAside("state", "{}") { text ->
+            val o = JSONObject(text)
             coordinatesWhite = o.optInt("coordinatesWhite")
             coordinatesBlack = o.optInt("coordinatesBlack")
             recent = o.optJSONArray("recentScans")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList()

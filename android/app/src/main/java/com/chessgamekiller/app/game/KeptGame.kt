@@ -1,5 +1,6 @@
 package com.chessgamekiller.app.game
 
+import com.chessgamekiller.app.SetAside
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
@@ -96,8 +97,15 @@ object KeptGames {
         if (prefs != null) return
         val store = context.getSharedPreferences("games-under-way", Context.MODE_PRIVATE)
         prefs = store
-        all = read(store.getString("games", null))
+        val text = store.getString("games", null)
+        all = read(text)
+        // A game this build can't read is left out; the saved text is kept aside first, so the
+        // next move's save can't drop it for good.
+        if (text != null && all.size < entries(text)) SetAside.keep(store, "games")
     }
+
+    /** How many games the saved text holds, read or not. Text that isn't a list at all counts as more than any. */
+    internal fun entries(text: String): Int = runCatching { JSONArray(text).length() }.getOrDefault(Int.MAX_VALUE)
 
     /** The saved text as games; anything unreadable is left out, never thrown. */
     internal fun read(text: String?): List<KeptGame> = runCatching {

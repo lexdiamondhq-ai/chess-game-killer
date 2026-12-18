@@ -154,8 +154,8 @@ object Progress {
     }
 
     private fun loadTrophies() {
-        runCatching {
-            val o = org.json.JSONObject(prefs.getString("trophies", "{}")!!)
+        prefs.readOrSetAside("trophies", "{}") { text ->
+            val o = org.json.JSONObject(text)
             winRun = o.optInt("run", 0)
             longestRun = o.optInt("longest", 0)
             bestAccuracy = o.optInt("accuracy", -1).takeIf { it >= 0 }

@@ -1,5 +1,7 @@
 package com.chessgamekiller.app.online
 
+import com.chessgamekiller.app.SetAside
+import com.chessgamekiller.app.readOrSetAside
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
@@ -100,10 +102,14 @@ object Online {
         blockedGames = prefs.getStringSet("blockedGames", emptySet())?.toSet() ?: emptySet()
         name = prefs.getString("name", "") ?: ""
         username = prefs.getString("username", null)
-        games = runCatching {
-            val a = JSONArray(prefs.getString("games", "[]"))
-            (0 until a.length()).map { MyGame.from(a.getJSONObject(it)) }
-        }.getOrDefault(emptyList())
+        games = prefs.readOrSetAside("games", "[]") { text -> readGames(text).also { if (it.size < JSONArray(text).length()) SetAside.keep(prefs, "games") } }
+            ?: emptyList()
+    }
+
+    /** The saved games: one that can't be read is left out and the others kept. */
+    internal fun readGames(text: String): List<MyGame> {
+        val a = JSONArray(text)
+        return (0 until a.length()).mapNotNull { i -> runCatching { MyGame.from(a.getJSONObject(i)) }.getOrNull() }
     }
 
     val askedForAlerts get() = loaded && prefs.getBoolean("askedAlerts", false)

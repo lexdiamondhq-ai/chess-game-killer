@@ -1,5 +1,7 @@
 package com.chessgamekiller.app.learn
 
+import com.chessgamekiller.app.SetAside
+import com.chessgamekiller.app.readOrSetAside
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
@@ -703,8 +705,8 @@ object Puzzles {
         if (prefs != null) return
         val p = context.getSharedPreferences("puzzles", Context.MODE_PRIVATE)
         prefs = p
-        runCatching {
-            val o = JSONObject(p.getString("state", "{}") ?: "{}")
+        p.readOrSetAside("state", "{}") { text ->
+            val o = JSONObject(text)
             rating = o.optInt("rating", 1000)
             played = o.optInt("played")
             solved = o.optInt("solved")
@@ -717,6 +719,10 @@ object Puzzles {
             reviews = PuzzleReviewQueue.from(o.optJSONObject("reviews"))
             cycleSet = CycleSet.from(o.optJSONObject("cycles"))
             setsFinished = o.optInt("setsFinished")
+            // A puzzle set or a review this build can't read is left out; the saved text is kept aside
+            // first, so the next save can't drop it for good.
+            val reviewsSaved = o.optJSONObject("reviews")?.optJSONArray("items")?.length() ?: 0
+            if ((cycleSet == null && o.optJSONObject("cycles") != null) || reviews.items.size < reviewsSaved) SetAside.keep(p, "state")
         }
     }
 
