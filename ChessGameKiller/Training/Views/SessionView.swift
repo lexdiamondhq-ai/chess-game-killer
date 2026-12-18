@@ -385,7 +385,7 @@ struct SessionSummary: View {
             .padding(.bottom, 16)
         }
         .scrollBounceBehavior(.basedOnSize)
-        .safeAreaInset(edge: .bottom) {
+        .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 10) {
                 if let next {
                     Button(action: next.action) {
@@ -397,7 +397,9 @@ struct SessionSummary: View {
                     .buttonStyle(TrainingButtonStyle(theme: theme, prominent: next == nil))
             }
             .padding(.horizontal, 20)
+            .padding(.top, 8)
             .padding(.bottom, 8)
+            .trainingFootBack(theme)
         }
         .onAppear {
             if doneLine == nil {

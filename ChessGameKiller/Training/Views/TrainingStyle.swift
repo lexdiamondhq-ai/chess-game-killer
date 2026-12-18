@@ -215,6 +215,49 @@ struct TrainingBackdrop: View {
     }
 }
 
+/// The back of a page's bottom buttons (a `safeAreaInset` bar): the page's own color, solid, with
+/// a short fade at its top edge. Without it a scrolled page keeps drawing under the buttons, and
+/// with larger text Leo's words ran straight through the quiet button, which is see-through.
+/// On the older home, whose backdrop is a picture of light, the bar is the system's material.
+private struct TrainingFootBack: ViewModifier {
+    let theme: BoardTheme
+    @AppStorage(HomeLayout.key) private var sheet = HomeLayout.defaultOn
+    @AppStorage(HomeToneMode.key) private var mode = HomeToneMode.defaultMode
+
+    private static let fade: CGFloat = 14
+
+    func body(content: Content) -> some View {
+        content
+            .frame(maxWidth: .infinity)
+            .background {
+                if let tone = HomeTone.screen(for: theme, sheet: sheet, mode: mode) {
+                    VStack(spacing: 0) {
+                        LinearGradient(colors: [tone.canvas.opacity(0), tone.canvas],
+                                       startPoint: .top, endPoint: .bottom)
+                            .frame(height: Self.fade)
+                            .allowsHitTesting(false)
+                        tone.canvas
+                    }
+                    .padding(.top, -Self.fade)
+                    .ignoresSafeArea(edges: .bottom)
+                    .accessibilityHidden(true)
+                } else {
+                    Rectangle()
+                        .fill(.regularMaterial)
+                        .ignoresSafeArea(edges: .bottom)
+                        .accessibilityHidden(true)
+                }
+            }
+    }
+}
+
+extension View {
+    /// A solid back for the buttons pinned under a scrolling page; see `TrainingFootBack`.
+    func trainingFootBack(_ theme: BoardTheme) -> some View {
+        modifier(TrainingFootBack(theme: theme))
+    }
+}
+
 /// A rounded card: the home's glass, with a fine edge in the tint when there is one. On the
 /// older home, the app's shared glass on the dark boards (see GlassPane), paper with a soft
 /// shadow on light ones, and Neon keeps its colored edge and halo.

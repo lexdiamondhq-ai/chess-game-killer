@@ -246,12 +246,13 @@ private struct ReviewCaughtUpView: View {
             .frame(maxWidth: .infinity)
         }
         .scrollBounceBehavior(.basedOnSize)
-        .safeAreaInset(edge: .bottom) {
+        .safeAreaInset(edge: .bottom, spacing: 0) {
             Button("Done", action: done)
                 .buttonStyle(TrainingButtonStyle(theme: theme))
                 .padding(.horizontal, 20)
                 .padding(.vertical, 8)
                 .frame(maxWidth: 560)
+                .trainingFootBack(theme)
         }
     }
 
