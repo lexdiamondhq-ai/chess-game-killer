@@ -38,15 +38,18 @@ enum GameSound: String, CaseIterable {
     /// One long, low war horn as a mated king lands in the torchlight, on every checkmate
     /// (`TorchFinale`, Alex 2026-12-06: "give me a new tone"). Made in code (a horn's
     /// overtones on a low D with a stone hall's echo, see /mnt/project-files/checkmate-ending/
-    /// tones-synth.py) and set to -16 LUFS like the other long cues.
+    /// tones-synth.py). Its own overtones from 600 Hz to 2.5 kHz were drawn out and mixed in
+    /// (scripts/rebalance_sounds.py, 2026-12-18), so a phone's own speaker plays it too.
     case checkmateHorn = "checkmate-horn"
     /// The chime as the app opens.
     case welcome
 
     /// Sets how the sounds sit against each other. The soft tocks of a move, capture or castle
-    /// sit well under full volume, and check's two knocks a little above them. The longer cues' files are all made the same loudness
-    /// (-16 LUFS, scripts/make_sounds.py), so these alone place them: the endings only a
-    /// little above the knocks, so the end of a game is never a jolt, and the welcome softest.
+    /// sit well under full volume, and check's two knocks a little above them. The files carry the
+    /// rest of the balance (scripts/rebalance_sounds.py, 2026-12-18): the endings' files were
+    /// brought down so that, at these volumes, each ending is heard about 6 dB over a plain
+    /// move, so the end of a game is never a jolt, and the clock move's file so that it sits
+    /// between a soft move and a capture. Change a volume here and that balance moves with it.
     var volume: Float {
         switch self {
         case .clockMove: return 0.75
