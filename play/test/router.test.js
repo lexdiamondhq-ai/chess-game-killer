@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { createGame, view } from "../src/game.js";
-import { handleRequest } from "../src/router.js";
+import { BUNDLE_ID, handleRequest } from "../src/router.js";
 
 const ORIGIN = "https://play.example";
 const TOKEN = "0123456789abcdef0123456789abcdef";
@@ -288,6 +288,39 @@ test("the app-site file for universal links needs a team ID", async () => {
   assert.equal(file.headers.get("content-type"), "application/json; charset=utf-8");
   assert.deepEqual(file.json.applinks.details[0].appIDs, ["ABCDE12345.com.chessgamekiller.app"]);
   assert.deepEqual(file.json.applinks.details[0].components[0]["/"], "/c/*");
+});
+
+test("the app-site file is the one iOS reads: served to anyone, as JSON, for invite links only", async () => {
+  const { env } = fakeEnv({ vars: { APPLE_TEAM_ID: " abcde12345 " } });
+  // Apple's servers fetch it with no headers of ours, and without following a redirect.
+  const file = await send(env, "GET", "/.well-known/apple-app-site-association");
+  assert.equal(file.status, 200);
+  assert.match(file.headers.get("content-type"), /^application\/json/);
+  assert.deepEqual(file.json, {
+    applinks: {
+      details: [{ appIDs: ["ABCDE12345.com.chessgamekiller.app"], components: [{ "/": "/c/*", comment: "Challenge links" }] }],
+    },
+  });
+  // The app ID is the team, a dot, and the bundle ID the app is built with (project.yml).
+  assert.equal(BUNDLE_ID, "com.chessgamekiller.app");
+});
+
+test("the app-site file falls back to the phone alerts' team ID, the same team", async () => {
+  // The deploy hands the worker APNS_TEAM_ID (a secret) for alerts: links then open the app with nothing more to set.
+  const alerts = fakeEnv({ vars: { APNS_TEAM_ID: "team123456" } });
+  const file = await send(alerts.env, "GET", "/.well-known/apple-app-site-association");
+  assert.equal(file.status, 200);
+  assert.deepEqual(file.json.applinks.details[0].appIDs, ["TEAM123456.com.chessgamekiller.app"]);
+  // APPLE_TEAM_ID wins when both are set; one that isn't a team ID is passed over.
+  const both = fakeEnv({ vars: { APPLE_TEAM_ID: "ABCDE12345", APNS_TEAM_ID: "TEAM123456" } });
+  assert.deepEqual((await send(both.env, "GET", "/.well-known/apple-app-site-association")).json.applinks.details[0].appIDs,
+    ["ABCDE12345.com.chessgamekiller.app"]);
+  const blank = fakeEnv({ vars: { APPLE_TEAM_ID: "", APNS_TEAM_ID: "TEAM123456" } });
+  assert.equal((await send(blank.env, "GET", "/.well-known/apple-app-site-association")).status, 200);
+  for (const bad of ["short", "ABCDE1234!", "ABCDE123456"]) {
+    const env = fakeEnv({ vars: { APPLE_TEAM_ID: bad } }).env;
+    assert.equal((await send(env, "GET", "/.well-known/apple-app-site-association")).status, 404, bad);
+  }
 });
 
 test("anything else is a plain 404", async () => {

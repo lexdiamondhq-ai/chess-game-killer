@@ -714,7 +714,7 @@ function resultWords() {
     case 'insufficient': return [title, 'Not enough pieces left to mate'];
     case 'agreement': return [title, 'By agreement'];
     case 'timeout_insufficient': return [title, `${who(g.turn)} ran out of time, with no mate possible`];
-    case 'aborted': return [title, 'It ended before both sides moved'];
+    case 'aborted': return r.detail === 'no_first_move' ? ['Game cancelled', 'No first move was made in time'] : [title, 'It ended before both sides moved'];
     default: return ['Game over', ''];
   }
 }

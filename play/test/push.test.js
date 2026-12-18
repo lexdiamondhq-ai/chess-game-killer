@@ -32,6 +32,7 @@ test("the four alerts read as Alex picked them", () => {
   assert.equal(push.challengeAlert({ from: "Maya", days: 1 }).body, "Daily game, 1 day a move. Tap to accept.");
   assert.equal(push.challengeAlert({ from: "Maya" }).body, "Game with no clock. Tap to accept.");
   assert.deepEqual(push.acceptedAlert({ name: "Maya", seat: "white" }), { title: "Maya accepted", body: "The board is set. You play white." });
+  assert.deepEqual(push.rematchAlert({ name: "Maya", seat: "black" }), { title: "Maya accepted your rematch", body: "The board is set. You play black." });
   assert.deepEqual(push.yourMoveAlert({ name: "Maya", san: "Nf3" }), { title: "Your move against Maya", body: "Maya played knight to f3." });
   assert.deepEqual(push.lastCallAlert({ name: "Sam" }), { title: "6 hours left to move", body: "Your daily game with Sam ends if you wait." });
   for (const alert of [push.challengeAlert({ from: "A" }), push.yourMoveAlert({ name: "A", san: "e4" }), push.lastCallAlert({ name: "A" })]) {

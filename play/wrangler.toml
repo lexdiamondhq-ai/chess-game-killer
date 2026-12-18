@@ -53,8 +53,10 @@ new_sqlite_classes = ["Directory"]
 # The shortest clock a game may have, in seconds. Tests lower it
 # with `wrangler dev --var MIN_CLOCK_SECONDS:1`.
 MIN_CLOCK_SECONDS = "60"
-# Set APPLE_TEAM_ID (the 10-character Apple team ID) to serve
-# /.well-known/apple-app-site-association for universal links.
+# Invite links open the iPhone app once /.well-known/apple-app-site-association is served, which
+# needs the 10-character Apple team ID (not a secret). The APNS_TEAM_ID secret the phone alerts use
+# is read for it too; without that secret, set it here (not in the dashboard: a deploy wipes that):
+# APPLE_TEAM_ID = "XXXXXXXXXX"
 # The oldest app version that may still play online ("" lets every version in). Older apps get
 # 426 "update_required" and show "Please update". MIN_VERSION_IOS / MIN_VERSION_ANDROID set one
 # platform only. The browser board is never turned away.

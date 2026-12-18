@@ -112,7 +112,15 @@ Every REST reply carries `{ "game": GameState }`, and the WebSocket sends `{ "ty
 - `rematch`: `null`, or `{ "by": "white", "code": null }` once one side asks. When the other side asks too, the server
   makes the new game and sets `code`: same players and clock, colors swapped, both already seated, and **each
   player's token from this game works for their seat in the new one**. Clients just switch to the new code.
-- `result`: `null` until over, then `{ "winner": "white" | "black" | null, "reason": REASON }`.
+  The new game says `rematchOf`: the code of the game it follows (`null` in any other game), so a player who had
+  closed the old game can still find their seat: join the new code with the old game's token. The side that asked
+  first gets a `rematch` phone alert carrying the new code.
+- `result`: `null` until over, then `{ "winner": "white" | "black" | null, "reason": REASON, "detail": null }`.
+  `detail` is `"no_first_move"` when an `aborted` game was called off because a first move never came (below).
+- `firstMoveBy`: in a game paired in the online lobby, when the side to move must have made its first move (ms):
+  60 seconds each for White's first move (from the pairing) and Black's (from White's move) in a live game, 24 hours
+  each in a daily one. Past it the game ends `aborted` with `detail: "no_first_move"`, unrated. `null` once both sides
+  have moved, and always in friends' games and rematches, which have no such wait.
 
 Reasons: `checkmate`, `resign`, `timeout`, `left` (only in games from before the leave rule was removed), `stalemate`, `repetition` (threefold),
 `fifty_moves`, `insufficient`, `agreement`, `timeout_insufficient` (draw), `aborted` (stopped before both sides moved),
@@ -190,7 +198,8 @@ and either side may `abort` it at any time (no result).
   one live seek and one daily seek. The game has `days` and no clock, and is **rated**. GameState gains `days` (`null`
   otherwise) and `deadline`: while the game is under way, when the side to move runs out of days (ms; each move starts
   the days again). Running out loses on time (a draw without mating material, as with a clock); before both sides
-  have moved it aborts instead. A daily game can't be aborted once both sides have moved.
+  have moved it aborts instead (`detail: "no_first_move"`; in a lobby game each first move has 24 hours at most, and
+  `deadline` says so). A daily game can't be aborted once both sides have moved.
 - GameState gains `online` (true for games paired here), `rated` (true for those with a clock or days) and `ratings`: `null`, or for each side
   `{ "rating", "provisional", "after", "change" }` (`after` and `change` are `null` until the game is over and counted).
 
@@ -266,11 +275,13 @@ Every call is `POST /api/friends/{part}` with a JSON body that always has `"play
 
 ## Phone alerts
 
-A player's phone gets four alerts (`src/push.js` has the words), each carrying `{ "kind", "code" }` beside `aps`
+A player's phone gets five alerts (`src/push.js` has the words), each carrying `{ "kind", "code" }` beside `aps`
 so a tap opens that game:
 
 - `challenge`: a friend sent you a game by your @username.
 - `accepted`: your friend sat down in the game you made.
+- `rematch`: both asked for a rematch; sent to the side that asked first, if they aren't looking at the old game.
+  Its `code` is the new game's (see `rematchOf`).
 - `move`: it's your move. Only when you aren't looking at the game (no open WebSocket, or away).
 - `last_call`: a daily game's move is due in 6 hours, once per move.
 

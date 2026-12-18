@@ -75,6 +75,11 @@ export function acceptedAlert({ name, seat }) {
   return { title: `${name} accepted`, body: `The board is set. You play ${seat}.` };
 }
 
+/** Both asked for a rematch: told to the one who asked first and has since gone. `seat` is theirs in the new game. */
+export function rematchAlert({ name, seat }) {
+  return { title: `${name} accepted your rematch`, body: `The board is set. You play ${seat}.` };
+}
+
 /** It's your move: `name` is who just moved, `san` their move. */
 export function yourMoveAlert({ name, san }) {
   const words = moveWords(san);

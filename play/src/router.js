@@ -484,11 +484,16 @@ function safeCode(raw) {
 
 /**
  * /.well-known/apple-app-site-association lets iOS open invite links in the
- * app (universal links). Served only once APPLE_TEAM_ID is set.
+ * app (universal links). It needs the Apple team ID, which is not a secret
+ * (it is printed in every app's signature): APPLE_TEAM_ID in wrangler.toml's
+ * [vars], or the APNS_TEAM_ID the phone alerts already use (the same team).
+ * Without either there is no file, and links open the web page.
  */
 function appSiteAssociation(env) {
-  const team = String(env.APPLE_TEAM_ID || "").trim().toUpperCase();
-  if (!/^[A-Z0-9]{10}$/.test(team)) return textResponse("Not found", 404);
+  const team = [env.APPLE_TEAM_ID, env.APNS_TEAM_ID]
+    .map((id) => String(id || "").trim().toUpperCase())
+    .find((id) => /^[A-Z0-9]{10}$/.test(id));
+  if (!team) return textResponse("Not found", 404);
   return jsonResponse(
     { applinks: { details: [{ appIDs: [`${team}.${BUNDLE_ID}`], components: [{ "/": "/c/*", comment: "Challenge links" }] }] } },
     200,

@@ -250,7 +250,14 @@ export class GameRoom extends DurableObject {
       const made = await room.createRematch(record);
       if (made && made.inUse) continue; // that code is taken: draw another
       if (!this.game) return;
+      const asked = this.game.rematch ? this.game.rematch.by : null;
       await this.#settle(rules.setRematchCode(this.game, code, Date.now()));
+      // Whoever asked first may have closed the game long ago: their phone hears the new game exists.
+      // The colors swap, and the alert carries the new game's code, so a tap opens it.
+      if (asked && this.game[asked]) {
+        const accepter = this.game[rules.other(asked)];
+        this.#alert(asked, push.rematchAlert({ name: accepter.name, seat: rules.other(asked) }), "rematch", code);
+      }
       return;
     }
     throw new Error("no free code for the rematch");
@@ -450,14 +457,14 @@ export class GameRoom extends DurableObject {
    * and aren't looking at the game right now. Sent in the background: the
    * request that caused it doesn't wait.
    */
-  #alert(seat, alert, kind) {
+  #alert(seat, alert, kind, code = this.game ? this.game.code : null) {
     const player = this.game && this.game[seat];
     const playerHash = this.game ? rules.seatPlayer(this.game, seat) : null;
     if (!player || !playerHash || !this.env.DIRECTORY) return;
     if (this.#openSockets(seat).length > 0 && player.away === null) return;
     const directory = this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName("directory"));
     directory
-      .notify({ playerHash, alert, kind, code: this.game.code })
+      .notify({ playerHash, alert, kind, code })
       .catch((error) => console.error("phone alert failed:", error && error.message));
   }
 

@@ -65,6 +65,16 @@ const DAY = 24 * 60 * 60 * 1000;
 export const WAITING_EXPIRY_MS = 7 * DAY;
 /** A game with no move for 30 days expires. */
 export const IDLE_EXPIRY_MS = 30 * DAY;
+/**
+ * A game paired in the online lobby is called off when the side to move has
+ * not made its first move in time: a minute each for White's first move and
+ * for Black's in a live game, a day each in a daily one. Friends' games (and
+ * rematches) are left alone: a friend sent a link may take a while to open it.
+ */
+export const FIRST_MOVE_LIVE_MS = 60 * 1000;
+export const FIRST_MOVE_DAILY_MS = DAY;
+/** result.detail of a game called off because a first move never came. */
+export const NO_FIRST_MOVE = "no_first_move";
 /** A finished game is deleted 30 days after it ended. */
 export const KEEP_FINISHED_MS = 30 * DAY;
 
@@ -241,6 +251,8 @@ export function createPairedGame({ code, white, black, clock, days = null, look 
   game.joinedAt = now;
   game.lastMoveAt = now;
   game.online = true;
+  // Two strangers: a first move that never comes calls the game off (firstMoveDeadline).
+  game.firstMoveWait = true;
   // Games with no clock and no days per move are just for fun: not rated.
   if (clock || game.days) {
     game.rated = {
@@ -300,6 +312,8 @@ export function rematchRecord(game, code, now) {
   next.creator = other(game.creator);
   next.joinedAt = now;
   next.lastMoveAt = now;
+  // So a player who had closed the old game can find the new one from its code (the app joins with the old token).
+  next.rematchOf = game.code;
   if (game.online) next.online = true;
   if (game.rated) {
     // A rematch of a rated game is rated too, from each player's newest rating.
@@ -365,7 +379,7 @@ export function tick(game, now) {
 function catchUp(game, now, out) {
   const event = nextEvent(game);
   if (event && event.at <= now) {
-    finish(game, event.winner, event.reason, event.at);
+    finish(game, event.winner, event.reason, event.at, event.detail);
     touch(game, out, now);
   }
 }
@@ -397,10 +411,13 @@ function nextEvent(game) {
     // moved that just calls the game off, like an abort.
     const loser = turnOf(game);
     const winner = other(loser);
-    if (game.moves.length < 2) events.push({ at: deadline, winner: null, reason: "aborted" });
+    if (game.moves.length < 2) events.push({ at: deadline, winner: null, reason: "aborted", detail: NO_FIRST_MOVE });
     else if (hasMatingMaterial(game.fen, winner)) events.push({ at: deadline, winner, reason: "timeout" });
     else events.push({ at: deadline, winner: null, reason: "timeout_insufficient" });
   }
+  const firstMove = firstMoveDeadline(game);
+  // A lobby game whose first move never came: called off, like an abort, and it counts for nothing.
+  if (firstMove !== null) events.push({ at: firstMove, winner: null, reason: "aborted", detail: NO_FIRST_MOVE });
   events.push({ at: (game.lastMoveAt ?? game.createdAt) + IDLE_EXPIRY_MS, winner: null, reason: "expired" });
   // The earliest wins; on a tie the first listed (a flag beats expiry).
   return events.reduce((first, event) => (event.at < first.at ? event : first));
@@ -412,7 +429,20 @@ function nextEvent(game) {
  */
 export function moveDeadline(game) {
   if (!game.days || game.result || statusOf(game) !== "active") return null;
-  return (game.lastMoveAt ?? game.joinedAt ?? game.createdAt) + game.days * DAY;
+  // A lobby game's two first moves each have a day at most (firstMoveDeadline).
+  const first = firstMoveDeadline(game);
+  const due = (game.lastMoveAt ?? game.joinedAt ?? game.createdAt) + game.days * DAY;
+  return first === null ? due : Math.min(first, due);
+}
+
+/**
+ * In a game paired in the lobby, when the side to move must have made its
+ * first move (ms): White's counts from the pairing, Black's from White's
+ * move. Null once both sides have moved, and in every other game.
+ */
+export function firstMoveDeadline(game) {
+  if (!game.firstMoveWait || game.result || statusOf(game) !== "active" || game.moves.length >= 2) return null;
+  return (game.lastMoveAt ?? game.joinedAt ?? game.createdAt) + (game.days ? FIRST_MOVE_DAILY_MS : FIRST_MOVE_LIVE_MS);
 }
 
 /**
@@ -430,7 +460,7 @@ export function shouldDelete(game, now, keepMs = KEEP_FINISHED_MS) {
 }
 
 /** Ends the game at time `at`: stops the clock (charging the running side up to `at`) and sets the result. */
-function finish(game, winner, reason, at) {
+function finish(game, winner, reason, at, detail = null) {
   if (game.running) {
     const used = Math.max(0, at - game.since);
     game.remaining[game.running] = Math.max(0, game.remaining[game.running] - used);
@@ -439,6 +469,8 @@ function finish(game, winner, reason, at) {
   game.since = null;
   game.drawOffer = null;
   game.result = { winner, reason };
+  // Why, when the reason alone doesn't say (older apps read only the reason).
+  if (detail) game.result.detail = detail;
   game.endedAt = at;
 }
 
@@ -872,6 +904,7 @@ export function view(game, now, connected = {}, { chat = true } = {}) {
     clock: game.clock ? { initial: game.clock.initial, increment: game.clock.increment } : null,
     days: game.days ?? null,
     deadline: moveDeadline(game),
+    firstMoveBy: firstMoveDeadline(game),
     creator: game.creator,
     look: game.look ?? null,
     white: seatView(game, "white", connected.white),
@@ -887,7 +920,8 @@ export function view(game, now, connected = {}, { chat = true } = {}) {
     // Chat is for the two players only: anyone reading by the code alone gets none.
     chat: chat ? (game.chat ?? []).map((line) => ({ seat: line.seat, text: line.text, at: line.at })) : [],
     rematch: game.rematch ? { by: game.rematch.by, code: game.rematch.code } : null,
-    result: game.result ? { winner: game.result.winner, reason: game.result.reason } : null,
+    rematchOf: game.rematchOf ?? null,
+    result: game.result ? { winner: game.result.winner, reason: game.result.reason, detail: game.result.detail ?? null } : null,
     online: isOnline(game),
     rated: Boolean(game.rated),
     ratings: game.rated ? { white: ratingView(game.rated, "white"), black: ratingView(game.rated, "black") } : null,
