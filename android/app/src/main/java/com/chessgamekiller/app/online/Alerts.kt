@@ -106,6 +106,8 @@ class AlertService : FirebaseMessagingService() {
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
+        // An alert while the app is open: Home and the hub show the news at once, as on the iPhone.
+        if (Online.loaded) Online.refresh()
         val n = message.notification ?: return
         Alerts.show(applicationContext, n.title ?: "Beauty of Chess", n.body ?: "", message.data["code"], message.data["kind"])
     }

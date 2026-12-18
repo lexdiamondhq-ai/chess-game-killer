@@ -155,12 +155,7 @@ fun FriendGameScreen(
         pending = null
         Online.update(next)
         // Both asked for a rematch: the server made the new game, and this seat's token works there.
-        next.rematchCode?.let { newCode ->
-            if (Online.ticket(newCode) == null) {
-                Online.remember(Ticket(newCode, them, ticket.token, null))
-                onOpen(newCode)
-            }
-        }
+        Online.takeRematch(next)?.let(onOpen)
     }
 
     suspend fun reload() {
@@ -443,11 +438,13 @@ fun FriendGameScreen(
                 }
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val asked = s.rematchBy
+                    // A rematch already made (while this phone was elsewhere) is opened, not asked for again.
+                    val made = s.rematchCode?.takeIf { Online.ticket(it) != null }
                     GoldButton(
-                        when (asked) { null -> "Rematch"; seat -> "Waiting for them…"; else -> "Accept the rematch" },
-                        enabled = asked != seat && s.reason != "cancelled",
+                        when { made != null -> "Open the rematch"; asked == null -> "Rematch"; asked == seat -> "Waiting for them…"; else -> "Accept the rematch" },
+                        enabled = made != null || (asked != seat && s.reason != "cancelled"),
                         modifier = Modifier.fillMaxWidth().testTag("friend-rematch"),
-                    ) { act("rematch") }
+                    ) { if (made != null) onOpen(made) else act("rematch") }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         QuietButton("Look it over", modifier = Modifier.weight(1f).testTag("friend-analyze")) { onAnalyze(s.fen) }
                         QuietButton(if (unread > 0) "Chat ($unread)" else "Chat", enabled = s.reason != "cancelled" && !blocked, modifier = Modifier.weight(1f).testTag("friend-chat")) {

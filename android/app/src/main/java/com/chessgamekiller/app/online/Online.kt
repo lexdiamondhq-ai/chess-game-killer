@@ -9,6 +9,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.SecureRandom
@@ -24,17 +25,38 @@ data class MyGame(
     val result: String?,
     val clock: String,
     val updatedAt: Long,
+    /** The game is over and someone asked for a rematch that is not made yet: Home keeps an eye on it. */
+    val rematchAsked: Boolean = false,
 ) {
     fun json(): JSONObject = JSONObject().put("code", code).put("seat", seat).put("token", token)
         .put("opponent", opponent ?: JSONObject.NULL).put("status", status).put("yourTurn", yourTurn)
         .put("result", result ?: JSONObject.NULL).put("clock", clock).put("updatedAt", updatedAt)
+        .put("rematchAsked", rematchAsked)
+
+    /** A live game with a running clock: nothing may pull you out of it. */
+    val timed: Boolean get() = status == "active" && "+" in clock
 
     companion object {
         fun from(o: JSONObject) = MyGame(
             o.getString("code"), o.getString("seat"), o.getString("token"), o.optStringOrNull("opponent"),
             o.optString("status", "waiting"), o.optBoolean("yourTurn"), o.optStringOrNull("result"),
-            o.optString("clock", ""), o.optLong("updatedAt"),
+            o.optString("clock", ""), o.optLong("updatedAt"), o.optBoolean("rematchAsked"),
         )
+    }
+}
+
+/**
+ * A daily seek left waiting in Play online's lobby (the iPhone's PendingDailySeek): kept on the
+ * phone, so the game it finds reaches you even after the page or the app was closed.
+ */
+data class DailySeek(val id: String, val token: String, val days: Int, val at: Long) {
+    fun json(): JSONObject = JSONObject().put("id", id).put("token", token).put("days", days).put("at", at)
+
+    companion object {
+        fun from(o: JSONObject): DailySeek? {
+            val id = o.optString("id"); val token = o.optString("token"); val days = o.optInt("days")
+            return if (id.isBlank() || token.isBlank() || days <= 0) null else DailySeek(id, token, days, o.optLong("at"))
+        }
     }
 }
 
@@ -44,6 +66,9 @@ data class MyGame(
  */
 object Online {
     private lateinit var prefs: SharedPreferences
+    /** For keeping a game that ended while you were away in Your games. */
+    private var app: Context? = null
+    private val syncing = kotlinx.coroutines.sync.Mutex()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     /** 32 hex characters, made once. The server keeps only its hash; it is never shown. */
@@ -59,12 +84,17 @@ object Online {
         private set
     var people by mutableStateOf<List<Person>>(emptyList())
         private set
+    /** The daily seek waiting in the lobby, if one is. */
+    var dailySeek by mutableStateOf<DailySeek?>(null)
+        private set
 
     val loaded get() = ::prefs.isInitialized
 
     fun load(context: Context) {
         if (loaded) return
+        app = context.applicationContext
         prefs = context.getSharedPreferences("online", Context.MODE_PRIVATE)
+        dailySeek = runCatching { prefs.getString("dailySeek", null)?.let { DailySeek.from(JSONObject(it)) } }.getOrNull()
         player = prefs.getString("player", null)?.takeIf { it.length == 32 && it.all { c -> c in "0123456789abcdef" } }
             ?: newPlayerKey().also { prefs.edit().putString("player", it).apply() }
         blockedGames = prefs.getStringSet("blockedGames", emptySet())?.toSet() ?: emptySet()
@@ -141,9 +171,18 @@ object Online {
             result = state?.let { resultWords(it, ticket.seat) } ?: old?.result,
             clock = state?.let { describeClock(it) } ?: old?.clock ?: "",
             updatedAt = System.currentTimeMillis(),
+            rematchAsked = state?.let { it.over && it.rematchBy != null && it.rematchCode == null } ?: old?.rematchAsked ?: false,
         )
+        // A look that found nothing new leaves the game where it is, with its time: the list and
+        // Home's shelf no longer change places at every refresh. News moves it to the front.
+        if (old != null && entry.copy(updatedAt = old.updatedAt) == old) return
         games = (listOf(entry) + games.filter { it.code != ticket.code }).take(30)
         save()
+        // A game that ended while you were away is kept in Your games all the same (the iPhone
+        // keeps every game its list refresh finds finished).
+        if (state != null && state.over && old?.status != "over") {
+            app?.let { context -> runCatching { com.chessgamekiller.app.games.PeopleGames.keep(context, state, ticket.seat) } }
+        }
     }
 
     /** Keeps a game's line in the list up to date after a state arrives. */
@@ -162,11 +201,103 @@ object Online {
 
     /** Checks every unfinished game, so the list says whose move it is. */
     fun refresh() {
-        scope.launch {
+        scope.launch { sync() }
+    }
+
+    /**
+     * One look at the server: the daily seek's game if it found one, every unfinished game, and
+     * a rematch that was made while this phone was elsewhere. One at a time.
+     */
+    suspend fun sync() {
+        syncing.withLock {
+            checkDailySeek()
             for (g in games.filter { it.status != "over" }) {
                 runCatching { PlayServer.game(g.code) }.onSuccess { update(it) }
                     .onFailure { if ((it as? PlayError)?.status == 404) forget(g.code) }
             }
+            findRematches()
+        }
+    }
+
+    // MARK: Play online by the day
+
+    fun keepSeek(id: String, token: String, days: Int) {
+        dailySeek = DailySeek(id, token, days, System.currentTimeMillis())
+        if (loaded) prefs.edit().putString("dailySeek", dailySeek!!.json().toString()).apply()
+    }
+
+    fun dropSeek() {
+        dailySeek = null
+        if (loaded) prefs.edit().remove("dailySeek").apply()
+    }
+
+    /**
+     * Asks the lobby about the daily seek. When someone took it, the game is kept (with whose
+     * move it is) and returned; a seek the lobby no longer holds is let go.
+     */
+    suspend fun checkDailySeek(): Ticket? {
+        val seek = dailySeek ?: return null
+        val reply = runCatching { PlayServer.checkSeek(seek.id, seek.token) }
+            .onFailure { if ((it as? PlayError)?.status == 404 && dailySeek?.id == seek.id) dropSeek() }
+            .getOrNull() ?: return null
+        val match = reply.match ?: return null
+        if (dailySeek?.id == seek.id) dropSeek()
+        return keepMatch(match)
+    }
+
+    /** A game the lobby made: kept, and read once so the list says who it is against and whose move. */
+    suspend fun keepMatch(match: Ticket): Ticket {
+        remember(match)
+        if (match.game == null) runCatching { PlayServer.game(match.code) }.onSuccess { update(it) }
+        return match
+    }
+
+    /** Takes a live seek down as its page closes; a game made just before is kept all the same. */
+    fun cancelLiveSeek(id: String, token: String) {
+        scope.launch { runCatching { PlayServer.cancelSeek(id, token) }.getOrNull()?.match?.let { keepMatch(it) } }
+    }
+
+    // MARK: Rematches made while you were elsewhere
+
+    /**
+     * Both asked for a rematch: the server made the new game, and this seat's token works there
+     * with the other colour. Returns the new game's code when it is new to this phone.
+     */
+    fun takeRematch(state: GameState): String? {
+        val newCode = state.rematchCode?.takeIf { it.isNotBlank() } ?: return null
+        val mine = games.firstOrNull { it.code == state.code } ?: return null
+        if (games.any { it.code == newCode }) return null
+        remember(Ticket(newCode, other(mine.seat), mine.token, null))
+        return newCode
+    }
+
+    /**
+     * Finished games where a rematch may be waiting: one was asked for within the week, or the
+     * game ended within the hour (the other side may have asked since).
+     */
+    internal fun rematchWatch(now: Long = System.currentTimeMillis()): List<MyGame> =
+        games.filter {
+            it.status == "over" && (now - it.updatedAt < 60 * 60_000L || (it.rematchAsked && now - it.updatedAt < 7 * 86_400_000L))
+        }.take(6)
+
+    private suspend fun findRematches() {
+        for (g in rematchWatch()) {
+            val state = runCatching { PlayServer.game(g.code) }.getOrNull() ?: continue
+            update(state)
+            val made = takeRematch(state) ?: continue
+            runCatching { PlayServer.game(made) }.onSuccess { update(it) }
+        }
+    }
+
+    /**
+     * An alert or a link names a game this phone holds no seat for yet: before sitting down as a
+     * stranger, see whether it is the daily seek's game or a rematch of a game played here.
+     */
+    suspend fun findSeat(code: String) {
+        if (ticket(code) != null) return
+        syncing.withLock {
+            checkDailySeek()
+            if (ticket(code) == null) findRematches()
         }
     }
 
