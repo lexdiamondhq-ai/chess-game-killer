@@ -48,6 +48,21 @@ final class CastleRoomTests: XCTestCase {
         }
     }
 
+    /// The Immortal Game's notes name what really happens: at 11.Rg1 the rook steps away and the
+    /// bishop on b5 is left to be taken; Black takes one rook at 18...Bxg1 and the second at
+    /// 19...Qxa1+.
+    func testTheImmortalGameNotesNameTheRightPieces() throws {
+        let game = try XCTUnwrap(GrandmasterContent.shared.games.first { $0.id == "immortal" })
+        let story = try XCTUnwrap(FamousGameStory.stories["immortal"])
+        XCTAssertEqual(game.moves[20], "h1g1")
+        XCTAssertEqual(game.moves[21], "c6b5")
+        XCTAssertEqual(story.moments[20]?.contains("bishop"), true)
+        XCTAssertEqual(game.moves[35], "c5g1")
+        XCTAssertEqual(story.moments[35]?.contains("second"), false)
+        XCTAssertEqual(game.moves[37], "b2a1")
+        XCTAssertEqual(story.moments[37]?.contains("second rook"), true)
+    }
+
     /// The player plays the whole game by itself, and a step back lands on the move before.
     func testThePlayerStepsThroughTheGame() {
         let game = GrandmasterContent.shared.games.first { $0.id == "opera" }!

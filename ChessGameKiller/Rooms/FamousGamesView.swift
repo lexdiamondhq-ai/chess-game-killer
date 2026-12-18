@@ -18,8 +18,9 @@ enum FamousGameStory {
                       32: "Mate with the last two pieces. Seventeen moves, and still the most loved game ever."]),
         "immortal": Story(
             opening: "London, 1851. A friendly game between Anderssen and Kieseritzky, soon called the Immortal Game.",
-            moments: [20: "Anderssen leaves his rook to be taken. He wants time, not material.",
-                      35: "Black takes the second rook too.",
+            moments: [20: "Anderssen leaves his bishop to be taken. He wants time, not material.",
+                      35: "Black takes a rook. Anderssen does not even look at it.",
+                      37: "And the second rook, with check.",
                       42: "And now the queen is given away.",
                       44: "Three small pieces mate the king. White gave up almost everything to win."]),
         "evergreen": Story(
