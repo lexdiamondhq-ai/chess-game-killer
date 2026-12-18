@@ -99,8 +99,13 @@ final class MatchController {
         var allowsHelp: Bool { self != .grandmaster }
 
         /// How far ahead (in centipawns, from his own side) this rival may be and still take a
-        /// draw. The Ashen King only takes one when he is worse.
-        var drawAcceptMargin: Int { self == .grandmaster ? -1 : MatchController.drawAcceptMargin }
+        /// draw. The Ashen King only takes one when the engine says he is not better at all.
+        var drawAcceptMargin: Int { self == .grandmaster ? 0 : MatchController.drawAcceptMargin }
+
+        /// The first move (counted as on a scoresheet) at which this rival will hear a draw
+        /// offer at all. The Ashen King refuses every offer before move 30: he gives no easy
+        /// draws. Nil: any time.
+        var earliestDrawMove: Int? { self == .grandmaster ? 30 : nil }
     }
 
     struct Setup: Equatable {
@@ -255,6 +260,13 @@ final class MatchController {
     /// Hints were on the board at some point this game. Like Undo, that is help, though the
     /// army doesn't count it (`wasAssisted`): the "no help" mark does (`hadHelp`).
     private(set) var sawHints = false
+    /// The person played a move the coach was showing at that moment, or had the coach play
+    /// one. A win with such a move in it moves the rating half as far and doesn't open the
+    /// next rival (`SavedGame.helped`). A hint that was showing but not followed isn't this.
+    private(set) var playedHint = false
+    /// The game began from a set-up position ("Play from here"): it is practice, and counts
+    /// for no rating and no rival beaten (`SavedGame.setUp`).
+    var isFromSetUp: Bool { startPosition.fen != Position.standard.fen }
 
     /// The game had help of any kind: a move taken back, a move from the coach, the engine's
     /// lines looked at, or hints on the board.
@@ -466,6 +478,7 @@ final class MatchController {
         rivalAsksToYield = false
         yieldRefused = false
         sawHints = false
+        playedHint = false
         drawDeclinedAtPly = nil
         gradeLog = [:]
         reelLog = [:]
@@ -746,12 +759,24 @@ final class MatchController {
         return game.plyCount - declined >= Self.pliesBetweenDrawOffers || game.plyCount < declined
     }
 
+    /// The move the game is on, as a scoresheet counts it: 1 until Black has answered.
+    var moveNumber: Int { game.plyCount / 2 + 1 }
+
+    /// Whether the rival will hear a draw offer yet. The Ashen King hears none before move 30.
+    static func rivalHearsDraw(level: Level, moveNumber: Int) -> Bool {
+        guard let earliest = level.earliestDrawMove else { return true }
+        return moveNumber >= earliest
+    }
+
     /// The person offers a draw. The rival takes it unless it judges itself more than half a
-    /// pawn better; otherwise it says no and plays on. Returns whether the draw was agreed.
+    /// pawn better; otherwise it says no and plays on. The Ashen King refuses every offer
+    /// before move 30, and after that takes one only when he is not better at all.
+    /// Returns whether the draw was agreed.
     @discardableResult
     func offerDraw() -> Bool {
         guard canOfferDraw else { return false }
-        if Self.rivalTakesDraw(evaluation: evaluations[game.fen] ?? evaluation, rival: setup.playerColor.opposite,
+        if Self.rivalHearsDraw(level: setup.level, moveNumber: moveNumber),
+           Self.rivalTakesDraw(evaluation: evaluations[game.fen] ?? evaluation, rival: setup.playerColor.opposite,
                                margin: setup.level.drawAcceptMargin) {
             end(.agreedDraw)
             return true
@@ -915,7 +940,7 @@ final class MatchController {
             playerColor: setup.playerColor,
             winner: winner, isOver: isOver, accuracy: accuracy,
             positions: game.positionFENs, moves: game.moves, moments: savedMoments,
-            clock: setup.timeControl
+            clock: setup.timeControl, helped: playedHint, setUp: isFromSetUp
         )
     }
 
@@ -942,7 +967,7 @@ final class MatchController {
             start: startPosition.fen, moves: game.playedUCIs, assisted: wasAssisted,
             whiteSeconds: clock.map { Self.seconds($0.remaining(for: .white)) },
             blackSeconds: clock.map { Self.seconds($0.remaining(for: .black)) },
-            moments: savedMoments, hinted: sawHints
+            moments: savedMoments, hinted: sawHints, playedHint: playedHint
         )
     }
 
@@ -989,6 +1014,7 @@ final class MatchController {
         startedAt = kept.startedAt
         wasAssisted = kept.assisted
         sawHints = kept.hinted ?? false
+        playedHint = kept.playedHint ?? false
         if let white = kept.whiteSeconds, let black = kept.blackSeconds,
            white.isFinite, black.isFinite {
             clock?.restore(white: .seconds(white), black: .seconds(black))
@@ -1116,6 +1142,8 @@ final class MatchController {
             rivalWay = nil
             if rivalAsksToYield { refuseYield() }
             clearVerdictLine()
+            // The coach's move, or the very move a hint on the board was showing.
+            if byCoach || hints.contains(where: { $0.uci == played.uci }) { playedHint = true }
             if !byCoach {
                 pendingReviews.append(PersonMove(
                     move: played, fenAfter: game.fen,

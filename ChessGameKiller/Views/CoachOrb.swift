@@ -1080,7 +1080,8 @@ private struct CoachPanel: View {
                     showBestMoves.toggle()
                 }
             }
-            if gameCoach != nil {
+            // No Think against the Ashen King either: he allows no help of any kind.
+            if gameCoach != nil, match.setup.level.allowsHelp {
                 ThinkActionButton(match: match, theme: theme)
             }
             if let analyze, match.setup.level.allowsHelp {

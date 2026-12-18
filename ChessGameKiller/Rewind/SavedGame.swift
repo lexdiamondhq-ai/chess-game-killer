@@ -91,6 +91,24 @@ struct SavedGame: Codable, Equatable, Identifiable {
     /// Set once Leo has graded the player's moves in a game played here against a person.
     /// Those games are kept the moment they end and graded quietly afterwards (`QuietGrader`).
     var graded: Bool? = nil
+    /// The player played a move the coach was showing, or had the coach play one, in a game
+    /// against a rival. A win like that moves the rating half as far and doesn't count as
+    /// beating him (`countsAsBeatingRival`). Nil in games saved before it was kept, and
+    /// when there was no such move.
+    var helped: Bool? = nil
+    /// The game began from a position set up in Analyze ("Play from here"), not from the
+    /// start. It is practice: no rating, no place on the ladder, no rival beaten. Nil otherwise.
+    var setUp: Bool? = nil
+
+    /// A practice game: it began from a set-up position, so it counts for nothing.
+    var isPractice: Bool { setUp == true }
+    /// A win over a rival that counts as beating him: it opens the next rival, his board and
+    /// his coin. Not a win with the coach's moves, and not one from a set-up position.
+    var countsAsBeatingRival: Bool {
+        result == .win && level != nil && helped != true && !isPractice
+    }
+    /// A win that moves the rating half as far: the coach's moves were played in it.
+    var isHelpedWin: Bool { result == .win && helped == true }
 
     /// A game the player played on Lichess or Chess.com and brought in.
     var isImported: Bool { source != nil }
@@ -236,7 +254,7 @@ extension SavedGame {
     static func make(
         id: UUID, date: Date, opponent: String, level: Int?, playerColor: Piece.Color,
         winner: Piece.Color?, isOver: Bool, accuracy: Int?, positions: [String], moves: [String],
-        moments: [SavedMoment], clock: TimeControl? = nil
+        moments: [SavedMoment], clock: TimeControl? = nil, helped: Bool = false, setUp: Bool = false
     ) -> SavedGame {
         let result: Result
         if !isOver {
@@ -249,7 +267,7 @@ extension SavedGame {
         return SavedGame(
             id: id, date: date, opponent: opponent, level: level, playerIsWhite: playerColor == .white,
             result: result, accuracy: accuracy, positions: positions, moves: moves, moments: moments,
-            clock: clock?.rawValue
+            clock: clock?.rawValue, helped: helped ? true : nil, setUp: setUp ? true : nil
         )
     }
 }

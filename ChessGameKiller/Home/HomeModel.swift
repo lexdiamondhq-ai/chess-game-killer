@@ -160,14 +160,19 @@ struct HomeLadder: Equatable {
     init(games: [SavedGame], start: Double = HomeLadder.savedStart()) {
         var rungs = MatchController.Level.allCases.map { Rung(level: $0) }
         var counted: [(rating: Int, score: Double)] = []
+        // Wins with the coach's moves in them, by their place in `counted`: half the gain.
+        var halved: Set<Int> = []
         // Oldest first, since each game moves the rating from where the one before left it.
         for game in games.sorted(by: { $0.date < $1.date }) {
             guard let raw = game.level, let level = MatchController.Level(rawValue: raw),
                   // Games against the retired Your Grudge (removed 2026-11-11) don't count.
-                  game.opponent != "Your Grudge" else { continue }
+                  game.opponent != "Your Grudge",
+                  // A game from a set-up position ("Play from here") is practice.
+                  !game.isPractice else { continue }
             switch game.result {
             case .win:
                 rungs[level.place].wins += 1
+                if game.isHelpedWin { halved.insert(counted.count) }
                 counted.append((level.rating, 1))
             case .loss:
                 rungs[level.place].losses += 1
@@ -184,7 +189,7 @@ struct HomeLadder: Equatable {
         let climbed = rungs.contains { $0.level != .novice && $0.wins > 0 }
         nextToBeat = rungs.first { $0.standing != .ahead && !($0.level == .novice && climbed) }?.level
         gamesCounted = counted.count
-        yourRating = Self.elo(counted, from: start)
+        yourRating = Self.elo(counted, from: start, halved: halved)
     }
 
     /// Where the count starts with nothing else to go on: about a casual weekend player.
@@ -204,13 +209,17 @@ struct HomeLadder: Equatable {
     /// the more surprising the result (beating a stronger rival, losing to a weaker one).
     /// The first 20 games move it faster (K 40, then 20), as FIDE does while a rating settles.
     /// Losing to a far stronger rival costs little but can never raise it.
-    static func elo(_ results: [(rating: Int, score: Double)], from start: Double = startingRating) -> Int? {
+    /// `halved` are the places in `results` of wins that had the coach's moves in them: each
+    /// raises the rating half as far.
+    static func elo(_ results: [(rating: Int, score: Double)], from start: Double = startingRating,
+                    halved: Set<Int> = []) -> Int? {
         guard results.count >= minimumGamesForRating else { return nil }
         var rating = start
         for (index, result) in results.enumerated() {
             let expected = 1 / (1 + pow(10, (Double(result.rating) - rating) / 400))
             let k: Double = index < 20 ? 40 : 20
-            rating += k * (result.score - expected)
+            let change = k * (result.score - expected)
+            rating += halved.contains(index) ? change / 2 : change
         }
         return min(max(Int(rating.rounded()), 400), 3000)
     }

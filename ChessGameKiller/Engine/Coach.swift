@@ -77,6 +77,11 @@ struct MoveReview: Equatable, Identifiable {
     ///   a pawn an inaccuracy. It only counts when the engine also scores the move worse,
     ///   so a sound sacrifice isn't punished. A move that leaves the mover clearly winning
     ///   is at worst a mistake by this reading: it gave a lot back without throwing the game.
+    ///
+    /// And one reading that is kinder: a move the engine scores within half a pawn of its own
+    /// (`soundMargin`) is never a mistake or a blunder, whatever material it gives up. That is
+    /// a sacrifice the engine itself believes in, and two good moves can differ by a fifth of
+    /// a pawn from the search's noise alone. Walking into a forced mate is still a blunder.
     static func grade(before: Evaluation, after: Evaluation, playedBest: Bool, materialLoss: Int? = nil) -> Grade {
         if playedBest { return .best }
         var result = grade(chanceLoss: before.winningChances - after.winningChances)
@@ -94,8 +99,17 @@ struct MoveReview: Equatable, Identifiable {
             if after.isClearlyWinning, byMaterial == .blunder { byMaterial = .mistake }
             result = worse(result, byMaterial)
         }
+        let walkedIntoMate = after.isGettingMated && !before.isGettingMated
+        if !walkedIntoMate, before.centipawnsForGrading - after.centipawnsForGrading <= soundMargin,
+           result == .mistake || result == .blunder {
+            result = .inaccuracy
+        }
         return result
     }
+
+    /// How far below the engine's best move, in centipawns, a move may score and still never
+    /// be called a mistake or a blunder: half a pawn.
+    static let soundMargin = 50
 
     private static func grade(chanceLoss loss: Double) -> Grade {
         switch loss {
