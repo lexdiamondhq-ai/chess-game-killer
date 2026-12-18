@@ -23,6 +23,9 @@ struct ChallengeGameView: View {
     @State private var chatting = false
     /// "Try again" on a game that would not open is fetching it now.
     @State private var retrying = false
+    /// How far VoiceOver has been told the game: the moves on the board, and its ending.
+    @State private var spokenPly = 0
+    @State private var spokenOver = false
 
     enum Confirmation: Identifiable {
         case resign, abort, leave, cancelChallenge, reportName, reportCheating, reportChat, block
@@ -92,6 +95,37 @@ struct ChallengeGameView: View {
         .background {
             FriendMarble(theme: theme)
         }
+        .onChange(of: game.match.game.plyCount) { _, _ in announceToVoiceOver() }
+        .onChange(of: game.phase) { _, _ in announceToVoiceOver() }
+    }
+
+    /// VoiceOver hears the other player's move as it lands, and how the game ended: "Maria played
+    /// knight to f3", "Maria resigned. You win". Against a rival the plate says the same
+    /// (`ExecutivePlate`); a friend game has no plate, so the screen says it. A move and an
+    /// ending that arrive together are one announcement, so neither cuts the other off.
+    private func announceToVoiceOver() {
+        let model = game.match.game
+        let ply = model.plyCount
+        var move: String?
+        if ply > spokenPly, game.phase != .loading, game.phase != .waiting,
+           let played = model.lastPlayed, played.color == game.opponentSeat.color,
+           let squares = Notation.squares(of: played.uci) {
+            let mover: Piece.Kind? = played.uci.count == 5 ? .pawn : model.piece(at: squares.to)?.kind
+            let taken: Piece.Kind? = played.isCapture ? model.captureEvents.last?.piece.kind : nil
+            move = OpponentMoveWords.move(by: game.opponentName, san: played.san, mover: mover, taken: taken)
+        }
+        spokenPly = ply
+        var result: String?
+        if game.phase == .over {
+            if !spokenOver { result = game.resultHeadline }
+            spokenOver = true
+        } else {
+            // A rematch on the same screen starts a new game to tell.
+            spokenOver = false
+        }
+        guard UIAccessibility.isVoiceOverRunning,
+              let words = OpponentMoveWords.announcement(move: move, result: result) else { return }
+        AccessibilityNotification.Announcement(words).post()
     }
 
     /// A warning buzz with a notice that matters, such as a screenshot.

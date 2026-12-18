@@ -218,54 +218,61 @@ struct GuessTheMoveView: View {
             let side = max(200, min(geo.size.width - TrainingBoardView.sideRoom, geo.size.height * 0.58))
             VStack(spacing: 12) {
                 RoomHeader(title: game.title, subtitle: game.playedAt) { dismiss() }
-                if let runner {
-                    HStack {
-                        Label(runner.guesses == 0 ? "—" : "\(runner.points) / \(runner.maxPoints)", systemImage: "star.fill")
-                        Spacer()
-                        Text(runner.guesses == 0 ? "—" : "\(runner.percent)%")
-                        Spacer()
-                        Text(runner.movesLeft == 1 ? "1 move left" : "\(runner.movesLeft) moves left")
-                            .foregroundStyle(.secondary)
-                    }
-                    .font(.app(.subheadline, weight: .semibold).monospacedDigit())
-                    .padding(.horizontal, 20)
-                    TrainerBoard(game: runner.board, theme: theme, side: side, flipped: runner.hero == .black,
-                                 arrows: runner.arrows,
-                                 onTap: runner.phase == .guessing ? { (square: Square) in runner.tap(square) } : nil,
-                                 onPromote: { kind in runner.promote(to: kind) })
-                    RoomMessage(text: runner.message, tone: runner.tone, theme: theme)
-                        .padding(.horizontal, 16)
-                    if runner.phase == .finished {
-                        VStack(spacing: 6) {
-                            Text("You scored \(runner.percent)%")
-                                .font(.app(.title3, weight: .bold).monospacedDigit())
-                                .foregroundStyle(theme.trainingAccent)
-                                .multilineTextAlignment(.center)
-                            if let best = runner.previousBest {
-                                Text(runner.percent > best ? "A new best. Your last best was \(best)%." : "Your best here is \(best)%.")
-                                    .font(.app(.subheadline, weight: .medium))
+                // Scrolls only when it must, so "Play again" and "Done" are never cut off on a
+                // small phone or with larger text.
+                ScrollView {
+                    VStack(spacing: 12) {
+                        if let runner {
+                            HStack {
+                                Label(runner.guesses == 0 ? "—" : "\(runner.points) / \(runner.maxPoints)", systemImage: "star.fill")
+                                Spacer()
+                                Text(runner.guesses == 0 ? "—" : "\(runner.percent)%")
+                                Spacer()
+                                Text(runner.movesLeft == 1 ? "1 move left" : "\(runner.movesLeft) moves left")
                                     .foregroundStyle(.secondary)
                             }
-                            Text(game.blurb)
-                                .font(.app(.footnote))
-                                .foregroundStyle(.secondary)
-                                .multilineTextAlignment(.center)
-                        }
-                        .padding(.horizontal, 24)
-                        HStack(spacing: 10) {
-                            Button {
-                                restart()
-                            } label: {
-                                Label("Play again", systemImage: "arrow.counterclockwise")
+                            .font(.app(.subheadline, weight: .semibold).monospacedDigit())
+                            .padding(.horizontal, 20)
+                            TrainerBoard(game: runner.board, theme: theme, side: side, flipped: runner.hero == .black,
+                                         arrows: runner.arrows,
+                                         onTap: runner.phase == .guessing ? { (square: Square) in runner.tap(square) } : nil,
+                                         onPromote: { kind in runner.promote(to: kind) })
+                            RoomMessage(text: runner.message, tone: runner.tone, theme: theme)
+                                .padding(.horizontal, 16)
+                            if runner.phase == .finished {
+                                VStack(spacing: 6) {
+                                    Text("You scored \(runner.percent)%")
+                                        .font(.app(.title3, weight: .bold).monospacedDigit())
+                                        .foregroundStyle(theme.trainingAccent)
+                                        .multilineTextAlignment(.center)
+                                    if let best = runner.previousBest {
+                                        Text(runner.percent > best ? "A new best. Your last best was \(best)%." : "Your best here is \(best)%.")
+                                            .font(.app(.subheadline, weight: .medium))
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    Text(game.blurb)
+                                        .font(.app(.footnote))
+                                        .foregroundStyle(.secondary)
+                                        .multilineTextAlignment(.center)
+                                }
+                                .padding(.horizontal, 24)
+                                HStack(spacing: 10) {
+                                    Button {
+                                        restart()
+                                    } label: {
+                                        Label("Play again", systemImage: "arrow.counterclockwise")
+                                    }
+                                    .buttonStyle(TrainingButtonStyle(theme: theme, prominent: false))
+                                    Button("Done") { dismiss() }
+                                        .buttonStyle(TrainingButtonStyle(theme: theme))
+                                }
+                                .padding(.horizontal, 16)
                             }
-                            .buttonStyle(TrainingButtonStyle(theme: theme, prominent: false))
-                            Button("Done") { dismiss() }
-                                .buttonStyle(TrainingButtonStyle(theme: theme))
                         }
-                        .padding(.horizontal, 16)
                     }
+                    .padding(.bottom, 12)
                 }
-                Spacer(minLength: 0)
+                .scrollBounceBehavior(.basedOnSize)
             }
             .frame(width: geo.size.width)
         }
