@@ -170,13 +170,15 @@ fun RivalFilmEnding(rival: Rival, face: () -> Unit, notToday: () -> Unit, modifi
             Text("RANK ${rival.numeral}", style = TextStyle(fontFamily = Fonts.carved, fontWeight = FontWeight.Bold, fontSize = 15.sp, letterSpacing = 3.sp, color = Gold))
             Box(Modifier.size(26.dp, 1.dp).background(Gold.copy(alpha = 0.55f)))
         }
-        Text(
+        // The whole name always shows: it shrinks to fit a narrow phone (to 60%, as on the iPhone)
+        // instead of being cut to "THE", and wraps if even that is too wide.
+        com.chessgamekiller.app.ui.FitText(
             rival.title.uppercase(),
             style = TextStyle(
                 fontFamily = Fonts.carved, fontWeight = FontWeight.Bold, fontSize = 34.sp, letterSpacing = 2.5.sp, brush = goldName,
                 shadow = Shadow(Color.Black.copy(alpha = 0.7f), Offset.Zero, 20f), textAlign = TextAlign.Center,
             ),
-            maxLines = 1,
+            least = 0.6f,
             modifier = Modifier.padding(top = 8.dp).testTag("rival-welcome-name"),
         )
         Text(
@@ -203,10 +205,11 @@ fun RivalFilmEnding(rival: Rival, face: () -> Unit, notToday: () -> Unit, modifi
         ) {
             Image(painterResource(rival.portrait), null, modifier = Modifier.size(32.dp).clip(CircleShape))
             Spacer(Modifier.width(14.dp))
-            Text(
+            com.chessgamekiller.app.ui.FitText(
                 "FACE ${rival.title.uppercase()}",
-                style = TextStyle(fontFamily = Fonts.carved, fontWeight = FontWeight.Bold, fontSize = 16.sp, letterSpacing = 2.sp, brush = goldName),
-                maxLines = 1,
+                style = TextStyle(fontFamily = Fonts.carved, fontWeight = FontWeight.Bold, fontSize = 16.sp, letterSpacing = 2.sp, brush = goldName, textAlign = TextAlign.Center),
+                least = 0.6f,
+                modifier = Modifier.weight(1f, fill = false),
             )
         }
         Text(
