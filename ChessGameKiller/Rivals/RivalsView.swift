@@ -249,6 +249,8 @@ struct RivalsHall: View {
         .padding(.horizontal, 16)
         .padding(.top, 6)
         .padding(.bottom, 14)
+        // "RIVALS" is spaced wide: past the largest standard size it grew into the X.
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 
     private func cards(in size: CGSize) -> some View {
@@ -536,6 +538,10 @@ struct RivalFilmEnding: View {
                 .font(.app(size: 15, weight: .semibold))
                 .padding(.top, 4)
         }
+        // The lore and the links are fixed sizes and the column cannot scroll, so the carved
+        // words stop growing at the largest standard size: at the accessibility sizes the
+        // King's ending stood taller than a small phone.
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 
     private var rule: some View {
