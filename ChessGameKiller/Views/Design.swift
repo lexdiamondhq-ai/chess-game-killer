@@ -10,7 +10,7 @@ import UIKit
 // MARK: - Type
 
 extension Font {
-    /// The display face: the serif of Home's headings ("Next game", "The Cub"). For a screen's
+    /// The display face: the serif of Home's headings ("Rivals", "The Cub"). For a screen's
     /// title, a card's headline and the name of a thing (a door, a lesson, a rival). Buttons,
     /// labels, numbers and running text stay in Geist (`Font.app`).
     static func display(_ style: Font.TextStyle, weight: Font.Weight = .medium) -> Font {

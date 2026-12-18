@@ -375,7 +375,7 @@ private fun TodaySheet(day: ClassicGame?, actions: HomeActions, modifier: Modifi
                 .clip(CircleShape).background(Palette.inkFaint),
         )
         PeopleOnHome(actions)
-        SectionTitle("Next game")
+        SectionTitle("Rivals") // once "Next game" (Alex, 2026-12-18)
         RivalPager(actions)
         HomeRibbon(actions, Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp))
         if (!com.chessgamekiller.app.army.Army.filmSeen) ArmyIntroCard(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), onArmy = actions.army)
