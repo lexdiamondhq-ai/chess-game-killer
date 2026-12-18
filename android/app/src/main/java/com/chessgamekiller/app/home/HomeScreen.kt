@@ -410,7 +410,9 @@ private fun TodaySheet(day: ClassicGame?, actions: HomeActions, modifier: Modifi
 @Composable
 private fun RivalPager(actions: HomeActions) {
     val next = Progress.upNext
-    val pager = rememberPagerState(initialPage = next.ordinal) { Rival.entries.size }
+    // A game under way comes first: the card opens on its rival, and its Play reads Resume.
+    val underWay = com.chessgamekiller.app.game.KeptGames.latest?.theRival
+    val pager = rememberPagerState(initialPage = (underWay ?: next).ordinal) { Rival.entries.size }
     Column {
         HorizontalPager(
             state = pager,
@@ -458,13 +460,19 @@ private fun NextRivalCard(rival: Rival, status: String, open: Boolean, actions: 
         Column(Modifier.weight(1f)) {
             Text(status.uppercase(), style = Type.small.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, color = Palette.gold), maxLines = 1)
             Text(rival.title, style = Type.title.copy(fontSize = 26.sp, fontWeight = FontWeight.Normal), maxLines = 1)
+            // The game under way against him, kept move by move (game/KeptGame.kt): Resume, as on the iPhone.
+            val kept = com.chessgamekiller.app.game.KeptGames.of(rival)
             Text(
-                if (open) "${rival.eloPlain} · No clock · $side" else "${rival.eloPlain} · ${Rival.lockWords(rival)}",
+                when {
+                    !open -> "${rival.eloPlain} · ${Rival.lockWords(rival)}"
+                    kept != null -> "${rival.eloPlain} · ${kept.moveText} · You're ${if (kept.playWhite) "White" else "Black"}"
+                    else -> "${rival.eloPlain} · No clock · $side"
+                },
                 style = Type.small.copy(fontSize = 12.5.sp), maxLines = 2,
             )
             Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (open) {
-                    Pill("Play", main = true, icon = "▶", modifier = Modifier.testTag("play-${rival.name.lowercase()}")) { actions.play(rival) }
+                    Pill(if (kept != null) "Resume" else "Play", main = true, icon = "▶", modifier = Modifier.testTag("play-${rival.name.lowercase()}")) { actions.play(rival) }
                     Pill("Options", icon = "☰", modifier = Modifier.testTag("options-${rival.name.lowercase()}")) { actions.options(rival) }
                 } else {
                     Pill("Locked", icon = "🔒", modifier = Modifier.testTag("locked-${rival.name.lowercase()}")) { actions.rival(rival) }

@@ -53,6 +53,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -75,6 +76,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -118,6 +120,8 @@ fun GameScreen(
     rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: (String) -> Unit, onPractice: () -> Unit = {},
     /** Review game: opens the kept game in Rewind, by its id. */
     onRewind: ((String) -> Unit)? = null,
+    /** Resume: the id of the game under way to pick up (KeptGames), instead of a new one. */
+    resumeId: String? = null,
 ) {
     val context = LocalContext.current
     val engine = remember { Engines.get(context) }
@@ -126,7 +130,18 @@ fun GameScreen(
     DisposableEffect(Unit) { onDispose { leo.close() } }
     val scope = rememberCoroutineScope()
 
-    var game by remember { mutableStateOf(GameRehearsal.game()) }
+    /**
+     * This game's place in Your games (the same game is kept again as late grades land), and its
+     * name among the games under way. Saved with the screen, so when Android rebuilds it (dark
+     * mode, font size, a fold) or brings the app back after ending it in the background, the
+     * game is found again by this id and goes on from its last move.
+     */
+    var savedId by rememberSaveable { mutableStateOf(resumeId ?: java.util.UUID.randomUUID().toString()) }
+    val picked = remember {
+        if (GameRehearsal.on) null
+        else KeptGames.byId(savedId)?.takeIf { it.rival == rival.name && it.playWhite == playWhite }
+    }
+    var game by remember { mutableStateOf(picked?.replay() ?: GameRehearsal.game()) }
     var version by remember { mutableIntStateOf(0) }
     var thinking by remember { mutableStateOf(false) }
     var resigned by remember { mutableStateOf(false) }
@@ -143,7 +158,7 @@ fun GameScreen(
     /** The result is counted once per game, for your rating and the rivals you've beaten. */
     var recorded by remember { mutableStateOf(false) }
     /** Undo or a hint helped in this game: the army earns half for it, as on the iPhone. */
-    var helped by remember { mutableStateOf(false) }
+    var helped by remember { mutableStateOf(picked?.helped ?: false) }
     /**
      * A move a hint was showing was played, or Leo played one: a win then counts for half the
      * rating and does not open the next rival (the iPhone's MatchController.playedHint).
@@ -167,7 +182,7 @@ fun GameScreen(
 
     // Your moves as the engine reads them (the iPhone's verdicts): each one's grade, shown for a
     // few seconds under your line; the game's numbers on the scoreboard come from them.
-    var verdicts by remember { mutableStateOf<List<Verdict>>(emptyList()) }
+    var verdicts by remember { mutableStateOf(picked?.verdicts?.filter { v -> game.moves.getOrNull(v.ply)?.move?.uci == v.playedUci } ?: emptyList()) }
     var shownVerdict by remember { mutableStateOf<Verdict?>(null) }
     /** A tap on a Blunder, Mistake or Inaccuracy: the board steps back and shows the move you missed. */
     var peek by remember { mutableStateOf<Verdict?>(null) }
@@ -180,11 +195,8 @@ fun GameScreen(
     var review by remember { mutableStateOf<Int?>(null) }
     /** The rival had not been beaten when this game began: a win is the first. */
     var firstWin by remember { mutableStateOf(rival.name !in Progress.beaten) }
-    /** This game's place in Your games: the same game is kept again as late grades land. */
-    var savedId by remember { mutableStateOf(java.util.UUID.randomUUID().toString()) }
-
     /** Which game this is, so the rival's lines start somewhere new and its theme from the top. */
-    var gameNumber by remember { mutableIntStateOf((System.currentTimeMillis() / 1000 % 997).toInt()) }
+    var gameNumber by remember { mutableIntStateOf(picked?.gameNumber ?: (System.currentTimeMillis() / 1000 % 997).toInt()) }
 
     // Read version so the screen redraws after every move.
     @Suppress("UNUSED_VARIABLE") val tick = version
@@ -347,6 +359,8 @@ fun GameScreen(
         finale = null; finaleDone = false
         helped = false; playedHint = false; shownHints.clear(); armyHero = null; armyNews = emptyList()
         verdicts = emptyList(); review = null
+        // A new game over one under way: the old one is no longer waiting to be resumed.
+        KeptGames.clear(savedId)
         savedId = java.util.UUID.randomUUID().toString()
         gameNumber += 1
         version++
@@ -375,7 +389,18 @@ fun GameScreen(
         else com.chessgamekiller.app.show.RivalTheme.play(context, rival, gameNumber)
     }
     DisposableEffect(Unit) { onDispose { com.chessgamekiller.app.show.RivalTheme.rest(800) } }
-    BackHandler { rivalJob?.cancel(); onExit() }
+    // The game under way is written to the phone after every move, grade and take-back, and let
+    // go when it ends: leaving (Home, Back, an alert's tap, Android ending the app) loses nothing.
+    LaunchedEffect(version, verdicts.size, helped, over) {
+        if (GameRehearsal.on) return@LaunchedEffect
+        if (over || game.moves.isEmpty()) KeptGames.clear(savedId)
+        else KeptGames.keep(
+            KeptGame(
+                id = savedId, rival = rival.name, playWhite = playWhite, uci = game.moves.map { it.move.uci },
+                helped = helped, gameNumber = gameNumber, verdicts = verdicts.sortedBy { it.ply }, at = System.currentTimeMillis(),
+            ),
+        )
+    }
 
     var flipped by remember { mutableStateOf(!playWhite) }
     // Hints, as the iPhone's dock has them: off until asked for; then the engine's first choice
@@ -399,6 +424,15 @@ fun GameScreen(
     // The open coach (the iPhone's CoachOrb, expanded): the score, Leo's picks once asked for,
     // and the talk box once Talk it through is pressed.
     var talking by remember { mutableStateOf(false) }
+    // Back closes what lies open first (the menu's own dialogs close themselves): the coach,
+    // Review game's steps. Then it leaves; the game waits on Home as Resume.
+    BackHandler {
+        when {
+            coachOpen -> { coachOpen = false; talking = false }
+            over && review != null -> { review = null; peek = null; showEnd = true }
+            else -> { rivalJob?.cancel(); onExit() }
+        }
+    }
     // Move hints (You > Settings): on, the picks are ready the moment the coach opens.
     var picksOn by remember { mutableStateOf(Progress.moveHints) }
     var picks by remember { mutableStateOf<Pair<String, List<Pick>>?>(null) }
@@ -596,6 +630,8 @@ fun GameScreen(
                     .glass(dockShape)
                     // Touches on the glass stay on the glass: nothing under the open coach moves.
                     .pointerInput(Unit) { detectTapGestures { } }
+                    // The box you type to Leo in rides above the keyboard.
+                    .imePadding()
                     .navigationBarsPadding()
                     .animateContentSize(androidx.compose.animation.core.tween(190, easing = androidx.compose.animation.core.FastOutSlowInEasing)),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -622,44 +658,49 @@ fun GameScreen(
                     contentAlignment = Alignment.Center,
                 ) { Box(Modifier.size(36.dp, 5.dp).clip(CircleShape).background(Palette.ink.copy(alpha = 0.22f))) }
                 if (coachOpen && !over) {
-                    CoachPanel(
-                        rival = rival,
-                        thinking = thinking,
-                        reading = reading > 0 && lastVerdict == null,
-                        last = lastVerdict,
-                        score = score?.takeIf { it.first == position.fen && playerToMove }?.second,
-                        picksOn = picksOn,
-                        picks = picks?.takeIf { it.first == position.fen && playerToMove && !thinking }?.second,
-                        talking = talking,
-                        canResign = game.moves.isNotEmpty(),
-                        onPeek = { coachOpen = false; shownVerdict = it; peek = it },
-                        onShowPicks = { picksOn = true },
-                        // Points at the move on the board and leaves the move to you.
-                        onPoint = { pick -> helped = true; hint = position.fen to pick.move; shownHints.note(position.fen, pick.move.uci); coachOpen = false },
-                        onPlay = { pick -> helped = true; coachOpen = false; play(pick.move, graded = false) },
-                        onTalk = { talking = !talking },
-                        onAnalyze = { coachOpen = false; onAnalyze(game.position.fen) },
-                        onResign = { confirmResign = true },
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
-                    ) {
-                        LeoPanel(
-                            reply = leoReply,
-                            busy = leoBusy,
-                            onAsk = { said, typed ->
-                                if (leoBusy) return@LeoPanel
-                                leoBusy = true
-                                leoReply = LeoReply()
-                                val fen = game.position.fen
-                                scope.launch {
-                                    leo.talk(
-                                        fen = fen, said = said, typed = typed, reveal = true,
-                                        talkContext = TalkContext.GAME,
-                                        lastMove = game.lastMove?.uci, voice = true,
-                                    ) { leoReply = it }
-                                    leoBusy = false
-                                }
-                            },
-                        )
+                    // With the keyboard up on a small phone the coach is taller than the room left:
+                    // it scrolls inside the dock, so Leo's answer and the box both stay in reach.
+                    Box(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                        CoachPanel(
+                            rival = rival,
+                            thinking = thinking,
+                            reading = reading > 0 && lastVerdict == null,
+                            last = lastVerdict,
+                            score = score?.takeIf { it.first == position.fen && playerToMove }?.second,
+                            picksOn = picksOn,
+                            picks = picks?.takeIf { it.first == position.fen && playerToMove && !thinking }?.second,
+                            talking = talking,
+                            canResign = game.moves.isNotEmpty(),
+                            onPeek = { coachOpen = false; shownVerdict = it; peek = it },
+                            onShowPicks = { picksOn = true },
+                            // Points at the move on the board and leaves the move to you.
+                            onPoint = { pick -> helped = true; hint = position.fen to pick.move; shownHints.note(position.fen, pick.move.uci); coachOpen = false },
+                            onPlay = { pick -> helped = true; coachOpen = false; play(pick.move, graded = false) },
+                            onTalk = { talking = !talking },
+                            onAnalyze = { coachOpen = false; onAnalyze(game.position.fen) },
+                            onResign = { confirmResign = true },
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
+                        ) {
+                            LeoPanel(
+                                reply = leoReply,
+                                busy = leoBusy,
+                                onAsk = { said, typed ->
+                                    if (leoBusy) return@LeoPanel
+                                    leoBusy = true
+                                    leoReply = LeoReply()
+                                    val fen = game.position.fen
+                                    scope.launch {
+                                        leo.talk(
+                                            fen = fen, said = said, typed = typed, reveal = true,
+                                            talkContext = TalkContext.GAME,
+                                            lastMove = game.lastMove?.uci, voice = true,
+                                        ) { leoReply = it }
+                                        leoBusy = false
+                                    }
+                                },
+                            )
+                        }
+                
                     }
                 }
                 Row(Modifier.fillMaxWidth().height(80.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {

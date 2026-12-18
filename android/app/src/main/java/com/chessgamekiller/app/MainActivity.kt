@@ -39,6 +39,7 @@ import com.chessgamekiller.app.ui.Palette
 import com.chessgamekiller.app.ui.QuietButton
 import com.chessgamekiller.app.ui.TabKind
 import com.chessgamekiller.app.ui.Type
+import kotlinx.coroutines.launch
 
 class BeautyApp : Application()
 
@@ -54,13 +55,16 @@ class MainActivity : ComponentActivity() {
         com.chessgamekiller.app.rooms.Dungeon.load(this)
         com.chessgamekiller.app.online.Online.load(this)
         com.chessgamekiller.app.games.Vault.load(this)
+        com.chessgamekiller.app.game.KeptGames.load(this)
         com.chessgamekiller.app.first.TipBook.load(this)
         com.chessgamekiller.app.you.Portraits.load(this)
         com.chessgamekiller.app.remind.DailyReminders.load(this)
         com.chessgamekiller.app.games.DeepReviews.start(this)
         com.chessgamekiller.app.online.Alerts.start(this)
         com.chessgamekiller.app.online.Alerts.register(this)
-        Links.take(intent)
+        // Only a fresh start reads the link that opened the app: a rebuilt screen keeps the same
+        // intent, and reading it again opened the same game (or Today's Move) a second time.
+        if (savedInstanceState == null) Links.take(intent)
         enableEdgeToEdge()
         setContent {
             val dark = when (Progress.appearance) {
@@ -147,20 +151,47 @@ fun App() {
     /** The kept game on the analysis board, when one was opened from Analyze › Your games. */
     var analyzeGame by rememberSaveable { mutableStateOf<String?>(null) }
     var linkProblem by remember { mutableStateOf<String?>(null) }
+    /** The rival game under way that Resume asked for (KeptGames), or null for a new game. */
+    var resumeId by rememberSaveable { mutableStateOf<String?>(null) }
+    /** A game link or alert tapped during a game on the clock: it opens once that game's screen is left. */
+    var heldLink by rememberSaveable { mutableStateOf<String?>(null) }
+    var heldNote by remember { mutableStateOf(false) }
 
     fun openGame(code: String) { friendCode = code; screen = "friend" }
+    val appScope = androidx.compose.runtime.rememberCoroutineScope()
 
     // A challenge link: take the seat (or get yours back) and open the game.
+    val online = com.chessgamekiller.app.online.Online
+    /** A game against a person with its clock running is on the screen: nothing pulls you out of it. */
+    val onTheClock = screen == "friend" && online.games.any { it.code == friendCode && it.timed }
     val linked = Links.code
     LaunchedEffect(linked) {
         val code = linked ?: return@LaunchedEffect
         Links.code = null
-        val online = com.chessgamekiller.app.online.Online
-        val result = runCatching {
-            com.chessgamekiller.app.online.PlayServer.join(code, online.shownName, online.player, online.ticket(code)?.token)
+        // The game already on the screen: nothing to do.
+        if (screen == "friend" && code == friendCode) return@LaunchedEffect
+        // As on the iPhone: "Finish this game first. The other challenge opens after it."
+        // (A rival game needs no such care: it is saved move by move and waits on Home as Resume.)
+        if (onTheClock) { heldLink = code; heldNote = true; return@LaunchedEffect }
+        // A rematch made while this phone was elsewhere, or the daily seek's game: the seat is
+        // already ours under another token, so look for it before sitting down as a stranger.
+        // On the app's own scope: clearing Links.code above restarts this effect, which would
+        // cut the request off half way (the seat taken on the server, an error on the phone).
+        appScope.launch {
+            runCatching { online.findSeat(code) }
+            val result = runCatching {
+                com.chessgamekiller.app.online.PlayServer.join(code, online.shownName, online.player, online.ticket(code)?.token)
+            }
+            result.onSuccess { t -> online.remember(t); openGame(t.code) }
+                .onFailure { e -> linkProblem = e.message }
         }
-        result.onSuccess { t -> online.remember(t); openGame(t.code) }
-            .onFailure { e -> linkProblem = e.message }
+    }
+    // The held link opens once that game's screen is left (its end is yours to look at first).
+    LaunchedEffect(heldLink, screen) {
+        val code = heldLink ?: return@LaunchedEffect
+        if (screen == "friend") return@LaunchedEffect
+        heldLink = null; heldNote = false
+        Links.code = code
     }
 
     // The Slow Motion Gold opening as the app starts (not under the tap tests, and not when coming back).
@@ -174,6 +205,14 @@ fun App() {
             return
         }
         rivalName = rival.name
+        // A game under way against this rival is picked up where it stopped, with no film first.
+        com.chessgamekiller.app.game.KeptGames.of(rival)?.let { kept ->
+            playWhite = kept.playWhite
+            resumeId = kept.id
+            screen = "game"
+            return
+        }
+        resumeId = null
         playWhite = when (Progress.side) {
             SideChoice.WHITE -> true
             SideChoice.BLACK -> false
@@ -215,6 +254,7 @@ fun App() {
                 onAnalyze = { fen -> analyze(AnalyzeStart.POSITION, fen, "game") },
                 onPractice = { learnRoute = "fix:ALL"; screen = "learn" },
                 onRewind = { rewindId = it; rewindFrom = "game"; rewindReview = false; screen = "rewind" },
+                resumeId = resumeId,
             )
         }
         if (screen == "replay" || (screen == "analyze" && analyzeFrom == "replay")) {
@@ -346,6 +386,16 @@ fun App() {
         }
         // The tap tests look at the opening held still.
         com.chessgamekiller.app.show.OpeningStill.at?.let { com.chessgamekiller.app.show.Opening(frozenAt = it) {} }
+    }
+
+    if (heldNote) {
+        AlertDialog(
+            onDismissRequest = { heldNote = false },
+            containerColor = Palette.card,
+            title = { Text("Finish this game first", style = Type.heading) },
+            text = { Text("The other game opens after it.", style = Type.body) },
+            confirmButton = { QuietButton("OK") { heldNote = false } },
+        )
     }
 
     linkProblem?.let { why ->
