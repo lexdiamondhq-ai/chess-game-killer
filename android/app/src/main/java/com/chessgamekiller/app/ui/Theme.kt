@@ -78,12 +78,13 @@ object Palette {
     val bad = Color(0xFFE0605A)
     val info = Color(0xFF8FB4FF)
 
-    // The board: the iPhone's default wood.
+    // The board: the iPhone's default, Gilded (BoardTheme.gilded). The flat board lays its
+    // marble picture over these two colours; the small editors still use them plain.
     val lightSquare = Color(0xFFCDBC9C)
     val darkSquare = Color(0xFF553420)
     val labelOnLight = Color(0xCC2A2722)
-    val labelOnDark = Color(0xD9E8DFCC)
-    val selected = Color(0x4D5E8FFF)
+    val labelOnDark = Color(0xCCE8DFCC)
+    val selected = Color(0x475E8FFF)
     val lastMove = Color(0x61D9A92B)
     val hintDot = Color(0x66221A10)
     val check = Color(0xFFD92D3F)
