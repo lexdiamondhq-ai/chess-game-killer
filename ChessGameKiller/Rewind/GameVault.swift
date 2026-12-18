@@ -47,6 +47,8 @@ final class GameVault {
             .appendingPathComponent("games.json")
         let games = url.map { Self.load(from: $0) } ?? []
         RivalBoardsEarned.note(games)
+        // Before the best rating, so a rating carried over from another phone counts toward it.
+        RatingStanding.note(games)
         RivalRatingReached.note(games)
         return GameVault(games: games, fileURL: url)
     }
@@ -94,7 +96,11 @@ final class GameVault {
             trim()
         }
         // A better rating can open a rival for free players without beating the one before.
-        if fileURL != nil, game.result != .unfinished { RivalRatingReached.note(games) }
+        if fileURL != nil, game.result != .unfinished {
+            RivalRatingReached.note(games)
+            // The rating as it stands now, for the player's iCloud (`CloudProgress`).
+            RatingStanding.note(games)
+        }
         save()
     }
 

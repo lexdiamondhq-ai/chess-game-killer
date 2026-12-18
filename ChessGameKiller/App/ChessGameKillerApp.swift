@@ -31,6 +31,9 @@ struct ChessGameKillerApp: App {
         DesignChrome.dressBars()
         let showcase = Showcase.fromLaunchArguments()
         self.showcase = showcase
+        // What the player's iCloud holds (a reinstall, a new iPhone) is joined with this phone's
+        // before any store reads its file. Off in the tests and CI's pictures.
+        if showcase == nil { CloudProgress.shared.start() }
         // Stepping away is not a loss (Alex, 2026-11-28): a game the app was closed on is there
         // again. The unit tests' host shows no screen, and CI's pictures bring their own game.
         pickedUp = showcase == nil && !Self.isUnitTestHost

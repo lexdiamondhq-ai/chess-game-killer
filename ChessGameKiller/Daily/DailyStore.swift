@@ -155,6 +155,17 @@ final class DailyStore {
         onChange?()
     }
 
+    /// Reads the file again after iCloud brought something back (`CloudProgress`).
+    func reloadFromDisk() {
+        guard let fileURL, var saved = ProgressFile.read(DailyRecord.self, at: fileURL) else { return }
+        saved.renameOldDays()
+        // The first launch's hand-over from the training streak is behind it.
+        saved.seeded = true
+        guard saved != state else { return }
+        state = saved
+        onChange?()
+    }
+
     private func save() {
         guard let fileURL else { return }
         do {

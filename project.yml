@@ -37,6 +37,11 @@ targets:
         # iPhone (ChessGameKiller/App/AppCheck.swift). App Store and TestFlight builds always use Apple's
         # production service, whatever this says.
         com.apple.developer.devicecheck.appattest-environment: development
+        # iCloud key-value storage: the player's progress (streak, army, rating, lessons, the
+        # player key) kept in their own iCloud, so a reinstall or a new iPhone gets it back
+        # (ChessGameKiller/Model/CloudProgress.swift). The App ID needs the iCloud capability
+        # ticked in the Apple Developer console, or signing fails. No CloudKit container is used.
+        com.apple.developer.ubiquity-kvstore-identifier: $(TeamIdentifierPrefix)$(CFBundleIdentifier)
     # Challenge links (chessgamekiller://c/CODE) open the app. Xcode merges this file with the generated keys.
     info:
       path: Support/ChessGameKiller-Info.plist

@@ -327,6 +327,15 @@ final class TrainingStore {
     func reset() {
         progress = TrainingProgress()
         save()
+        // Erased in the player's iCloud too, so it doesn't come back from there.
+        if fileURL != nil { CloudProgress.shared.startedOver(.training) }
+    }
+
+    /// Reads the file again after iCloud brought something back (`CloudProgress`).
+    func reloadFromDisk() {
+        guard let fileURL, var saved = ProgressFile.read(TrainingProgress.self, at: fileURL) else { return }
+        saved.renameOldDays()
+        if saved != progress { progress = saved }
     }
 
     // MARK: Private

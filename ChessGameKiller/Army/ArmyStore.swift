@@ -632,6 +632,14 @@ final class ArmyStore {
         lastHero = nil
         lastNews = nil
         save()
+        // Erased in the player's iCloud too, so it doesn't come back from there.
+        if fileURL != nil { CloudProgress.shared.startedOver(.army) }
+    }
+
+    /// Reads the file again after iCloud brought something back (`CloudProgress`).
+    func reloadFromDisk() {
+        guard let fileURL, let saved = ProgressFile.read(Army.self, at: fileURL), saved != army else { return }
+        army = saved
     }
 
     // MARK: Piece of the Match

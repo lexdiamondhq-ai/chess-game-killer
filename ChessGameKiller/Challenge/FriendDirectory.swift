@@ -368,6 +368,8 @@ final class FriendDirectory {
         defaults.set(true, forKey: PhoneAlerts.pausedKey)
         // A daily seek left waiting went with the account.
         PendingDailySeek.save(nil, defaults)
+        // The key goes from the player's iCloud too, and their other phones forget it.
+        if defaults === UserDefaults.standard { CloudProgress.shared.accountDeleted() }
         return nil
     }
 

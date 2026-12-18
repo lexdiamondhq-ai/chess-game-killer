@@ -612,7 +612,13 @@ struct ContentView: View {
             .onChange(of: hallOpen, initial: true) { _, open in
                 AppOrientation.allowLandscape(open)
             }
+            .onChange(of: CloudProgress.shared.arrivals) { _, _ in
+                takeCloudProgress()
+            }
             .onChange(of: scenePhase) { _, phase in
+                // Progress goes to the player's iCloud on the way out, and what another phone
+                // sent is picked up on the way back.
+                if phase != .inactive { CloudProgress.shared.sync() }
                 // A new day may have started while away; the reminders, widget, and entitlements follow.
                 if phase == .active {
                     refreshDaily()
@@ -761,6 +767,18 @@ struct ContentView: View {
         }
     }
     #endif
+
+    /// iCloud brought progress back while the app is open (a new iPhone's first minute, or the
+    /// player's other phone): the stores read their files again, and the widget follows.
+    private func takeCloudProgress() {
+        training.reloadFromDisk()
+        daily.reloadFromDisk()
+        puzzles.reloadFromDisk()
+        army.reloadFromDisk()
+        EndgameProgress.shared.reloadFromDisk()
+        if vault.isOnDevice { RatingStanding.note(vault.games) }
+        refreshDaily()
+    }
 
     private func refreshDaily() {
         DailyUpkeep.refresh(daily: daily, army: army, lastGame: vault.games.map(\.date).max())
