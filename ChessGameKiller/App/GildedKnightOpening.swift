@@ -568,7 +568,7 @@ struct GildedKnightOpening: View {
         }
         startedAt = .now
         if SoundPlayer.shared.isEnabled, let url = Self.audioURL {
-            try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
+            SoundBoss.shared.reconcileAudioSession()
             if let player = try? AVAudioPlayer(contentsOf: url) {
                 player.volume = 0.9
                 player.prepareToPlay()

@@ -176,20 +176,9 @@ struct PositionBoard: View {
     }
 
     /// Where the piece picked up can go: a soft dot, or a ring around a piece it can take.
-    @ViewBuilder
     private func targetMark(capture: Bool, size: CGFloat) -> some View {
-        let ink: Color = Color.black.opacity(0.28)
-        if capture {
-            Circle()
-                .strokeBorder(ink, lineWidth: size * 0.08)
-                .padding(size * 0.04)
-                .allowsHitTesting(false)
-        } else {
-            Circle()
-                .fill(ink)
-                .frame(width: size * 0.3, height: size * 0.3)
-                .allowsHitTesting(false)
-        }
+        MoveDot(occupied: capture, color: theme.hint, glow: theme.hintGlow, size: size)
+            .allowsHitTesting(false)
     }
 
     private func label(_ text: String, size: CGFloat, color: Color, alignment: Alignment) -> some View {

@@ -135,4 +135,21 @@ final class CastleRoomTests: XCTestCase {
         XCTAssertEqual(DungeonCells.escapes(store)[DungeonCells.dayKey(entered)], cell.id)
         XCTAssertFalse(DungeonCells.escapedToday(defaults: store))
     }
+
+    func testDungeonDayNumberAndDayKeyStayGregorianUnderNonGregorianCalendars() throws {
+        let tz = try XCTUnwrap(TimeZone(identifier: "America/Chicago"))
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = tz
+        let date = try XCTUnwrap(gregorian.date(from: DateComponents(year: 2026, month: 10, day: 29, hour: 12)))
+
+        var buddhist = Calendar(identifier: .buddhist)
+        buddhist.timeZone = tz
+        var japanese = Calendar(identifier: .japanese)
+        japanese.timeZone = tz
+
+        XCTAssertEqual(DungeonCells.dayKey(date, calendar: buddhist), "2026-10-29")
+        XCTAssertEqual(DungeonCells.dayKey(date, calendar: japanese), "2026-10-29")
+        XCTAssertEqual(DungeonCells.dayNumber(date, calendar: buddhist), DungeonCells.dayNumber(date, calendar: gregorian))
+        XCTAssertEqual(DungeonCells.dayNumber(date, calendar: japanese), DungeonCells.dayNumber(date, calendar: gregorian))
+    }
 }

@@ -363,11 +363,10 @@ final class AnalysisModel {
         return draft.pieces.first { $0.kind == .king && $0.color == color }?.square
     }
 
-    /// Neither side has enough left to checkmate: kings alone, or a king and one bishop or
-    /// knight against a bare king. The game is a draw.
+    /// Neither side has enough left to checkmate: kings alone, king plus knight or bishop
+    /// vs bare king, or opposite kings with same-colored bishops.
     var isDeadDraw: Bool {
-        let others = draft.pieces.filter { $0.kind != .king }
-        return others.isEmpty || (others.count == 1 && [.bishop, .knight].contains(others[0].kind))
+        draft.position?.hasInsufficientMaterial ?? false
     }
 
     /// What happened, for the line under the board: checkmate, stalemate, a dead draw, or check
@@ -540,7 +539,7 @@ final class AnalysisModel {
 
     /// Finishes the person's promotion with the piece they chose.
     func promote(to kind: Piece.Kind) {
-        guard let promotion = promoting else { return }
+        guard let promotion = promoting, Notation.validPromotionKinds.contains(kind) else { return }
         promoting = nil
         play(promotion.from.notation + promotion.to.notation + kind.rawValue.lowercased(), fromLine: false)
     }

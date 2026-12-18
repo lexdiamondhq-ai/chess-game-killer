@@ -348,4 +348,25 @@ final class ArmyTests: XCTestCase {
         XCTAssertEqual(reel.highlights.first?.piece, "Nova")
         XCTAssertEqual(reel.hero, "Nova delivered checkmate.")
     }
+
+    func testCaptivePieceIsExcludedFromHeroAndHeroSlot() {
+        let store = ArmyStore()
+        // Give the queen the highest XP, name it so it can be staked, then lose it against a rival.
+        let winGame = GameModel()
+        play(winGame, "e2e4", "e7e5", "d1h5", "b8c6", "f1c4", "g8f6", "h5f7")
+        store.record(winGame.ledger!, playerColor: .white, won: true)
+        XCTAssertEqual(store.hero?.slot, .queen)
+        store.rename(.queen, to: "Nova")
+
+        let lossGame = GameModel()
+        play(lossGame, "f2f3", "e7e5", "g2g4", "d8h4")
+        store.record(lossGame.ledger!, playerColor: .white, won: false,
+                     stakes: GameStakes(level: .expert, assisted: false, staked: .queen))
+        XCTAssertEqual(store.captor(of: .queen), .expert)
+        XCTAssertNotEqual(store.hero?.slot, .queen)
+
+        let captureGame = GameModel()
+        play(captureGame, "e2e4", "e7e5", "d1h5", "b8c6", "h5e5")
+        XCTAssertNotEqual(ArmyStore.heroSlot(in: captureGame.ledger!, playerColor: .white, excluding: [.queen]), .queen)
+    }
 }

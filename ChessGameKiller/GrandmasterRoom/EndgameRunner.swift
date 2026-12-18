@@ -174,13 +174,18 @@ final class EndgameRunner {
     /// Finishes a promotion with the piece the player chose.
     func promote(to kind: Piece.Kind) {
         guard phase == .playing, board.pendingPromotion != nil else { return }
+        let before = board.moveCount
         board.promote(to: kind)
-        if let played = board.lastPlayed { respond(to: played) }
+        if board.moveCount != before, let played = board.lastPlayed { respond(to: played) }
     }
 
     /// Leo's hint, in two steps: first the piece to move, then the move itself.
     func hint() {
         guard phase == .playing else { return }
+        if board.pendingPromotion != nil {
+            board.undo()
+            board.humanColors = [player]
+        }
         if let best = current?.best {
             showHint(best)
             return

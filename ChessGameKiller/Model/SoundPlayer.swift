@@ -107,15 +107,16 @@ final class SoundPlayer: SoundPlaying {
     private var nextPlayer: [GameSound: Int] = [:]
     /// The take each knock played last, so the next one is a different take.
     private var lastTake: [GameSound: Int] = [:]
-    /// Longer cues fading out, to be stopped once they are silent.
-    private var fading: Set<GameSound> = []
+    /// Longer cues fading out, keyed by generation so a re-triggered sound isn't stopped by an older fade.
+    private var fading: [GameSound: Int] = [:]
+    private var fadeGeneration = 0
 
     /// Told when the phone's sound has restarted under the app.
     private var resetObserver: NSObjectProtocol?
 
     private init() {
-        // Ambient: respects the silent switch and mixes with the player's music.
-        try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
+        // Reconcile to the coordinator's active mode (ambient by default).
+        SoundBoss.shared.reconcileAudioSession()
         loadPlayers()
         // Should the phone's sound restart under the app, every player made before it is dead:
         // they are made again, as the music's are (`HomeMusic.watchTheSound`). Before, the
@@ -125,7 +126,7 @@ final class SoundPlayer: SoundPlaying {
             queue: .main
         ) { _ in
             MainActor.assumeIsolated {
-                try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
+                SoundBoss.shared.reconcileAudioSession()
                 SoundPlayer.shared.loadPlayers()
             }
         }
@@ -133,7 +134,7 @@ final class SoundPlayer: SoundPlaying {
 
     private func loadPlayers() {
         players = [:]
-        fading = []
+        fading = [:]
         // A move and a capture play the soft tocks (`takes(of:)`), so their own older takes
         // are never heard: leaving them out spares two dozen players at launch.
         for sound in GameSound.allCases where sound != .move && sound != .capture {
@@ -196,9 +197,10 @@ final class SoundPlayer: SoundPlaying {
         let index = (nextPlayer[voice] ?? 0) % pool.count
         nextPlayer[voice] = index + 1
         let player = pool[index]
-        fading.remove(sound)
+        fading.removeValue(forKey: voice)
+        fading.removeValue(forKey: sound)
         if player.isPlaying { player.stop() }
-        player.volume = sound.volume
+        player.setVolume(sound.volume, fadeDuration: 0)
         player.currentTime = 0
         if delay > 0 {
             // Timed by the audio clock, so it lands with the animation it follows.
@@ -211,26 +213,30 @@ final class SoundPlayer: SoundPlaying {
     }
 
     func stopAll(fade: TimeInterval) {
-        var faded: Set<GameSound> = []
+        var faded: [(sound: GameSound, gen: Int)] = []
         for sound in GameSound.allCases where sound.isLong {
-            for player in (players[sound] ?? []).joined() where player.isPlaying {
+            let active = (players[sound] ?? []).joined().filter(\.isPlaying)
+            guard !active.isEmpty else { continue }
+            fadeGeneration += 1
+            let gen = fadeGeneration
+            fading[sound] = gen
+            faded.append((sound, gen))
+            for player in active {
                 player.setVolume(0, fadeDuration: fade)
-                faded.insert(sound)
             }
         }
         guard !faded.isEmpty else { return }
-        fading.formUnion(faded)
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(fade))
             guard let self else { return }
-            // A cue played again meanwhile has left `fading` and keeps playing.
-            for sound in faded where self.fading.contains(sound) {
-                for player in (self.players[sound] ?? []).joined() {
+            // A cue played again meanwhile has a newer generation or no entry and keeps playing.
+            for entry in faded where self.fading[entry.sound] == entry.gen {
+                for player in (self.players[entry.sound] ?? []).joined() {
                     player.stop()
                     player.currentTime = 0
-                    player.volume = sound.volume
+                    player.setVolume(entry.sound.volume, fadeDuration: 0)
                 }
-                self.fading.remove(sound)
+                self.fading.removeValue(forKey: entry.sound)
             }
         }
     }

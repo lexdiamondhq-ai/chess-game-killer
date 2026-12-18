@@ -61,7 +61,7 @@ struct ChallengeGameView: View {
                 FriendChatSheet(game: game, theme: theme)
             }
             .onChange(of: chatting) { _, open in game.chatOpen = open }
-            .onChange(of: BoardView.playsIn3D(theme, setting: sculpted3D), initial: true) { _, threeD in
+            .onChange(of: BoardView.playsIn3D(boardTheme, setting: sculpted3D), initial: true) { _, threeD in
                 game.timeSounds(threeD: threeD)
             }
     }
@@ -1445,9 +1445,15 @@ struct FriendChatSheet: View {
                 .padding(.vertical, 8)
             }
             .scrollDismissesKeyboard(.interactively)
-            .onAppear { reader.scrollTo(game.chatLines.count - 1, anchor: .bottom) }
-            .onChange(of: game.chatLines.count) { _, count in
-                withAnimation(.snappy) { reader.scrollTo(count - 1, anchor: .bottom) }
+            .onAppear {
+                if !game.chatLines.isEmpty {
+                    reader.scrollTo(game.chatLines.count - 1, anchor: .bottom)
+                }
+            }
+            .onChange(of: game.chatLines.last?.at) { _, _ in
+                if !game.chatLines.isEmpty {
+                    withAnimation(.snappy) { reader.scrollTo(game.chatLines.count - 1, anchor: .bottom) }
+                }
                 game.markChatRead()
             }
         }

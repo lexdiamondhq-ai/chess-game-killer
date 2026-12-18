@@ -182,13 +182,9 @@ enum Notation {
 
     /// Standard notation for an engine move in the given position, or nil if it isn't legal there.
     static func san(of uci: String, fen: String) -> String? {
-        guard let position = Position(fen: fen), let squares = squares(of: uci) else { return nil }
+        guard let position = Position(fen: fen) else { return nil }
         var board = Board(position: position)
-        guard let move = board.move(pieceAt: squares.from, to: squares.to) else { return nil }
-        if case .promotion(let pawnMove) = board.state {
-            return board.completePromotion(of: pawnMove, to: promotionKind(uci)).san
-        }
-        return move.san
+        return playUCI(uci, on: &board)?.san
     }
 
     /// An engine line in standard notation, like ["Nf3", "Nc6", "d4"], stopping at the first move that doesn't fit.
@@ -197,12 +193,8 @@ enum Notation {
         var board = Board(position: position)
         var line: [String] = []
         for uci in moves.prefix(limit) {
-            guard let squares = squares(of: uci), let move = board.move(pieceAt: squares.from, to: squares.to) else { break }
-            if case .promotion(let pawnMove) = board.state {
-                line.append(board.completePromotion(of: pawnMove, to: promotionKind(uci)).san)
-            } else {
-                line.append(move.san)
-            }
+            guard let move = playUCI(uci, on: &board) else { break }
+            line.append(move.san)
         }
         return line
     }
@@ -234,10 +226,7 @@ enum Notation {
         let mover = position.sideToMove
         var board = Board(position: position)
         for uci in moves {
-            guard let squares = squares(of: uci), board.move(pieceAt: squares.from, to: squares.to) != nil else { return nil }
-            if case .promotion(let pawnMove) = board.state {
-                _ = board.completePromotion(of: pawnMove, to: promotionKind(uci))
-            }
+            guard playUCI(uci, on: &board) != nil else { return nil }
         }
         return board.position.pieces.reduce(0) { total, piece in
             total + (pieceValues[piece.kind] ?? 0) * (piece.color == mover ? 1 : -1)
@@ -245,12 +234,53 @@ enum Notation {
     }
 
     private static let pieceValues: [Piece.Kind: Int] = [.pawn: 1, .knight: 3, .bishop: 3, .rook: 5, .queen: 9]
+    static let validPromotionKinds: Set<Piece.Kind> = [.queen, .rook, .bishop, .knight]
+
+    static func validPromotionKind(_ letter: Character) -> Piece.Kind? {
+        guard let kind = Piece.Kind(rawValue: letter.uppercased()), validPromotionKinds.contains(kind) else {
+            return nil
+        }
+        return kind
+    }
 
     static func promotionKind(_ uci: String) -> Piece.Kind {
-        if uci.count == 5, let letter = uci.last, let kind = Piece.Kind(rawValue: letter.uppercased()) {
-            return kind
+        validatedPromotionKind(uci) ?? .queen
+    }
+
+    static func validatedPromotionKind(_ uci: String) -> Piece.Kind? {
+        if uci.count == 5, let letter = uci.last {
+            return validPromotionKind(letter)
         }
-        return .queen
+        return uci.count == 4 ? .queen : nil
+    }
+
+    @discardableResult
+    static func playUCI(_ uci: String, on board: inout Board) -> Move? {
+        guard let promotion = validatedPromotionKind(uci),
+              let squares = squares(of: uci),
+              board.position.piece(at: squares.from)?.color == board.position.sideToMove,
+              board.canMove(pieceAt: squares.from, to: squares.to) else { return nil }
+        let before = board.position
+        guard let move = board.move(pieceAt: squares.from, to: squares.to) else { return nil }
+        let completed: Move
+        if case .promotion(let pawnMove) = board.state {
+            completed = board.completePromotion(of: pawnMove, to: promotion)
+        } else {
+            completed = move
+        }
+        if completed.piece.kind == .pawn,
+           completed.start.file != completed.end.file,
+           before.piece(at: completed.end) == nil {
+            var fields = board.position.fen.split(separator: " ").map(String.init)
+            if fields.count == 6 {
+                fields[3] = "-"
+                fields[4] = "0"
+                if let clean = Position(fen: fields.joined(separator: " ")) {
+                    board = Board(position: clean)
+                }
+            }
+        }
+        return completed
     }
 
     private static func isSquare(_ text: String) -> Bool {

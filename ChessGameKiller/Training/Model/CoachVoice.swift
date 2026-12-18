@@ -33,6 +33,7 @@ final class CoachVoice: NSObject {
     private var player: AVAudioPlayer?
     private var waiting: CheckedContinuation<Void, Never>?
     private var interruptionObserver: NSObjectProtocol?
+    private var speakGeneration = 0
 
     override init() {
         super.init()
@@ -71,6 +72,8 @@ final class CoachVoice: NSObject {
     /// Muted, it waits about as long as reading the line takes.
     func say(_ text: String) async {
         stop()
+        speakGeneration += 1
+        let mine = speakGeneration
         let line = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !line.isEmpty, !Task.isCancelled else { return }
         if isMuted || !Self.hasRecording(for: line, coach: Coach.current) {
@@ -85,12 +88,16 @@ final class CoachVoice: NSObject {
                 }
             }
         } onCancel: {
-            Task { @MainActor in self.stop() }
+            Task { @MainActor in
+                guard self.speakGeneration == mine else { return }
+                self.stop()
+            }
         }
     }
 
     /// Stops talking now. A `say` in progress returns.
     func stop() {
+        speakGeneration += 1
         player?.stop()
         player = nil
         finish()
@@ -108,15 +115,7 @@ final class CoachVoice: NSObject {
     /// loud on a silenced phone along with the voice.
     func beginLesson() {
         SoundBoss.shared.voice(true)
-        let session = AVAudioSession.sharedInstance()
-        let wanted = Self.lessonAudio(speaksOnSilent: speaksOnSilent)
-        do {
-            try session.setCategory(wanted.category, mode: .spokenAudio, options: wanted.options)
-        } catch {
-            // Should the system refuse that pairing, mixing with other audio is the next best.
-            try? session.setCategory(wanted.category, mode: .default, options: [.mixWithOthers])
-        }
-        try? session.setActive(true)
+        SoundBoss.shared.claimAudio(.lessonVoice, mode: .spoken(speaksOnSilent: speaksOnSilent))
         lessonAudioActive = true
     }
 
@@ -127,9 +126,7 @@ final class CoachVoice: NSObject {
         // first hands the sound back, so the second can't silence the music Home has just started.
         guard lessonAudioActive else { return }
         lessonAudioActive = false
-        let session = AVAudioSession.sharedInstance()
-        try? session.setActive(false, options: .notifyOthersOnDeactivation)
-        try? session.setCategory(.ambient, options: [.mixWithOthers])
+        SoundBoss.shared.releaseAudio(.lessonVoice, notifyOthers: true)
         let wasQuiet = SoundBoss.shared.score == .quiet
         SoundBoss.shared.voice(false)
         if !wasQuiet || SoundBoss.shared.score == .quiet {

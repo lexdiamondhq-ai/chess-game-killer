@@ -132,6 +132,10 @@ final class ChessClock {
     func moved(by color: Piece.Color, at now: ContinuousClock.Instant = .now) {
         guard flagged == nil else { return }
         if running == color {
+            if remaining(for: color, at: now) <= .zero {
+                flag(color)
+                return
+            }
             stop(at: now)
             stored[color] = (stored[color] ?? .zero) + increment
         } else if running == nil {

@@ -32,6 +32,7 @@ final class BoardScanRunner {
     private let sounds: SoundPlaying?
     @ObservationIgnored private var animates = true
     @ObservationIgnored private var startedAt: Date?
+    @ObservationIgnored private var accumulatedSeconds: TimeInterval = 0
     @ObservationIgnored private var pending: Task<Void, Never>?
 
     /// Nil without positions to scan. Without a store nothing is saved.
@@ -164,12 +165,27 @@ final class BoardScanRunner {
     }
 
     private func startScanning() {
+        accumulatedSeconds = 0
         startedAt = .now
         phase = .scanning
     }
 
+    func pause(at now: Date = .now) {
+        guard phase == .scanning, let started = startedAt else { return }
+        accumulatedSeconds += max(0, now.timeIntervalSince(started))
+        startedAt = nil
+    }
+
+    func resume(at now: Date = .now) {
+        guard phase == .scanning, startedAt == nil else { return }
+        startedAt = now
+    }
+
     private func reveal(at now: Date) {
-        attempts[index].seconds = startedAt.map { max(0, now.timeIntervalSince($0)) } ?? 0
+        let elapsed = startedAt.map { max(0, now.timeIntervalSince($0)) } ?? 0
+        attempts[index].seconds = accumulatedSeconds + elapsed
+        startedAt = nil
+        accumulatedSeconds = 0
         phase = .revealed
     }
 

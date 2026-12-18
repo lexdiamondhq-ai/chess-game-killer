@@ -134,9 +134,9 @@ struct RivalsHall: View {
             faceTask?.cancel()
             faceTask = nil
             // The films play with the ring switch off; everything after them is quiet on silent
-            // again. Without this the move sounds and the bells kept playing aloud on a silenced
-            // phone whenever Home music or the rival themes were off (audit, 2026-11-11).
-            try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
+            // again once released.
+            SoundBoss.shared.releaseAudio(.rivalFilm)
+            SoundBoss.shared.releaseAudio(.rivalWelcome)
             SoundBoss.shared.cover(.hall, false)
         }
         .onChange(of: selected) { _, level in
@@ -652,7 +652,10 @@ struct RivalHallFilm<Ending: View>: View {
         .accessibilityHint(ended ? "" : "Ends the film")
         .accessibilityAction(.escape) { player?.pause(); close() }
         .task { await play() }
-        .onDisappear { player?.pause() }
+        .onDisappear {
+            player?.pause()
+            SoundBoss.shared.releaseAudio(.rivalFilm)
+        }
         // The end can be posted off the main thread: brought back to it before the words rise.
         .onReceive(NotificationCenter.default.publisher(for: AVPlayerItem.didPlayToEndTimeNotification)
             .receive(on: DispatchQueue.main)) { note in
@@ -671,8 +674,7 @@ struct RivalHallFilm<Ending: View>: View {
             return
         }
         // A film you came to watch: it plays with the ring switch off, like the welcome.
-        try? AVAudioSession.sharedInstance().setCategory(.playback, options: [.mixWithOthers])
-        try? AVAudioSession.sharedInstance().setActive(true)
+        SoundBoss.shared.claimAudio(.rivalFilm, mode: .playback)
         let player = AVPlayer(url: url)
         player.actionAtItemEnd = .pause
         self.player = player
@@ -753,7 +755,10 @@ struct RivalWelcome: View {
             RivalIntros.mark(film.level)
             await play()
         }
-        .onDisappear { player?.pause() }
+        .onDisappear {
+            player?.pause()
+            SoundBoss.shared.releaseAudio(.rivalWelcome)
+        }
         // Leaving the app pauses a film; coming back picks it up where it stopped (it plays on
         // under the name and Face, so there is no moment it should stay still).
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
@@ -786,8 +791,7 @@ struct RivalWelcome: View {
         }
         // Playback: a film chosen in the hall is something you came to watch, so it plays with
         // the ring switch off. One that a Play button opened stays quiet on a silenced phone.
-        try? AVAudioSession.sharedInstance().setCategory(fromPlay ? .ambient : .playback, options: [.mixWithOthers])
-        try? AVAudioSession.sharedInstance().setActive(true)
+        SoundBoss.shared.claimAudio(.rivalWelcome, mode: fromPlay ? .ambient : .playback)
         let player = AVPlayer(url: url)
         player.actionAtItemEnd = .pause
         player.isMuted = fromPlay && !RivalTheme.shared.on

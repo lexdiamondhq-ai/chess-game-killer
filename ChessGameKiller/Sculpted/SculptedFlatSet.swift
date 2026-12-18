@@ -100,9 +100,9 @@ enum SculptedFlatSet {
 
         for part in [shadow, shape] {
             part.castsShadow = false
-            part.categoryBitMask = SculptedBoardScene.pieceCategory
             node.addChildNode(part)
         }
+        shape.categoryBitMask = SculptedBoardScene.pieceCategory
         return node
     }
 
@@ -132,7 +132,6 @@ enum SculptedFlatSet {
         // Just under the shape (14), over the board's marks.
         gold.renderingOrder = 13
         gold.castsShadow = false
-        gold.categoryBitMask = SculptedBoardScene.pieceCategory
         halo.addChildNode(gold)
         return halo
     }
