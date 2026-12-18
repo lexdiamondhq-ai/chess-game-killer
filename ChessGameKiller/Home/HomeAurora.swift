@@ -192,6 +192,17 @@ struct HomeAuroraView: View {
     /// How far the bottom bar has slid away, 0 (all there) to 1 (gone below the screen): it
     /// slides down as you scroll down and back up as you scroll up (Alex picked A, 2026-12-10).
     @State private var barHidden: CGFloat = 0
+    /// Adds up the page's travel, so a slow scroll up brings the bar back too.
+    @State private var barScroll = HomeBarScroll()
+    /// The rival card really in front in the pager, read from where it has been scrolled to:
+    /// the gold dashes follow it. Nil until the pager is laid out.
+    @State private var rivalFront: MatchController.Level?
+    /// The pager has been seen standing on the rival it should open on.
+    @State private var rivalPlaced = false
+    @State private var rivalPlaceTries = 0
+    /// How far down the page the Next game card ends, so Resume can be kept clear of the
+    /// fade above the bottom bar.
+    @State private var nextGameBottom: CGFloat = 0
     /// Counts the taps on Today, each of which scrolls the page back to its top.
     @State private var toTop = 0
     /// The gold knight's ironwork menu is out, and where the knight sits for its branches.
@@ -206,6 +217,9 @@ struct HomeAuroraView: View {
     @State private var diving = false
     @State private var sectionsEntered = false
     private static let pageTop = "home.pageTop"
+    private static let pageSpace = "home.page"
+    /// The space between the turning board and the page's top edge.
+    private static let pageGap: CGFloat = 18
 
     init(tone: HomeTone, info: HomeAuroraInfo, actions: HomeAuroraActions, rises: Bool = false) {
         self.tone = tone
@@ -232,7 +246,13 @@ struct HomeAuroraView: View {
     var body: some View {
         GeometryReader { geo in
             // Small enough that the name and the header sit clear above it.
-            let boardHeight: CGFloat = max(230, geo.size.height * 0.34)
+            let usualBoard: CGFloat = max(230, geo.size.height * 0.34)
+            // With a game under way the board gives up a little height when it must, so the
+            // card's Resume stands clear of the fade above the bar without a scroll.
+            let boardHeight: CGFloat = stage.upNext.inProgress
+                ? HomeBottomFade.boardHeight(usual: usualBoard, screen: geo.size.height,
+                                             cardBottom: nextGameBottom, gap: Self.pageGap)
+                : usualBoard
             let lift: CGFloat = min(max(pulled / boardHeight, 0), 1)
             // The page's top edge, measured from the top of the screen under the status bar.
             let pageTop: CGFloat = boardHeight + 18 - pulled
@@ -276,6 +296,7 @@ struct HomeAuroraView: View {
                                 }
                                 .id(Self.pageTop)
                             page
+                                .coordinateSpace(.named(Self.pageSpace))
                         }
                     }
                     .scrollIndicators(.hidden)
@@ -323,13 +344,19 @@ struct HomeAuroraView: View {
                         .padding(.bottom, 8)
                         .background(alignment: .bottom) {
                             // The cards fade into the room before they reach the bar, so nothing
-                            // shows through or clashes behind it.
-                            LinearGradient(stops: [.init(color: palette.bg.opacity(0), location: 0),
-                                                   .init(color: palette.bg.opacity(0.94), location: 0.45),
-                                                   .init(color: palette.bg, location: 1)],
-                                           startPoint: .top, endPoint: .bottom)
-                                .frame(height: 150)
-                                .ignoresSafeArea(edges: .bottom)
+                            // shows through or clashes behind it. The fade runs on under the bar
+                            // to the very bottom of the screen: it used to stop at the bar's
+                            // lower edge, and the page showed sharp by the home indicator.
+                            let below: CGFloat = geo.safeAreaInsets.bottom
+                            let fade: [Gradient.Stop] = HomeBottomFade.stops(below: below).map { stop in
+                                Gradient.Stop(color: palette.bg.opacity(stop.strength), location: stop.location)
+                            }
+                            LinearGradient(stops: fade, startPoint: .top, endPoint: .bottom)
+                                .frame(height: HomeBottomFade.height + below)
+                                .offset(y: below)
+                                // It leaves with the bar, so the page's end is not dimmed while
+                                // the bar is away.
+                                .opacity(1 - Double(barHidden))
                                 .allowsHitTesting(false)
                         }
                         // The whole bar slides down off the screen as you read down the page, and
@@ -397,13 +424,16 @@ struct HomeAuroraView: View {
     private static let barSettle: Animation = .spring(response: 0.38, dampingFraction: 0.86)
 
     /// Scrolling down past where the header tucks away slides the bar off over about 80 points,
-    /// following your finger; any scroll up, or a return above that point, brings it straight back.
+    /// following your finger; any scroll up, however slow, or a return above that point, brings
+    /// it straight back.
     private func hideBar(from old: CGFloat, to new: CGFloat, tuckStart: CGFloat) {
-        let delta: CGFloat = new - old
-        if new <= tuckStart || delta < -2 {
+        switch barScroll.step(from: old, to: new, tuckStart: tuckStart) {
+        case .show:
             if barHidden > 0 { withAnimation(Self.barSettle) { barHidden = 0 } }
-        } else if delta > 0 {
-            barHidden = min(1, barHidden + delta / 80)
+        case .hide(let share):
+            barHidden = min(1, barHidden + share)
+        case .stay:
+            break
         }
     }
 
@@ -515,6 +545,7 @@ struct HomeAuroraView: View {
         let shape = UnevenRoundedRectangle(cornerRadii: .init(topLeading: 34, bottomLeading: 0,
                                                               bottomTrailing: 0, topTrailing: 34),
                                            style: .continuous)
+        let pageSpace: String = Self.pageSpace
         return VStack(spacing: 0) {
             Capsule()
                 .fill(palette.ink3)
@@ -542,6 +573,9 @@ struct HomeAuroraView: View {
             HomeAuroraSection(title: "Next game", palette: palette)
                 .staggeredEntrance(shown: sectionsEntered, index: 1, reduceMotion: reduceMotion)
             gameRow
+                .onGeometryChange(for: CGFloat.self) { proxy in
+                    proxy.frame(in: .named(pageSpace)).maxY.rounded()
+                } action: { nextGameBottom = $0 }
                 .staggeredEntrance(shown: sectionsEntered, index: 1, reduceMotion: reduceMotion)
             ribbon
                 .padding(.horizontal, 16)
@@ -652,6 +686,8 @@ struct HomeAuroraView: View {
         let ladder = RivalLadder.live()
         let levels: [MatchController.Level] = MatchController.Level.allCases
         let shown: MatchController.Level = rivalShown ?? upNext.level
+        // The dashes follow the card really in front, not the one the pager was asked for.
+        let front: MatchController.Level = rivalFront ?? shown
         let allowDepth = !reduceMotion
         return VStack(spacing: 12) {
             ScrollViewReader { proxy in
@@ -671,6 +707,12 @@ struct HomeAuroraView: View {
                         }
                     }
                     .scrollTargetLayout()
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .scrollView) } action: { row in
+                        guard let index = HomeRivalPager.front(offset: -row.minX, contentWidth: row.width,
+                                                               count: levels.count, spacing: 16)
+                        else { return }
+                        rivalStands(on: levels[index], wanted: upNext.level, proxy: proxy)
+                    }
                 }
                 .scrollTargetBehavior(.viewAligned)
                 .scrollIndicators(.hidden)
@@ -686,15 +728,36 @@ struct HomeAuroraView: View {
             HStack(spacing: 6) {
                 ForEach(levels) { level in
                     Capsule()
-                        .fill(level == shown ? palette.gold : palette.gold.opacity(ladder.isOpen(level) ? 0.3 : 0.14))
-                        .frame(width: level == shown ? 16 : 5, height: 5)
+                        .fill(level == front ? palette.gold : palette.gold.opacity(ladder.isOpen(level) ? 0.3 : 0.14))
+                        .frame(width: level == front ? 16 : 5, height: 5)
                 }
             }
-            .animation(.snappy, value: shown)
+            .animation(.snappy, value: front)
             .accessibilityHidden(true)
         }
         .padding(.horizontal, 16)
         .onChange(of: upNext.level) { rivalShown = nil }
+    }
+
+    /// The pager has been laid out or scrolled, and `front` is the card in front. The dashes
+    /// take it. As Home opens, a pager found on another card than the one `wanted` (the rival
+    /// up next) is put there again, a few times at most; if it still will not go, the card in
+    /// front is taken as the one shown, so the dashes, the weather and the card agree.
+    private func rivalStands(on front: MatchController.Level, wanted: MatchController.Level,
+                             proxy: ScrollViewProxy) {
+        if rivalFront != front { rivalFront = front }
+        guard !rivalPlaced else { return }
+        if front == wanted {
+            rivalPlaced = true
+        } else if rivalPlaceTries < 3 {
+            rivalPlaceTries += 1
+            // Nothing has been swiped yet: the pager's own position says the rival up next again.
+            rivalShown = nil
+            DispatchQueue.main.async { proxy.scrollTo(wanted, anchor: .leading) }
+        } else {
+            rivalPlaced = true
+            rivalShown = front
+        }
     }
 
     private func rivalCard(_ level: MatchController.Level, card: HomeAuroraGameCard, upNext: HomeUpNext,
