@@ -224,7 +224,8 @@ private struct TrainingFootBack: ViewModifier {
     @AppStorage(HomeLayout.key) private var sheet = HomeLayout.defaultOn
     @AppStorage(HomeToneMode.key) private var mode = HomeToneMode.defaultMode
 
-    private static let fade: CGFloat = 14
+    /// How tall the fade above the buttons is. The New game sheet asks for a longer, softer one.
+    var fade: CGFloat = 14
 
     func body(content: Content) -> some View {
         content
@@ -234,11 +235,11 @@ private struct TrainingFootBack: ViewModifier {
                     VStack(spacing: 0) {
                         LinearGradient(colors: [tone.canvas.opacity(0), tone.canvas],
                                        startPoint: .top, endPoint: .bottom)
-                            .frame(height: Self.fade)
+                            .frame(height: fade)
                             .allowsHitTesting(false)
                         tone.canvas
                     }
-                    .padding(.top, -Self.fade)
+                    .padding(.top, -fade)
                     .ignoresSafeArea(edges: .bottom)
                     .accessibilityHidden(true)
                 } else {
@@ -253,8 +254,8 @@ private struct TrainingFootBack: ViewModifier {
 
 extension View {
     /// A solid back for the buttons pinned under a scrolling page; see `TrainingFootBack`.
-    func trainingFootBack(_ theme: BoardTheme) -> some View {
-        modifier(TrainingFootBack(theme: theme))
+    func trainingFootBack(_ theme: BoardTheme, fade: CGFloat = 14) -> some View {
+        modifier(TrainingFootBack(theme: theme, fade: fade))
     }
 }
 

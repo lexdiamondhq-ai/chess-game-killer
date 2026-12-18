@@ -166,9 +166,10 @@ fun GameEndSheet(
                     Hairline()
                     Number("${count(Grade.BEST) + count(Grade.CHECKMATE)}", "Best", Palette.good)
                     Hairline()
-                    Number("${count(Grade.MISTAKE)}", "Mistakes", Color(0xFFE39A4A))
+                    // A clean game's "0" is plain, not in the warning colors.
+                    Number("${count(Grade.MISTAKE)}", "Mistakes", if (count(Grade.MISTAKE) == 0) Palette.ink else Color(0xFFE39A4A))
                     Hairline()
-                    Number("${count(Grade.BLUNDER)}", "Blunders", Palette.bad)
+                    Number("${count(Grade.BLUNDER)}", "Blunders", if (count(Grade.BLUNDER) == 0) Palette.ink else Palette.bad)
                 }
             }
 

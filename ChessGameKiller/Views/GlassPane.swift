@@ -196,4 +196,19 @@ struct SheetTitleBar: ViewModifier {
 extension View {
     /// See ``SheetTitleBar``. Goes on the sheet's scroll view.
     func sheetTitleBar() -> some View { modifier(SheetTitleBar()) }
+
+    /// The same, with the sheet's title drawn in the display face. On these two sheets the bar
+    /// showed the title in the system's plain face, unlike Learn and Your games, so the title
+    /// is set here by hand; `navigationTitle` stays for VoiceOver and the back button.
+    func sheetTitleBar(_ title: String) -> some View {
+        modifier(SheetTitleBar())
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    Text(title)
+                        .font(.display(.headline, weight: .semibold))
+                        .lineLimit(1)
+                        .accessibilityAddTraits(.isHeader)
+                }
+            }
+    }
 }

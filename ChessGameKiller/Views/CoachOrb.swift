@@ -959,6 +959,12 @@ private struct CoachPanel: View {
         match.evaluation.map { match.forPlayer($0).label }
     }
 
+    /// A count of mistakes or blunders takes its warning color only when there are some: a clean
+    /// game's "0" is plain, like "Best".
+    static func faultColor(_ grade: MoveReview.Grade, count: Int, theme: BoardTheme) -> Color {
+        count == 0 ? .primary : grade.color(on: theme)
+    }
+
     /// The four numbers on one line, between two thin gold rules, with no boxes.
     private var summary: some View {
         VStack(spacing: 0) {
@@ -971,10 +977,10 @@ private struct CoachPanel: View {
                          color: .primary)
                 StatDivider(accent: accent)
                 StatTile(title: "Mistakes", number: match.gradeCounts[.mistake, default: 0],
-                         color: MoveReview.Grade.mistake.color(on: theme))
+                         color: Self.faultColor(.mistake, count: match.gradeCounts[.mistake, default: 0], theme: theme))
                 StatDivider(accent: accent)
                 StatTile(title: "Blunders", number: match.gradeCounts[.blunder, default: 0],
-                         color: MoveReview.Grade.blunder.color(on: theme))
+                         color: Self.faultColor(.blunder, count: match.gradeCounts[.blunder, default: 0], theme: theme))
             }
             .padding(.vertical, 12)
             GoldRule(accent: accent)

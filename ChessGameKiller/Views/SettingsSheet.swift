@@ -111,7 +111,7 @@ struct SettingsSheet: View {
                         .opacity(theme.sculptedLook == nil ? 0.4 : 1)
                         .disabled(theme.sculptedLook == nil)
                         if theme.sculptedLook == nil {
-                            Text("\(theme.name) plays flat. Pick a stone board to choose its pieces.")
+                            Text("\(theme.name) plays flat. Pick a 3D board, like Gilded, to choose its pieces.")
                                 .font(.app(.footnote))
                                 .foregroundStyle(.secondary)
                                 .padding(.horizontal, 4)
@@ -316,7 +316,7 @@ struct SettingsSheet: View {
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
-            .sheetTitleBar()
+            .sheetTitleBar("Settings")
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
@@ -596,6 +596,17 @@ private struct ThemeCard: View {
                                 .background(Circle().fill(theme.screenIsDark ? Color.black : Color.white).padding(-1.5))
                                 .offset(x: 7, y: -7)
                                 .transition(.scale.combined(with: .opacity))
+                        } else if earnedBy != nil || locked {
+                            // The crown (Premium) or lock (a rival's board) sits on the swatch's
+                            // corner, where the check goes, so the name has the tile's full width.
+                            Image(systemName: earnedBy != nil ? "lock.fill" : "crown.fill")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundStyle(earnedBy != nil ? Color.secondary : theme.trainingAccent)
+                                .frame(width: 19, height: 19)
+                                .background(Circle().fill(theme.screenIsDark ? Color(white: 0.13) : Color.white))
+                                .overlay(Circle().strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.5))
+                                .offset(x: 7, y: -7)
+                                .accessibilityHidden(true)
                         }
                     }
                 VStack(alignment: .leading, spacing: 1) {
@@ -613,17 +624,6 @@ private struct ThemeCard: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                if earnedBy != nil {
-                    Image(systemName: "lock.fill")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                        .accessibilityHidden(true)
-                } else if locked {
-                    Image(systemName: "crown.fill")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(theme.trainingAccent)
-                        .accessibilityHidden(true)
-                }
             }
             .padding(.horizontal, 14)
             .frame(maxWidth: .infinity)

@@ -821,7 +821,7 @@ struct HomeAuroraView: View {
                     .monospacedDigit()
                     .lineLimit(1)
                 Text(label.uppercased())
-                    .font(.system(size: 9, weight: .semibold))
+                    .font(.app(size: 9, weight: .semibold))
                     .tracking(0.9)
                     .foregroundStyle(palette.goldInk)
                     .lineLimit(1)
@@ -943,7 +943,7 @@ struct HomeAuroraGameTile: View {
                             .fill(card.yourMove ? palette.teal : palette.ink3)
                             .frame(width: 6, height: 6)
                         Text(card.status.uppercased())
-                            .font(.system(size: 10.5, weight: .bold))
+                            .font(.app(size: 10.5, weight: .bold))
                             .tracking(1.2)
                             .foregroundStyle(card.yourMove ? palette.teal : palette.ink2)
                     }
@@ -956,7 +956,7 @@ struct HomeAuroraGameTile: View {
                     Spacer(minLength: 0)
                     HStack(spacing: 6) {
                         Text(card.button)
-                            .font(.system(size: 13, weight: .bold))
+                            .font(.app(size: 13, weight: .bold))
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
                         Image(systemName: "arrow.right")
@@ -988,7 +988,7 @@ struct HomeAuroraGameTile: View {
             if let change {
                 Button(action: change) {
                     Text("Change")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.app(size: 13, weight: .semibold))
                         .foregroundStyle(palette.goldInk)
                         .padding(.horizontal, 12)
                         .frame(height: 30)
@@ -1014,7 +1014,7 @@ extension HomeAuroraGameTile {
             Text(all)
             Text(short)
         }
-        .font(.system(size: 12.5))
+        .font(.app(size: 12.5))
         .foregroundStyle(palette.ink2)
         .lineLimit(1)
     }
@@ -1063,7 +1063,7 @@ struct HomeAuroraNextRival: View {
             .accessibilityHint("Opens \(rival.name) in the rivals' hall")
             VStack(alignment: .leading, spacing: 4) {
                 Text((status ?? card.status).uppercased())
-                    .font(.system(size: 10, weight: .bold))
+                    .font(.app(size: 10, weight: .bold))
                     .tracking(1.2)
                     .foregroundStyle(palette.goldInk)
                     .lineLimit(1)
@@ -1074,7 +1074,7 @@ struct HomeAuroraNextRival: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 Text(detail)
-                    .font(.system(size: 12.5))
+                    .font(.app(size: 12.5))
                     .foregroundStyle(palette.ink2)
                     .lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1123,7 +1123,7 @@ struct HomeAuroraNextRival: View {
             Image(systemName: symbol)
                 .font(.system(size: 9.5, weight: .bold))
             Text(title)
-                .font(.system(size: 12, weight: .bold))
+                .font(.app(size: 12, weight: .bold))
                 // "Beat Berserker or reach 2000" stays on its one line in the 28 pt capsule.
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
@@ -1257,7 +1257,7 @@ struct HomeAuroraRow<Picture: View>: View {
                 .padding(.vertical, 4)
             VStack(alignment: .leading, spacing: 4) {
                 Text(eyebrow.uppercased())
-                    .font(.system(size: 10.5, weight: .bold))
+                    .font(.app(size: 10.5, weight: .bold))
                     .tracking(1.3)
                     .foregroundStyle(eyebrowInk ?? accent)
                 Text(title)
@@ -1266,7 +1266,7 @@ struct HomeAuroraRow<Picture: View>: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
                 Text(detail)
-                    .font(.system(size: 12.5))
+                    .font(.app(size: 12.5))
                     .foregroundStyle(palette.ink2)
                     .lineLimit(1)
             }
@@ -1287,7 +1287,7 @@ struct HomeAuroraRow<Picture: View>: View {
                 .padding(.bottom, 14)
             Spacer(minLength: 0)
             Text(eyebrow.uppercased())
-                .font(.system(size: 9.5, weight: .bold))
+                .font(.app(size: 9.5, weight: .bold))
                 .tracking(1.2)
                 .foregroundStyle(eyebrowInk ?? accent)
                 .lineLimit(1)
@@ -1300,7 +1300,7 @@ struct HomeAuroraRow<Picture: View>: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 4)
             Text(detail)
-                .font(.system(size: 12))
+                .font(.app(size: 12))
                 .foregroundStyle(palette.ink2)
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
@@ -1379,7 +1379,7 @@ struct HomeAuroraDNA: View {
                 .padding(.vertical, 4)
             VStack(alignment: .leading, spacing: 4) {
                 Text(dna.hasStyle ? "YOUR STYLE" : "STILL READING YOU")
-                    .font(.system(size: 10.5, weight: .bold))
+                    .font(.app(size: 10.5, weight: .bold))
                     .tracking(1.3)
                     .foregroundStyle(palette.goldInk)
                 // The style's name carved in gold, like Home's own title.
@@ -1397,7 +1397,7 @@ struct HomeAuroraDNA: View {
                         .minimumScaleFactor(0.8)
                 }
                 Text(detail)
-                    .font(.system(size: 12.5))
+                    .font(.app(size: 12.5))
                     .foregroundStyle(palette.ink2)
                     .lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1424,11 +1424,11 @@ struct HomeAuroraDNA: View {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(alignment: .firstTextBaseline) {
                         Text(trait.kind.title)
-                            .font(.system(size: 12.5, weight: .medium))
+                            .font(.app(size: 12.5, weight: .medium))
                             .foregroundStyle(palette.ink)
                         Spacer(minLength: 4)
                         Text(trait.word)
-                            .font(.system(size: 11, weight: .semibold))
+                            .font(.app(size: 11, weight: .semibold))
                             .foregroundStyle(trait.value == nil ? palette.ink3 : palette.goldInk)
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
@@ -1469,11 +1469,11 @@ struct HomeAuroraDNA: View {
                 .padding(.top, 1)
             VStack(alignment: .leading, spacing: 2) {
                 Text(label.uppercased())
-                    .font(.system(size: 9.5, weight: .bold))
+                    .font(.app(size: 9.5, weight: .bold))
                     .tracking(1.2)
                     .foregroundStyle(tint)
                 Text(title)
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.app(size: 13, weight: .medium))
                     .foregroundStyle(palette.ink)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1905,7 +1905,7 @@ struct HomeAuroraSection: View {
                         Image(systemName: "chevron.right")
                             .font(.system(size: 11, weight: .bold))
                     }
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.app(size: 13, weight: .semibold))
                     .foregroundStyle(palette.goldInk)
                     // A bigger target than it looks, without making the heading taller.
                     .contentShape(Rectangle().inset(by: -12))
@@ -1913,7 +1913,7 @@ struct HomeAuroraSection: View {
                 .buttonStyle(.plain)
             } else if let note {
                 Text(note)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.app(size: 13, weight: .semibold))
                     .foregroundStyle(palette.ink2)
             }
         }
@@ -1938,7 +1938,7 @@ struct HomeAuroraTile<Content: View>: View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 10) {
                 Text(eyebrow.uppercased())
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.app(size: 11, weight: .bold))
                     .tracking(1.3)
                     .opacity(fill == nil ? 1 : 0.85)
                     .foregroundStyle(fill == nil ? palette.ink2 : Color.white)
@@ -2230,7 +2230,7 @@ struct HomeAuroraTabBar: View {
                 ScanBoardGlyph()
                     .frame(width: 26, height: 25)
                 Text("Analyze")
-                    .font(.system(size: 9.5, weight: .semibold))
+                    .font(.app(size: 9.5, weight: .semibold))
             }
             .foregroundStyle(palette.dark ? Color(hex: 0xE8C27A) : Color(hex: 0x8A5F1E))
             .frame(width: Self.coin, height: Self.coin)
@@ -2259,7 +2259,7 @@ struct HomeAuroraTabBar: View {
             }
             .frame(height: 28)
             Text(menuOpen ? "Close" : "Play")
-                .font(.system(size: 10, weight: .semibold))
+                .font(.app(size: 10, weight: .semibold))
         }
         .foregroundStyle(Color(hex: 0x2A1C08))
         .frame(width: Self.coin, height: Self.coin)
@@ -2325,7 +2325,7 @@ struct HomeAuroraTabBar: View {
                             color: on ? (palette.dark ? Color(hex: 0xE8C27A) : Color(hex: 0xB7832E)) : palette.ink.opacity(0.82))
                     .frame(width: 27, height: 27)
                 Text(title)
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.app(size: 11, weight: .semibold))
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
                     .frame(height: 14)
