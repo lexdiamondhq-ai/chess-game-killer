@@ -32,6 +32,12 @@ enum BoardReaderError: LocalizedError, Equatable {
     case busy
     /// Everyone's scans for the day are used up (the server's daily ceiling).
     case full
+    /// This phone's own scans for the day (or its free ones for the week) are used up.
+    case spent
+    /// The app is too old for the server.
+    case updateNeeded
+    /// The server couldn't check that this is the real app.
+    case unchecked
     case offline
     case failed
 
@@ -41,6 +47,9 @@ enum BoardReaderError: LocalizedError, Equatable {
         case .noBoard: return "I couldn't find a chess board in that picture. Try a straighter, closer shot."
         case .busy: return "Too many scans in a row. Wait a minute and try again."
         case .full: return "The photo reader is full for today. It opens again tomorrow. Until then, set up the pieces by hand."
+        case .spent: return "That's all the photo scans for now on this phone. More tomorrow. Until then, set up the pieces by hand."
+        case .updateNeeded: return "Please update Beauty of Chess to scan photos. Until then, set up the pieces by hand."
+        case .unchecked: return "The photo reader couldn't check this copy of the app. Update Beauty of Chess, or set up the pieces by hand."
         case .offline: return "I couldn't reach the photo reader. Check your connection, or set up the pieces by hand."
         case .failed: return "I couldn't read that picture. Try again in a moment, or set up the pieces by hand."
         }
@@ -91,15 +100,26 @@ struct CloudBoardReader: BoardReader {
         request.httpMethod = "POST"
         request.setValue("image/jpeg", forHTTPHeaderField: "Content-Type")
         request.setValue(String(ScanCount.next()), forHTTPHeaderField: "X-Scan-Count")
+        // The app's version and platform, so the server can ask an old app to update.
+        AppIdentity.stamp(&request)
         request.timeoutInterval = 120
+        return try await send(request, jpeg: jpeg)
+    }
 
+    private func send(_ request: URLRequest, jpeg: Data, retried: Bool = false) async throws -> BoardReading {
         let result: (Data, URLResponse)
         do {
-            result = try await session.upload(for: request, from: jpeg)
+            // Signed just before it goes: proof that this is the real app on a real iPhone (AppCheck).
+            result = try await session.upload(for: await AppCheck.shared.signed(request, body: jpeg), from: jpeg)
         } catch {
             throw Self.readerError(for: error)
         }
         let (data, response) = result
+        if let http = response as? HTTPURLResponse {
+            // The server no longer knows this phone's key: attest again and send the photo once more.
+            let attestAgain = await AppCheck.shared.shouldRetry(after: http)
+            if attestAgain, !retried { return try await send(request, jpeg: jpeg, retried: true) }
+        }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 else { throw Self.refusal(status: status, body: data) }
         return try Self.reading(from: data)
@@ -113,6 +133,11 @@ struct CloudBoardReader: BoardReader {
         let code = (try? JSONDecoder().decode(Refusal.self, from: body))?.error
         switch (status, code) {
         case (429, "daily_limit"?): return .full
+        case (429, "device_limit"?), (429, "free_limit"?), (429, "network_limit"?): return .spent
+        case (426, _): return .updateNeeded
+        case (401, "app_check_failed"?): return .unchecked
+        // A 429 that isn't ours is the hosting's own: its ceiling for the day, or "slow down".
+        case (429, nil): return TalkAPI.hostingDayIsSpent(body) ? .full : .busy
         case (429, _): return .busy
         case (503, "not_configured"?): return .notSetUp
         default: return .failed

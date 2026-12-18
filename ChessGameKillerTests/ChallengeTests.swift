@@ -1378,6 +1378,11 @@ final class ChallengeTests: XCTestCase {
         XCTAssertEqual(store.game(code: "AAAAAA")?.moveCount, 2)
         XCTAssertEqual(store.game(code: "BBBBBB")?.statusLine, "Expired", "the server no longer has it")
         XCTAssertEqual(store.sorted.map(\.code), ["AAAAAA", "BBBBBB"])
+        // Each read carries that game's seat token: the server gives the chat to the two players only.
+        XCTAssertEqual(api.fetchTokens.count, api.fetches.count)
+        for (code, token) in zip(api.fetches, api.fetchTokens) {
+            XCTAssertEqual(token, store.game(code: code)?.token, "the read of \(code) went without its seat token")
+        }
 
         // Only so often, unless asked.
         let fetched = api.fetches.count

@@ -394,7 +394,8 @@ final class OnlineGame {
     /// Fetches the game. While the live connection is down this runs every few seconds.
     func refresh() async {
         do {
-            apply(try await api.game(code))
+            // With the seat's token, so the game comes with its chat (the server gives chat to the two players only).
+            apply(try await api.game(code, token: record.token))
         } catch let error as ChallengeError {
             if state == nil {
                 loadProblem = error.isNotFound ? "This game isn't on the server any more." : error.message
@@ -1161,7 +1162,7 @@ final class OnlineGame {
                 break
             }
         }
-        if let game = try? await api.game(next) {
+        if let game = try? await api.game(next, token: record.token) {
             begin(next, seat: seat.opposite, token: record.token, game: game)
             return
         }

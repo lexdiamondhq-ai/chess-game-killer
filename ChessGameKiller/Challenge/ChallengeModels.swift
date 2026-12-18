@@ -568,6 +568,9 @@ enum ChallengeError: Error, Equatable, Sendable {
             case "game_over": return "This game is already over."
             case "illegal_move": return "That move isn't allowed here."
             case "rate_limited": return "That was a lot at once. Wait a moment and try again."
+            case "update_required": return "Please update Beauty of Chess to keep playing online."
+            // The hosting's own ceiling, which answers without our code.
+            case "http_429", "http_503": return "The game server is very busy right now. Please try again later."
             case "server_error": return "Something went wrong on our side. Try again in a moment."
             default: return message ?? "Something went wrong. Try again in a moment."
             }

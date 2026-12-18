@@ -175,9 +175,12 @@ final class Premium {
         entitlementGen += 1
         let gen = entitlementGen
         var active = false
+        // The App Store's signed transaction, which the coach and the scanner check for themselves.
+        var proof: String?
         for await result in Transaction.currentEntitlements {
             guard case .verified(let transaction) = result, Self.grants(transaction) else { continue }
             active = true
+            proof = result.jwsRepresentation
         }
         guard gen == entitlementGen else { return }
         #if DEBUG
@@ -186,7 +189,7 @@ final class Premium {
         #endif
         let justBought = boughtUntil.map { Date.now < $0 } ?? false
         if (keepingActive || justBought) && isPremium && !active { return }
-        setPremium(active)
+        setPremium(active, proof: proof)
     }
 
     /// Whether a transaction is a Premium plan that's live now: not refunded, not expired.
@@ -222,7 +225,7 @@ final class Premium {
                 if Self.grants(transaction) {
                     entitlementGen += 1
                     boughtUntil = Date.now.addingTimeInterval(60)
-                    setPremium(true)
+                    setPremium(true, proof: verification.jwsRepresentation)
                 }
                 await refreshEntitlement(keepingActive: true)
             case .pending:
@@ -288,8 +291,14 @@ final class Premium {
         return TrialLength(value: period.value, unit: unit)
     }
 
-    private func setPremium(_ active: Bool) {
+    /// `proof`: the App Store's signed transaction behind it, kept for the servers (PremiumProof).
+    private func setPremium(_ active: Bool, proof: String? = nil) {
         isPremium = active
         defaults.set(active, forKey: Self.activeKey)
+        if !active {
+            PremiumProof.set(nil, defaults: defaults)
+        } else if let proof {
+            PremiumProof.set(proof, defaults: defaults)
+        }
     }
 }

@@ -179,6 +179,14 @@ final class DeepReviewPlayer {
             return "\(name) needs a breath. Try again in a minute."
         case .server("daily_limit"):
             return "\(name) has reviewed a lot of games today. \(Coach.current.subjectCapitalized)'s back tomorrow."
+        case .server("device_limit"), .server("network_limit"), .server("free_limit"):
+            return "That's today's deep reviews on this phone. More tomorrow."
+        case .server("premium_required"):
+            return "Deep reviews come with Premium."
+        case .server("update_required"):
+            return "Please update Beauty of Chess to hear \(name)'s deep reviews."
+        case .server("app_check_failed"):
+            return "\(name) couldn't check this copy of the app. Please update Beauty of Chess and try again."
         case .server("timeout"):
             return "\(name) took too long over this one. Try again."
         case .server, .badResponse:

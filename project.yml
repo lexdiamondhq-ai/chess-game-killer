@@ -33,6 +33,10 @@ targets:
         # Phone alerts for friend games (ChessGameKiller/Challenge/PhoneAlerts.swift). Xcode switches it to
         # "production" when it exports the build for the App Store.
         aps-environment: development
+        # App Attest: proves to the coach and the scanner that a request comes from this app on a real
+        # iPhone (ChessGameKiller/App/AppCheck.swift). App Store and TestFlight builds always use Apple's
+        # production service, whatever this says.
+        com.apple.developer.devicecheck.appattest-environment: development
     # Challenge links (chessgamekiller://c/CODE) open the app. Xcode merges this file with the generated keys.
     info:
       path: Support/ChessGameKiller-Info.plist

@@ -118,6 +118,7 @@ final class LiveFriendDirectoryAPI: FriendDirectoryAPI {
         request.timeoutInterval = 15
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        AppIdentity.stamp(&request)
         request.httpBody = try JSONEncoder().encode(body)
         let result: (Data, URLResponse)
         do {

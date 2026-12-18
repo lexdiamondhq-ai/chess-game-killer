@@ -634,6 +634,16 @@ final class TalkSession: Identifiable {
             return "\(Coach.current.name) needs a moment. Try again in a minute."
         case "daily_limit":
             return "\(Coach.current.name) has checked a lot of plans today. Try again tomorrow."
+        case "device_limit", "network_limit":
+            return "That's today's talks with \(Coach.current.name) on this phone. Try again tomorrow."
+        case "free_limit":
+            return "That's this week's free talks with \(Coach.current.name). More next week, or up to 50 a day with Premium."
+        case "premium_required":
+            return "Talking it through this often comes with Premium."
+        case "update_required":
+            return "Please update Beauty of Chess to keep talking with \(Coach.current.name)."
+        case "app_check_failed":
+            return "\(Coach.current.name) couldn't check this copy of the app. Please update Beauty of Chess and try again."
         case "bad_request":
             return "\(Coach.current.name) didn't catch that. Try again."
         default:

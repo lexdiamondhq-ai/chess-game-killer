@@ -260,7 +260,7 @@ final class ChallengeCenter {
         for record in due {
             if case .game(let game)? = screen, game.code == record.code { continue }
             do {
-                let state = try await api.game(record.code)
+                let state = try await api.game(record.code, token: record.token)
                 if let updated = store.update(code: record.code, from: state), updated.isOver {
                     keep(updated, state)
                 }
@@ -422,7 +422,8 @@ final class ChallengeInvite {
         guard let center else { return }
         stage = .loading
         do {
-            stage = Self.stage(for: try await center.api.game(code))
+            // No seat yet: the invite shows the game without its chat.
+            stage = Self.stage(for: try await center.api.game(code, token: nil))
         } catch let error as ChallengeError {
             stage = error.isNotFound
                 ? .unavailable(title: "No game with this code",

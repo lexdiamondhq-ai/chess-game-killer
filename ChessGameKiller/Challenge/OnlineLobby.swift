@@ -177,7 +177,7 @@ struct PendingDailySeek: Codable, Equatable, Sendable {
             guard let match = reply.match else { return }
             save(nil, defaults)
             var record = FriendGame(code: match.code, token: match.token, seat: match.seat, isCreator: false, status: .active)
-            if let state = try? await api.game(match.code) {
+            if let state = try? await api.game(match.code, token: match.token) {
                 record = FriendGame(code: match.code, token: match.token, seat: match.seat, state: state)
             }
             store.add(record)
@@ -499,7 +499,7 @@ final class OnlineLobby {
         var state = match.game
         if state == nil {
             for _ in 0..<3 where state == nil {
-                state = try? await center.api.game(match.code)
+                state = try? await center.api.game(match.code, token: match.token)
             }
         }
         guard let state else {

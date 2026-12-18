@@ -38,7 +38,9 @@ enum ChallengeAction: String, Sendable {
 protocol ChallengeAPI: AnyObject {
     /// Makes a challenge. `side` is the creator's; `clock` nil for no clock, and then `days` per move for a daily game.
     func create(name: String, side: SideChoice, clock: FriendClock?, days: Int?) async throws -> CreatedChallenge
-    func game(_ code: String) async throws -> FriendGameState
+    /// The game as it stands. With a seat's `token` it comes with the two players' chat; without
+    /// (someone looking at an invite) the server leaves the chat out.
+    func game(_ code: String, token: String?) async throws -> FriendGameState
     /// Takes the open seat, or with a token that already holds one, gets that seat back.
     func join(_ code: String, name: String, token: String?) async throws -> SeatTicket
     /// `ply` is the number of half-moves already played: the index this move will have.
@@ -108,8 +110,8 @@ final class LiveChallengeAPI: ChallengeAPI {
                                                              player: OnlinePlayerKey.current()))
     }
 
-    func game(_ code: String) async throws -> FriendGameState {
-        let reply: FriendGameReply = try await send("GET", "api/games/\(code)")
+    func game(_ code: String, token: String?) async throws -> FriendGameState {
+        let reply: FriendGameReply = try await send("GET", "api/games/\(code)", token: token)
         return reply.game
     }
 
@@ -303,6 +305,8 @@ final class LiveChallengeAPI: ChallengeAPI {
         request.httpMethod = method
         request.timeoutInterval = 15
         request.setValue("application/json", forHTTPHeaderField: "Accept")
+        // The app's version and platform, so the server can ask an old app to update.
+        AppIdentity.stamp(&request)
         if let token {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
