@@ -344,6 +344,8 @@ final class FriendDirectory {
         for key in [Self.youKey, Self.peopleKey, Self.addedKey, OnlinePlayerKey.key, PhoneAlerts.sentKey, BlockedGames.key] {
             defaults.removeObject(forKey: key)
         }
+        // The phone's alert address stays off the server until the player next plays people.
+        defaults.set(true, forKey: PhoneAlerts.pausedKey)
         // A daily seek left waiting went with the account.
         PendingDailySeek.save(nil, defaults)
         return nil

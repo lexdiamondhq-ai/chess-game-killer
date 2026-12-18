@@ -37,8 +37,8 @@ enum AINotice: String, CaseIterable, Identifiable, Sendable {
             return "What you say or type, and the position on the board, are sent to our server and on to Anthropic, an AI company, to write \(coach)'s answer. "
                 + "It is not used to train AI. \(coach)'s answer (not your words) goes to ElevenLabs to be spoken aloud."
         case .review:
-            return "This game's moves, both players' names and ratings are sent to our server and on to Anthropic, an AI company, to write the review. "
-                + "They are not used to train AI. The review's words go to ElevenLabs to be spoken in \(coach)'s voice."
+            return "This game's moves and ratings are sent to our server and on to Anthropic, an AI company, to write the review. "
+                + "No person's name is sent, and nothing is used to train AI. The review's words go to ElevenLabs to be spoken in \(coach)'s voice."
         }
     }
 

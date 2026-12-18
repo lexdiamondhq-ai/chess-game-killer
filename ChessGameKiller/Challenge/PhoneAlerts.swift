@@ -14,6 +14,9 @@ import UserNotifications
 enum PhoneAlerts {
     /// The phone address last given to the server, so it's sent again only when it changes.
     static let sentKey = "phoneAlerts.sentToken"
+    /// Set by Delete my account (FriendDirectory.deleteAccount): the phone's address is not handed to
+    /// the server again until the player next sends or gets a challenge (askIfNeeded).
+    static let pausedKey = "phoneAlerts.paused"
 
     /// Never during tests or CI's screenshots: the system prompt would cover the screen.
     private static var isQuiet: Bool {
@@ -24,6 +27,8 @@ enum PhoneAlerts {
     /// A challenge was sent or arrived: asks once, then signs the phone up.
     static func askIfNeeded() {
         guard !isQuiet else { return }
+        // Playing people again after deleting an account: alerts may be signed up again.
+        UserDefaults.standard.removeObject(forKey: pausedKey)
         Task {
             let center = UNUserNotificationCenter.current()
             let settings = await center.notificationSettings()
@@ -41,7 +46,7 @@ enum PhoneAlerts {
 
     /// At launch: a phone already allowed to show alerts is signed up (its address can change).
     static func refresh() {
-        guard !isQuiet else { return }
+        guard !isQuiet, !UserDefaults.standard.bool(forKey: pausedKey) else { return }
         Task {
             let settings = await UNUserNotificationCenter.current().notificationSettings()
             guard [.authorized, .provisional, .ephemeral].contains(settings.authorizationStatus) else { return }
@@ -52,6 +57,7 @@ enum PhoneAlerts {
     /// Apple gave the phone its address: the server keeps it with the player's private key.
     static func registered(_ deviceToken: Data, defaults: UserDefaults = .standard) {
         let token = deviceToken.map { String(format: "%02x", $0) }.joined()
+        guard !defaults.bool(forKey: pausedKey) else { return }
         let sandbox = isSandbox
         let mark = "\(token)|\(sandbox)|\(OnlinePlayerKey.current(defaults))"
         guard defaults.string(forKey: sentKey) != mark else { return }

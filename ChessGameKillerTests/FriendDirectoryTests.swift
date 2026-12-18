@@ -132,6 +132,7 @@ final class FriendDirectoryTests: XCTestCase {
         XCTAssertTrue(friends.people.isEmpty)
         XCTAssertNil(defaults.string(forKey: OnlinePlayerKey.key), "the old key is gone from the phone")
         XCTAssertNil(defaults.string(forKey: PhoneAlerts.sentKey))
+        XCTAssertTrue(defaults.bool(forKey: PhoneAlerts.pausedKey), "the alert address isn't sent again by itself")
         XCTAssertFalse(BlockedGames.contains("7KQ2XM", defaults))
         // A new launch starts clean, with a key the server has never seen.
         let fresh = FriendDirectory(api: nil, defaults: defaults)
