@@ -115,8 +115,8 @@ Every REST reply carries `{ "game": GameState }`, and the WebSocket sends `{ "ty
   The new game says `rematchOf`: the code of the game it follows (`null` in any other game), so a player who had
   closed the old game can still find their seat: join the new code with the old game's token. The side that asked
   first gets a `rematch` phone alert carrying the new code.
-- `result`: `null` until over, then `{ "winner": "white" | "black" | null, "reason": REASON, "detail": null }`.
-  `detail` is `"no_first_move"` when an `aborted` game was called off because a first move never came (below).
+- `result`: `null` until over, then `{ "winner": "white" | "black" | null, "reason": REASON }`. An `aborted` game
+  called off because a first move never came (below) also has `"detail": "no_first_move"`; no other result has `detail`.
 - `firstMoveBy`: in a game paired in the online lobby, when the side to move must have made its first move (ms):
   60 seconds each for White's first move (from the pairing) and Black's (from White's move) in a live game, 24 hours
   each in a daily one. Past it the game ends `aborted` with `detail: "no_first_move"`, unrated. `null` once both sides

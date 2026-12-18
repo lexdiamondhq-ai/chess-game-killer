@@ -1055,7 +1055,7 @@ test("a player's own abort before the first moves carries no detail", () => {
   const game = lobbyGame();
   rules.act(game, "black", "abort", T0 + 5 * SECOND);
   assert.deepEqual(game.result, { winner: null, reason: "aborted" });
-  assert.deepEqual(rules.view(game, T0 + 6 * SECOND).result, { winner: null, reason: "aborted", detail: null });
+  assert.deepEqual(rules.view(game, T0 + 6 * SECOND).result, { winner: null, reason: "aborted" });
 });
 
 test("a rematch of a daily game keeps its days", () => {

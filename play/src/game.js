@@ -921,7 +921,10 @@ export function view(game, now, connected = {}, { chat = true } = {}) {
     chat: chat ? (game.chat ?? []).map((line) => ({ seat: line.seat, text: line.text, at: line.at })) : [],
     rematch: game.rematch ? { by: game.rematch.by, code: game.rematch.code } : null,
     rematchOf: game.rematchOf ?? null,
-    result: game.result ? { winner: game.result.winner, reason: game.result.reason, detail: game.result.detail ?? null } : null,
+    // `detail` is there only when there is one, so a result reads as it always has.
+    result: game.result
+      ? { winner: game.result.winner, reason: game.result.reason, ...(game.result.detail ? { detail: game.result.detail } : {}) }
+      : null,
     online: isOnline(game),
     rated: Boolean(game.rated),
     ratings: game.rated ? { white: ratingView(game.rated, "white"), black: ratingView(game.rated, "black") } : null,
