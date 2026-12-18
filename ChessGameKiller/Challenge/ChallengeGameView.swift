@@ -80,6 +80,9 @@ struct ChallengeGameView: View {
         .overlay(alignment: .top) {
             notices
         }
+        .overlay(alignment: .bottom) {
+            fairPlayNotice
+        }
         .safeAreaInset(edge: .top, spacing: 6) {
             topBar
         }
@@ -330,12 +333,6 @@ struct ChallengeGameView: View {
 
     private var notices: some View {
         VStack(spacing: 8) {
-            if game.showsFairPlay {
-                banner(symbol: "checkmark.shield.fill", text: fairPlayLine, urgent: false) {
-                    game.dismissFairPlay()
-                }
-                .transition(.move(edge: .top).combined(with: .opacity))
-            }
             if game.connection == .elsewhere {
                 HStack(spacing: 10) {
                     Image(systemName: "rectangle.on.rectangle")
@@ -367,8 +364,36 @@ struct ChallengeGameView: View {
         .padding(.top, 4)
         .frame(maxWidth: 560)
         .animation(.spring(response: 0.4, dampingFraction: 0.86), value: game.toast?.id)
-        .animation(.spring(response: 0.4, dampingFraction: 0.86), value: game.showsFairPlay)
         .animation(.spring(response: 0.4, dampingFraction: 0.86), value: game.connection)
+    }
+
+    /// How long the fair-play rules stay up when the player neither moves nor taps them: time to
+    /// read three sentences, one of them a rule the player is held to.
+    static let fairPlaySeconds: Double = 8
+
+    /// The fair-play rules, at the start of a game. They stand under the board, over the move
+    /// strip (still empty then), so the other side's name and clock stay in sight. They go at the
+    /// player's first move, at a tap, or after `fairPlaySeconds`, fading out.
+    private var fairPlayNotice: some View {
+        Group {
+            if game.showsFairPlay {
+                banner(symbol: "checkmark.shield.fill", text: fairPlayLine, urgent: false) {
+                    game.dismissFairPlay()
+                }
+                .transition(.opacity)
+                .task {
+                    // VoiceOver reads at its own pace: there the rules wait for a tap or the first move.
+                    guard !UIAccessibility.isVoiceOverRunning else { return }
+                    try? await Task.sleep(for: .seconds(Self.fairPlaySeconds))
+                    guard !Task.isCancelled else { return }
+                    game.dismissFairPlay()
+                }
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 6)
+        .frame(maxWidth: 560)
+        .animation(.easeInOut(duration: 0.6), value: game.showsFairPlay)
     }
 
     /// The fair-play rules, on the first screen of a game.
@@ -378,6 +403,10 @@ struct ChallengeGameView: View {
             line += " If you leave, your clock keeps running."
         } else if let days = game.days {
             line += " You have \(DailyDays.label(days)) for each move: close the app between moves."
+        }
+        // Paired online: the server calls the game off if a first move doesn't come (play/PROTOCOL.md, firstMoveBy).
+        if game.state?.firstMoveBy != nil {
+            line += game.days == nil ? " Each side has a minute for its first move." : " Each side has a day for its first move."
         }
         return line + " \(game.opponentName) is told if you take a screenshot."
     }

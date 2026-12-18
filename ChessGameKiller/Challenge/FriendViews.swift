@@ -199,3 +199,100 @@ struct FriendInviteBanner: View {
         .accessibilityElement(children: .contain)
     }
 }
+
+/// Where the game alert banner shows: the one up now, if any, sliding in from the top and leaving
+/// by itself after a few seconds. Used over the app (ChallengeHost) and over Challenge a friend's own screens.
+struct GameAlertBannerSlot: View {
+    let theme: BoardTheme
+    @Environment(ChallengeCenter.self) private var center: ChallengeCenter?
+
+    /// How long a banner stays when it is neither opened nor closed.
+    static let seconds: Double = 6
+
+    var body: some View {
+        if let center, let note = center.gameAlert {
+            GameAlertBanner(note: note, theme: theme) {
+                center.dismissGameAlert(note)
+                center.open(code: note.code)
+            } close: {
+                center.dismissGameAlert(note)
+            }
+            .transition(.move(edge: .top).combined(with: .opacity))
+            .id(note.id)
+            .task(id: note.id) {
+                try? await Task.sleep(for: .seconds(Self.seconds))
+                guard !Task.isCancelled else { return }
+                center.dismissGameAlert(note)
+            }
+        }
+    }
+}
+
+/// A word about one of the player's games while the app is open ("Maria moved"): a small gold
+/// banner in the invite banner's glass. A tap anywhere on it opens the game.
+struct GameAlertBanner: View {
+    let note: GameAlertNote
+    let theme: BoardTheme
+    let open: () -> Void
+    let close: () -> Void
+
+    /// The window it floats over: the game screen is dark whatever the home's tone.
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        HStack(spacing: 12) {
+            // The whole pane opens the game; the cross beside it only puts the banner away.
+            Button(action: open) {
+                HStack(spacing: 12) {
+                    Image(systemName: note.symbol)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(theme.screenTone != nil ? Polish.onMetal : theme.onChallengeAccent)
+                        .frame(width: 34, height: 34)
+                        .background { MainPillFill(gilded: theme.screenTone != nil, plain: theme.challengeAccent) }
+                        .clipShape(Circle())
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(note.title)
+                            .font(theme.challengeFont(15, .semibold))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                        if !note.detail.isEmpty {
+                            Text(note.detail)
+                                .font(theme.challengeFont(13))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                    }
+                    Spacer(minLength: 6)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(ChallengePressStyle())
+            .accessibilityHint("Opens the game")
+            Button(action: close) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 28, height: 28)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Close")
+        }
+        .padding(.leading, 12)
+        .padding(.trailing, 8)
+        .padding(.vertical, 9)
+        .background {
+            let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+            ZStack {
+                shape.fill(Polish.cast(dark: scheme == .dark, strength: 1.75))
+                    .blur(radius: 12)
+                    .offset(y: 8)
+                    .allowsHitTesting(false)
+                shape.fill(.ultraThinMaterial)
+            }
+        }
+        // News of a game: the bright edge, as on a friend's challenge.
+        .overlay { PolishedEdge(shape: RoundedRectangle(cornerRadius: 22, style: .continuous), edge: .lit) }
+        .padding(.horizontal, 14)
+        .accessibilityElement(children: .contain)
+    }
+}

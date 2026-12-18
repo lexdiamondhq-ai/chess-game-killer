@@ -166,6 +166,12 @@ struct FriendGameState: Codable, Equatable, Sendable {
         /// Nil for a draw, and for a game that never really happened.
         var winner: FriendSeat?
         var reason: Reason
+        /// Why, when the reason alone doesn't say: "no_first_move" for an online game the server
+        /// called off because a first move never came. Nil otherwise, and from an older server.
+        var detail: String? = nil
+
+        /// The server called the game off: the side to move never made its first move.
+        var isNoFirstMove: Bool { reason == .aborted && detail == "no_first_move" }
     }
 
     /// Why a game ended.
@@ -261,6 +267,12 @@ struct FriendGameState: Codable, Equatable, Sendable {
     /// The side offering a draw.
     var drawOffer: FriendSeat?
     var rematch: Rematch?
+    /// The code of the game this one is the rematch of; nil in any other game. The old game's
+    /// token holds the player's seat in this one.
+    var rematchOf: String?
+    /// In a game paired online, when the side to move must have made its first move (server ms);
+    /// past it the server calls the game off. Nil once both have moved, and in friends' games.
+    var firstMoveBy: Double?
     var result: Result?
     /// The server's time when it sent this, in milliseconds since 1970.
     var now: Double = 0
@@ -308,7 +320,7 @@ struct FriendGameState: Codable, Equatable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case code, status, createdAt, updatedAt, clock, days, deadline, creator, white, black, moves, san, fen, turn
-        case clocks, drawOffer, rematch, result, now, online, rated, ratings, chat
+        case clocks, drawOffer, rematch, rematchOf, firstMoveBy, result, now, online, rated, ratings, chat
     }
 
     subscript(seat: FriendSeat) -> Player {
@@ -339,6 +351,8 @@ extension FriendGameState {
         clocks = try c.decodeIfPresent(Clocks.self, forKey: .clocks)
         drawOffer = try c.decodeIfPresent(FriendSeat.self, forKey: .drawOffer)
         rematch = try c.decodeIfPresent(Rematch.self, forKey: .rematch)
+        rematchOf = ((try? c.decodeIfPresent(String.self, forKey: .rematchOf)) ?? nil)?.uppercased()
+        firstMoveBy = (try? c.decodeIfPresent(Double.self, forKey: .firstMoveBy)) ?? nil
         result = try c.decodeIfPresent(Result.self, forKey: .result)
         now = try c.decodeIfPresent(Double.self, forKey: .now) ?? 0
         rated = try c.decodeIfPresent(Bool.self, forKey: .rated) ?? false
@@ -600,7 +614,7 @@ enum FriendResultWords {
             return flagged == me
                 ? "Draw. Your time ran out, but \(opponent) couldn't mate"
                 : "Draw. \(opponent)'s time ran out, but you couldn't mate"
-        case .aborted: return "Game aborted"
+        case .aborted: return result.isNoFirstMove ? "Cancelled: no first move" : "Game aborted"
         case .cancelled: return creator == me ? "You cancelled the challenge" : "\(opponent) cancelled the challenge"
         case .expired: return "This challenge expired"
         case .other:
@@ -622,7 +636,7 @@ enum FriendResultWords {
         case .fiftyMoves: reason = "50-move rule"
         case .insufficient: reason = "No mating material"
         case .agreement: reason = "Agreed"
-        case .aborted: return "Aborted"
+        case .aborted: return result.isNoFirstMove ? "Cancelled: no first move" : "Aborted"
         case .cancelled: return "Cancelled"
         case .expired: return "Expired"
         case .other(let raw): reason = raw.replacingOccurrences(of: "_", with: " ").capitalized

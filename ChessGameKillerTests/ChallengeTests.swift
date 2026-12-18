@@ -1054,12 +1054,223 @@ final class ChallengeTests: XCTestCase {
         XCTAssertFalse(game.blockedOpponent)
     }
 
+    // MARK: A rematch accepted after the game was closed (F1)
+
+    /// A finished game Alex (White) asked a rematch of, and the rematch Sam then accepted: the
+    /// colors swap, and Alex's old token holds his new seat.
+    private func rematchPair() -> (old: FriendGameState, next: FriendGameState) {
+        let fresh = Date.now.timeIntervalSince1970 * 1000
+        var old = FriendGameState.sample(code: "PRVGAM", moves: ["e2e4", "e7e5"], now: fresh)
+        old.status = .over
+        old.result = FriendGameState.Result(winner: .black, reason: .resign)
+        old.rematch = FriendGameState.Rematch(by: .white, code: nil)
+        var next = FriendGameState.sample(code: "RMATCH", creator: .black, white: "Sam", black: "Alex", now: fresh)
+        next.rematchOf = "PRVGAM"
+        return (old, next)
+    }
+
+    func testARematchAcceptedWhileTheGameWasClosedJoinsTheList() async {
+        let api = FakeChallengeAPI()
+        let (asked, next) = rematchPair()
+        var record = FriendGame.sample(asked, seat: .white)
+        record.recorded = true
+        XCTAssertTrue(record.awaitsRematch)
+        XCTAssertTrue(record.isWatchedForRematch())
+        XCTAssertFalse(record.isWatchedForRematch(now: record.updatedAt.addingTimeInterval(FriendGame.rematchWait + 1)),
+                       "a rematch nobody takes isn't asked about for ever")
+        let center = ChallengeCenter(api: api, store: ChallengeStore(games: [record]), sounds: nil, defaults: defaults)
+
+        // Sam hasn't answered yet: the old game is asked about, and nothing changes.
+        api.games[asked.code] = asked
+        await center.refreshGames(force: true)
+        XCTAssertEqual(api.fetches, ["PRVGAM"])
+        XCTAssertTrue(api.joins.isEmpty)
+        XCTAssertNil(center.gameAlert)
+
+        // Sam accepts an hour later: the server made the new game.
+        var agreed = asked
+        agreed.rematch = FriendGameState.Rematch(by: .white, code: "RMATCH")
+        api.games[asked.code] = agreed
+        api.games[next.code] = next
+        api.tickets[next.code] = SeatTicket(seat: .black, token: "token-white", game: next)
+        await center.refreshGames(force: true)
+        XCTAssertEqual(api.joins.map(\.code), ["RMATCH"])
+        XCTAssertEqual(api.joins.first?.token, "token-white", "the old game's token holds the new seat")
+        let rematch = center.store.game(code: "RMATCH")
+        XCTAssertEqual(rematch?.seat, .black)
+        XCTAssertEqual(rematch?.opponentName, "Sam")
+        XCTAssertEqual(center.gameAlert?.code, "RMATCH")
+        XCTAssertEqual(center.gameAlert?.title, "Sam accepted your rematch")
+        XCTAssertEqual(center.store.game(code: "PRVGAM")?.awaitsRematch, false)
+
+        // Found once: the next refresh doesn't ask about the old game again, or join twice.
+        let fetchesBefore = api.fetches.filter { $0 == "PRVGAM" }.count
+        await center.refreshGames(force: true)
+        XCTAssertEqual(api.fetches.filter { $0 == "PRVGAM" }.count, fetchesBefore)
+        XCTAssertEqual(api.joins.count, 1)
+
+        // The banner opens the new game.
+        center.dismissGameAlert()
+        XCTAssertNil(center.gameAlert)
+        center.open(code: "RMATCH")
+        guard case .game(let game)? = center.screen else { return XCTFail("the rematch should be up") }
+        XCTAssertEqual(game.code, "RMATCH")
+        XCTAssertEqual(game.seat, .black)
+        center.dismiss()
+    }
+
+    func testARematchThatCouldNotBeJoinedIsTriedAgain() async {
+        let api = FakeChallengeAPI()
+        let (asked, next) = rematchPair()
+        var record = FriendGame.sample(asked, seat: .white)
+        record.recorded = true
+        let center = ChallengeCenter(api: api, store: ChallengeStore(games: [record]), sounds: nil, defaults: defaults)
+        var agreed = asked
+        agreed.rematch = FriendGameState.Rematch(by: .white, code: "RMATCH")
+        api.games[asked.code] = agreed
+        api.joinError = .unreachable
+        await center.refreshGames(force: true)
+        XCTAssertNil(center.store.game(code: "RMATCH"))
+        XCTAssertEqual(center.store.game(code: "PRVGAM")?.awaitsRematch, true)
+
+        api.joinError = nil
+        api.tickets[next.code] = SeatTicket(seat: .black, token: "token-white", game: next)
+        await center.refreshGames(force: true)
+        XCTAssertEqual(center.store.game(code: "RMATCH")?.seat, .black)
+    }
+
+    func testTheAlertForARematchOpensTheNewGameNotAnInvite() async {
+        let api = FakeChallengeAPI()
+        let (asked, next) = rematchPair()
+        var record = FriendGame.sample(asked, seat: .white)
+        record.recorded = true
+        api.games[asked.code] = asked
+        api.games[next.code] = next
+        api.tickets[next.code] = SeatTicket(seat: .black, token: "token-white", game: next)
+        let center = ChallengeCenter(api: api, store: ChallengeStore(games: [record]), sounds: nil, defaults: defaults)
+
+        // "Your move against Sam" carries the new game's code, which this phone has never seen.
+        center.open(code: "RMATCH")
+        await waitUntil("the rematch opens") {
+            if case .game? = center.screen { return true }
+            return false
+        }
+        guard case .game(let game)? = center.screen else { return XCTFail("the rematch should be up") }
+        XCTAssertEqual(game.code, "RMATCH")
+        XCTAssertEqual(game.seat, .black)
+        XCTAssertEqual(api.joins, [FakeChallengeAPI.JoinRequest(code: "RMATCH", name: "", token: "token-white")])
+        XCTAssertEqual(center.store.game(code: "RMATCH")?.seat, .black)
+        center.dismiss()
+
+        // Someone else's game under way is still "taken": only a rematch of the player's own game is theirs.
+        var strangers = FriendGameState.sample(code: "STRNGR")
+        strangers.rematchOf = "NOTMIN"
+        api.games[strangers.code] = strangers
+        center.open(code: "STRNGR")
+        guard case .invite(let invite)? = center.screen else { return XCTFail("the invite should be up") }
+        await waitUntil("the server answers") { invite.stage != .loading }
+        XCTAssertEqual(invite.stage, .unavailable(title: "This challenge was taken",
+                                                  detail: "Someone already accepted it. Ask Alex for a new link."))
+        center.dismiss()
+    }
+
+    // MARK: Alerts while the app is open (F2)
+
+    func testAPhoneAlertBecomesASmallBannerInTheApp() {
+        let moved = GameAlertNote.make(kind: "move", code: "7KQ2XM", title: "Your move against Maria",
+                                       body: "Maria played knight to f3.", opponent: "Maria")
+        XCTAssertEqual(moved?.title, "Maria moved")
+        XCTAssertEqual(moved?.detail, "Played knight to f3. Your move")
+        XCTAssertEqual(moved?.code, "7KQ2XM")
+        XCTAssertEqual(GameAlertNote.make(kind: "move", code: "7KQ2XM", title: "Your move against Maria",
+                                          body: "Maria has moved.", opponent: "Maria")?.detail, "Your move")
+        // A game this phone doesn't know by name yet: the alert's own words.
+        let unknown = GameAlertNote.make(kind: "move", code: "7KQ2XM", title: "Your move against Maria",
+                                         body: "Maria played knight to f3.", opponent: nil)
+        XCTAssertEqual(unknown?.title, "Your move against Maria")
+        XCTAssertEqual(unknown?.detail, "Maria played knight to f3.")
+
+        let accepted = GameAlertNote.make(kind: "accepted", code: "7KQ2XM", title: "Maria accepted",
+                                          body: "The board is set. You play white.", opponent: nil)
+        XCTAssertEqual(accepted?.title, "Maria accepted")
+        XCTAssertEqual(accepted?.detail, "The board is set. You play white.")
+        XCTAssertEqual(GameAlertNote.make(kind: "rematch", code: "RMATCH", title: "Maria accepted your rematch",
+                                          body: "The board is set. You play black.", opponent: "Maria")?.title,
+                       "Maria accepted your rematch")
+        XCTAssertEqual(GameAlertNote.make(kind: "last_call", code: "7KQ2XM", title: "6 hours left to move",
+                                          body: "Your daily game with Sam ends if you wait.", opponent: "Sam")?.title,
+                       "6 hours left to move")
+        // A challenge has its own banner, with the friend's face.
+        XCTAssertNil(GameAlertNote.make(kind: "challenge", code: "7KQ2XM", title: "Maria challenges you",
+                                        body: "10 minute game. Tap to accept.", opponent: nil))
+        XCTAssertNil(GameAlertNote.make(kind: "move", code: "7KQ2XM", title: " ", body: "", opponent: "Maria"))
+    }
+
+    func testTheBannerIsNotShownForTheGameOnScreen() async {
+        let api = FakeChallengeAPI()
+        let state = FriendGameState.sample(moves: ["e2e4"])
+        api.games[state.code] = state
+        let record = FriendGame.sample(state, seat: .white)
+        let center = ChallengeCenter(api: api, store: ChallengeStore(games: [record]), sounds: nil, defaults: defaults)
+
+        await center.alertArrived(kind: "move", code: state.code, title: "Your move against Sam", body: "Sam played pawn to e5.")
+        XCTAssertEqual(center.gameAlert?.title, "Sam moved")
+        XCTAssertEqual(api.fetches, [state.code], "the list is brought up to date at once")
+        let shown = center.gameAlert
+        // Putting away an older banner leaves the one that is up.
+        center.dismissGameAlert(GameAlertNote(code: "GAMETW", title: "x", detail: "", symbol: "bell.fill"))
+        XCTAssertEqual(center.gameAlert, shown)
+        center.dismissGameAlert(shown)
+        XCTAssertNil(center.gameAlert)
+
+        // Looking at that very game: the move is on the board already.
+        center.play(record, initial: state)
+        await center.alertArrived(kind: "move", code: state.code, title: "Your move against Sam", body: "Sam played pawn to e5.")
+        XCTAssertNil(center.gameAlert)
+        // News of another game still shows over it.
+        await center.alertArrived(kind: "accepted", code: "GAMETW", title: "Maria accepted", body: "The board is set. You play white.")
+        XCTAssertEqual(center.gameAlert?.title, "Maria accepted")
+        center.dismiss()
+    }
+
+    // MARK: No first move (F5)
+
+    func testAGameCalledOffForNoFirstMoveSaysSo() throws {
+        let json = Data(#"{"winner":null,"reason":"aborted","detail":"no_first_move"}"#.utf8)
+        let called = try JSONDecoder().decode(FriendGameState.Result.self, from: json)
+        XCTAssertEqual(called.reason, .aborted)
+        XCTAssertTrue(called.isNoFirstMove)
+        XCTAssertFalse(called.reason.wasPlayed, "nothing to keep, and no rating")
+        XCTAssertEqual(FriendResultWords.headline(called, me: .white, opponent: "Sam"), "Cancelled: no first move")
+        XCTAssertEqual(FriendResultWords.short(called, me: .black), "Cancelled: no first move")
+
+        // A player's own abort, and an older server with no detail, read as before.
+        let older = try JSONDecoder().decode(FriendGameState.Result.self, from: Data(#"{"winner":null,"reason":"aborted"}"#.utf8))
+        XCTAssertFalse(older.isNoFirstMove)
+        XCTAssertEqual(FriendResultWords.headline(older, me: .white, opponent: "Sam"), "Game aborted")
+        XCTAssertEqual(FriendResultWords.short(older, me: .white), "Aborted")
+        let aborted = try JSONDecoder().decode(FriendGameState.Result.self,
+                                               from: Data(#"{"winner":null,"reason":"aborted","detail":null}"#.utf8))
+        XCTAssertFalse(aborted.isNoFirstMove)
+        // The record on the phone keeps the detail, for the list's row.
+        let kept = try JSONDecoder().decode(FriendGameState.Result.self, from: JSONEncoder().encode(called))
+        XCTAssertEqual(kept, called)
+    }
+
     func testTheFairPlayRulesShowOnTheFirstScreen() {
         let state = FriendGameState.sample()
         let game = OnlineGame(record: .sample(state, seat: .white), api: FakeChallengeAPI(), sounds: nil, initial: state)
         XCTAssertTrue(game.showsFairPlay)
         game.dismissFairPlay()
         XCTAssertFalse(game.showsFairPlay)
+
+        // They stay until the player's own first move: White's is the game's first, Black's its second.
+        let afterWhite = FriendGameState.sample(moves: ["e2e4"])
+        XCTAssertFalse(OnlineGame(record: .sample(afterWhite, seat: .white), api: FakeChallengeAPI(), sounds: nil,
+                                  initial: afterWhite).showsFairPlay)
+        XCTAssertTrue(OnlineGame(record: .sample(afterWhite, seat: .black), api: FakeChallengeAPI(), sounds: nil,
+                                 initial: afterWhite).showsFairPlay)
+        XCTAssertGreaterThanOrEqual(ChallengeGameView.fairPlaySeconds, 8, "three sentences take longer than 3 seconds to read")
 
         let underWay = FriendGameState.sample(moves: ["e2e4", "e7e5"])
         XCTAssertFalse(OnlineGame(record: .sample(underWay, seat: .white), api: FakeChallengeAPI(), sounds: nil,

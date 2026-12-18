@@ -412,9 +412,10 @@ final class OnlineGame {
         say(text, symbol: symbol)
     }
 
-    /// The fair-play rules show on the first screen of a game under way, until both sides have moved.
+    /// The fair-play rules show on the first screen of a game under way, until the player's own
+    /// first move (or a tap, or the few seconds the screen gives them: ChallengeGameView).
     var showsFairPlay: Bool {
-        phase == .playing && !fairPlaySeen && (state?.moves.count ?? 0) < 2
+        phase == .playing && !fairPlaySeen && (state?.moves.count ?? 0) <= (seat == .white ? 0 : 1)
     }
 
     func dismissFairPlay() {
@@ -1217,6 +1218,8 @@ final class OnlineGame {
         // A daily game: the side to move runs out of days. Waits longer than a task should are
         // left to the next refresh (the screen reopens, the app comes back).
         if let deadline = state.deadline, deadline - serverNow() < 6 * 3_600_000 { deadlines.append(deadline) }
+        // A game paired online: the server calls it off when a first move doesn't come in time.
+        if let first = state.firstMoveBy, first - serverNow() < 6 * 3_600_000 { deadlines.append(first) }
         guard let first = deadlines.min() else { return }
         let now = serverNow()
         let overdue = now - first
