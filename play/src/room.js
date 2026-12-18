@@ -120,10 +120,15 @@ export class GameRoom extends DurableObject {
     return { ok: true };
   }
 
-  async read() {
+  /**
+   * The game as it stands. The chat comes along only with a seat's token: the
+   * code alone (a watcher, the invite page) reads the game without it.
+   */
+  async read({ token = null } = {}) {
+    const seat = token ? await this.#seatOf(token) : null;
     if (!this.game) return refuse("not_found", NO_GAME);
     await this.#settle(rules.tick(this.game, Date.now()));
-    return reply(200, { game: this.#view() });
+    return reply(200, { game: this.#view(seat !== null) });
   }
 
   /** Takes the open seat, or with a valid token for this game just returns that seat. */
@@ -145,7 +150,8 @@ export class GameRoom extends DurableObject {
     }
     const out = rules.join(this.game, { name, tokenHash: freshHash, playerHash, portrait: portrait ?? null }, now);
     await this.#settle(out);
-    if (!out.ok) return refuse(out.error, out.message, this.#view());
+    // Refused (the game is full, say): this caller holds no seat, so no chat.
+    if (!out.ok) return refuse(out.error, out.message, this.#view(false));
     // The friend who made the game hears they've sat down.
     const host = rules.other(out.seat);
     if (this.game[host]) this.#alert(host, push.acceptedAlert({ name: this.game[out.seat].name, seat: host }), "accepted");
@@ -281,7 +287,7 @@ export class GameRoom extends DurableObject {
     const out = seat ? rules.setAway(this.game, seat, false, now) : rules.tick(this.game, now);
     const everyone = out.changed || (seat !== null && !wasOnline);
     await this.#settle(out, everyone);
-    if (!everyone) send(server, this.#stateMessage());
+    if (!everyone) send(server, this.#stateMessage(seat !== null));
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -397,15 +403,15 @@ export class GameRoom extends DurableObject {
     if (out.changed) await this.ctx.storage.put("game", this.game);
     if (this.game && rules.needsRatingReport(this.game)) await this.#reportRating();
     await this.#syncAlarm();
-    if (out.changed || visible) {
-      const message = this.#stateMessage();
-      for (const ws of this.ctx.getWebSockets()) send(ws, message);
-    }
+    if (out.changed || visible) this.#sendState();
     for (const notice of out.notices) {
       // A notice goes to the other side (and anyone watching), not to the seat it is about.
       const message = JSON.stringify({ type: "notice", kind: notice.kind, seat: notice.seat, at: notice.at });
       for (const ws of this.ctx.getWebSockets()) {
-        if (infoOf(ws).seat !== notice.seat) send(ws, message);
+        const seat = infoOf(ws).seat;
+        // Chat is between the two players: someone watching isn't told a line came.
+        if (notice.kind === "chat" && !seat) continue;
+        if (seat !== notice.seat) send(ws, message);
       }
     }
   }
@@ -432,8 +438,7 @@ export class GameRoom extends DurableObject {
       const out = rules.setRatingsAfter(game, after, Date.now());
       if (out.changed) {
         await this.ctx.storage.put("game", game);
-        const message = this.#stateMessage();
-        for (const ws of this.ctx.getWebSockets()) send(ws, message);
+        this.#sendState();
       }
     } catch (error) {
       console.error("reporting a rated result failed:", error && error.message);
@@ -456,15 +461,27 @@ export class GameRoom extends DurableObject {
       .catch((error) => console.error("phone alert failed:", error && error.message));
   }
 
-  /** The GameState as players see it right now. */
-  #view() {
-    return rules.view(this.game, Date.now(), {
-      white: this.#openSockets("white").length > 0,
-      black: this.#openSockets("black").length > 0,
-    });
+  /** The GameState right now: as the two players see it, or without the chat for anyone else. */
+  #view(seated = true) {
+    return rules.view(
+      this.game,
+      Date.now(),
+      { white: this.#openSockets("white").length > 0, black: this.#openSockets("black").length > 0 },
+      { chat: seated },
+    );
   }
 
-  #stateMessage() {
-    return JSON.stringify({ type: "state", game: this.#view() });
+  #stateMessage(seated = true) {
+    return JSON.stringify({ type: "state", game: this.#view(seated) });
+  }
+
+  /** The new state to every socket: the players' with the chat, a watcher's without. */
+  #sendState() {
+    let players = null;
+    let watchers = null;
+    for (const ws of this.ctx.getWebSockets()) {
+      if (infoOf(ws).seat) send(ws, (players ??= this.#stateMessage(true)));
+      else send(ws, (watchers ??= this.#stateMessage(false)));
+    }
   }
 }

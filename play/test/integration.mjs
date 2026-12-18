@@ -622,6 +622,50 @@ try {
     await api(base, "POST", `/api/lobby/seeks/${danaSeeks.json.seek.id}/cancel`, { token: danaSeeks.json.token, body: {}, headers: own });
   });
 
+  await scenario("chat is for the two players only, and old apps are asked to update", async () => {
+    const own = { "cf-connecting-ip": "203.0.113.21" };
+    const made = (await api(base, "POST", "/api/games", { body: { name: "Mia", side: "white", clock: null }, headers: own })).json;
+    const joined = (await api(base, "POST", `/api/games/${made.code}/join`, { body: { name: "Noor" }, headers: own })).json;
+    const white = live(made.code, made.token);
+    const watcher = live(made.code);
+    await Promise.all([white.opened, watcher.opened]);
+    await watcher.state((game) => game.black.seated, "the watcher's first state");
+    const said = await api(base, "POST", `/api/games/${made.code}/action`, { body: { type: "chat", text: "good luck" }, token: joined.token, headers: own });
+    assert.equal(said.status, 200, said.text);
+    assert.deepEqual(said.json.game.chat.map((line) => line.text), ["good luck"]);
+    // The other player gets the line and its notice over the socket.
+    await white.state((game) => game.chat.length === 1, "white's state with the chat line");
+    await white.notice("chat", "black");
+    // Reading by the code alone: the game, without the chat.
+    const bare = await api(base, "GET", `/api/games/${made.code}`, { headers: own });
+    assert.equal(bare.status, 200);
+    assert.deepEqual(bare.json.game.chat, []);
+    assert.ok(!bare.text.includes("good luck"));
+    // A token for some other game is as good as none; each seat's own token reads the chat.
+    const stranger = await api(base, "GET", `/api/games/${made.code}`, { token: "ab".repeat(16), headers: own });
+    assert.deepEqual(stranger.json.game.chat, []);
+    for (const token of [made.token, joined.token]) {
+      const mine = await api(base, "GET", `/api/games/${made.code}`, { token, headers: own });
+      assert.deepEqual(mine.json.game.chat.map((line) => line.text), ["good luck"]);
+    }
+    // The invite page and a third person's failed join don't carry it either.
+    assert.ok(!(await api(base, "GET", `/c/${made.code}`, { headers: own })).text.includes("good luck"));
+    const third = await api(base, "POST", `/api/games/${made.code}/join`, { body: { name: "Third" }, headers: own });
+    assert.equal(third.status, 409);
+    assert.ok(!third.text.includes("good luck"));
+    // The watcher saw the move of state, but no line and no "chat" notice.
+    await api(base, "POST", `/api/games/${made.code}/move`, { body: { uci: "e2e4", ply: 0 }, token: made.token, headers: own });
+    await watcher.state((game) => game.moves.length === 1, "the watcher's state after a move");
+    for (const message of watcher.messages) {
+      assert.ok(!JSON.stringify(message).includes("good luck"), "a watcher was sent the chat");
+      assert.ok(!(message && message.type === "notice" && message.kind === "chat"), "a watcher was told of a chat line");
+    }
+
+    // No minimum version here, so every app version plays; the unit tests cover the 426.
+    const old = await api(base, "GET", `/api/games/${made.code}`, { headers: { ...own, "x-app-platform": "ios", "x-app-version": "0.1" } });
+    assert.equal(old.status, 200);
+  });
+
   await scenario("the rate limits work in local dev too", async () => {
     let limited = null;
     for (let i = 0; i < 45 && !limited; i += 1) {

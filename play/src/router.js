@@ -21,6 +21,7 @@ import {
   newCode,
   newToken,
   normalizeCode,
+  outdatedApp,
   readConfig,
   readJson,
   tokenFrom,
@@ -62,6 +63,11 @@ async function route(request, env, url) {
   const path = url.pathname;
   const method = request.method;
   const reading = method === "GET" || method === "HEAD";
+
+  // An app too old for this server is asked to update, with a line it shows (PROTOCOL.md, "Versions").
+  if (path.startsWith("/api/") && outdatedApp(request, env)) {
+    return errorResponse("update_required", "Please update Beauty of Chess to the newest version to keep playing online.");
+  }
 
   if (path === "/api/games" || path === "/api/games/") {
     return method === "POST" ? createGame(request, env, url) : wrongMethod("POST");
@@ -186,7 +192,13 @@ async function gameRequest(request, env, url, rawCode, part) {
   if (!code) return errorResponse("not_found", "There's no game with that code.");
   const room = roomFor(env, code);
 
-  if (part === "") return fromRoom(await room.read());
+  if (part === "") {
+    if (await overLimit(env.READ_LIMITER, request)) return rateLimited();
+    // With a seat's token ("Authorization: Bearer ...") the game comes with its chat; without, or
+    // with a token that isn't for this game, it comes without. Never refused: watching needs no token.
+    const reader = tokenFrom(request, null);
+    return fromRoom(await room.read({ token: isToken(reader) ? reader : null }));
+  }
 
   if (part === "live") {
     if ((request.headers.get("upgrade") || "").toLowerCase() !== "websocket") {
@@ -259,10 +271,12 @@ async function lobbyRequest(request, env, url, path) {
   const lobby = lobbyRoom(env);
   if (path === "/api/lobby" || path === "/api/lobby/") {
     if (method !== "GET" && method !== "HEAD") return wrongMethod("GET");
+    if (await overLimit(env.READ_LIMITER, request)) return rateLimited();
     return fromRoom(await lobby.list({ untimed: url.searchParams.get("untimed") === "1", daily: url.searchParams.get("daily") === "1" }));
   }
   if (path === "/api/lobby/me" || path === "/api/lobby/me/") {
     if (method !== "POST") return wrongMethod("POST");
+    if (await overLimit(env.READ_LIMITER, request)) return rateLimited();
     const body = await readJson(request);
     if (!body.ok) return badRequest(body.message);
     if (!isToken(body.value.player)) return badRequest('"player" must be the app\'s player key.');

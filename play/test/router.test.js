@@ -407,3 +407,55 @@ test("the owner's report list needs the owner's key", async () => {
   assert.deepEqual(ok.json, { reports });
   assert.equal((await send(on.env, "POST", "/api/admin/reports", { headers: { authorization: `Bearer ${key}` } })).status, 405);
 });
+
+// ---------------------------------------------------------------------------
+// Chat for the two players only, versions, and the limit on reads
+
+test("reading a game passes on a seat's token, and never refuses a reader without one", async () => {
+  const { env, called } = fakeEnv({ rooms: { read: () => ({ status: 200, body: { game: {} } }) } });
+  assert.equal((await send(env, "GET", "/api/games/7KQ2XM", { headers: bearer })).status, 200);
+  assert.equal((await send(env, "GET", "/api/games/7KQ2XM")).status, 200);
+  // A token that isn't one reads as a watcher does: the game, without its chat.
+  assert.equal((await send(env, "GET", "/api/games/7KQ2XM", { headers: { authorization: "Bearer nonsense" } })).status, 200);
+  assert.deepEqual(called("read").map((call) => call[2]), [{ token: TOKEN }, { token: null }, { token: null }]);
+});
+
+test("an app older than MIN_VERSION is asked to update; the browser board never is", async () => {
+  const { env, called } = fakeEnv({ vars: { MIN_VERSION: "1.2" }, rooms: { read: () => ({ status: 200, body: { game: {} } }) } });
+  const app = (version, platform = "ios") => ({ "x-app-platform": platform, "x-app-version": version });
+  const old = await send(env, "GET", "/api/games/7KQ2XM", { headers: app("1.1.9") });
+  assert.equal(old.status, 426);
+  assert.equal(old.json.error, "update_required");
+  assert.match(old.json.message, /update/i);
+  assert.equal((await send(env, "POST", "/api/games", { body: { name: "Alex" }, headers: app("1.0", "android") })).status, 426);
+  // An app that names its platform but no version is older than any minimum.
+  assert.equal((await send(env, "GET", "/api/lobby", { headers: { "x-app-platform": "android" } })).status, 426);
+  assert.equal(called("read").length, 0);
+  assert.equal((await send(env, "GET", "/api/games/7KQ2XM", { headers: app("1.2") })).status, 200);
+  assert.equal((await send(env, "GET", "/api/games/7KQ2XM", { headers: app("1.10.0") })).status, 200);
+  assert.equal((await send(env, "GET", "/api/games/7KQ2XM")).status, 200);
+  assert.equal((await send(env, "GET", "/")).status, 200);
+});
+
+test("each platform can have its own minimum, and none lets everyone in", async () => {
+  const rooms = { read: () => ({ status: 200, body: { game: {} } }) };
+  const android = fakeEnv({ vars: { MIN_VERSION_ANDROID: "2.0" }, rooms });
+  assert.equal((await send(android.env, "GET", "/api/games/7KQ2XM", { headers: { "x-app-platform": "android", "x-app-version": "1.9" } })).status, 426);
+  assert.equal((await send(android.env, "GET", "/api/games/7KQ2XM", { headers: { "x-app-platform": "ios", "x-app-version": "1.0" } })).status, 200);
+  const open = fakeEnv({ rooms });
+  assert.equal((await send(open.env, "GET", "/api/games/7KQ2XM", { headers: { "x-app-platform": "ios", "x-app-version": "0.0.1" } })).status, 200);
+});
+
+test("reads have their own limit per address, with a line to show", async () => {
+  const { env, called } = fakeEnv({ rooms: { read: () => ({ status: 200, body: { game: {} } }) } });
+  env.READ_LIMITER = { limit: async () => ({ success: false }) };
+  env.LOBBY = { idFromName: () => ({}), get: () => ({}) };
+  for (const [method, path, body] of [["GET", "/api/games/7KQ2XM"], ["GET", "/api/lobby"], ["POST", "/api/lobby/me", { player: TOKEN }]]) {
+    const answer = await send(env, method, path, { body });
+    assert.equal(answer.status, 429, path);
+    assert.equal(answer.json.error, "rate_limited");
+    assert.match(answer.json.message, /Wait a moment/);
+    assert.equal(answer.headers.get("retry-after"), "60");
+  }
+  assert.equal(called("read").length, 0);
+});

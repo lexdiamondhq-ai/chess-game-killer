@@ -1021,3 +1021,13 @@ test("no chat before anyone has joined", () => {
   const game = newGame({ joined: false });
   assert.equal(rules.act(game, "white", "chat", T0 + 1000, { text: "hi" }).error, "bad_request");
 });
+
+test("the chat is left out of the game for anyone who isn't one of the two players", () => {
+  const game = newGame();
+  rules.act(game, "white", "chat", T0 + 1000, { text: "good luck" });
+  assert.equal(rules.view(game, T0 + 2000, {}, { chat: true }).chat.length, 1);
+  const watching = rules.view(game, T0 + 2000, {}, { chat: false });
+  assert.deepEqual(watching.chat, []);
+  // Everything else is the same game.
+  assert.deepEqual({ ...watching, chat: null }, { ...rules.view(game, T0 + 2000), chat: null });
+});

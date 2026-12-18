@@ -397,7 +397,8 @@ function applyState(game, { force = false, receivedAt = Date.now(), quiet = fals
 async function refresh() {
   if (!S.code) return;
   try {
-    const d = await api(`/api/games/${S.code}`);
+    // A player sends their seat's token, so the game comes with its chat.
+    const d = await api(`/api/games/${S.code}`, { token: S.token });
     S.lastPollOkAt = Date.now();
     applyState(d.game, { receivedAt: d.receivedAt });
   } catch (err) {

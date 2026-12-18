@@ -87,6 +87,10 @@ Every REST reply carries `{ "game": GameState }`, and the WebSocket sends `{ "ty
 }
 ```
 
+- `chat`: the two players' messages, oldest first. Only the two players get them: a reply to a request that carries
+  a seat's token (`Authorization: Bearer {token}`, on `GET /api/games/{code}` too) and a seat's WebSocket hold the
+  chat; a read by the code alone, a spectator's WebSocket and the invite page get `"chat": []`, and a spectator
+  gets no `chat` notice. A token that isn't for this game reads as none (never 401 on the plain read).
 - `look`: the board look the creator plays with in the app (`BoardTheme.ID`, such as `"gilded"` or `"classic"`), so the
   browser shows the same board. Sent on create; anything but 2–20 lowercase letters is dropped. `null` for games from
   older apps: the browser then shows the app's default look. The browser's looks are exported from the app by
@@ -113,6 +117,13 @@ Every REST reply carries `{ "game": GameState }`, and the WebSocket sends `{ "ty
 Reasons: `checkmate`, `resign`, `timeout`, `left` (only in games from before the leave rule was removed), `stalemate`, `repetition` (threefold),
 `fifty_moves`, `insufficient`, `agreement`, `timeout_insufficient` (draw), `aborted` (stopped before both sides moved),
 `cancelled` (the creator withdrew before anyone joined), `expired` (nobody joined within 7 days, or no move for 30 days).
+
+## Versions
+
+The iPhone and Android apps send `X-App-Platform` (`ios` or `android`) and `X-App-Version` (such as `1.0.1`) on
+every request. When `MIN_VERSION` (or `MIN_VERSION_IOS` / `MIN_VERSION_ANDROID`) is set and the app is older, every
+`/api/` address answers 426 `update_required` with a `message` the app shows ("Please update Beauty of Chess...").
+The browser board sends neither header and is never turned away.
 
 ## REST
 
@@ -203,7 +214,7 @@ and either side may `abort` it at any time (no result).
 ## WebSocket
 
 `GET /api/games/{code}/live?token={token}` upgrades to a WebSocket. Without a token it is a spectator
-(it gets the same messages but never counts for presence). A token that isn't for this game is refused (401).
+(it gets the same messages, without the chat, and never counts for presence). A token that isn't for this game is refused (401).
 
 Server → client:
 - `{ "type": "state", "game": GameState }`: on connect and after every change.
@@ -281,9 +292,9 @@ JSON text); each carries `{ "kind", "code" }` as data so a tap opens that game.
 ## Limits
 
 - Per address: 20 new games a minute (asking for a rematch counts as one), 30 joins a minute, 240 moves and
-  actions a minute. Over a limit: `rate_limited` 429 with `Retry-After`. Reading a game (`GET /api/games/{code}`)
-  has no limit, because clients poll it every 3 s when their WebSocket can't connect; any future limit must stay
-  well above 20 a minute per page.
+  actions a minute. Over a limit: `rate_limited` 429 with `Retry-After`. Reads (`GET /api/games/{code}`, `GET /api/lobby`,
+  `POST /api/lobby/me`) share 600 a minute per address: clients poll a game every 3 s when their WebSocket can't
+  connect and the lobby every 2 s while waiting, so the limit stays far above a household of phones.
 - At most 8 WebSockets per game, and 3 per seat: a seat's 4th socket closes that seat's oldest with close code
   4001 (don't reconnect on 4001: the game is open somewhere newer). When 8 are open, a player's socket takes the
   oldest spectator's place (closed with 4002) and a new spectator is refused (429).

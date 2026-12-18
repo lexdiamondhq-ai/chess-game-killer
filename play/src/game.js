@@ -860,9 +860,10 @@ function seatView(game, seat, connected) {
 
 /**
  * The GameState in PROTOCOL.md. `connected` says which seats have an open
- * WebSocket right now ({ white, black }); `now` is the server's time.
+ * WebSocket right now ({ white, black }); `now` is the server's time. `chat:
+ * false` leaves the chat out, for anyone who isn't one of the two players.
  */
-export function view(game, now, connected = {}) {
+export function view(game, now, connected = {}, { chat = true } = {}) {
   return {
     code: game.code,
     status: statusOf(game),
@@ -883,7 +884,8 @@ export function view(game, now, connected = {}) {
       ? { white: game.remaining.white, black: game.remaining.black, running: game.running, since: game.since }
       : null,
     drawOffer: game.drawOffer,
-    chat: (game.chat ?? []).map((line) => ({ seat: line.seat, text: line.text, at: line.at })),
+    // Chat is for the two players only: anyone reading by the code alone gets none.
+    chat: chat ? (game.chat ?? []).map((line) => ({ seat: line.seat, text: line.text, at: line.at })) : [],
     rematch: game.rematch ? { by: game.rematch.by, code: game.rematch.code } : null,
     result: game.result ? { winner: game.result.winner, reason: game.result.reason } : null,
     online: isOnline(game),

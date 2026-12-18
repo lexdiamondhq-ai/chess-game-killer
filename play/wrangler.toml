@@ -55,6 +55,10 @@ new_sqlite_classes = ["Directory"]
 MIN_CLOCK_SECONDS = "60"
 # Set APPLE_TEAM_ID (the 10-character Apple team ID) to serve
 # /.well-known/apple-app-site-association for universal links.
+# The oldest app version that may still play online ("" lets every version in). Older apps get
+# 426 "update_required" and show "Please update". MIN_VERSION_IOS / MIN_VERSION_ANDROID set one
+# platform only. The browser board is never turned away.
+MIN_VERSION = ""
 
 # Limits per address, so a leaked script can't flood the server.
 # New games a minute (a rematch counts as a new game too).
@@ -68,6 +72,13 @@ simple = { limit = 20, period = 60 }
 name = "JOIN_LIMITER"
 namespace_id = "2002"
 simple = { limit = 30, period = 60 }
+
+# Reads a minute (a game by its code, the lobby's list, a rating): the app asks every few
+# seconds while a player waits, so this sits far above one household's phones and only stops a script.
+[[ratelimits]]
+name = "READ_LIMITER"
+namespace_id = "2004"
+simple = { limit = 600, period = 60 }
 
 # Moves and actions a minute.
 [[ratelimits]]

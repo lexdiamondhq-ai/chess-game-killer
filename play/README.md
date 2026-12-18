@@ -45,7 +45,9 @@ npm run smoke -- http://localhost:8787   # the post-deploy check, against any se
 `.github/workflows/play.yml` runs the unit and integration tests on every pull request that touches `play/`, and on
 pushes to `main` also deploys with wrangler and plays a game on the live server (`test/smoke.mjs`). It needs one
 repository secret, `CLOUDFLARE_API_TOKEN` (made from Cloudflare's "Edit Cloudflare Workers" template); the account
-ID is looked up from the token. It runs on the Workers Free plan: the Durable Objects use SQLite storage.
+ID is looked up from the token. The Durable Objects use SQLite storage, so it can run on the Workers Free plan, but the Free plan's daily
+ceilings are shared by all three servers and switch everything off until midnight UTC when reached: before
+launch, switch the Cloudflare account to Workers Paid (5 dollars a month; Workers & Pages > Plans).
 
 Settings (`[vars]` in `wrangler.toml`): `MIN_CLOCK_SECONDS` (60). Setting
 `APPLE_TEAM_ID` serves `/.well-known/apple-app-site-association`, so iOS can open invite links in the app.
