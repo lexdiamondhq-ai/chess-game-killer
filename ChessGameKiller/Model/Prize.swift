@@ -157,7 +157,12 @@ extension RatingChange {
             }
             best = now > max(peak, bestBefore)
         }
-        let caveat = game.isPractice ? Self.practiceCaveat : game.isHelpedWin && game.level != nil ? Self.helpedCaveat : nil
+        var caveat: String?
+        if game.isPractice {
+            caveat = Self.practiceCaveat
+        } else if game.isHelpedWin, game.level != nil {
+            caveat = Self.helpedCaveat
+        }
         self.init(before: before, now: now, isBest: best, caveat: caveat)
     }
 }
