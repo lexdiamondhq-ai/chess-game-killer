@@ -18,10 +18,29 @@ struct FriendPerson: Codable, Hashable, Identifiable, Sendable {
     var initial: String { String((name.first { $0.isLetter } ?? username.first ?? "?")).uppercased() }
 }
 
+extension FriendPerson {
+    /// Reads a person kept by any build: only the username has to be there.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        username = try c.decode(String.self, forKey: .username)
+        name = c.lenient(String.self, forKey: .name) ?? username
+        online = c.lenient(Bool.self, forKey: .online) ?? false
+    }
+}
+
 /// The player's own username and the name friends see.
 struct FriendYou: Codable, Equatable, Sendable {
     var username: String
     var name: String
+}
+
+extension FriendYou {
+    /// Reads what any build kept: only the username has to be there.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        username = try c.decode(String.self, forKey: .username)
+        name = c.lenient(String.self, forKey: .name) ?? username
+    }
 }
 
 /// A challenge another player sent by username, waiting to be opened.
@@ -184,12 +203,12 @@ final class FriendDirectory {
             you = try? JSONDecoder().decode(FriendYou.self, from: data)
         }
         if let data = defaults.data(forKey: Self.peopleKey),
-           let saved = try? JSONDecoder().decode([FriendPerson].self, from: data) {
+           let saved = try? JSONDecoder().decode([Lossy<FriendPerson>].self, from: data).compactMap(\.value) {
             // Nobody counts as online until the server says so.
             people = saved.map { var person = $0; person.online = false; return person }
         }
         if let data = defaults.data(forKey: Self.addedKey),
-           let saved = try? JSONDecoder().decode([FriendPerson].self, from: data) {
+           let saved = try? JSONDecoder().decode([Lossy<FriendPerson>].self, from: data).compactMap(\.value) {
             added = saved
         }
     }

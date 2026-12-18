@@ -52,16 +52,11 @@ final class GameVault {
     }
 
     /// The games saved at `url`, skipping any one that can't be read (say, after its format
-    /// changed). A file that can't be read at all is moved aside instead of being written
-    /// over by the next save, so nothing is lost for good.
+    /// changed). Nothing unread is lost to the next save: when a game is skipped, a copy of the
+    /// whole file is kept aside first, and a file that can't be read at all is moved aside
+    /// (`ProgressFile.read`).
     static func load(from url: URL) -> [SavedGame] {
-        guard let data = try? Data(contentsOf: url) else { return [] }
-        if let saved = try? JSONDecoder().decode([Lossy<SavedGame>].self, from: data) {
-            return saved.compactMap(\.value)
-        }
-        ProgressFile.setAside(url)
-        NSLog("The saved games couldn't be read; the file was set aside")
-        return []
+        ProgressFile.read([Lossy<SavedGame>].self, at: url)?.compactMap(\.value) ?? []
     }
 
     func game(_ id: UUID) -> SavedGame? {
@@ -157,9 +152,7 @@ final class GameVault {
     }
 
     private static func loadStarred(from url: URL) -> Set<UUID> {
-        guard let data = try? Data(contentsOf: url),
-              let ids = try? JSONDecoder().decode([UUID].self, from: data) else { return [] }
-        return Set(ids)
+        Set(ProgressFile.read([Lossy<UUID>].self, at: url)?.compactMap(\.value) ?? [])
     }
 
     private func saveStarred() {
@@ -231,15 +224,5 @@ final class GameVault {
         writer.async {
             Task { @MainActor in finish() }
         }
-    }
-}
-
-/// Decodes a value when it can, and stands in for it with nil when it can't, so one
-/// unreadable item never costs the rest.
-struct Lossy<Value: Decodable>: Decodable {
-    let value: Value?
-
-    init(from decoder: Decoder) throws {
-        value = try? Value(from: decoder)
     }
 }

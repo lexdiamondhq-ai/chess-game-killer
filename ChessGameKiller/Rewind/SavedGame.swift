@@ -49,6 +49,32 @@ struct SavedMoment: Codable, Equatable, Identifiable {
     }
 }
 
+extension SavedMoment {
+    /// Reads a moment written by any build: only what places the move in the game has to be
+    /// there (the ply, the move and the two positions). Everything else keeps its default when
+    /// a file doesn't have it, so a field added later never costs the games saved before it.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        ply = try c.decode(Int.self, forKey: .ply)
+        grade = c.lenient(String.self, forKey: .grade) ?? MoveReview.Grade.good.rawValue
+        san = try c.decode(String.self, forKey: .san)
+        uci = try c.decode(String.self, forKey: .uci)
+        fenBefore = try c.decode(String.self, forKey: .fenBefore)
+        fenAfter = try c.decode(String.self, forKey: .fenAfter)
+        // Without it, the side to move in the position before says whose move it was.
+        byWhite = try c.decodeIfPresent(Bool.self, forKey: .byWhite)
+            ?? (fenBefore.split(separator: " ").dropFirst().first.map { String($0) } != "b")
+        best = c.lenient(String.self, forKey: .best)
+        bestUCI = c.lenient(String.self, forKey: .bestUCI)
+        bestLine = c.lenient([String].self, forKey: .bestLine) ?? []
+        reply = c.lenient(String.self, forKey: .reply)
+        before = c.lenient(Double.self, forKey: .before) ?? 0
+        after = c.lenient(Double.self, forKey: .after) ?? 0
+        beforeEval = c.lenient(Evaluation.self, forKey: .beforeEval)
+        afterEval = c.lenient(Evaluation.self, forKey: .afterEval)
+    }
+}
+
 /// A finished game, kept on this device so it can be rewound.
 struct SavedGame: Codable, Equatable, Identifiable {
     enum Result: String, Codable {
@@ -246,6 +272,36 @@ struct SavedGame: Codable, Equatable, Identifiable {
         }
         guard graded.count > 0 else { return nil }
         return graded.sum / graded.count
+    }
+}
+
+extension SavedGame {
+    /// Reads a game written by any build. The game itself has to be there: its id, who played
+    /// it and as which colour, when, and its positions and moves. Everything else keeps its
+    /// default when a file doesn't have it, so a field added later never empties Your games
+    /// (and the rating, Trophy Hall and Chess DNA that are worked out from it). A graded move
+    /// that can't be read is skipped and the rest of the game kept.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        date = try c.decode(Date.self, forKey: .date)
+        opponent = try c.decode(String.self, forKey: .opponent)
+        level = try c.decodeIfPresent(Int.self, forKey: .level)
+        playerIsWhite = try c.decode(Bool.self, forKey: .playerIsWhite)
+        // A result this build doesn't know counts for nothing, like a game left unfinished.
+        result = c.lenient(String.self, forKey: .result).flatMap(Result.init(rawValue:)) ?? .unfinished
+        accuracy = c.lenient(Int.self, forKey: .accuracy)
+        positions = try c.decode([String].self, forKey: .positions)
+        moves = try c.decode([String].self, forKey: .moves)
+        moments = c.lenient([Lossy<SavedMoment>].self, forKey: .moments)?.compactMap(\.value) ?? []
+        rewritten = c.lenient(Set<Int>.self, forKey: .rewritten) ?? []
+        clock = c.lenient(String.self, forKey: .clock)
+        source = c.lenient(String.self, forKey: .source)
+        sourceID = c.lenient(String.self, forKey: .sourceID)
+        opponentRating = c.lenient(Int.self, forKey: .opponentRating)
+        graded = c.lenient(Bool.self, forKey: .graded)
+        helped = c.lenient(Bool.self, forKey: .helped)
+        setUp = c.lenient(Bool.self, forKey: .setUp)
     }
 }
 
