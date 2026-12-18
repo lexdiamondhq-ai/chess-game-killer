@@ -65,13 +65,14 @@ object RivalTaunts {
             "Your banner falls at dusk.",
             "History forgets the defeated.",
         ),
+        // The Ashen King (Alex, 2026-12-10): cold, bored and mocking, as if you are beneath him.
         Rival.ASHEN_KING to listOf(
-            "Kneel, little king. Then burn.",
-            "I've burned greater kings than you.",
-            "You're not my rival. You're kindling.",
-            "Ash keeps no names. Nor will I.",
-            "Every kingdom ends in ash.",
-            "Your whole line ends tonight.",
+            "Is this all you have?",
+            "Pathetic. Truly pathetic.",
+            "I have crushed kings. You are less.",
+            "Kneel. It will hurt less.",
+            "You bore me. Hurry up and lose.",
+            "You came here to lose. Good.",
         ),
     )
     private val ahead = mapOf(
@@ -105,10 +106,10 @@ object RivalTaunts {
             "My throne thanks you.",
         ),
         Rival.ASHEN_KING to listOf(
-            "Burn. All of it burns.",
-            "Your kingdom is smoke already.",
-            "I warm my hands on your army.",
-            "Ash, ash, and more ash.",
+            "Your army is dust in my hands.",
+            "Is that the best you can do?",
+            "Pathetic. You make this too easy.",
+            "Look at you. Crumbling already.",
         ),
     )
     private val behind = mapOf(
@@ -142,10 +143,10 @@ object RivalTaunts {
             "You dare? In my own hall?",
         ),
         Rival.ASHEN_KING to listOf(
-            "Impossible. I am the end.",
-            "The fire flickers. Why?",
-            "You will pay for that.",
-            "No one cuts the Ashen King.",
+            "Enjoy it. It will not last.",
+            "You will regret that.",
+            "A lucky cut. I will remember it.",
+            "Careful. You are making me angry.",
         ),
     )
     private val doomed = mapOf(
@@ -175,9 +176,9 @@ object RivalTaunts {
             "History will forget me.",
         ),
         Rival.ASHEN_KING to listOf(
-            "Even ash... must fall.",
-            "The fire goes out. At last.",
-            "Kneel? No. I will not.",
+            "You think you have won? Fool.",
+            "Remember this day. I will.",
+            "Kneel? No. I will never kneel.",
         ),
     )
 

@@ -223,8 +223,8 @@ fun SettingsPage(onDone: () -> Unit, onGuide: () -> Unit = {}) {
             Text("Rivals play with Stockfish 17 (GPL v3), on your phone.", style = Type.small.copy(color = Palette.inkFaint))
             // The typefaces, each under the SIL Open Font License 1.1 (the licence texts ship in assets/licenses).
             Text(
-                "Fonts: Geist (the Geist Project Authors), Cinzel and Cinzel Decorative (Natanael Gama), Cormorant Garamond (the Cormorant Project Authors), " +
-                    "Source Serif (Adobe), Creepster (Sideshow) and New Rocker (Impallari Type), each under the SIL Open Font License 1.1.",
+                "Fonts: Geist (the Geist Project Authors), Cinzel and Cinzel Decorative (Natanael Gama), Cormorant Garamond (the Cormorant Project Authors) " +
+                    "and Source Serif (Adobe), each under the SIL Open Font License 1.1.",
                 style = Type.small.copy(color = Palette.inkFaint), modifier = Modifier.testTag("about-fonts"),
             )
         }

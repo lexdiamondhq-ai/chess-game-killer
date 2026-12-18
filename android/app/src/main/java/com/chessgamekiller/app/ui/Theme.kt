@@ -90,7 +90,7 @@ object Palette {
 }
 
 object Fonts {
-    /** Cinzel: the carved capitals for labels. */
+    /** Cinzel: the carved capitals for labels, and for every rival's words in a game. */
     val carved = FontFamily(Font(R.font.cinzel_bold, FontWeight.Bold))
     /** Geist: buttons, labels, numbers and running text. */
     val geist = FontFamily(
@@ -121,10 +121,6 @@ object Fonts {
     )
     /** Cinzel Decorative (SIL OFL): the name carved into Home's marble. */
     val decorative = FontFamily(Font(R.font.cinzel_decorative_bold, FontWeight.Bold))
-    /** New Rocker (SIL OFL): the rivals' own hand, for their taunts. */
-    val rocker = FontFamily(Font(R.font.new_rocker, FontWeight.Normal))
-    /** Creepster (SIL OFL): the Ashen King's dripping blood-red words. */
-    val creepster = FontFamily(Font(R.font.creepster, FontWeight.Normal))
 }
 
 object Type {

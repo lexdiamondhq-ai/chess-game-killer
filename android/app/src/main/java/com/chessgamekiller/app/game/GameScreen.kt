@@ -888,29 +888,52 @@ private fun rivalLead(position: com.chessgamekiller.chess.Position, playWhite: B
 }
 
 /**
- * The rival's words under its name (Rivals/RivalLetters.swift): the Ashen King in blood red
- * dripping letters (Creepster), the rivals below him in tarnished silver old iron script (New
- * Rocker) in heavy shadow. Two lines at most, never cut off.
+ * The rival's words under its name (Rivals/RivalLetters.swift, "Cold Bone"): every rival speaks in
+ * carved capitals (Cinzel). The Ashen King's are cold bone white with a thin blood red line down
+ * the left; the rivals below him are tarnished silver with no line. Two lines at most, shrinking
+ * a little (to 80%) rather than being cut off.
  */
 @Composable
 private fun RivalWords(line: String, rival: Rival) {
-    val blood = rival == Rival.ASHEN_KING
+    val bone = rival == Rival.ASHEN_KING
     val dark = Palette.dark
-    val ink = if (blood) (if (dark) Color(0.88f, 0.08f, 0.11f) else Color(0.66f, 0.03f, 0.06f))
-    else (if (dark) Color(0.62f, 0.64f, 0.67f) else Color(0.24f, 0.24f, 0.26f))
-    val halo = if (blood) ink.copy(alpha = if (dark) 0.4f else 0.2f) else Color.Black.copy(alpha = if (dark) 0.95f else 0.25f)
+    val ink = if (bone) (if (dark) Color(0.95f, 0.92f, 0.85f) else Color(0.15f, 0.12f, 0.11f))
+    else (if (dark) Color(0.76f, 0.77f, 0.80f) else Color(0.27f, 0.27f, 0.29f))
+    val blood = if (dark) Color(0.80f, 0.08f, 0.11f) else Color(0.64f, 0.03f, 0.06f)
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    // A soft black shadow on the dark looks only.
+    val shade = if (dark) with(density) { androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.85f), androidx.compose.ui.geometry.Offset(0f, 1.dp.toPx()), 3.dp.toPx()) }
+    else androidx.compose.ui.graphics.Shadow.None
     androidx.compose.animation.Crossfade(line, label = "taunt") { words ->
-        Text(
+        com.chessgamekiller.app.ui.FitText(
             words,
             style = androidx.compose.ui.text.TextStyle(
-                fontFamily = if (blood) com.chessgamekiller.app.ui.Fonts.creepster else com.chessgamekiller.app.ui.Fonts.rocker,
-                fontSize = (if (blood) 20.8f else 20f).sp,
-                lineHeight = 23.sp,
+                fontFamily = com.chessgamekiller.app.ui.Fonts.carved,
+                fontWeight = FontWeight.Bold,
+                fontSize = 16.5.sp,
+                letterSpacing = 0.5.sp,
+                lineHeight = 24.sp,
                 color = ink,
-                shadow = androidx.compose.ui.graphics.Shadow(halo, androidx.compose.ui.geometry.Offset(0f, 1f), if (blood) 10f else 16f),
+                shadow = shade,
             ),
             maxLines = 2,
-            modifier = Modifier.testTag("rival-taunt"),
+            least = 0.8f,
+            modifier = Modifier
+                .then(
+                    if (bone) Modifier
+                        .drawBehind {
+                            // The King's thin blood line, a little short of the words at each end.
+                            val inset = 2.dp.toPx()
+                            val wide = 3.dp.toPx()
+                            if (size.height > inset * 2) drawRoundRect(
+                                blood, topLeft = Offset(0f, inset), size = androidx.compose.ui.geometry.Size(wide, size.height - inset * 2),
+                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(wide / 2, wide / 2),
+                            )
+                        }
+                        .padding(start = 10.dp)
+                    else Modifier,
+                )
+                .testTag("rival-taunt"),
         )
     }
 }
