@@ -95,8 +95,13 @@ A plain JSON body and an HTTP status:
 | 404 / 405 | `{"error": "not_found"}` / `{"error": "method_not_allowed"}` |
 | 413 | `{"error": "too_large"}` |
 | 415 | `{"error": "unsupported_type"}` |
-| 429 | `{"error": "rate_limited"}` (12 a minute per address) or `{"error": "daily_limit"}` (the day's talks across everyone are used up) |
+| 401 | `{"error": "app_check_failed", "check": "none" \| "unknown" \| "expired" \| "failed"}` (only with `APP_CHECK = "enforce"`; see "Who may ask") |
+| 403 | `{"error": "premium_required"}` (only with `PREMIUM_CHECK = "enforce"`: a deep review without Premium's proof) |
+| 426 | `{"error": "update_required", "min": "1.2"}` (the app is older than `MIN_VERSION`) |
+| 429 | `{"error": "rate_limited"}` (12 a minute per address), `{"error": "device_limit"}` (this phone's day), `{"error": "free_limit"}` (this phone's free week), `{"error": "network_limit"}` (this address's day) or `{"error": "daily_limit"}` (the day's talks across everyone are used up) |
 | 503 | `{"error": "not_configured"}` (no Anthropic key) |
+
+Every 401, 403, 426 and 429 also carries `"message"`: one plain line the app can show as it is.
 
 ### The stream
 
@@ -297,8 +302,45 @@ move notation.
   app uses the device's voice.
 - Claude calls time out after `CLAUDE_TIMEOUT_MS` (12 s); the answer falls back to the template.
 
-The per-player allowances in the Premium plan (3 a week free, 30 a day Premium) aren't built yet: they wait
-for the subscription.
+- Per phone and per address, counted in the `Device` Durable Objects (see "Who may ask").
+
+## Who may ask (src/guard.js, the same in the scanner)
+
+Headers the apps send with `POST /talk`, `POST /review` and the scanner's `POST /read`:
+
+| Header | |
+|---|---|
+| `X-App-Platform`, `X-App-Version` | `ios` or `android`, and the app's version (`1.0.1`). Below `MIN_VERSION`: 426. |
+| `X-App-Key`, `X-App-Assertion` | iPhone: the App Attest key's id, and the assertion for this request (base64 of what `generateAssertion` returns). The client data it signs is the text `"{path}\n{hex SHA-256 of the body}"`, for example `/talk\n9f2c…`. |
+| `X-App-Install`, `X-App-Session` | Android: the install's id (16 to 64 of `A-Z a-z 0-9 _ -`) and the pass from `/app/attest`. |
+| `X-App-Premium` | Premium's proof. iPhone: the StoreKit 2 transaction (`jwsRepresentation`). Android: the Play purchase token. |
+| `X-App-Debug` | Test builds and CI: the `APP_CHECK_DEBUG_TOKEN` secret. Passes the app check and the version gate. |
+
+Every answer to those three carries `X-App-Check`: `ok`, `debug`, `none` (nothing sent), `unknown` (the server
+doesn't hold this key or pass: attest again), `expired` (the Android pass ran out: attest again), `failed` or `off`.
+
+The handshake, once per phone (iPhone) or once a day (Android):
+
+1. `POST /app/challenge` (any JSON body) answers `{ "challenge": "…", "expires": ms }`, good for 5 minutes.
+2. iPhone: `DCAppAttestService.attestKey(keyId, clientDataHash: SHA256(challenge as UTF-8))`, then
+   `POST /app/attest` `{ "platform": "ios", "keyId", "challenge", "attestation": base64 }` answers `{ "ok": true }`.
+   The server checks the certificate chain up to Apple's App Attest root, the nonce, the app ID
+   (`APPLE_TEAM_ID` + the bundle ID) and the counter, and keeps the key.
+3. Android: a Play Integrity standard token with `requestHash` = hex SHA-256 of `"{install}\n{challenge}"`, then
+   `POST /app/attest` `{ "platform": "android", "install", "challenge", "token" }` answers
+   `{ "ok": true, "session": "…", "expires": ms }` (24 hours). The server has Google decode the token
+   (`GOOGLE_SERVICE_ACCOUNT_JSON`) and wants `PLAY_RECOGNIZED` and `MEETS_DEVICE_INTEGRITY`.
+
+A refusal is 401 `app_check_failed` with `"why"` (a code such as `bad_chain`, `wrong_app`, `bad_device`);
+400 `bad_challenge` for a challenge that isn't ours or ran out; 503 `not_configured` without the team ID or the
+service account; 502 `upstream` when Google can't be asked.
+
+Settings: `APP_CHECK` and `PREMIUM_CHECK` are `off`, `log` (the default: checked and logged, nobody refused)
+or `enforce`. Caps (UTC days; a free week starts on Monday): a checked Premium phone 50 talks, 30 scans and 20
+deep reviews a day; with `PREMIUM_CHECK = "enforce"` a caller without proof gets 6 talks and 6 scans a week
+(twice the app's own 3, because the app's week starts on the phone's first weekday in its own time zone) and no
+deep reviews; an address 100 talks, 60 scans and 40 reviews a day. A count is handed back when the shared daily
+allowance then refuses the request.
 
 ## POST /review
 
