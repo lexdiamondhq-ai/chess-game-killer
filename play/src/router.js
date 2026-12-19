@@ -21,6 +21,7 @@ import {
   newCode,
   newToken,
   normalizeCode,
+  outdatedApp,
   readConfig,
   readJson,
   tokenFrom,
@@ -63,11 +64,17 @@ async function route(request, env, url) {
   const method = request.method;
   const reading = method === "GET" || method === "HEAD";
 
+  // An app too old for this server is asked to update, with a line it shows (PROTOCOL.md, "Versions").
+  if (path.startsWith("/api/") && outdatedApp(request, env)) {
+    return errorResponse("update_required", "Please update Beauty of Chess to the newest version to keep playing online.");
+  }
+
   if (path === "/api/games" || path === "/api/games/") {
     return method === "POST" ? createGame(request, env, url) : wrongMethod("POST");
   }
   if (path === "/api/lobby" || path.startsWith("/api/lobby/")) return lobbyRequest(request, env, url, path);
   if (path.startsWith("/api/friends/")) return friendsRequest(request, env, path);
+  if (path === "/api/admin/reports" || path === "/api/admin/reports/") return reportsRequest(request, env, url);
   const daily = DAILY_PATH.exec(path);
   if (daily) return dailyRequest(request, env, daily[1]);
   const game = GAME_PATH.exec(path);
@@ -185,7 +192,13 @@ async function gameRequest(request, env, url, rawCode, part) {
   if (!code) return errorResponse("not_found", "There's no game with that code.");
   const room = roomFor(env, code);
 
-  if (part === "") return fromRoom(await room.read());
+  if (part === "") {
+    if (await overLimit(env.READ_LIMITER, request)) return rateLimited();
+    // With a seat's token ("Authorization: Bearer ...") the game comes with its chat; without, or
+    // with a token that isn't for this game, it comes without. Never refused: watching needs no token.
+    const reader = tokenFrom(request, null);
+    return fromRoom(await room.read({ token: isToken(reader) ? reader : null }));
+  }
 
   if (part === "live") {
     if ((request.headers.get("upgrade") || "").toLowerCase() !== "websocket") {
@@ -258,10 +271,12 @@ async function lobbyRequest(request, env, url, path) {
   const lobby = lobbyRoom(env);
   if (path === "/api/lobby" || path === "/api/lobby/") {
     if (method !== "GET" && method !== "HEAD") return wrongMethod("GET");
+    if (await overLimit(env.READ_LIMITER, request)) return rateLimited();
     return fromRoom(await lobby.list({ untimed: url.searchParams.get("untimed") === "1", daily: url.searchParams.get("daily") === "1" }));
   }
   if (path === "/api/lobby/me" || path === "/api/lobby/me/") {
     if (method !== "POST") return wrongMethod("POST");
+    if (await overLimit(env.READ_LIMITER, request)) return rateLimited();
     const body = await readJson(request);
     if (!body.ok) return badRequest(body.message);
     if (!isToken(body.value.player)) return badRequest('"player" must be the app\'s player key.');
@@ -321,7 +336,7 @@ async function lobbyRequest(request, env, url, path) {
 // ---------------------------------------------------------------------------
 // Friends by @username (PROTOCOL.md, "Friends by username")
 
-const FRIENDS_PATH = /^\/api\/friends\/(me|claim|search|people|invite|inbox|dismiss|phone)\/?$/;
+const FRIENDS_PATH = /^\/api\/friends\/(me|claim|search|people|invite|inbox|dismiss|phone|forget)\/?$/;
 
 function directory(env) {
   return env.DIRECTORY.get(env.DIRECTORY.idFromName("directory"));
@@ -356,6 +371,13 @@ async function friendsRequest(request, env, path) {
     }
     case "people":
       return fromRoom(await dir.people({ playerHash }));
+    case "forget": {
+      // Delete my account: the username, friends, challenges, phone and blocks, then the rating and lobby place.
+      const gone = await dir.forget({ playerHash });
+      if (gone.status !== 200) return fromRoom(gone);
+      if (env.LOBBY) await lobbyRoom(env).forget({ playerHash });
+      return jsonResponse({ deleted: true }, 200);
+    }
     case "inbox":
       return fromRoom(await dir.inbox({ playerHash }));
     case "dismiss":
@@ -385,6 +407,34 @@ async function friendsRequest(request, env, path) {
     }
   }
   return errorResponse("not_found", "There's nothing at this address.");
+}
+
+// ---------------------------------------------------------------------------
+// The owner's view of player reports
+
+/** True when two strings are equal, taking the same time whatever differs. */
+function sameSecret(a, b) {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i += 1) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+/**
+ * GET /api/admin/reports: the reports players sent in the last 90 days (game code, who, why, the
+ * recent chat), newest first. Only with "Authorization: Bearer {ADMIN_KEY}", a secret the owner sets
+ * (`wrangler secret put ADMIN_KEY`, at least 24 characters). Without the secret the address doesn't exist.
+ */
+async function reportsRequest(request, env, url) {
+  const secret = typeof env.ADMIN_KEY === "string" ? env.ADMIN_KEY.trim() : "";
+  if (secret.length < 24 || !env.DIRECTORY) return errorResponse("not_found", "There's nothing at this address.");
+  if (request.method !== "GET") return wrongMethod("GET");
+  if (await overLimit(env.JOIN_LIMITER, request)) return rateLimited();
+  const given = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+  if (!sameSecret(given, secret)) return errorResponse("unauthorized", "Send the owner's key as \"Authorization: Bearer {key}\".");
+  const limit = Number.parseInt(url.searchParams.get("limit") ?? "", 10);
+  const answer = await directory(env).reports({ limit: Number.isFinite(limit) ? limit : undefined });
+  return jsonResponse(answer.body, answer.status, { "cache-control": "no-store" });
 }
 
 // ---------------------------------------------------------------------------
@@ -434,11 +484,16 @@ function safeCode(raw) {
 
 /**
  * /.well-known/apple-app-site-association lets iOS open invite links in the
- * app (universal links). Served only once APPLE_TEAM_ID is set.
+ * app (universal links). It needs the Apple team ID, which is not a secret
+ * (it is printed in every app's signature): APPLE_TEAM_ID in wrangler.toml's
+ * [vars], or the APNS_TEAM_ID the phone alerts already use (the same team).
+ * Without either there is no file, and links open the web page.
  */
 function appSiteAssociation(env) {
-  const team = String(env.APPLE_TEAM_ID || "").trim().toUpperCase();
-  if (!/^[A-Z0-9]{10}$/.test(team)) return textResponse("Not found", 404);
+  const team = [env.APPLE_TEAM_ID, env.APNS_TEAM_ID]
+    .map((id) => String(id || "").trim().toUpperCase())
+    .find((id) => /^[A-Z0-9]{10}$/.test(id));
+  if (!team) return textResponse("Not found", 404);
   return jsonResponse(
     { applinks: { details: [{ appIDs: [`${team}.${BUNDLE_ID}`], components: [{ "/": "/c/*", comment: "Challenge links" }] }] } },
     200,

@@ -151,23 +151,38 @@ struct HomeLadder: Equatable {
     let nextToBeat: MatchController.Level?
     /// Your rough rating from your results, once there are a few games to go on.
     let yourRating: Int?
-    /// The finished games it rests on.
+    /// The finished games it rests on, with the ones played on another phone (`carried`).
     let gamesCounted: Int
+    /// The finished games on this phone alone.
+    let ownGames: Int
+    /// The rating before rounding, even with too few games to show one.
+    let exactRating: Double
+    /// When the newest game counted was played. Nil with none on this phone.
+    let lastCounted: Date?
 
     static let minimumGamesForRating = 3
 
     /// `start` is the rating the first game is counted from: the welcome's answer, unless given.
-    init(games: [SavedGame], start: Double = HomeLadder.savedStart()) {
+    /// `carried` is the rating as it stood on the player's other phone, brought back by iCloud
+    /// to a phone with no games of its own (`RatingStanding`): the count goes on from there.
+    init(games: [SavedGame], start: Double = HomeLadder.savedStart(),
+         carried: RatingStanding? = RatingStanding.carried()) {
         var rungs = MatchController.Level.allCases.map { Rung(level: $0) }
         var counted: [(rating: Int, score: Double)] = []
+        var newest: Date?
+        // Wins with the coach's moves in them, by their place in `counted`: half the gain.
+        var halved: Set<Int> = []
         // Oldest first, since each game moves the rating from where the one before left it.
         for game in games.sorted(by: { $0.date < $1.date }) {
             guard let raw = game.level, let level = MatchController.Level(rawValue: raw),
                   // Games against the retired Your Grudge (removed 2026-11-11) don't count.
-                  game.opponent != "Your Grudge" else { continue }
+                  game.opponent != "Your Grudge",
+                  // A game from a set-up position ("Play from here") is practice.
+                  !game.isPractice else { continue }
             switch game.result {
             case .win:
                 rungs[level.place].wins += 1
+                if game.isHelpedWin { halved.insert(counted.count) }
                 counted.append((level.rating, 1))
             case .loss:
                 rungs[level.place].losses += 1
@@ -178,13 +193,19 @@ struct HomeLadder: Equatable {
             case .unfinished:
                 continue
             }
+            newest = game.date
         }
         self.rungs = rungs
         // Someone who has won a game above the Apprentice is past him: he is never the next to beat.
         let climbed = rungs.contains { $0.level != .novice && $0.wins > 0 }
         nextToBeat = rungs.first { $0.standing != .ahead && !($0.level == .novice && climbed) }?.level
-        gamesCounted = counted.count
-        yourRating = Self.elo(counted, from: start)
+        let before = carried?.games ?? 0
+        let from = carried?.rating ?? start
+        ownGames = counted.count
+        gamesCounted = counted.count + before
+        lastCounted = newest
+        exactRating = Self.exactElo(counted, from: from, halved: halved, already: before)
+        yourRating = Self.elo(counted, from: from, halved: halved, already: before)
     }
 
     /// Where the count starts with nothing else to go on: about a casual weekend player.
@@ -204,15 +225,27 @@ struct HomeLadder: Equatable {
     /// the more surprising the result (beating a stronger rival, losing to a weaker one).
     /// The first 20 games move it faster (K 40, then 20), as FIDE does while a rating settles.
     /// Losing to a far stronger rival costs little but can never raise it.
-    static func elo(_ results: [(rating: Int, score: Double)], from start: Double = startingRating) -> Int? {
-        guard results.count >= minimumGamesForRating else { return nil }
+    /// `halved` are the places in `results` of wins that had the coach's moves in them: each
+    /// raises the rating half as far. `already` is how many games were counted before these, on
+    /// another phone: they count toward the first 20 and toward the few a rating needs.
+    static func elo(_ results: [(rating: Int, score: Double)], from start: Double = startingRating,
+                    halved: Set<Int> = [], already: Int = 0) -> Int? {
+        guard results.count + already >= minimumGamesForRating else { return nil }
+        let rating = exactElo(results, from: start, halved: halved, already: already)
+        return min(max(Int(rating.rounded()), 400), 3000)
+    }
+
+    /// The same count, not rounded and with no least number of games.
+    static func exactElo(_ results: [(rating: Int, score: Double)], from start: Double,
+                         halved: Set<Int>, already: Int) -> Double {
         var rating = start
         for (index, result) in results.enumerated() {
             let expected = 1 / (1 + pow(10, (Double(result.rating) - rating) / 400))
-            let k: Double = index < 20 ? 40 : 20
-            rating += k * (result.score - expected)
+            let k: Double = index + already < 20 ? 40 : 20
+            let change = k * (result.score - expected)
+            rating += halved.contains(index) ? change / 2 : change
         }
-        return min(max(Int(rating.rounded()), 400), 3000)
+        return rating
     }
 
     /// "3", "½" or "2½".
@@ -221,6 +254,61 @@ struct HomeLadder: Equatable {
         let half = value - Double(whole) >= 0.5
         if !half { return "\(whole)" }
         return whole == 0 ? "½" : "\(whole)½"
+    }
+}
+
+// MARK: - The rating across phones
+
+/// The Home rating at one moment: the number and how many games are behind it. Saved games stay
+/// on the phone they were played on, so this is what iCloud carries to a new phone
+/// (`CloudProgress`): a phone with no games of its own goes on counting from it, instead of
+/// starting the player's rating over.
+struct RatingStanding: Codable, Equatable {
+    /// The rating, not rounded.
+    var rating: Double
+    /// The games counted to reach it.
+    var games: Int
+    /// When the last of them was played.
+    var asOf: Date
+
+    /// This phone's own rating as it stands, for iCloud.
+    static let ownKey = "rating.standing"
+    /// The newest rating iCloud has brought from another phone.
+    static let offeredKey = "rating.offered"
+    /// The one this phone counts on from, taken while it had no games of its own.
+    static let carriedKey = "rating.carried"
+
+    static func saved(_ key: String, _ defaults: UserDefaults = .standard) -> RatingStanding? {
+        guard let data = defaults.data(forKey: key) else { return nil }
+        return try? JSONDecoder().decode(RatingStanding.self, from: data)
+    }
+
+    static func keep(_ standing: RatingStanding, _ key: String, _ defaults: UserDefaults = .standard) {
+        guard let data = try? JSONEncoder().encode(standing) else { return }
+        defaults.set(data, forKey: key)
+    }
+
+    /// The rating this phone counts on from. Nil on a phone that has always had its own games.
+    static func carried(_ defaults: UserDefaults = .standard) -> RatingStanding? {
+        saved(carriedKey, defaults)
+    }
+
+    /// Brings this phone's standing up to date with its games. A phone with no rival game of
+    /// its own first takes the newest rating iCloud brought; one that has games never does, so
+    /// nothing is counted twice.
+    static func note(_ games: [SavedGame], defaults: UserDefaults = .standard) {
+        let start = HomeLadder.savedStart(defaults)
+        var carried = saved(carriedKey, defaults)
+        if HomeLadder(games: games, start: start, carried: nil).ownGames == 0,
+           let offered = saved(offeredKey, defaults), offered.asOf > (carried?.asOf ?? .distantPast) {
+            carried = offered
+            keep(offered, carriedKey, defaults)
+        }
+        let ladder = HomeLadder(games: games, start: start, carried: carried)
+        guard ladder.gamesCounted > 0 else { return }
+        let asOf = max(ladder.lastCounted ?? .distantPast, carried?.asOf ?? .distantPast)
+        let standing = RatingStanding(rating: ladder.exactRating, games: ladder.gamesCounted, asOf: asOf)
+        if standing != saved(ownKey, defaults) { keep(standing, ownKey, defaults) }
     }
 }
 

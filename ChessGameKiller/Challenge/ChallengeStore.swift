@@ -33,6 +33,9 @@ struct FriendGame: Codable, Identifiable, Equatable, Sendable {
     var updatedAt: Date
     /// Already kept with the player's games, so it is saved once.
     var recorded: Bool
+    /// The player asked for a rematch of this finished game and its new game isn't in the list yet:
+    /// the list keeps asking the server, so the new game is found once the friend accepts (ChallengeCenter).
+    var awaitsRematch = false
 
     init(id: UUID = UUID(), code: String, token: String, seat: FriendSeat, isCreator: Bool,
          opponentName: String? = nil, clock: FriendClock? = nil, status: FriendGameState.Status = .waiting,
@@ -78,6 +81,12 @@ struct FriendGame: Codable, Identifiable, Equatable, Sendable {
         fen = state.fen
         rated = state.online || state.rated
         opponentRating = state.ratings?[seat.opposite].label
+        if state.status == .over, state.rematch?.by == seat {
+            // Once the rematch exists the mark stays until the new game is in the list (ChallengeCenter).
+            if state.rematch?.code == nil { awaitsRematch = true }
+        } else {
+            awaitsRematch = false
+        }
         updatedAt = state.updatedAt > 0 ? Date(timeIntervalSince1970: state.updatedAt / 1000) : .now
     }
 
@@ -120,7 +129,15 @@ struct FriendGame: Codable, Identifiable, Equatable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case id, code, token, seat, isCreator, opponentName, clock, days, deadline, status, turn, result, moveCount
-        case fen, rated, opponentRating, createdAt, updatedAt, recorded
+        case fen, rated, opponentRating, createdAt, updatedAt, recorded, awaitsRematch
+    }
+
+    /// A rematch asked for is waited on this long after the game ended; then the list stops asking.
+    static let rematchWait: TimeInterval = 7 * 24 * 60 * 60
+
+    /// Still worth asking the server whether the other side took the rematch.
+    func isWatchedForRematch(now: Date = .now) -> Bool {
+        awaitsRematch && isOver && now.timeIntervalSince(updatedAt) < Self.rematchWait
     }
 }
 
@@ -147,6 +164,7 @@ extension FriendGame {
         createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? .now
         updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? createdAt
         recorded = try c.decodeIfPresent(Bool.self, forKey: .recorded) ?? false
+        awaitsRematch = (try? c.decodeIfPresent(Bool.self, forKey: .awaitsRematch)) ?? false
     }
 }
 
@@ -224,6 +242,13 @@ final class ChallengeStore {
     func markRecorded(code: String) {
         guard let index = games.firstIndex(where: { $0.code == code }), !games[index].recorded else { return }
         games[index].recorded = true
+        save()
+    }
+
+    /// The old game is gone from the server, or its rematch was found: no more asking.
+    func stopAwaitingRematch(code: String) {
+        guard let index = games.firstIndex(where: { $0.code == code }), games[index].awaitsRematch else { return }
+        games[index].awaitsRematch = false
         save()
     }
 

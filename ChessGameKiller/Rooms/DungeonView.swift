@@ -11,11 +11,18 @@ enum DungeonCells {
         content.endgames.filter { $0.goal == .draw }.sorted { $0.level < $1.level }
     }
 
-    /// Days since 2026-01-01 in the player's calendar: the cell turns at midnight.
+    private static func gregorian(_ calendar: Calendar) -> Calendar {
+        var result = Calendar(identifier: .gregorian)
+        result.timeZone = calendar.timeZone
+        return result
+    }
+
+    /// Days since 2026-01-01 in Gregorian calendar: the cell turns at midnight in the player's timezone.
     static func dayNumber(_ date: Date = .now, calendar: Calendar = .current) -> Int {
-        let start = calendar.date(from: DateComponents(year: 2026, month: 1, day: 1)) ?? .distantPast
-        return calendar.dateComponents([.day], from: calendar.startOfDay(for: start),
-                                       to: calendar.startOfDay(for: date)).day ?? 0
+        let g = gregorian(calendar)
+        let start = g.date(from: DateComponents(year: 2026, month: 1, day: 1)) ?? .distantPast
+        return g.dateComponents([.day], from: g.startOfDay(for: start),
+                                to: g.startOfDay(for: date)).day ?? 0
     }
 
     static func today(_ date: Date = .now, cells: [EndgameStudy] = all(), calendar: Calendar = .current) -> EndgameStudy? {
@@ -25,12 +32,21 @@ enum DungeonCells {
     }
 
     static func dayKey(_ date: Date = .now, calendar: Calendar = .current) -> String {
-        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        let g = gregorian(calendar)
+        let parts = g.dateComponents([.year, .month, .day], from: date)
         return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
     }
 
     static func escapes(_ defaults: UserDefaults = .standard) -> [String: String] {
         defaults.dictionary(forKey: escapesKey) as? [String: String] ?? [:]
+    }
+
+    /// Escapes saved under the phone's own calendar by an older build, renamed (`Trainer.gregorianDay`).
+    static func renameOldDays(_ defaults: UserDefaults = .standard, calendar: Calendar = .current, now: Date = .now) {
+        let old = escapes(defaults)
+        let new = Dictionary(old.map { (Trainer.gregorianDay($0.key, writtenIn: calendar, now: now), $0.value) },
+                             uniquingKeysWith: { kept, _ in kept })
+        if new != old { defaults.set(new, forKey: escapesKey) }
     }
 
     static func escapedCount(_ defaults: UserDefaults = .standard) -> Int { escapes(defaults).count }
@@ -52,15 +68,16 @@ enum DungeonCells {
 
     /// Escapes on days in a row, up to today (or yesterday, while today's cell is still locked).
     static func run(_ date: Date = .now, defaults: UserDefaults = .standard, calendar: Calendar = .current) -> Int {
+        let g = gregorian(calendar)
         let all = escapes(defaults)
         var day = date
-        if all[dayKey(day, calendar: calendar)] == nil {
-            day = calendar.date(byAdding: .day, value: -1, to: day) ?? day
+        if all[dayKey(day, calendar: g)] == nil {
+            day = g.date(byAdding: .day, value: -1, to: day) ?? day
         }
         var count = 0
-        while all[dayKey(day, calendar: calendar)] != nil {
+        while all[dayKey(day, calendar: g)] != nil {
             count += 1
-            day = calendar.date(byAdding: .day, value: -1, to: day) ?? day
+            day = g.date(byAdding: .day, value: -1, to: day) ?? day
         }
         return count
     }
@@ -83,6 +100,7 @@ struct DungeonView: View {
     @State private var opening: EndgameStudy.ID?
     /// Counts the escapes seen, for the buzz and the lock's bounce.
     @State private var escapes = 0
+    @State private var escapeTask: Task<Void, Never>?
     @AppStorage("haptics") private var hapticsOn = true
     /// The player's XP, handed on to the cell: an escape is training.
     @Environment(TrainingStore.self) private var training: TrainingStore?
@@ -116,6 +134,10 @@ struct DungeonView: View {
                 .screenScheme(theme)
                 .environment(EndgameProgress.shared)
                 .environment(training)
+        }
+        .onDisappear {
+            escapeTask?.cancel()
+            escapeTask = nil
         }
     }
 
@@ -222,8 +244,10 @@ struct DungeonView: View {
         // The door opens: the lock stays shut for a beat, then swings open with a buzz and
         // the chime, so the escape is seen rather than found already done.
         opening = cell.id
-        Task { @MainActor in
+        escapeTask?.cancel()
+        escapeTask = Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(450))
+            guard !Task.isCancelled else { return }
             withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) { opening = nil }
             escapes += 1
             SoundPlayer.shared.play(.win)

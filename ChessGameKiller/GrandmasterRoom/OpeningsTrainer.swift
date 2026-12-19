@@ -50,8 +50,9 @@ final class OpeningDrillRunner {
     /// Finishes a promotion with the piece the player chose, and checks it against the line.
     func promote(to kind: Piece.Kind) {
         guard !isDone, board.pendingPromotion != nil else { return }
+        let before = board.moveCount
         board.promote(to: kind)
-        if let played = board.lastPlayed { moved(played) }
+        if board.moveCount != before, let played = board.lastPlayed { moved(played) }
     }
 
     private func moved(_ played: PlayedMove) {
@@ -91,7 +92,10 @@ final class OpeningDrillRunner {
             while self.index < self.moves.count, self.board.sideToMove != self.side {
                 try? await Task.sleep(for: .milliseconds(450))
                 guard !Task.isCancelled else { return }
-                self.board.playEngineMove(self.moves[self.index])
+                guard self.board.playEngineMove(self.moves[self.index]) else {
+                    self.isDone = true
+                    return
+                }
                 MoveSound.play(in: self.board)
                 self.index += 1
             }
@@ -527,26 +531,32 @@ private struct RepertoireReview: View {
             let side = max(200, min(geo.size.width - TrainingBoardView.sideRoom, geo.size.height * 0.58))
             VStack(spacing: 12) {
                 RoomHeader(title: entries.isEmpty ? "Review" : entries[safeIndex].name, subtitle: "Line \(position + 1) of \(entries.count)") { dismiss() }
-                if let runner {
-                    TrainerBoard(game: runner.board, theme: theme, side: side, flipped: runner.side == .black,
-                                 arrows: runner.arrows, onTap: { (square: Square) in runner.tap(square) },
-                                 onPromote: { kind in runner.promote(to: kind) })
-                    RoomMessage(text: runner.message, tone: runner.tone, theme: theme)
-                        .padding(.horizontal, 16)
-                    if runner.isDone {
-                        Button(position + 1 < entries.count ? "Next line" : "Done") {
-                            if position + 1 < entries.count {
-                                position += 1
-                                load()
-                            } else {
-                                dismiss()
+                // Scrolls only when it must, so the button is never cut off on a small phone.
+                ScrollView {
+                    VStack(spacing: 12) {
+                        if let runner {
+                            TrainerBoard(game: runner.board, theme: theme, side: side, flipped: runner.side == .black,
+                                         arrows: runner.arrows, onTap: { (square: Square) in runner.tap(square) },
+                                         onPromote: { kind in runner.promote(to: kind) })
+                            RoomMessage(text: runner.message, tone: runner.tone, theme: theme)
+                                .padding(.horizontal, 16)
+                            if runner.isDone {
+                                Button(position + 1 < entries.count ? "Next line" : "Done") {
+                                    if position + 1 < entries.count {
+                                        position += 1
+                                        load()
+                                    } else {
+                                        dismiss()
+                                    }
+                                }
+                                .buttonStyle(TrainingButtonStyle(theme: theme))
+                                .padding(.horizontal, 16)
                             }
                         }
-                        .buttonStyle(TrainingButtonStyle(theme: theme))
-                        .padding(.horizontal, 16)
                     }
+                    .padding(.bottom, 12)
                 }
-                Spacer(minLength: 0)
+                .scrollBounceBehavior(.basedOnSize)
             }
             .frame(width: geo.size.width)
         }

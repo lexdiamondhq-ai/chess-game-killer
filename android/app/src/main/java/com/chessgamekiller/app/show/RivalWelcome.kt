@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.sp
 import com.chessgamekiller.app.Progress
 import com.chessgamekiller.app.game.Rival
 import com.chessgamekiller.app.ui.FilmView
+import com.chessgamekiller.app.ui.Films
 import com.chessgamekiller.app.ui.Fonts
 import com.chessgamekiller.app.ui.rememberFilm
 import kotlinx.coroutines.delay
@@ -72,13 +73,13 @@ private val EndingPaleGold = Color(0xFFF3DDA8)
  * Rivals/RivalsView.swift): its film full screen, opening from a point of torchlight; then, at the
  * rival's moment, its rank, name, line and Face rise while the film plays on to its last frame.
  * A tap skips to the name; a swipe down or "Not today" goes back. Opened by Play, the film is
- * quiet with Rival themes off.
+ * quiet with Rival themes off, and plays at half volume with them on.
  */
 @Composable
 fun RivalWelcome(rival: Rival, begin: () -> Unit, back: () -> Unit) {
     val context = LocalContext.current
     val still = remember { reducedMotion(context) }
-    val player = if (UnderTest.on) null else rememberFilm("rival-${rival.slug}-film", muted = !Progress.themesOn)
+    val player = if (UnderTest.on) null else rememberFilm("rival-${rival.slug}-film", muted = !Progress.themesOn, level = Films.FROM_PLAY_VOLUME)
     val iris = remember { Animatable(if (player == null) 1f else 0f) }
     var titled by remember { mutableStateOf(player == null) }
     val scope = rememberCoroutineScope()
@@ -170,13 +171,15 @@ fun RivalFilmEnding(rival: Rival, face: () -> Unit, notToday: () -> Unit, modifi
             Text("RANK ${rival.numeral}", style = TextStyle(fontFamily = Fonts.carved, fontWeight = FontWeight.Bold, fontSize = 15.sp, letterSpacing = 3.sp, color = Gold))
             Box(Modifier.size(26.dp, 1.dp).background(Gold.copy(alpha = 0.55f)))
         }
-        Text(
+        // The whole name always shows: it shrinks to fit a narrow phone (to 60%, as on the iPhone)
+        // instead of being cut to "THE", and wraps if even that is too wide.
+        com.chessgamekiller.app.ui.FitText(
             rival.title.uppercase(),
             style = TextStyle(
                 fontFamily = Fonts.carved, fontWeight = FontWeight.Bold, fontSize = 34.sp, letterSpacing = 2.5.sp, brush = goldName,
                 shadow = Shadow(Color.Black.copy(alpha = 0.7f), Offset.Zero, 20f), textAlign = TextAlign.Center,
             ),
-            maxLines = 1,
+            least = 0.6f,
             modifier = Modifier.padding(top = 8.dp).testTag("rival-welcome-name"),
         )
         Text(
@@ -203,10 +206,11 @@ fun RivalFilmEnding(rival: Rival, face: () -> Unit, notToday: () -> Unit, modifi
         ) {
             Image(painterResource(rival.portrait), null, modifier = Modifier.size(32.dp).clip(CircleShape))
             Spacer(Modifier.width(14.dp))
-            Text(
+            com.chessgamekiller.app.ui.FitText(
                 "FACE ${rival.title.uppercase()}",
-                style = TextStyle(fontFamily = Fonts.carved, fontWeight = FontWeight.Bold, fontSize = 16.sp, letterSpacing = 2.sp, brush = goldName),
-                maxLines = 1,
+                style = TextStyle(fontFamily = Fonts.carved, fontWeight = FontWeight.Bold, fontSize = 16.sp, letterSpacing = 2.sp, brush = goldName, textAlign = TextAlign.Center),
+                least = 0.6f,
+                modifier = Modifier.weight(1f, fill = false),
             )
         }
         Text(

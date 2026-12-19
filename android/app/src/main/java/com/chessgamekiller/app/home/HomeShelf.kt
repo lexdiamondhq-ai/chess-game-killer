@@ -63,6 +63,8 @@ import com.chessgamekiller.app.ui.TabKind
 import com.chessgamekiller.app.ui.Type
 import com.chessgamekiller.app.ui.card
 import com.chessgamekiller.app.ui.polishedEdge
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
 import kotlin.math.abs
 
 private val eyebrow get() = Type.small.copy(fontSize = 9.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, color = Palette.gold)
@@ -72,18 +74,33 @@ internal fun liveGames(): List<MyGame> =
     Online.games.filter { it.status != "over" }.sortedWith(compareByDescending<MyGame> { it.yourTurn }.thenByDescending { it.updatedAt })
 
 /**
+ * Keeps the games against people and the challenges for you fresh while the page that shows them
+ * is in sight: at once, every 15 s, and again the moment the app comes back from the background
+ * (the iPhone's Home does the same). It stops while the app is away.
+ */
+@Composable
+internal fun PeopleWatch() {
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(owner) {
+        if (!Online.loaded) return@LaunchedEffect
+        owner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            while (true) {
+                runCatching { Online.sync() }
+                runCatching { Online.loadInbox() }
+                delay(15_000)
+            }
+        }
+    }
+}
+
+/**
  * The top of Home's page, as on the iPhone: your games against people as a shelf of glass
  * pedestals, three in a row with an Invite case at the end (Alex's picks F Glass Pedestals and
  * "three in a row", 2026-12-13); or, with no game going, the slim Play a friend row.
  */
 @Composable
 internal fun PeopleOnHome(actions: HomeActions) {
-    LaunchedEffect(Unit) {
-        if (Online.loaded) {
-            Online.refresh()
-            runCatching { Online.loadInbox() }
-        }
-    }
+    PeopleWatch()
     val games = liveGames()
     if (games.isEmpty()) {
         FriendRows(actions, Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp))

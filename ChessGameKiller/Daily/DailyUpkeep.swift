@@ -94,10 +94,23 @@ final class DailyNotificationDelegate: NSObject, UNUserNotificationCenterDelegat
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
                                 withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
-        // The player is in the app already: no banner over the game. A challenge shows as the
-        // app's own banner instead, looked for right away.
-        if PhoneAlertLink.code(in: notification.request.content.userInfo) != nil {
-            Task { @MainActor in NotificationCenter.default.post(name: PhoneAlertLink.inboxNotification, object: nil) }
+        // The player is in the app already: no system banner over the game. The app shows its own
+        // small banner instead: a challenge with the friend's face, a move or an accepted game by
+        // its words ("Maria moved"), looked up and shown right away (ChallengeHost).
+        let content = notification.request.content
+        if let code = PhoneAlertLink.code(in: content.userInfo) {
+            let kind = content.userInfo["kind"] as? String
+            let title = content.title
+            let body = content.body
+            Task { @MainActor in
+                var info: [String: String] = [
+                    PhoneAlertLink.ArrivedKey.code: code,
+                    PhoneAlertLink.ArrivedKey.title: title,
+                    PhoneAlertLink.ArrivedKey.body: body,
+                ]
+                if let kind { info[PhoneAlertLink.ArrivedKey.kind] = kind }
+                NotificationCenter.default.post(name: PhoneAlertLink.arrivedNotification, object: nil, userInfo: info)
+            }
         }
         completionHandler([])
     }

@@ -397,7 +397,8 @@ function applyState(game, { force = false, receivedAt = Date.now(), quiet = fals
 async function refresh() {
   if (!S.code) return;
   try {
-    const d = await api(`/api/games/${S.code}`);
+    // A player sends their seat's token, so the game comes with its chat.
+    const d = await api(`/api/games/${S.code}`, { token: S.token });
     S.lastPollOkAt = Date.now();
     applyState(d.game, { receivedAt: d.receivedAt });
   } catch (err) {
@@ -713,7 +714,7 @@ function resultWords() {
     case 'insufficient': return [title, 'Not enough pieces left to mate'];
     case 'agreement': return [title, 'By agreement'];
     case 'timeout_insufficient': return [title, `${who(g.turn)} ran out of time, with no mate possible`];
-    case 'aborted': return [title, 'It ended before both sides moved'];
+    case 'aborted': return r.detail === 'no_first_move' ? ['Game cancelled', 'No first move was made in time'] : [title, 'It ended before both sides moved'];
     default: return ['Game over', ''];
   }
 }

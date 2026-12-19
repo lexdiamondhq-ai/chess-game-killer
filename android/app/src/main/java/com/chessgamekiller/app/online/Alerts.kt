@@ -54,7 +54,8 @@ object Alerts {
 
     /** Hands this phone's token to the game server, so its games can reach it. */
     fun register(context: Context) {
-        if (!ready || !Online.loaded) return
+        // After Delete my account the token stays off the server until Play people is opened again.
+        if (!ready || !Online.loaded || Online.alertsPaused) return
         start(context)
         runCatching {
             FirebaseMessaging.getInstance().token.addOnSuccessListener { token -> send(token) }
@@ -62,7 +63,7 @@ object Alerts {
     }
 
     fun send(token: String) {
-        if (!Online.loaded) return
+        if (!Online.loaded || Online.alertsPaused) return
         scope.launch { runCatching { Online.sendPhone(token) } }
     }
 
@@ -105,6 +106,8 @@ class AlertService : FirebaseMessagingService() {
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
+        // An alert while the app is open: Home and the hub show the news at once, as on the iPhone.
+        if (Online.loaded) Online.refresh()
         val n = message.notification ?: return
         Alerts.show(applicationContext, n.title ?: "Beauty of Chess", n.body ?: "", message.data["code"], message.data["kind"])
     }

@@ -56,4 +56,25 @@ final class HighlightReelTests: XCTestCase {
         if case .outro = reel.scene(at: reel.length - 0.1) {} else { XCTFail("Expected the outro") }
         XCTAssertEqual(GameReel.allLines.count, 8)
     }
+
+    func testSweepOrphanedExportsRemovesReelTempsAndKeepsOtherFiles() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("reel-sweep-test-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+
+        let orphanFolder = root.appendingPathComponent("reel-1234", isDirectory: true)
+        let orphanFile = root.appendingPathComponent("reel-silent-5678.mp4")
+        let keepFile = root.appendingPathComponent("other-file.txt")
+        try fm.createDirectory(at: orphanFolder, withIntermediateDirectories: true)
+        try Data("video".utf8).write(to: orphanFolder.appendingPathComponent("Chess highlights.mp4"))
+        try Data("silent".utf8).write(to: orphanFile)
+        try Data("keep".utf8).write(to: keepFile)
+
+        ReelExporter.sweepOrphanedExports(in: root)
+
+        XCTAssertFalse(fm.fileExists(atPath: orphanFolder.path))
+        XCTAssertFalse(fm.fileExists(atPath: orphanFile.path))
+        XCTAssertTrue(fm.fileExists(atPath: keepFile.path))
+    }
 }

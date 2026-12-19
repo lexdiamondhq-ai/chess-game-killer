@@ -759,9 +759,10 @@ final class MatchControllerTests: XCTestCase {
         XCTAssertFalse(MatchController.rivalTakesDraw(evaluation: .mate(3), rival: .white))
         XCTAssertTrue(MatchController.rivalTakesDraw(evaluation: .mate(-3), rival: .white))
         XCTAssertFalse(MatchController.rivalTakesDraw(evaluation: nil, rival: .white))
-        // The Ashen King takes a draw only when he is worse.
+        // The Ashen King takes a draw only when he is not better at all (and never before
+        // move 30: FairPlayTests).
         let king = MatchController.Level.grandmaster.drawAcceptMargin
-        XCTAssertFalse(MatchController.rivalTakesDraw(evaluation: .centipawns(0), rival: .black, margin: king))
+        XCTAssertTrue(MatchController.rivalTakesDraw(evaluation: .centipawns(0), rival: .black, margin: king))
         XCTAssertFalse(MatchController.rivalTakesDraw(evaluation: .centipawns(-30), rival: .black, margin: king))
         XCTAssertTrue(MatchController.rivalTakesDraw(evaluation: .centipawns(40), rival: .black, margin: king))
         XCTAssertEqual(MatchController.Level.club.drawAcceptMargin, MatchController.drawAcceptMargin)

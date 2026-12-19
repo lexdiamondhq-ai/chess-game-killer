@@ -274,7 +274,8 @@ struct ChallengeComposerView: View {
     private var form: some View {
         VStack(alignment: .leading, spacing: 24) {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Play a friend")
+                // The bar above already says "Play a friend".
+                Text("Who are you playing?")
                     .font(.display(size: 30, weight: .medium))
                 Text("Pick a friend by username, or send a link. They play in the app, or right in the browser.")
                     .font(theme.challengeFont(15))

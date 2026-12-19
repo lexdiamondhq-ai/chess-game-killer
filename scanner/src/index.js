@@ -1,6 +1,14 @@
 // Beauty of Chess scanner: POST a photo or screenshot of a chess board to
 // /read and get the position back. Claude does the reading; the Anthropic key
 // never leaves this server.
+//
+// guard.js decides who may ask and how much: the app's version, the app check
+// (App Attest, Play Integrity), Premium's proof and the caps per phone and address.
+
+import { Device, admit, appCheckRoutes, refusal, versionGate } from "./guard.js";
+
+// One checked phone, or one address, and what it has used (guard.js).
+export { Device };
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
@@ -57,28 +65,43 @@ Set side_to_move to white or black only if the picture shows whose turn it is, f
 
 If there is no chess board in the picture, set found to false.`;
 
-export default {
-  async fetch(request, env) {
-    try {
-      return await handle(request, env);
-    } catch (error) {
-      // Anything unforeseen (a body cut off mid-upload, the budget counter unreachable) still
-      // answers in JSON, so the app shows its own "try again" instead of a bare failure.
-      console.error("scanner failed:", error && error.message);
-      return json({ error: "internal" }, 500);
-    }
-  },
-};
+/**
+ * The worker's request handler. `deps` may swap { fetch, now, attestRoot,
+ * storeRoot } for the app check in tests; each one left out is the real one.
+ */
+export function createHandler(deps = {}) {
+  return {
+    fetch: (request, env) => answer(request, env, deps),
+  };
+}
 
-async function handle(request, env) {
+export default createHandler();
+
+async function answer(request, env, deps) {
+  try {
+    return await handle(request, env, deps);
+  } catch (error) {
+    // Anything unforeseen (a body cut off mid-upload, the budget counter unreachable) still
+    // answers in JSON, so the app shows its own "try again" instead of a bare failure.
+    console.error("scanner failed:", error && error.message);
+    return json({ error: "internal" }, 500);
+  }
+}
+
+async function handle(request, env, deps) {
   const url = new URL(request.url);
   if (url.pathname === "/" && request.method === "GET") {
     return json({ ok: true });
   }
+  // POST /app/challenge and /app/attest: a phone proves it runs the real app.
+  const appCheck = await appCheckRoutes(request, env, url, deps);
+  if (appCheck) return appCheck;
   if (url.pathname !== "/read") return json({ error: "not_found" }, 404);
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
 
-  if (await overLimit(env.SCAN_LIMITER, request)) return json({ error: "rate_limited" }, 429);
+  const outdated = await versionGate(request, env);
+  if (outdated) return outdated;
+  if (await overLimit(env.SCAN_LIMITER, request)) return refusal("rate_limited", 429, {}, { "retry-after": "60" });
 
   const type = (request.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
   if (!IMAGE_TYPES.has(type)) return json({ error: "unsupported_type" }, 415);
@@ -93,11 +116,19 @@ async function handle(request, env) {
 
   // The whole app shares a daily allowance, so the bill has a ceiling even if
   // someone scripts requests against this public address from many addresses.
-  if (!(await withinDailyBudget(env))) return json({ error: "daily_limit" }, 429);
+  // First the caller's own allowance (its phone's and its address's), so one
+  // stranger can't use up everyone's; then the day everyone shares.
+  const entry = await admit(request, env, { kind: "scan", path: "/read", body: bytes }, deps);
+  if (entry.refuse) return entry.refuse;
+  if (!(await withinDailyBudget(env))) {
+    await entry.refund();
+    return refusal("daily_limit", 429);
+  }
 
   try {
     const started = Date.now();
     const response = json(await readBoard(bytes, type, env, settingsFor(request, env)));
+    response.headers.set("x-app-check", entry.status);
     // How long the reading itself took, so the app's stopwatch can tell it from the trip there and back.
     response.headers.set("x-read-ms", String(Date.now() - started));
     return response;

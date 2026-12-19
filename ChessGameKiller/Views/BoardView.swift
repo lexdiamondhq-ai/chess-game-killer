@@ -41,6 +41,7 @@ struct BoardView: View {
     @State private var draggingSquare: Square?
     @State private var dragPoint: CGPoint?
     @State private var dragHoverSquare: Square?
+    @GestureState private var isFlatDragging = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var game: GameModel { match.game }
@@ -338,9 +339,21 @@ struct BoardView: View {
         .contentShape(Rectangle())
         .gesture(
             DragGesture(minimumDistance: 0)
+                .updating($isFlatDragging) { _, state, _ in state = true }
                 .onChanged { value in handleFlatDragChanged(value, size: size) }
                 .onEnded { value in handleFlatDragEnded(value, size: size) }
         )
+        .onChange(of: isFlatDragging) { _, active in
+            if !active {
+                DispatchQueue.main.async {
+                    if !isFlatDragging { cancelFlatDrag() }
+                }
+            }
+        }
+        .onChange(of: match.gameNumber) { _, _ in cancelFlatDrag() }
+        .onChange(of: browsing != nil) { _, isBrowsing in if isBrowsing { cancelFlatDrag() } }
+        .onChange(of: game.pendingPromotion != nil) { _, promoting in if promoting { cancelFlatDrag() } }
+        .onDisappear { cancelFlatDrag() }
     }
 
     private func handleFlatDragChanged(_ value: DragGesture.Value, size: CGFloat) {
@@ -358,17 +371,23 @@ struct BoardView: View {
         }
         if draggingSquare != nil {
             dragPoint = value.location
-            dragHoverSquare = tappedSquare(at: value.location, size: size)
+            dragHoverSquare = boardSquare(at: value.location, size: size)
         }
     }
 
     private func handleFlatDragEnded(_ value: DragGesture.Value, size: CGFloat) {
+        guard browsing == nil else {
+            let wasDragging = draggingSquare != nil
+            cancelFlatDrag()
+            if !wasDragging { endBrowsing?() }
+            return
+        }
         guard draggingSquare != nil else {
             guard let tapped = tappedSquare(at: value.location, size: size) else { return }
             withAnimation(.snappy(duration: 0.22)) { match.tap(tapped) }
             return
         }
-        let drop = tappedSquare(at: value.location, size: size)
+        let drop = boardSquare(at: value.location, size: size)
         withAnimation(.snappy(duration: 0.22)) {
             draggingSquare = nil
             dragPoint = nil
@@ -377,6 +396,20 @@ struct BoardView: View {
                 match.tap(drop)
             }
         }
+    }
+
+    private func cancelFlatDrag() {
+        draggingSquare = nil
+        dragPoint = nil
+        dragHoverSquare = nil
+    }
+
+    private func boardSquare(at point: CGPoint, size: CGFloat) -> Square? {
+        guard size > 0 else { return nil }
+        let col = Int(floor(point.x / size))
+        let row = Int(floor(point.y / size))
+        guard (0..<8).contains(col), (0..<8).contains(row) else { return nil }
+        return square(column: col, row: row)
     }
 
     private func squareView(_ square: Square, column: Int, row: Int, size: CGFloat, lit: Set<Square>) -> some View {
@@ -1280,6 +1313,7 @@ struct PromotionPicker: View {
             card
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityAddTraits(.isModal)
         .onAppear {
             revealed = true
         }

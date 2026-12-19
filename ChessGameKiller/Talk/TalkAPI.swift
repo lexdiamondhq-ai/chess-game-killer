@@ -72,6 +72,8 @@ struct TalkAPI: TalkTransport {
         request.timeoutInterval = 35
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("application/x-ndjson", forHTTPHeaderField: "Accept")
+        // The app's version and platform, so the server can ask an old app to update.
+        AppIdentity.stamp(&request)
         request.httpBody = try JSONEncoder().encode(talk)
         return request
     }
@@ -79,15 +81,21 @@ struct TalkAPI: TalkTransport {
     // MARK: Reading the reply
 
     private static func stream(_ request: URLRequest, session: URLSession,
-                               to continuation: Events.Continuation) async throws {
+                               to continuation: Events.Continuation, retried: Bool = false) async throws {
         let result: (URLSession.AsyncBytes, URLResponse)
         do {
-            result = try await session.bytes(for: request)
+            // Signed just before it goes: proof that this is the real app on a real iPhone (AppCheck).
+            result = try await session.bytes(for: await AppCheck.shared.signed(request))
         } catch {
             throw failure(for: error)
         }
         let (bytes, response) = result
         guard let http = response as? HTTPURLResponse else { throw TalkFailure.badResponse }
+        // The server no longer knows this phone's key: attest again and send it once more.
+        let attestAgain = await AppCheck.shared.shouldRetry(after: http)
+        if attestAgain, !retried {
+            return try await stream(request, session: session, to: continuation, retried: true)
+        }
         guard http.statusCode == 200 else {
             // Refused before the stream started: a small JSON body names the error.
             var body: [UInt8] = []
@@ -143,7 +151,15 @@ struct TalkAPI: TalkTransport {
         if let reply = try? JSONDecoder().decode(ErrorReply.self, from: body), let code = reply.error, !code.isEmpty {
             return .server(code)
         }
+        // A 429 without our JSON is the hosting's own: its ceiling for the day (Cloudflare's error
+        // 1027) reads as the day's limit, anything else as "wait a minute".
+        if status == 429 { return .server(hostingDayIsSpent(body) ? "daily_limit" : "rate_limited") }
         return .server("http_\(status)")
+    }
+
+    /// Whether a refusal that isn't ours is the hosting's "daily limit reached" page.
+    static func hostingDayIsSpent(_ body: Data) -> Bool {
+        String(decoding: body.prefix(4096), as: UTF8.self).contains("1027")
     }
 
     /// What the stream ends with for an error on the way: cancelling stays cancelling, a request

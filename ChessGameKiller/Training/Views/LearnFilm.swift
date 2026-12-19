@@ -51,6 +51,9 @@ struct LearnFilmView: View {
     let done: () -> Void
     @State private var player: AVPlayer?
     @State private var finished = false
+    @State private var readyObserver: NSKeyValueObservation?
+    /// The film has the phone's sound out loud, to hand back once.
+    @State private var soundHeld = false
 
     /// The tap tests hold a film on its last picture until Skip (`-filmHolds YES`). On a slow
     /// test Mac the robot can need longer than Chess DNA's 31 seconds to reach Skip; the film
@@ -72,7 +75,7 @@ struct LearnFilmView: View {
             }
             .statusBarHidden()
             .onAppear(perform: start)
-            .onDisappear(perform: stop)
+            .onDisappear { stop() }
             .onReceive(NotificationCenter.default.publisher(for: AVPlayerItem.didPlayToEndTimeNotification)
                 .receive(on: DispatchQueue.main)) { note in
                 guard let item = note.object as? AVPlayerItem, item === player?.currentItem else { return }
@@ -85,17 +88,23 @@ struct LearnFilmView: View {
     }
 
     private func start() {
+        guard player == nil, !finished else { return }
         guard let url else {
             finish()
             return
         }
         // Learn already rests Home's strings. The film has Leo's voice, so it plays with the ring
         // switch off, like the intro and the rival films.
-        try? AVAudioSession.sharedInstance().setCategory(.playback, options: [.mixWithOthers])
-        try? AVAudioSession.sharedInstance().setActive(true)
+        SoundBoss.shared.claimAudio(.learnFilm, mode: .playback)
+        soundHeld = true
         let made = AVPlayer(url: url)
         made.actionAtItemEnd = .pause
         made.preventsDisplaySleepDuringVideoPlayback = true
+        readyObserver = made.currentItem?.observe(\.status, options: [.initial, .new]) { item, _ in
+            if item.status == .failed {
+                Task { @MainActor in finish() }
+            }
+        }
         player = made
         made.play()
     }
@@ -103,14 +112,21 @@ struct LearnFilmView: View {
     private func finish() {
         guard !finished else { return }
         finished = true
-        stop()
+        stop(keepingPicture: true)
         done()
     }
 
-    private func stop() {
+    /// `keepingPicture`: the film is over but its last picture stays up while the screen fades
+    /// out; the player is let go when the view goes away.
+    private func stop(keepingPicture: Bool = false) {
+        readyObserver?.invalidate()
+        readyObserver = nil
         player?.pause()
+        if !keepingPicture { player = nil }
+        guard soundHeld else { return }
+        soundHeld = false
         // Everything after the film is quiet on silent again.
-        try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
+        SoundBoss.shared.releaseAudio(.learnFilm)
     }
 }
 

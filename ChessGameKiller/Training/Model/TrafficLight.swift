@@ -31,9 +31,13 @@ struct TrafficLightScan: Equatable {
         var lines: [String] = []
         var mentioned = Set<Square>()
 
+        let inCheck: Bool
         if let king = geometry.king(of: me), let checker = geometry.attackers(of: king, by: them).first,
            let piece = geometry.piece(at: checker) {
+            inCheck = true
             lines.append("You're in check from the \(name(piece)) on \(checker.notation). That comes first.")
+        } else {
+            inCheck = false
         }
 
         if let lastMove, let mover = geometry.piece(at: lastMove.to), mover.color == them {
@@ -48,7 +52,7 @@ struct TrafficLightScan: Equatable {
             }
         }
 
-        if !isInCheck(board), let threat = mateThreat(in: board.position) {
+        if !inCheck, let threat = mateThreat(in: board.position) {
             lines.append("Danger: they threaten checkmate with \(threat).")
         }
 
@@ -144,13 +148,6 @@ struct TrafficLightScan: Equatable {
     }
 
     // MARK: Helpers
-
-    private static func isInCheck(_ board: Board) -> Bool {
-        switch board.state {
-        case .check, .checkmate: return true
-        default: return false
-        }
-    }
 
     private static func name(_ piece: Piece) -> String {
         BoardGeometry.name(piece.kind)

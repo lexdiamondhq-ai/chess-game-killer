@@ -80,7 +80,9 @@ fun WelcomeFlow(canStartGame: Boolean = true, finish: (play: Boolean, rival: Riv
         Welcome.finish(answer, replaying, firstRun, touched)
         finish(play, answer.rival)
     }
-    BackHandler { if (page > 0) { forward = false; page -= 1 } else done(play = false) }
+    // Back steps a page back. On the first page of the very first open it is left to Android
+    // (the app closes and the welcome shows again next time): it never skips the welcome for good.
+    BackHandler(enabled = page > 0 || !firstRun) { if (page > 0) { forward = false; page -= 1 } else done(play = false) }
 
     Column(
         Modifier.fillMaxSize().background(Palette.night).pointerInput(Unit) { detectTapGestures { } }

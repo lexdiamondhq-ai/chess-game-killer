@@ -179,7 +179,9 @@ object PlayServer {
         return Ticket(o.getString("code"), o.getString("seat"), o.getString("token"), o.optJSONObject("game")?.let(GameState::from))
     }
 
-    suspend fun game(code: String): GameState = GameState.from(send("GET", "api/games/$code").getJSONObject("game"))
+    /** A game as it stands. The chat comes only with a seat's token (PROTOCOL.md): send the one this phone holds. */
+    suspend fun game(code: String, token: String? = null): GameState =
+        GameState.from(send("GET", "api/games/$code", token = token).getJSONObject("game"))
 
     suspend fun join(code: String, name: String, player: String, token: String? = null): Ticket {
         val o = send("POST", "api/games/$code/join", JSONObject().put("name", name).put("player", player).withPortrait(), token)
@@ -244,6 +246,7 @@ object PlayServer {
                 connectTimeout = 15_000
                 readTimeout = 15_000
                 setRequestProperty("Accept", "application/json")
+                com.chessgamekiller.app.AppCheck.stamp(this)
                 if (token != null) setRequestProperty("Authorization", "Bearer $token")
                 if (body != null) {
                     doOutput = true

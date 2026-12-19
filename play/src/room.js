@@ -120,10 +120,15 @@ export class GameRoom extends DurableObject {
     return { ok: true };
   }
 
-  async read() {
+  /**
+   * The game as it stands. The chat comes along only with a seat's token: the
+   * code alone (a watcher, the invite page) reads the game without it.
+   */
+  async read({ token = null } = {}) {
+    const seat = token ? await this.#seatOf(token) : null;
     if (!this.game) return refuse("not_found", NO_GAME);
     await this.#settle(rules.tick(this.game, Date.now()));
-    return reply(200, { game: this.#view() });
+    return reply(200, { game: this.#view(seat !== null) });
   }
 
   /** Takes the open seat, or with a valid token for this game just returns that seat. */
@@ -145,7 +150,8 @@ export class GameRoom extends DurableObject {
     }
     const out = rules.join(this.game, { name, tokenHash: freshHash, playerHash, portrait: portrait ?? null }, now);
     await this.#settle(out);
-    if (!out.ok) return refuse(out.error, out.message, this.#view());
+    // Refused (the game is full, say): this caller holds no seat, so no chat.
+    if (!out.ok) return refuse(out.error, out.message, this.#view(false));
     // The friend who made the game hears they've sat down.
     const host = rules.other(out.seat);
     if (this.game[host]) this.#alert(host, push.acceptedAlert({ name: this.game[out.seat].name, seat: host }), "accepted");
@@ -174,7 +180,25 @@ export class GameRoom extends DurableObject {
     await this.#settle(out);
     if (!out.ok) return refuse(out.error, out.message, this.#view());
     // Reports go to the worker's logs (Workers Logs in the Cloudflare dashboard): search "player_report".
-    if (out.report) console.log(JSON.stringify({ event: "player_report", ...out.report }));
+    if (out.report) {
+      console.log(JSON.stringify({ event: "player_report", ...out.report }));
+      // And kept in the Directory, where the owner reads them (GET /api/admin/reports).
+      await this.#toDirectory("report", {
+        code: out.report.code,
+        reason: out.report.reason,
+        reporter: rules.seatPlayer(this.game, seat),
+        reported: rules.seatPlayer(this.game, rules.other(seat)),
+        reporterName: out.report.byName,
+        reportedName: out.report.name,
+        chat: out.report.chat,
+      });
+    }
+    if (out.block) {
+      // The Directory keeps the two apart everywhere else. It needs both players' keys: a browser player has none.
+      const owner = rules.seatPlayer(this.game, seat);
+      const blocked = rules.seatPlayer(this.game, rules.other(seat));
+      if (owner && blocked) await this.#toDirectory(out.block.on ? "block" : "unblock", { owner, other: blocked });
+    }
     if (out.rematchReady) {
       try {
         await this.#makeRematch();
@@ -184,6 +208,16 @@ export class GameRoom extends DurableObject {
       }
     }
     return reply(200, { game: this.#view() });
+  }
+
+  /** Tells the Directory about a report or a block. Never throws: the game goes on either way. */
+  async #toDirectory(call, input) {
+    if (!this.env.DIRECTORY) return;
+    try {
+      await this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName("directory"))[call](input);
+    } catch (error) {
+      console.error(`directory ${call} failed:`, error && error.message);
+    }
   }
 
   /** The seat a token holds in this game, or null. */
@@ -216,7 +250,14 @@ export class GameRoom extends DurableObject {
       const made = await room.createRematch(record);
       if (made && made.inUse) continue; // that code is taken: draw another
       if (!this.game) return;
+      const asked = this.game.rematch ? this.game.rematch.by : null;
       await this.#settle(rules.setRematchCode(this.game, code, Date.now()));
+      // Whoever asked first may have closed the game long ago: their phone hears the new game exists.
+      // The colors swap, and the alert carries the new game's code, so a tap opens it.
+      if (asked && this.game[asked]) {
+        const accepter = this.game[rules.other(asked)];
+        this.#alert(asked, push.rematchAlert({ name: accepter.name, seat: rules.other(asked) }), "rematch", code);
+      }
       return;
     }
     throw new Error("no free code for the rematch");
@@ -253,7 +294,7 @@ export class GameRoom extends DurableObject {
     const out = seat ? rules.setAway(this.game, seat, false, now) : rules.tick(this.game, now);
     const everyone = out.changed || (seat !== null && !wasOnline);
     await this.#settle(out, everyone);
-    if (!everyone) send(server, this.#stateMessage());
+    if (!everyone) send(server, this.#stateMessage(seat !== null));
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -369,15 +410,15 @@ export class GameRoom extends DurableObject {
     if (out.changed) await this.ctx.storage.put("game", this.game);
     if (this.game && rules.needsRatingReport(this.game)) await this.#reportRating();
     await this.#syncAlarm();
-    if (out.changed || visible) {
-      const message = this.#stateMessage();
-      for (const ws of this.ctx.getWebSockets()) send(ws, message);
-    }
+    if (out.changed || visible) this.#sendState();
     for (const notice of out.notices) {
       // A notice goes to the other side (and anyone watching), not to the seat it is about.
       const message = JSON.stringify({ type: "notice", kind: notice.kind, seat: notice.seat, at: notice.at });
       for (const ws of this.ctx.getWebSockets()) {
-        if (infoOf(ws).seat !== notice.seat) send(ws, message);
+        const seat = infoOf(ws).seat;
+        // Chat is between the two players: someone watching isn't told a line came.
+        if (notice.kind === "chat" && !seat) continue;
+        if (seat !== notice.seat) send(ws, message);
       }
     }
   }
@@ -404,8 +445,7 @@ export class GameRoom extends DurableObject {
       const out = rules.setRatingsAfter(game, after, Date.now());
       if (out.changed) {
         await this.ctx.storage.put("game", game);
-        const message = this.#stateMessage();
-        for (const ws of this.ctx.getWebSockets()) send(ws, message);
+        this.#sendState();
       }
     } catch (error) {
       console.error("reporting a rated result failed:", error && error.message);
@@ -417,26 +457,38 @@ export class GameRoom extends DurableObject {
    * and aren't looking at the game right now. Sent in the background: the
    * request that caused it doesn't wait.
    */
-  #alert(seat, alert, kind) {
+  #alert(seat, alert, kind, code = this.game ? this.game.code : null) {
     const player = this.game && this.game[seat];
     const playerHash = this.game ? rules.seatPlayer(this.game, seat) : null;
     if (!player || !playerHash || !this.env.DIRECTORY) return;
     if (this.#openSockets(seat).length > 0 && player.away === null) return;
     const directory = this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName("directory"));
     directory
-      .notify({ playerHash, alert, kind, code: this.game.code })
+      .notify({ playerHash, alert, kind, code })
       .catch((error) => console.error("phone alert failed:", error && error.message));
   }
 
-  /** The GameState as players see it right now. */
-  #view() {
-    return rules.view(this.game, Date.now(), {
-      white: this.#openSockets("white").length > 0,
-      black: this.#openSockets("black").length > 0,
-    });
+  /** The GameState right now: as the two players see it, or without the chat for anyone else. */
+  #view(seated = true) {
+    return rules.view(
+      this.game,
+      Date.now(),
+      { white: this.#openSockets("white").length > 0, black: this.#openSockets("black").length > 0 },
+      { chat: seated },
+    );
   }
 
-  #stateMessage() {
-    return JSON.stringify({ type: "state", game: this.#view() });
+  #stateMessage(seated = true) {
+    return JSON.stringify({ type: "state", game: this.#view(seated) });
+  }
+
+  /** The new state to every socket: the players' with the chat, a watcher's without. */
+  #sendState() {
+    let players = null;
+    let watchers = null;
+    for (const ws of this.ctx.getWebSockets()) {
+      if (infoOf(ws).seat) send(ws, (players ??= this.#stateMessage(true)));
+      else send(ws, (watchers ??= this.#stateMessage(false)));
+    }
   }
 }

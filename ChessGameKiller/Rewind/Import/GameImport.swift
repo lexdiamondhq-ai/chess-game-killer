@@ -393,11 +393,15 @@ final class GameImporter {
         account = defaults.data(forKey: Self.accountKey).flatMap { try? JSONDecoder().decode(Account.self, from: $0) }
     }
 
+    deinit {
+        task?.cancel()
+    }
+
     /// Starts bringing games in. What's already here is skipped.
     func start(site: OnlineSite, username: String, vault: GameVault, store: TrainingStore?) {
         generation += 1
         task?.cancel()
-        task = Task { await run(site: site, username: username, vault: vault, store: store) }
+        task = Task { [weak self] in await self?.run(site: site, username: username, vault: vault, store: store) }
     }
 
     /// Stops after the game being graded. Games already graded stay.

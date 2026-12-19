@@ -151,7 +151,8 @@ try {
   const started = Date.now();
   const response = await fetch(`${base}/talk`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    // With APP_CHECK = "enforce" only the real app may talk; this check passes with the debug token.
+    headers: { "content-type": "application/json", ...debugHeaders() },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(TALK_TIMEOUT_MS),
   });
@@ -196,4 +197,10 @@ try {
   finish(0, `\nSmoke test passed (${steps.length} steps).`);
 } catch (error) {
   finish(1, `\nSmoke test FAILED: ${error.message}`);
+}
+
+/** The app-check debug token from APP_CHECK_DEBUG_TOKEN, when the run has one. */
+function debugHeaders() {
+  const token = (process.env.APP_CHECK_DEBUG_TOKEN || "").trim();
+  return token ? { "x-app-debug": token } : {};
 }

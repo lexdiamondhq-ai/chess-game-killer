@@ -150,12 +150,13 @@ struct NewGameSheet: View {
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 12)
-                .padding(.bottom, 24)
+                .padding(.bottom, 40)
                 .animation(.spring(response: 0.42, dampingFraction: 0.86), value: openRow)
             }
             .sensoryFeedback(.selection, trigger: openRow) { _, _ in hapticsOn }
             .sensoryFeedback(.selection, trigger: draftLevel) { _, _ in hapticsOn }
-            .safeAreaInset(edge: .bottom) {
+            // The rows fade into the sheet just above the button, so no word is cut in half by it.
+            .safeAreaInset(edge: .bottom, spacing: 0) {
                 Button {
                     if forfeits == nil { play() } else { confirmingForfeit = true }
                 } label: {
@@ -168,6 +169,8 @@ struct NewGameSheet: View {
                 .padding(.bottom, 8)
                 .shadow(color: theme.glows ? accent.opacity(0.6) : .clear, radius: 14)
                 .animation(.snappy, value: draftLevel)
+                .padding(.top, 6)
+                .trainingFootBack(theme, fade: 34)
                 .confirmationDialog("Leave your game against \(forfeits ?? "your rival")?",
                                     isPresented: $confirmingForfeit, titleVisibility: .visible) {
                     Button("Resign and play \(draftRival.name.lowercasedFirstWord)", role: .destructive) { play() }
@@ -178,7 +181,7 @@ struct NewGameSheet: View {
             }
             .navigationTitle("New game")
             .navigationBarTitleDisplayMode(.inline)
-            .sheetTitleBar()
+            .sheetTitleBar("New game")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
@@ -365,10 +368,11 @@ struct NewGameSheet: View {
 
     /// Applies a choice, then folds the row back up a beat later so the check is seen.
     private func choose(_ change: @escaping () -> Void) {
+        let opened = openRow
         withAnimation(Motion.change) { change() }
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(260))
-            openRow = nil
+            if openRow == opened { openRow = nil }
         }
     }
 

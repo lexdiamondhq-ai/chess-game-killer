@@ -60,6 +60,23 @@ fun LeoPanel(
             if (!heard.isNullOrBlank()) onAsk(heard, false)
         }
     }
+    // The first talk asks before anything is sent (AiNotice). Not now: nothing goes, and the words stay in the box.
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var aiNotice by remember { mutableStateOf(false) }
+    /** Typed words waiting on the notice's answer; null when the microphone was what was tapped. */
+    var waitingWords by remember { mutableStateOf<String?>(null) }
+    val agreed = { com.chessgamekiller.app.AiNotices.isAgreed(context, com.chessgamekiller.app.AiNotice.TALK) }
+    if (aiNotice) {
+        com.chessgamekiller.app.AiNoticeDialog(
+            com.chessgamekiller.app.AiNotice.TALK,
+            onAgree = {
+                aiNotice = false
+                waitingWords?.let { onAsk(it, true); text = "" }
+                waitingWords = null
+            },
+            onNotNow = { aiNotice = false; waitingWords = null },
+        )
+    }
 
     Column(modifier.fillMaxWidth().card(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -105,12 +122,15 @@ fun LeoPanel(
             if (busy) {
                 CircularProgressIndicator(color = Palette.gold, strokeWidth = 2.dp, modifier = Modifier.padding(12.dp).size(24.dp))
             } else if (text.isNotBlank()) {
-                IconButton(onClick = { onAsk(text, true); text = "" }, modifier = Modifier.testTag("leo-send")) {
+                IconButton(onClick = {
+                    if (agreed()) { onAsk(text, true); text = "" } else { waitingWords = text; aiNotice = true }
+                }, modifier = Modifier.testTag("leo-send")) {
                     Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send to Leo", tint = Palette.gold)
                 }
             } else {
                 IconButton(
                     onClick = {
+                        if (!agreed()) { waitingWords = null; aiNotice = true; return@IconButton }
                         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                             .putExtra(RecognizerIntent.EXTRA_PROMPT, "Tell Leo your plan")

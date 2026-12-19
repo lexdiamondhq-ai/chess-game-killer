@@ -15,6 +15,20 @@ struct AllowanceLedger {
         var periodStart: Date
         var count: Int
         var keys: [String]
+
+        init(periodStart: Date, count: Int, keys: [String]) {
+            self.periodStart = periodStart
+            self.count = count
+            self.keys = keys
+        }
+
+        /// Reads a count kept by any build: a key the saved count doesn't have keeps its default.
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            periodStart = try c.decode(Date.self, forKey: .periodStart)
+            count = try c.decodeIfPresent(Int.self, forKey: .count) ?? 0
+            keys = try c.decodeIfPresent([String].self, forKey: .keys) ?? []
+        }
     }
 
     /// Uses so far in the period that holds `now`.
@@ -49,8 +63,11 @@ struct AllowanceLedger {
     func giveBack(_ feature: PremiumFeature, key: String? = nil, allowance: PremiumFeature.Allowance, now: Date = .now) {
         var entry = current(feature, allowance: allowance, now: now)
         guard entry.count > 0 else { return }
+        if let key {
+            guard let index = entry.keys.lastIndex(of: key) else { return }
+            entry.keys.remove(at: index)
+        }
         entry.count -= 1
-        if let key, let index = entry.keys.lastIndex(of: key) { entry.keys.remove(at: index) }
         save(entry, for: feature)
     }
 

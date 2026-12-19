@@ -35,6 +35,8 @@ struct IntroFilmView: View {
     @State private var finished = false
     @State private var timeWatch: Any?
     @State private var readyObserver: NSKeyValueObservation?
+    /// The film has the phone's sound out loud and the music resting, to hand back once.
+    @State private var soundHeld = false
 
     private static let gold = Color(hex: 0xE8C27A)
     private static let paleGold = Color(hex: 0xF6E3B4)
@@ -70,7 +72,7 @@ struct IntroFilmView: View {
             .statusBarHidden()
             .sensoryFeedback(.impact(weight: .medium), trigger: finished) { _, ended in ended && hapticsOn }
             .onAppear(perform: start)
-            .onDisappear(perform: stop)
+            .onDisappear { stop() }
             .onReceive(NotificationCenter.default.publisher(for: AVPlayerItem.didPlayToEndTimeNotification)
                 .receive(on: DispatchQueue.main)) { note in
                 // The last frame holds; Begin is there in case the time watch missed its moment.
@@ -99,6 +101,7 @@ struct IntroFilmView: View {
     }
 
     private func start() {
+        guard player == nil, !finished else { return }
         guard let url = IntroFilm.url else {
             finish()
             return
@@ -106,8 +109,8 @@ struct IntroFilmView: View {
         // Home's strings rest under Leo's voice, as they do under the rival films.
         SoundBoss.shared.cover(.introFilm, true)
         // A film with Leo's voice: it plays with the ring switch off, like the rival films.
-        try? AVAudioSession.sharedInstance().setCategory(.playback, options: [.mixWithOthers])
-        try? AVAudioSession.sharedInstance().setActive(true)
+        SoundBoss.shared.claimAudio(.introFilm, mode: .playback)
+        soundHeld = true
         let made = AVPlayer(url: url)
         made.actionAtItemEnd = .pause
         made.preventsDisplaySleepDuringVideoPlayback = true
@@ -116,6 +119,8 @@ struct IntroFilmView: View {
                 Task { @MainActor in
                     withAnimation(.easeOut(duration: 0.35)) { videoReady = true }
                 }
+            } else if item.status == .failed {
+                Task { @MainActor in finish() }
             }
         }
         timeWatch = made.addBoundaryTimeObserver(forTimes: [NSValue(time: CMTime(seconds: IntroFilm.beginAt,
@@ -133,18 +138,23 @@ struct IntroFilmView: View {
     private func finish() {
         guard !finished else { return }
         finished = true
-        stop()
+        stop(keepingPicture: true)
         done()
     }
 
-    private func stop() {
+    /// `keepingPicture`: the film is over but its last picture stays up while the screen fades
+    /// out; the player is let go when the view goes away.
+    private func stop(keepingPicture: Bool = false) {
         readyObserver?.invalidate()
         readyObserver = nil
         if let timeWatch { player?.removeTimeObserver(timeWatch) }
         timeWatch = nil
         player?.pause()
+        if !keepingPicture { player = nil }
+        guard soundHeld else { return }
+        soundHeld = false
         // Everything after the film is quiet on silent again.
-        try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
+        SoundBoss.shared.releaseAudio(.introFilm)
         SoundBoss.shared.cover(.introFilm, false)
     }
 }

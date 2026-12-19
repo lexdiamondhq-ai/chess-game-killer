@@ -17,21 +17,28 @@ struct ChallengeHost: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            // A challenge a friend sent by username, over the app until it's opened or let go.
+            // A challenge a friend sent by username, over the app until it's opened or let go; and a
+            // word about a game under way ("Maria moved"), which leaves by itself.
             .overlay(alignment: .top) {
-                if !blockedByOnboarding, let center, !center.isPresenting, let note = center.friends.inbox.first {
-                    FriendInviteBanner(note: note, theme: BoardTheme.named(themeID)) {
-                        center.friends.dismiss(note)
-                        center.open(code: note.code)
-                    } close: {
-                        center.friends.dismiss(note)
+                if !blockedByOnboarding, let center, !center.isPresenting {
+                    VStack(spacing: 8) {
+                        if let note = center.friends.inbox.first {
+                            FriendInviteBanner(note: note, theme: BoardTheme.named(themeID)) {
+                                center.friends.dismiss(note)
+                                center.open(code: note.code)
+                            } close: {
+                                center.friends.dismiss(note)
+                            }
+                            .transition(.move(edge: .top).combined(with: .opacity))
+                            .id(note.id)
+                        }
+                        GameAlertBannerSlot(theme: BoardTheme.named(themeID))
                     }
                     .padding(.top, 6)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-                    .id(note.id)
                 }
             }
             .animation(.spring(duration: 0.45, bounce: 0.2), value: center?.friends.inbox.first?.id)
+            .animation(.spring(duration: 0.45, bounce: 0.2), value: center?.gameAlert?.id)
             // Looks for challenges sent by username while the app is open: now, then every 30 seconds.
             .task(id: scenePhase) {
                 guard scenePhase == .active, let center, !center.holdsStill else { return }
@@ -47,10 +54,14 @@ struct ChallengeHost: ViewModifier {
             .task {
                 if let code = PhoneAlertLink.take() { center?.open(code: code) }
             }
-            .onReceive(NotificationCenter.default.publisher(for: PhoneAlertLink.inboxNotification)) { _ in
+            // A phone alert came in with the app open: its banner shows here, and the list catches up at once.
+            .onReceive(NotificationCenter.default.publisher(for: PhoneAlertLink.arrivedNotification)) { arrived in
+                guard let info = arrived.userInfo, let code = info[PhoneAlertLink.ArrivedKey.code] as? String else { return }
+                let kind = info[PhoneAlertLink.ArrivedKey.kind] as? String
+                let title = info[PhoneAlertLink.ArrivedKey.title] as? String ?? ""
+                let body = info[PhoneAlertLink.ArrivedKey.body] as? String ?? ""
                 Task {
-                    await center?.friends.checkInbox(force: true)
-                    await center?.refreshGames()
+                    await center?.alertArrived(kind: kind, code: code, title: title, body: body)
                 }
             }
             .onOpenURL { url in
@@ -139,6 +150,12 @@ struct ChallengeScreens: View {
                 .id(shown?.key)
                 .transition(.opacity)
         }
+        // A word about another of the player's games, while one of these screens covers the app.
+        .overlay(alignment: .top) {
+            GameAlertBannerSlot(theme: theme)
+                .padding(.top, 6)
+        }
+        .animation(.spring(duration: 0.45, bounce: 0.2), value: center.gameAlert?.id)
         .animation(.easeInOut(duration: 0.3), value: shown?.key)
         .tint(theme.challengeAccent)
         .screenScheme(theme)

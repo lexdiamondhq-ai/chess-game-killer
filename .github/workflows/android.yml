@@ -2,7 +2,7 @@ name: Android
 
 # Builds the Android app (android/) for Google Play testing.
 #
-# - Puts Stockfish 17 (the official Android builds, GPL) inside the app as libstockfish.so.
+# - Builds Stockfish 17 (GPL) from its source for 16 KB memory pages and puts it inside the app as libstockfish.so.
 # - Runs the chess rules' tests and the app's own tests.
 # - Builds a debug APK (to install by hand) and a release AAB (to upload to Google Play).
 # - Starts an Android emulator and runs the tap tests (TapTests.kt), saving a picture of each step.
@@ -47,20 +47,39 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Stockfish for arm64 and armv7 phones
+      # Stockfish is built here from its own source (the release named above), not downloaded
+      # ready-made: the official Android files are laid out for 4 KB memory pages and cannot start
+      # on phones with 16 KB pages, and Google Play refuses such updates from 1 February 2027.
+      # The linker flag lays the program out for 16 KB pages, which also runs on 4 KB phones.
+      # The last lines check the result and stop the build if the layout is wrong.
+      - name: Stockfish for arm64 and armv7 phones (16 KB pages)
         run: |
           set -euo pipefail
-          base="https://github.com/official-stockfish/Stockfish/releases/download/${STOCKFISH_RELEASE}"
-          fetch() { # tar name, binary inside, abi
-            mkdir -p "app/src/main/jniLibs/$3" /tmp/sf
-            curl -fsSL --retry 4 -o "/tmp/sf/$1" "$base/$1"
-            tar -xf "/tmp/sf/$1" -C /tmp/sf
-            cp "/tmp/sf/stockfish/$2" "app/src/main/jniLibs/$3/libstockfish.so"
-            chmod 755 "app/src/main/jniLibs/$3/libstockfish.so"
-            rm -rf /tmp/sf/stockfish
+          ndk="${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-}}"
+          test -n "$ndk" && test -d "$ndk" || { echo "No Android NDK on this runner."; exit 1; }
+          export PATH="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin:$PATH"
+          git clone --depth 1 --branch "${STOCKFISH_RELEASE}" https://github.com/official-stockfish/Stockfish /tmp/stockfish
+          app="$PWD"
+          build() { # Stockfish's ARCH, the NDK compiler for Android 8 (minSdk 26), the phone's abi
+            cd /tmp/stockfish/src
+            make clean ARCH="$1" COMP=ndk CXX="$2"
+            make -j"$(nproc)" build ARCH="$1" COMP=ndk CXX="$2" \
+              EXTRALDFLAGS="-Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384"
+            llvm-strip stockfish
+            mkdir -p "$app/app/src/main/jniLibs/$3"
+            cp stockfish "$app/app/src/main/jniLibs/$3/libstockfish.so"
+            chmod 755 "$app/app/src/main/jniLibs/$3/libstockfish.so"
+            cd "$app"
+            # Every loadable part must be aligned to 16 KB (0x4000) or more.
+            llvm-readelf -lW "app/src/main/jniLibs/$3/libstockfish.so" | awk '$1 == "LOAD" { print $NF }' | sort -u > /tmp/align
+            echo "$3 LOAD alignment: $(tr '\n' ' ' < /tmp/align)"
+            test -s /tmp/align
+            while read -r align; do
+              [ $((align)) -ge 16384 ] || { echo "$3: Stockfish is not laid out for 16 KB pages ($align)."; exit 1; }
+            done < /tmp/align
           }
-          fetch stockfish-android-armv8.tar stockfish-android-armv8 arm64-v8a
-          fetch stockfish-android-armv7-neon.tar stockfish-android-armv7-neon armeabi-v7a
+          build armv8 aarch64-linux-android26-clang++ arm64-v8a
+          build armv7-neon armv7a-linux-androideabi26-clang++ armeabi-v7a
           ls -la app/src/main/jniLibs/*/
 
       - name: Upload key
@@ -81,6 +100,8 @@ jobs:
       - name: Build
         env:
           UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
+          # App check: the Google Cloud project number Play Integrity is linked to (a repository variable, not a secret).
+          PLAY_CLOUD_PROJECT_NUMBER: ${{ vars.PLAY_CLOUD_PROJECT_NUMBER }}
           UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
           UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
         run: ./gradlew --no-daemon :app:assembleDebug :app:bundleRelease
@@ -130,6 +151,9 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - name: Tap tests on an emulator
+        env:
+          # An emulator has no Google Play to vouch for it: this build, which stays on the emulator, shows the servers the test token instead.
+          ORG_GRADLE_PROJECT_appCheckDebugToken: ${{ secrets.APP_CHECK_DEBUG_TOKEN }}
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34

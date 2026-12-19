@@ -323,6 +323,8 @@ final class RivalTheme: RivalBed {
                                             queue: .main) { note in
             let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
             guard raw == AVAudioSession.InterruptionType.ended.rawValue else { return }
+            let optionsRaw = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
+            guard AVAudioSession.InterruptionOptions(rawValue: optionsRaw).contains(.shouldResume) else { return }
             MainActor.assumeIsolated { RivalTheme.shared.pickUp() }
         })
         observers.append(center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: session,
@@ -406,7 +408,7 @@ final class RivalTheme: RivalBed {
             heard = nil
         }
         guard let player else { return }
-        try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
+        SoundBoss.shared.reconcileAudioSession()
         try? AVAudioSession.sharedInstance().setActive(true)
         // Already playing (or fading out): it only rises again, with no restart.
         let starts = !player.isPlaying

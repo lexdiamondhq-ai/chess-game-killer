@@ -20,7 +20,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -105,12 +104,7 @@ private val eyebrow get() = Type.small.copy(fontSize = 10.sp, fontWeight = FontW
 @Composable
 internal fun FriendRows(actions: HomeActions, modifier: Modifier = Modifier) {
     val online = com.chessgamekiller.app.online.Online
-    LaunchedEffect(Unit) {
-        if (online.loaded) {
-            online.refresh()
-            runCatching { online.loadInbox() }
-        }
-    }
+    // PeopleOnHome, which draws these rows, keeps the games and the challenges fresh.
     val yourMove = online.games.firstOrNull { it.yourTurn }
     val invites = online.invites.size
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {

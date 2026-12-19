@@ -48,6 +48,21 @@ final class CastleRoomTests: XCTestCase {
         }
     }
 
+    /// The Immortal Game's notes name what really happens: at 11.Rg1 the rook steps away and the
+    /// bishop on b5 is left to be taken; Black takes one rook at 18...Bxg1 and the second at
+    /// 19...Qxa1+.
+    func testTheImmortalGameNotesNameTheRightPieces() throws {
+        let game = try XCTUnwrap(GrandmasterContent.shared.games.first { $0.id == "immortal" })
+        let story = try XCTUnwrap(FamousGameStory.stories["immortal"])
+        XCTAssertEqual(game.moves[20], "h1g1")
+        XCTAssertEqual(game.moves[21], "c6b5")
+        XCTAssertEqual(story.moments[20]?.contains("bishop"), true)
+        XCTAssertEqual(game.moves[35], "c5g1")
+        XCTAssertEqual(story.moments[35]?.contains("second"), false)
+        XCTAssertEqual(game.moves[37], "b2a1")
+        XCTAssertEqual(story.moments[37]?.contains("second rook"), true)
+    }
+
     /// The player plays the whole game by itself, and a step back lands on the move before.
     func testThePlayerStepsThroughTheGame() {
         let game = GrandmasterContent.shared.games.first { $0.id == "opera" }!
@@ -134,5 +149,22 @@ final class CastleRoomTests: XCTestCase {
         DungeonCells.markEscaped(cell, on: entered, defaults: store)
         XCTAssertEqual(DungeonCells.escapes(store)[DungeonCells.dayKey(entered)], cell.id)
         XCTAssertFalse(DungeonCells.escapedToday(defaults: store))
+    }
+
+    func testDungeonDayNumberAndDayKeyStayGregorianUnderNonGregorianCalendars() throws {
+        let tz = try XCTUnwrap(TimeZone(identifier: "America/Chicago"))
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = tz
+        let date = try XCTUnwrap(gregorian.date(from: DateComponents(year: 2026, month: 10, day: 29, hour: 12)))
+
+        var buddhist = Calendar(identifier: .buddhist)
+        buddhist.timeZone = tz
+        var japanese = Calendar(identifier: .japanese)
+        japanese.timeZone = tz
+
+        XCTAssertEqual(DungeonCells.dayKey(date, calendar: buddhist), "2026-10-29")
+        XCTAssertEqual(DungeonCells.dayKey(date, calendar: japanese), "2026-10-29")
+        XCTAssertEqual(DungeonCells.dayNumber(date, calendar: buddhist), DungeonCells.dayNumber(date, calendar: gregorian))
+        XCTAssertEqual(DungeonCells.dayNumber(date, calendar: japanese), DungeonCells.dayNumber(date, calendar: gregorian))
     }
 }

@@ -4,8 +4,9 @@
 // ("Friends by username").
 //
 // Calls come from the router and get back { status, body }:
-//   me, claim, search, people, invite, inbox, dismiss, phone
-// and from game rooms: notify (a phone alert to one player).
+//   me, claim, search, people, invite, inbox, dismiss, phone, forget, reports
+// and from game rooms: notify (a phone alert to one player), block, unblock,
+// report; from the lobby: blockedWith. Block, report and forget are in safety.js.
 // Players are known only by the SHA-256 of their app's player key.
 // Each player's phone (its Apple push token) is kept here too, for alerts
 // (push.js); a player needs no username to have one.
@@ -13,6 +14,7 @@
 import { DurableObject } from "cloudflare:workers";
 import * as friends from "./friends.js";
 import * as push from "./push.js";
+import * as safety from "./safety.js";
 import { ERROR_STATUS, cleanName, errorBody, newToken } from "./util.js";
 
 function reply(status, body) {
@@ -29,38 +31,7 @@ export class Directory extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
-    this.sql.exec(`
-      CREATE TABLE IF NOT EXISTS players (
-        hash TEXT PRIMARY KEY,
-        username TEXT UNIQUE,
-        name TEXT,
-        last_seen INTEGER,
-        created INTEGER NOT NULL
-      );
-      CREATE TABLE IF NOT EXISTS people (
-        owner TEXT NOT NULL,
-        other TEXT NOT NULL,
-        last_at INTEGER NOT NULL,
-        PRIMARY KEY (owner, other)
-      );
-      CREATE TABLE IF NOT EXISTS invites (
-        id TEXT PRIMARY KEY,
-        to_hash TEXT NOT NULL,
-        from_hash TEXT NOT NULL,
-        code TEXT NOT NULL,
-        clock TEXT,
-        seat TEXT NOT NULL,
-        created INTEGER NOT NULL
-      );
-      CREATE INDEX IF NOT EXISTS invites_to ON invites (to_hash, created);
-      CREATE TABLE IF NOT EXISTS phones (
-        hash TEXT PRIMARY KEY,
-        token TEXT NOT NULL,
-        sandbox INTEGER NOT NULL,
-        updated INTEGER NOT NULL
-      );
-      CREATE INDEX IF NOT EXISTS phones_token ON phones (token);
-    `);
+    this.sql.exec(safety.SCHEMA);
     // Android phones (Firebase) beside iPhones (Apple): added after the table, so older storage gains the column.
     const columns = this.sql.exec("PRAGMA table_info(phones)").toArray().map((c) => c.name);
     if (!columns.includes("platform")) this.sql.exec("ALTER TABLE phones ADD COLUMN platform TEXT NOT NULL DEFAULT 'ios'");
@@ -123,10 +94,12 @@ export class Directory extends DurableObject {
       `SELECT p.*, (SELECT last_at FROM people WHERE owner = ? AND other = p.hash) AS known
          FROM players p
         WHERE p.username IS NOT NULL AND p.hash != ?
+          AND p.hash NOT IN (SELECT other FROM blocks WHERE owner = ?)
+          AND p.hash NOT IN (SELECT owner FROM blocks WHERE other = ?)
           AND (p.username LIKE ? ESCAPE '\\' OR lower(p.name) LIKE ? ESCAPE '\\' OR lower(p.name) LIKE ? ESCAPE '\\')
         ORDER BY (p.username = ?) DESC, known IS NULL, known DESC, length(p.username)
         LIMIT ?`,
-      playerHash, playerHash, like, like, word, q, friends.SEARCH_MAX,
+      playerHash, playerHash, playerHash, playerHash, like, like, word, q, friends.SEARCH_MAX,
     ).toArray();
     return reply(200, { players: rows.map((row) => friends.personView(row, now)) });
   }
@@ -138,8 +111,10 @@ export class Directory extends DurableObject {
     const rows = this.sql.exec(
       `SELECT p.* FROM people k JOIN players p ON p.hash = k.other
         WHERE k.owner = ? AND p.username IS NOT NULL
+          AND p.hash NOT IN (SELECT other FROM blocks WHERE owner = ?)
+          AND p.hash NOT IN (SELECT owner FROM blocks WHERE other = ?)
         ORDER BY k.last_at DESC LIMIT ?`,
-      playerHash, friends.PEOPLE_MAX,
+      playerHash, playerHash, playerHash, friends.PEOPLE_MAX,
     ).toArray();
     return reply(200, { people: rows.map((row) => friends.personView(row, now)) });
   }
@@ -152,6 +127,9 @@ export class Directory extends DurableObject {
     const them = this.#byUsername(to);
     if (!them) return refuse("not_found", `There's no player called @${to}.`);
     if (them.hash === playerHash) return refuse("bad_request", "That's you. Pick a friend.");
+    if (safety.hasBlocked(this.sql, playerHash, them.hash)) return refuse("bad_request", `You blocked @${them.username}.`);
+    // A player who blocked the sender looks, to the sender, like nobody at all.
+    if (safety.hasBlocked(this.sql, them.hash, playerHash)) return refuse("not_found", `There's no player called @${to}.`);
     if (!friends.isInvitable(game)) return refuse("game_over", "That challenge can't be joined any more.");
     this.#sweep(now);
     const waiting = this.sql.exec(
@@ -187,8 +165,10 @@ export class Directory extends DurableObject {
     this.#sweep(now);
     const rows = this.sql.exec(
       `SELECT i.*, p.username, p.name, p.last_seen FROM invites i JOIN players p ON p.hash = i.from_hash
-        WHERE i.to_hash = ? ORDER BY i.created DESC LIMIT 10`,
-      playerHash,
+        WHERE i.to_hash = ?
+          AND i.from_hash NOT IN (SELECT other FROM blocks WHERE owner = ?)
+        ORDER BY i.created DESC LIMIT 10`,
+      playerHash, playerHash,
     ).toArray();
     return reply(200, {
       invites: rows.map((row) => ({
@@ -222,6 +202,37 @@ export class Directory extends DurableObject {
       playerHash, token, sandbox ? 1 : 0, Date.now(), platform === "android" ? "android" : "ios",
     );
     return reply(200, { phone: true });
+  }
+
+  /** From a game room: one player blocks the other. They can't challenge or find each other, or be paired online. */
+  async block({ owner, other }) {
+    return { ok: safety.block(this.sql, owner, other, Date.now()) };
+  }
+
+  async unblock({ owner, other }) {
+    return { ok: safety.unblock(this.sql, owner, other) };
+  }
+
+  /** From the lobby: the players (by hash) this one must not be paired with. */
+  async blockedWith({ playerHash }) {
+    return safety.blockedWith(this.sql, playerHash);
+  }
+
+  /** From a game room: keeps a player's report (the game, who, why, the recent chat) for the owner to read. */
+  async report(report) {
+    safety.saveReport(this.sql, newToken().slice(0, 12), report, Date.now());
+    return { ok: true };
+  }
+
+  /** The newest reports, for the owner (GET /api/admin/reports). */
+  async reports({ limit } = {}) {
+    return reply(200, { reports: safety.listReports(this.sql, Date.now(), limit) });
+  }
+
+  /** Delete my account: everything kept here about this player goes. */
+  async forget({ playerHash }) {
+    safety.forget(this.sql, playerHash);
+    return reply(200, { deleted: true });
   }
 
   /** A phone alert to one player, from a game room. { alert: { title, body }, kind, code }. */

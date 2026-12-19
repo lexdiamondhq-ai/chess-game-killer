@@ -19,6 +19,8 @@ import { LiveSocket, api } from "./client.mjs";
 
 const ROOT = joinPath(dirname(fileURLToPath(import.meta.url)), "..");
 const KEEP_FINISHED_MS = 4000;
+/** The owner's key for reading player reports, as a deployed server has in its secrets. */
+const ADMIN_KEY = "integration-admin-key-0123456789";
 
 function freePort() {
   return new Promise((resolve, reject) => {
@@ -58,6 +60,7 @@ async function startServer() {
       "--persist-to", state,
       "--var", "MIN_CLOCK_SECONDS:1",
       "--var", `KEEP_FINISHED_MS:${KEEP_FINISHED_MS}`,
+      "--var", `ADMIN_KEY:${ADMIN_KEY}`,
       "--show-interactive-dev-session=false",
     ],
     {
@@ -554,6 +557,113 @@ try {
     assert.deepEqual((await post("phone", { player: maria, phone: "cd".repeat(32), sandbox: true })).json, { phone: true });
     assert.equal((await post("phone", { player: maria, phone: "not a token" })).status, 400);
     assert.deepEqual((await post("phone", { player: maria, phone: null })).json, { phone: false });
+  });
+
+  await scenario("block, report and delete my account", async () => {
+    const dana = "d4".repeat(16);
+    const eli = "e5".repeat(16);
+    const own = { "cf-connecting-ip": "203.0.113.9" };
+    const post = (part, body) => api(base, "POST", `/api/friends/${part}`, { body, headers: own });
+    const action = (code, token, body) => api(base, "POST", `/api/games/${code}/action`, { body, token, headers: own });
+    assert.equal((await post("claim", { player: dana, username: "dana", name: "Dana" })).status, 200);
+    assert.equal((await post("claim", { player: eli, username: "eli_r", name: "Eli" })).status, 200);
+    // A game between them, each with their player key, and a little chat.
+    const made = (await api(base, "POST", "/api/games", { body: { name: "Dana", side: "white", clock: null, player: dana }, headers: own })).json;
+    const joined = (await api(base, "POST", `/api/games/${made.code}/join`, { body: { name: "Eli", player: eli }, headers: own })).json;
+    assert.equal((await action(made.code, joined.token, { type: "chat", text: "you play badly" })).status, 200);
+    // Dana reports the chat: the owner can read it, with the line, and only with the key.
+    assert.equal((await action(made.code, made.token, { type: "report_chat" })).status, 200);
+    assert.equal((await api(base, "GET", "/api/admin/reports")).status, 401);
+    const reports = await api(base, "GET", "/api/admin/reports", { token: ADMIN_KEY });
+    assert.equal(reports.status, 200, reports.text);
+    const report = reports.json.reports.find((r) => r.code === made.code);
+    assert.equal(report.reason, "chat");
+    assert.deepEqual(report.reporter, { name: "Dana", username: "dana" });
+    assert.equal(report.reported.username, "eli_r");
+    assert.deepEqual(report.chat.map((line) => line.text), ["you play badly"]);
+    // Dana blocks Eli: his next line never arrives, and the state doesn't say why.
+    assert.equal((await action(made.code, made.token, { type: "block" })).status, 200);
+    await pause(800);
+    const dropped = await action(made.code, joined.token, { type: "chat", text: "hello?" });
+    assert.equal(dropped.status, 200);
+    assert.equal(dropped.json.game.chat.length, 1);
+    assert.ok(!dropped.text.includes("block"));
+    // Neither finds the other, and neither can challenge the other.
+    assert.deepEqual((await post("search", { player: eli, q: "dana" })).json.players, []);
+    assert.deepEqual((await post("search", { player: dana, q: "eli" })).json.players, []);
+    const fresh = (await api(base, "POST", "/api/games", { body: { name: "Eli", side: "white", clock: null, player: eli }, headers: own })).json;
+    assert.equal((await post("invite", { player: eli, to: "dana", code: fresh.code })).status, 404);
+    const mine = (await api(base, "POST", "/api/games", { body: { name: "Dana", side: "white", clock: null, player: dana }, headers: own })).json;
+    assert.equal((await post("invite", { player: dana, to: "eli_r", code: mine.code })).status, 400);
+    // The lobby never pairs them: Eli waits, Dana's quick pairing waits too instead of taking him, and can't take him by name.
+    const blitz = { initial: 300, increment: 0 };
+    const eliWaits = await api(base, "POST", "/api/lobby/seeks", { body: { name: "Eli", clock: blitz, player: eli, pair: false }, headers: own });
+    assert.equal(eliWaits.status, 201, eliWaits.text);
+    const danaSeeks = await api(base, "POST", "/api/lobby/seeks", { body: { name: "Dana", clock: blitz, player: dana }, headers: own });
+    assert.equal(danaSeeks.status, 201, "no match with a blocked player: " + danaSeeks.text);
+    const take = await api(base, "POST", `/api/lobby/seeks/${eliWaits.json.seek.id}/play`, { body: { name: "Dana", player: dana }, headers: own });
+    assert.equal(take.status, 404);
+    // Unblocked, he can be found again.
+    assert.equal((await action(made.code, made.token, { type: "unblock" })).status, 200);
+    assert.deepEqual((await post("search", { player: dana, q: "eli" })).json.players.map((p) => p.username), ["eli_r"]);
+    // Delete my account: Eli is gone from search, his username is free, his seek has left the lobby.
+    assert.equal((await post("phone", { player: eli, phone: "ef".repeat(32) })).status, 200);
+    assert.deepEqual((await post("forget", { player: eli })).json, { deleted: true });
+    assert.deepEqual((await post("me", { player: eli })).json, { you: null });
+    assert.deepEqual((await post("search", { player: dana, q: "eli" })).json.players, []);
+    const lobbyNow = await api(base, "GET", "/api/lobby");
+    assert.ok(!lobbyNow.json.players.some((p) => p.id === eliWaits.json.seek.id), "his place in the lobby is gone");
+    assert.equal((await post("claim", { player: "f6".repeat(16), username: "eli_r", name: "Another Eli" })).status, 200);
+    // The report stays for the owner, no longer tied to his account.
+    const after = (await api(base, "GET", "/api/admin/reports", { token: ADMIN_KEY })).json.reports.find((r) => r.code === made.code);
+    assert.equal(after.reported.username, null);
+    // Deleting twice is harmless.
+    assert.equal((await post("forget", { player: eli })).status, 200);
+    await api(base, "POST", `/api/lobby/seeks/${danaSeeks.json.seek.id}/cancel`, { token: danaSeeks.json.token, body: {}, headers: own });
+  });
+
+  await scenario("chat is for the two players only, and old apps are asked to update", async () => {
+    const own = { "cf-connecting-ip": "203.0.113.21" };
+    const made = (await api(base, "POST", "/api/games", { body: { name: "Mia", side: "white", clock: null }, headers: own })).json;
+    const joined = (await api(base, "POST", `/api/games/${made.code}/join`, { body: { name: "Noor" }, headers: own })).json;
+    const white = live(made.code, made.token);
+    const watcher = live(made.code);
+    await Promise.all([white.opened, watcher.opened]);
+    await watcher.state((game) => game.black.seated, "the watcher's first state");
+    const said = await api(base, "POST", `/api/games/${made.code}/action`, { body: { type: "chat", text: "good luck" }, token: joined.token, headers: own });
+    assert.equal(said.status, 200, said.text);
+    assert.deepEqual(said.json.game.chat.map((line) => line.text), ["good luck"]);
+    // The other player gets the line and its notice over the socket.
+    await white.state((game) => game.chat.length === 1, "white's state with the chat line");
+    await white.notice("chat", "black");
+    // Reading by the code alone: the game, without the chat.
+    const bare = await api(base, "GET", `/api/games/${made.code}`, { headers: own });
+    assert.equal(bare.status, 200);
+    assert.deepEqual(bare.json.game.chat, []);
+    assert.ok(!bare.text.includes("good luck"));
+    // A token for some other game is as good as none; each seat's own token reads the chat.
+    const stranger = await api(base, "GET", `/api/games/${made.code}`, { token: "ab".repeat(16), headers: own });
+    assert.deepEqual(stranger.json.game.chat, []);
+    for (const token of [made.token, joined.token]) {
+      const mine = await api(base, "GET", `/api/games/${made.code}`, { token, headers: own });
+      assert.deepEqual(mine.json.game.chat.map((line) => line.text), ["good luck"]);
+    }
+    // The invite page and a third person's failed join don't carry it either.
+    assert.ok(!(await api(base, "GET", `/c/${made.code}`, { headers: own })).text.includes("good luck"));
+    const third = await api(base, "POST", `/api/games/${made.code}/join`, { body: { name: "Third" }, headers: own });
+    assert.equal(third.status, 409);
+    assert.ok(!third.text.includes("good luck"));
+    // The watcher saw the move of state, but no line and no "chat" notice.
+    await api(base, "POST", `/api/games/${made.code}/move`, { body: { uci: "e2e4", ply: 0 }, token: made.token, headers: own });
+    await watcher.state((game) => game.moves.length === 1, "the watcher's state after a move");
+    for (const message of watcher.messages) {
+      assert.ok(!JSON.stringify(message).includes("good luck"), "a watcher was sent the chat");
+      assert.ok(!(message && message.type === "notice" && message.kind === "chat"), "a watcher was told of a chat line");
+    }
+
+    // No minimum version here, so every app version plays; the unit tests cover the 426.
+    const old = await api(base, "GET", `/api/games/${made.code}`, { headers: { ...own, "x-app-platform": "ios", "x-app-version": "0.1" } });
+    assert.equal(old.status, 200);
   });
 
   await scenario("the rate limits work in local dev too", async () => {

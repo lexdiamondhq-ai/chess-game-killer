@@ -359,10 +359,6 @@ fun VinePage(library: Library, onBack: () -> Unit) {
             }
         }
         if (vine.earlierDays > 0) Text("and ${vine.earlierDays} earlier days", style = Type.small, modifier = Modifier.align(Alignment.CenterHorizontally).padding(8.dp))
-        Column(Modifier.padding(16.dp).fillMaxWidth().card(padding = 16.dp, glow = Palette.gold), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("♛  PREMIUM IS ON", style = Type.label)
-            Text("Every bud on your vine is open while you test: every lesson, every drill and Chess DNA.", style = Type.small.copy(fontSize = 13.sp))
-        }
         Spacer(Modifier.height(24.dp))
     }
 }

@@ -137,6 +137,7 @@ final class CoachReactions: Reacting {
     private var player: AVAudioPlayer?
     /// Hands the sound back to the game once a picker hello finishes.
     private var previewEnd: Task<Void, Never>?
+    private var previewAudioActive = false
     private let lines: ReactionLines?
 
     init(lines: ReactionLines? = .bundled) {
@@ -162,20 +163,33 @@ final class CoachReactions: Reacting {
         guard let line = lines?.lines(for: coach, .hello).first else { return nil }
         CoachVoice.shared.stop()
         let lesson = CoachVoice.shared.lessonAudioActive
-        if !lesson { Self.setPreviewAudio(true) }
+        if !lesson {
+            Self.setPreviewAudio(true)
+            previewAudioActive = true
+        }
         let playing: Bool = play(line, coach: coach)
         guard playing, !lesson, let player else {
-            if !lesson { Self.setPreviewAudio(false) }
+            if !lesson { endPreviewAudio() }
             return playing ? self.player?.duration : nil
         }
         previewEnd?.cancel()
         previewEnd = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(player.duration + 0.3))
-            guard !Task.isCancelled, let self, self.player === player || self.player == nil,
-                  !CoachVoice.shared.lessonAudioActive else { return }
-            Self.setPreviewAudio(false)
+            // A newer hello cancels this one; anything else that took the player since (a drill's
+            // reaction) still leaves the hello's loud sound to hand back.
+            guard !Task.isCancelled, let self else { return }
+            self.previewEnd = nil
+            self.endPreviewAudio()
         }
         return player.duration
+    }
+
+    /// Hands the hello's out-loud sound back, whatever started meanwhile: a lesson keeps its own
+    /// claim on the sound and its own cover on the music, so nothing of the hello's may be left.
+    private func endPreviewAudio() {
+        guard previewAudioActive else { return }
+        previewAudioActive = false
+        Self.setPreviewAudio(false)
     }
 
     /// Out loud on silent while a hello plays (mixing with any music), then back to the game's
@@ -187,15 +201,21 @@ final class CoachReactions: Reacting {
     private static func setPreviewAudio(_ on: Bool) {
         // The app's own music rests under the hello, before the sound goes out loud: on a
         // silenced phone it would otherwise burst out with the voice. It comes back after.
-        if on { SoundBoss.shared.hello(true) }
-        let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(previewAudio(on: on), options: [.mixWithOthers])
-        if on { try? session.setActive(true) } else { SoundBoss.shared.hello(false) }
+        if on {
+            SoundBoss.shared.hello(true)
+            SoundBoss.shared.claimAudio(.coachPreview, mode: .playback)
+        } else {
+            SoundBoss.shared.releaseAudio(.coachPreview)
+            SoundBoss.shared.hello(false)
+        }
     }
 
     func stop() {
+        previewEnd?.cancel()
+        previewEnd = nil
         player?.stop()
         player = nil
+        endPreviewAudio()
     }
 
     @discardableResult

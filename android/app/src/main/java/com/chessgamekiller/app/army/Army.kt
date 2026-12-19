@@ -1,5 +1,6 @@
 package com.chessgamekiller.app.army
 
+import com.chessgamekiller.app.readOrSetAside
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
@@ -218,10 +219,10 @@ object Army {
         val p = context.getSharedPreferences("army", Context.MODE_PRIVATE)
         prefs = p
         filmSeen = p.getBoolean("filmSeen", false)
-        records = runCatching {
-            val o = JSONObject(p.getString("records", "{}")!!)
+        records = p.readOrSetAside("records", "{}") { text ->
+            val o = JSONObject(text)
             ArmySlot.entries.mapNotNull { slot -> o.optJSONObject(slot.name)?.let { slot to PieceRecord.from(it) } }.toMap()
-        }.getOrDefault(emptyMap())
+        } ?: emptyMap()
     }
 
     /** For the tests: a clean army, kept in memory only. */

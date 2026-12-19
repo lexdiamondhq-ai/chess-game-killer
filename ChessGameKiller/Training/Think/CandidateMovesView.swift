@@ -201,13 +201,15 @@ private struct CandidatePositionView: View {
             .accessibilityElement(children: .combine)
         case .judged:
             ViewThatFits(in: .horizontal) {
+                // Side by side the two take half the width each, so the left one keeps to two
+                // words and both are set at one size; stacked, it has room for the whole phrase.
                 HStack(spacing: 10) {
-                    lineButton
+                    lineButton("Winning line")
                     nextButton
                 }
                 VStack(spacing: 8) {
                     nextButton
-                    lineButton
+                    lineButton("Show the winning line")
                 }
             }
         case .playingLine, .lineShown:
@@ -215,12 +217,13 @@ private struct CandidatePositionView: View {
         }
     }
 
-    private var lineButton: some View {
+    private func lineButton(_ title: String) -> some View {
         Button {
             runner.showLine()
         } label: {
-            Text("Show the winning line")
+            Text(title)
         }
+        .accessibilityLabel("Show the winning line")
         .buttonStyle(TrainingButtonStyle(theme: theme, prominent: false))
     }
 

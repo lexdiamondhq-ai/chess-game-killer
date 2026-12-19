@@ -53,6 +53,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -75,6 +77,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -118,6 +121,8 @@ fun GameScreen(
     rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: (String) -> Unit, onPractice: () -> Unit = {},
     /** Review game: opens the kept game in Rewind, by its id. */
     onRewind: ((String) -> Unit)? = null,
+    /** Resume: the id of the game under way to pick up (KeptGames), instead of a new one. */
+    resumeId: String? = null,
 ) {
     val context = LocalContext.current
     val engine = remember { Engines.get(context) }
@@ -126,7 +131,18 @@ fun GameScreen(
     DisposableEffect(Unit) { onDispose { leo.close() } }
     val scope = rememberCoroutineScope()
 
-    var game by remember { mutableStateOf(GameRehearsal.game()) }
+    /**
+     * This game's place in Your games (the same game is kept again as late grades land), and its
+     * name among the games under way. Saved with the screen, so when Android rebuilds it (dark
+     * mode, font size, a fold) or brings the app back after ending it in the background, the
+     * game is found again by this id and goes on from its last move.
+     */
+    var savedId by rememberSaveable { mutableStateOf(resumeId ?: java.util.UUID.randomUUID().toString()) }
+    val picked = remember {
+        if (GameRehearsal.on) null
+        else KeptGames.byId(savedId)?.takeIf { it.rival == rival.name && it.playWhite == playWhite }
+    }
+    var game by remember { mutableStateOf(picked?.replay() ?: GameRehearsal.game()) }
     var version by remember { mutableIntStateOf(0) }
     var thinking by remember { mutableStateOf(false) }
     var resigned by remember { mutableStateOf(false) }
@@ -143,7 +159,13 @@ fun GameScreen(
     /** The result is counted once per game, for your rating and the rivals you've beaten. */
     var recorded by remember { mutableStateOf(false) }
     /** Undo or a hint helped in this game: the army earns half for it, as on the iPhone. */
-    var helped by remember { mutableStateOf(false) }
+    var helped by remember { mutableStateOf(picked?.helped ?: false) }
+    /**
+     * A move a hint was showing was played, or Leo played one: a win then counts for half the
+     * rating and does not open the next rival (the iPhone's MatchController.playedHint).
+     */
+    var playedHint by remember { mutableStateOf(false) }
+    val shownHints = remember { ShownHints() }
     /** How many times a move was taken back since the screen opened: the first one gets a tip. */
     var undos by remember { mutableStateOf(0) }
     /** What this game earned the army: the Piece of the Match and any new ranks, for the scoreboard. */
@@ -161,7 +183,7 @@ fun GameScreen(
 
     // Your moves as the engine reads them (the iPhone's verdicts): each one's grade, shown for a
     // few seconds under your line; the game's numbers on the scoreboard come from them.
-    var verdicts by remember { mutableStateOf<List<Verdict>>(emptyList()) }
+    var verdicts by remember { mutableStateOf(picked?.verdicts?.filter { v -> game.moves.getOrNull(v.ply)?.move?.uci == v.playedUci } ?: emptyList()) }
     var shownVerdict by remember { mutableStateOf<Verdict?>(null) }
     /** A tap on a Blunder, Mistake or Inaccuracy: the board steps back and shows the move you missed. */
     var peek by remember { mutableStateOf<Verdict?>(null) }
@@ -174,11 +196,8 @@ fun GameScreen(
     var review by remember { mutableStateOf<Int?>(null) }
     /** The rival had not been beaten when this game began: a win is the first. */
     var firstWin by remember { mutableStateOf(rival.name !in Progress.beaten) }
-    /** This game's place in Your games: the same game is kept again as late grades land. */
-    var savedId by remember { mutableStateOf(java.util.UUID.randomUUID().toString()) }
-
     /** Which game this is, so the rival's lines start somewhere new and its theme from the top. */
-    var gameNumber by remember { mutableIntStateOf((System.currentTimeMillis() / 1000 % 997).toInt()) }
+    var gameNumber by remember { mutableIntStateOf(picked?.gameNumber ?: (System.currentTimeMillis() / 1000 % 997).toInt()) }
 
     // Read version so the screen redraws after every move.
     @Suppress("UNUSED_VARIABLE") val tick = version
@@ -268,11 +287,11 @@ fun GameScreen(
             if (!recorded && !GameRehearsal.on) {
                 recorded = true
                 val score = when (won) { true -> 1.0; false -> 0.0; null -> 0.5 }
-                Progress.record(rival, score)
+                Progress.record(rival, score, helped = playedHint)
                 // Chess DNA: Leo reads the game's moves in the background.
                 com.chessgamekiller.app.learn.Dna.recordGame(context, rival.name, playWhite, game.moves.map { it.move.uci }, score)
                 tellTheArmy(won)
-                Progress.noteGame(rival, won, game.moves.size, Judge.accuracy(verdicts))
+                Progress.noteGame(rival, won, game.moves.size, Judge.accuracy(verdicts), helped = playedHint)
             }
         }
     }
@@ -304,6 +323,8 @@ fun GameScreen(
         val before = game.position
         val ply = game.moves.size
         val played = runCatching { game.play(move) }.getOrNull() ?: return
+        // Leo's own move, or the very move a hint was showing.
+        if (!graded || shownHints.shown(before.fen, before.normalize(played.move).uci)) playedHint = true
         if (graded) judge(before, played.move, ply, game)
         sounds.playMove(played.san)
         if (played.san.endsWith("+")) com.chessgamekiller.app.show.RivalTheme.stepBack()
@@ -337,8 +358,10 @@ fun GameScreen(
         firstWin = rival.name !in Progress.beaten
         game = Game(); resigned = false; showEnd = false; leoReply = null; recorded = false; reel = null
         finale = null; finaleDone = false
-        helped = false; armyHero = null; armyNews = emptyList()
+        helped = false; playedHint = false; shownHints.clear(); armyHero = null; armyNews = emptyList()
         verdicts = emptyList(); review = null
+        // A new game over one under way: the old one is no longer waiting to be resumed.
+        KeptGames.clear(savedId)
         savedId = java.util.UUID.randomUUID().toString()
         gameNumber += 1
         version++
@@ -367,7 +390,18 @@ fun GameScreen(
         else com.chessgamekiller.app.show.RivalTheme.play(context, rival, gameNumber)
     }
     DisposableEffect(Unit) { onDispose { com.chessgamekiller.app.show.RivalTheme.rest(800) } }
-    BackHandler { rivalJob?.cancel(); onExit() }
+    // The game under way is written to the phone after every move, grade and take-back, and let
+    // go when it ends: leaving (Home, Back, an alert's tap, Android ending the app) loses nothing.
+    LaunchedEffect(version, verdicts.size, helped, over) {
+        if (GameRehearsal.on) return@LaunchedEffect
+        if (over || game.moves.isEmpty()) KeptGames.clear(savedId)
+        else KeptGames.keep(
+            KeptGame(
+                id = savedId, rival = rival.name, playWhite = playWhite, uci = game.moves.map { it.move.uci },
+                helped = helped, gameNumber = gameNumber, verdicts = verdicts.sortedBy { it.ply }, at = System.currentTimeMillis(),
+            ),
+        )
+    }
 
     var flipped by remember { mutableStateOf(!playWhite) }
     // Hints, as the iPhone's dock has them: off until asked for; then the engine's first choice
@@ -383,7 +417,7 @@ fun GameScreen(
         val line = ahead[0]?.takeIf { it.first == fen }?.second?.await() ?: return@LaunchedEffect
         val here = game.position
         val move = line.moves.firstOrNull()?.let { Move.fromUci(it) }?.let { here.normalize(it) }?.takeIf { here.isLegal(it) } ?: return@LaunchedEffect
-        if (here.fen == fen) hint = fen to move
+        if (here.fen == fen) { hint = fen to move; shownHints.note(fen, move.uci) }
     }
     val hinted = hint?.takeIf { it.first == position.fen && playerToMove && !thinking && !over }?.second
     var coachOpen by remember { mutableStateOf(false) }
@@ -391,6 +425,15 @@ fun GameScreen(
     // The open coach (the iPhone's CoachOrb, expanded): the score, Leo's picks once asked for,
     // and the talk box once Talk it through is pressed.
     var talking by remember { mutableStateOf(false) }
+    // Back closes what lies open first (the menu's own dialogs close themselves): the coach,
+    // Review game's steps. Then it leaves; the game waits on Home as Resume.
+    BackHandler {
+        when {
+            coachOpen -> { coachOpen = false; talking = false }
+            over && review != null -> { review = null; peek = null; showEnd = true }
+            else -> { rivalJob?.cancel(); onExit() }
+        }
+    }
     // Move hints (You > Settings): on, the picks are ready the moment the coach opens.
     var picksOn by remember { mutableStateOf(Progress.moveHints) }
     var picks by remember { mutableStateOf<Pair<String, List<Pick>>?>(null) }
@@ -412,6 +455,8 @@ fun GameScreen(
             Pick(move, here.san(move), line.eval)
         }
         picks = here.fen to found.distinctBy { it.move.uci }.take(2)
+        // Only the picks the coach lists count as shown (Runner-up off lists the first alone).
+        picks?.second?.take(if (Progress.runnerUp) 2 else 1)?.forEach { shownHints.note(here.fen, it.move.uci) }
     }
     // Your last move's grade, for the orb's face and the open coach.
     val lastMine = (game.moves.size - 1 downTo 0).firstOrNull { (it % 2 == 0) == playWhite }
@@ -430,9 +475,14 @@ fun GameScreen(
         com.chessgamekiller.app.ui.RoomLight(Modifier.fillMaxWidth().height(320.dp))
         // The dock lies over the foot of the page, as on the iPhone: opening the coach moves
         // nothing above it, so the board never shifts or redraws under your finger.
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(bottom = 100.dp)) {
+        // The bars that hold words grow with the phone's font size, so no line is cut off; the
+        // room kept for the dock grows with it. At the usual size they are as they were.
+        val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+        val dockHeight = com.chessgamekiller.app.ui.Fit.barHeight(base = 80f, words = 73f, fontScale = fontScale).dp
+        val movesHeight = com.chessgamekiller.app.ui.Fit.barHeight(base = 44f, words = 18f, fontScale = fontScale).dp
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(bottom = 20.dp + dockHeight)) {
             Row(
-                Modifier.fillMaxWidth().height(54.dp).padding(horizontal = 16.dp),
+                Modifier.fillMaxWidth().heightIn(min = 54.dp).padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 BarButton(Modifier.testTag("game-back"), onClick = { rivalJob?.cancel(); onExit() }) {
@@ -532,7 +582,7 @@ fun GameScreen(
                     )
                 }
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(44.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(movesHeight),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -586,6 +636,8 @@ fun GameScreen(
                     .glass(dockShape)
                     // Touches on the glass stay on the glass: nothing under the open coach moves.
                     .pointerInput(Unit) { detectTapGestures { } }
+                    // The box you type to Leo in rides above the keyboard.
+                    .imePadding()
                     .navigationBarsPadding()
                     .animateContentSize(androidx.compose.animation.core.tween(190, easing = androidx.compose.animation.core.FastOutSlowInEasing)),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -612,47 +664,52 @@ fun GameScreen(
                     contentAlignment = Alignment.Center,
                 ) { Box(Modifier.size(36.dp, 5.dp).clip(CircleShape).background(Palette.ink.copy(alpha = 0.22f))) }
                 if (coachOpen && !over) {
-                    CoachPanel(
-                        rival = rival,
-                        thinking = thinking,
-                        reading = reading > 0 && lastVerdict == null,
-                        last = lastVerdict,
-                        score = score?.takeIf { it.first == position.fen && playerToMove }?.second,
-                        picksOn = picksOn,
-                        picks = picks?.takeIf { it.first == position.fen && playerToMove && !thinking }?.second,
-                        talking = talking,
-                        canResign = game.moves.isNotEmpty(),
-                        onPeek = { coachOpen = false; shownVerdict = it; peek = it },
-                        onShowPicks = { picksOn = true },
-                        // Points at the move on the board and leaves the move to you.
-                        onPoint = { pick -> helped = true; hint = position.fen to pick.move; coachOpen = false },
-                        onPlay = { pick -> helped = true; coachOpen = false; play(pick.move, graded = false) },
-                        onTalk = { talking = !talking },
-                        onAnalyze = { coachOpen = false; onAnalyze(game.position.fen) },
-                        onResign = { confirmResign = true },
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
-                    ) {
-                        LeoPanel(
-                            reply = leoReply,
-                            busy = leoBusy,
-                            onAsk = { said, typed ->
-                                if (leoBusy) return@LeoPanel
-                                leoBusy = true
-                                leoReply = LeoReply()
-                                val fen = game.position.fen
-                                scope.launch {
-                                    leo.talk(
-                                        fen = fen, said = said, typed = typed, reveal = true,
-                                        talkContext = TalkContext.GAME,
-                                        lastMove = game.lastMove?.uci, voice = true,
-                                    ) { leoReply = it }
-                                    leoBusy = false
-                                }
-                            },
-                        )
+                    // With the keyboard up on a small phone the coach is taller than the room left:
+                    // it scrolls inside the dock, so Leo's answer and the box both stay in reach.
+                    Box(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                        CoachPanel(
+                            rival = rival,
+                            thinking = thinking,
+                            reading = reading > 0 && lastVerdict == null,
+                            last = lastVerdict,
+                            score = score?.takeIf { it.first == position.fen && playerToMove }?.second,
+                            picksOn = picksOn,
+                            picks = picks?.takeIf { it.first == position.fen && playerToMove && !thinking }?.second,
+                            talking = talking,
+                            canResign = game.moves.isNotEmpty(),
+                            onPeek = { coachOpen = false; shownVerdict = it; peek = it },
+                            onShowPicks = { picksOn = true },
+                            // Points at the move on the board and leaves the move to you.
+                            onPoint = { pick -> helped = true; hint = position.fen to pick.move; shownHints.note(position.fen, pick.move.uci); coachOpen = false },
+                            onPlay = { pick -> helped = true; coachOpen = false; play(pick.move, graded = false) },
+                            onTalk = { talking = !talking },
+                            onAnalyze = { coachOpen = false; onAnalyze(game.position.fen) },
+                            onResign = { confirmResign = true },
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
+                        ) {
+                            LeoPanel(
+                                reply = leoReply,
+                                busy = leoBusy,
+                                onAsk = { said, typed ->
+                                    if (leoBusy) return@LeoPanel
+                                    leoBusy = true
+                                    leoReply = LeoReply()
+                                    val fen = game.position.fen
+                                    scope.launch {
+                                        leo.talk(
+                                            fen = fen, said = said, typed = typed, reveal = true,
+                                            talkContext = TalkContext.GAME,
+                                            lastMove = game.lastMove?.uci, voice = true,
+                                        ) { leoReply = it }
+                                        leoBusy = false
+                                    }
+                                },
+                            )
+                        }
+                
                     }
                 }
-                Row(Modifier.fillMaxWidth().height(80.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().height(dockHeight).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     // Your line: "Your move" in bold green, and what you have taken.
                     Column(Modifier.weight(1f).padding(start = 10.dp, end = 2.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         val green = if (Palette.dark) Color(0xFF5CCB94) else Color(0xFF1C7A4E)
@@ -700,9 +757,10 @@ fun GameScreen(
                             if (!coachOpen) talking = false
                         },
                         // A hold goes straight to Talk it through, as on the iPhone.
+                        // Not against the Ashen King, who allows no help: the hold only opens the coach.
                         onHold = {
                             if (Progress.hapticsOn) view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-                            coachOpen = true; talking = true
+                            coachOpen = true; talking = rival.allowsHelp
                         },
                         modifier = Modifier.padding(horizontal = 6.dp),
                     )
@@ -721,7 +779,7 @@ fun GameScreen(
             GameEndSheet(
                 rival = rival,
                 playWhite = playWhite,
-                result = GameResult.of(rival, playWhite, game.status, resigned, game.whiteWon, game.moves.lastOrNull()?.san, firstWin),
+                result = GameResult.of(rival, playWhite, game.status, resigned, game.whiteWon, game.moves.lastOrNull()?.san, firstWin, helped = playedHint),
                 verdicts = verdicts,
                 reading = reading > 0,
                 hero = armyHero,
@@ -836,29 +894,52 @@ private fun rivalLead(position: com.chessgamekiller.chess.Position, playWhite: B
 }
 
 /**
- * The rival's words under its name (Rivals/RivalLetters.swift): the Ashen King in blood red
- * dripping letters (Creepster), the rivals below him in tarnished silver old iron script (New
- * Rocker) in heavy shadow. Two lines at most, never cut off.
+ * The rival's words under its name (Rivals/RivalLetters.swift, "Cold Bone"): every rival speaks in
+ * carved capitals (Cinzel). The Ashen King's are cold bone white with a thin blood red line down
+ * the left; the rivals below him are tarnished silver with no line. Two lines at most, shrinking
+ * a little (to 80%) rather than being cut off.
  */
 @Composable
 private fun RivalWords(line: String, rival: Rival) {
-    val blood = rival == Rival.ASHEN_KING
+    val bone = rival == Rival.ASHEN_KING
     val dark = Palette.dark
-    val ink = if (blood) (if (dark) Color(0.88f, 0.08f, 0.11f) else Color(0.66f, 0.03f, 0.06f))
-    else (if (dark) Color(0.62f, 0.64f, 0.67f) else Color(0.24f, 0.24f, 0.26f))
-    val halo = if (blood) ink.copy(alpha = if (dark) 0.4f else 0.2f) else Color.Black.copy(alpha = if (dark) 0.95f else 0.25f)
+    val ink = if (bone) (if (dark) Color(0.95f, 0.92f, 0.85f) else Color(0.15f, 0.12f, 0.11f))
+    else (if (dark) Color(0.76f, 0.77f, 0.80f) else Color(0.27f, 0.27f, 0.29f))
+    val blood = if (dark) Color(0.80f, 0.08f, 0.11f) else Color(0.64f, 0.03f, 0.06f)
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    // A soft black shadow on the dark looks only.
+    val shade = if (dark) with(density) { androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.85f), androidx.compose.ui.geometry.Offset(0f, 1.dp.toPx()), 3.dp.toPx()) }
+    else androidx.compose.ui.graphics.Shadow.None
     androidx.compose.animation.Crossfade(line, label = "taunt") { words ->
-        Text(
+        com.chessgamekiller.app.ui.FitText(
             words,
             style = androidx.compose.ui.text.TextStyle(
-                fontFamily = if (blood) com.chessgamekiller.app.ui.Fonts.creepster else com.chessgamekiller.app.ui.Fonts.rocker,
-                fontSize = (if (blood) 20.8f else 20f).sp,
-                lineHeight = 23.sp,
+                fontFamily = com.chessgamekiller.app.ui.Fonts.carved,
+                fontWeight = FontWeight.Bold,
+                fontSize = 16.5.sp,
+                letterSpacing = 0.5.sp,
+                lineHeight = 24.sp,
                 color = ink,
-                shadow = androidx.compose.ui.graphics.Shadow(halo, androidx.compose.ui.geometry.Offset(0f, 1f), if (blood) 10f else 16f),
+                shadow = shade,
             ),
             maxLines = 2,
-            modifier = Modifier.testTag("rival-taunt"),
+            least = 0.8f,
+            modifier = Modifier
+                .then(
+                    if (bone) Modifier
+                        .drawBehind {
+                            // The King's thin blood line, a little short of the words at each end.
+                            val inset = 2.dp.toPx()
+                            val wide = 3.dp.toPx()
+                            if (size.height > inset * 2) drawRoundRect(
+                                blood, topLeft = Offset(0f, inset), size = androidx.compose.ui.geometry.Size(wide, size.height - inset * 2),
+                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(wide / 2, wide / 2),
+                            )
+                        }
+                        .padding(start = 10.dp)
+                    else Modifier,
+                )
+                .testTag("rival-taunt"),
         )
     }
 }

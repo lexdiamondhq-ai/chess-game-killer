@@ -54,15 +54,8 @@ final class VisionStore {
         let url = try? FileManager.default
             .url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
             .appendingPathComponent("vision-progress.json")
-        var record = VisionRecord()
-        if let url, let data = try? Data(contentsOf: url) {
-            do {
-                record = try JSONDecoder().decode(VisionRecord.self, from: data)
-            } catch {
-                NSLog("Board vision record unreadable, starting fresh: %@", "\(error)")
-            }
-        }
-        let store = VisionStore(record: record, fileURL: url)
+        // A record that can't be read is set aside, never written over (`ProgressFile`).
+        let store = VisionStore(record: ProgressFile.read(VisionRecord.self, at: url) ?? VisionRecord(), fileURL: url)
         shared = store
         return store
     }

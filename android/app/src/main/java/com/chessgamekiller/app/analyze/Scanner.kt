@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.net.Uri
 import androidx.exifinterface.media.ExifInterface
+import com.chessgamekiller.app.AppCheck
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -28,7 +29,14 @@ class Scanner(
     private val endpoint: String = "https://chess-game-killer-scanner.chess-game-killer.workers.dev",
 ) {
     suspend fun read(uri: Uri): Reading = withContext(Dispatchers.IO) {
-        val jpeg = prepared(uri) ?: throw ScanException("Couldn't open that picture.")
+        // A photo that is gone, still in the cloud with no connection, or too big for this phone's
+        // memory is a sentence on the page, never a closed app.
+        val jpeg = (try { prepared(uri) } catch (e: Exception) { null } catch (e: OutOfMemoryError) { null })
+            ?: throw ScanException(CANNOT_OPEN)
+        send(jpeg)
+    }
+
+    private suspend fun send(jpeg: ByteArray, retried: Boolean = false): Reading = withContext(Dispatchers.IO) {
         val connection = (URL("$endpoint/read").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             doOutput = true
@@ -38,12 +46,18 @@ class Scanner(
             setRequestProperty("X-Scan-Count", nextScanCount().toString())
         }
         try {
+            // Which app this is, the pass that says it's the real one, and the Premium proof.
+            AppCheck.sign(connection, endpoint)
             connection.outputStream.use { it.write(jpeg) }
             val status = connection.responseCode
             val body = (if (status in 200..299) connection.inputStream else connection.errorStream)
                 ?.bufferedReader()?.readText().orEmpty()
-            if (status == 429) throw ScanException("The scanner is busy. Try again in a minute.")
-            if (status !in 200..299) throw ScanException("The scanner couldn't read that one. Try again.")
+            // The server didn't know this phone's pass: a new one, and once more.
+            if (AppCheck.shouldRetry(connection, endpoint, status) && !retried) {
+                connection.disconnect()
+                return@withContext send(jpeg, retried = true)
+            }
+            if (status !in 200..299) throw ScanException(problem(status, body))
             parse(body)
         } catch (e: ScanException) {
             throw e
@@ -94,6 +108,19 @@ class Scanner(
     }
 
     companion object {
+        /** A refusal in plain words: the day's allowance spent is told from a busy minute. */
+        internal fun problem(status: Int, body: String): String {
+            val (code, message) = AppCheck.refusal(body)
+            AppCheck.line(code, message)?.let { return it }
+            return when {
+                code == "daily_limit" -> "The scanner has read all it can today. It's back tomorrow."
+                status == 429 -> "The scanner is busy. Try again in a minute."
+                else -> "The scanner couldn't read that one. Try again."
+            }
+        }
+
+        const val CANNOT_OPEN = "Could not open that photo."
+
         /** Turns the server's rows (as the picture shows them) into a board, by which edge White sits on. */
         fun parse(body: String): Reading {
             val json = runCatching { JSONObject(body) }.getOrNull() ?: throw ScanException("The scanner couldn't read that one.")

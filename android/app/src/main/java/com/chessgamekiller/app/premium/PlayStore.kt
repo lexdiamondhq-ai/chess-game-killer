@@ -139,6 +139,8 @@ object PlayStore {
                 val mine = purchases.filter { PRODUCT in it.products && it.purchaseState == Purchase.PurchaseState.PURCHASED }
                 mine.forEach(::acknowledge)
                 Premium.setActive(mine.isNotEmpty())
+                // The proof the coach and the scanner check with Google (coach/src/guard.js).
+                com.chessgamekiller.app.AppCheck.premiumToken = mine.firstOrNull()?.purchaseToken
                 done(mine.isNotEmpty())
             }
         }
@@ -157,6 +159,7 @@ object PlayStore {
                 if (mine.any { it.purchaseState == Purchase.PurchaseState.PURCHASED }) {
                     mine.forEach(::acknowledge)
                     Premium.setActive(true)
+                    com.chessgamekiller.app.AppCheck.premiumToken = mine.firstOrNull { it.purchaseState == Purchase.PurchaseState.PURCHASED }?.purchaseToken
                     justBought = true
                 } else if (mine.any { it.purchaseState == Purchase.PurchaseState.PENDING }) {
                     problem = "Google Play is waiting for the payment. Premium turns on the moment it goes through."

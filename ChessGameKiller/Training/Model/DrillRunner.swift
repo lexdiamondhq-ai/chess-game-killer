@@ -280,6 +280,10 @@ final class DrillRunner {
 
     func hint() {
         guard phase == .solving else { return }
+        if game.pendingPromotion != nil {
+            game.undo()
+            game.humanColors = [learner]
+        }
         usedHint = true
         tone = .hint
         switch kind {
@@ -314,6 +318,10 @@ final class DrillRunner {
     /// Gives up and shows the answer.
     func reveal() {
         guard phase == .solving || phase == .stuck else { return }
+        if game.pendingPromotion != nil {
+            game.undo()
+        }
+        marks.removeAll { $0.color == .red }
         switch kind {
         case .move:
             showLine()
@@ -406,7 +414,9 @@ final class DrillRunner {
     /// Finishes a promotion with the piece the learner chose, and judges the move.
     func promote(to kind: Piece.Kind) {
         guard phase == .solving, game.pendingPromotion != nil else { return }
+        let before = game.moveCount
         game.promote(to: kind)
+        guard game.moveCount != before else { return }
         moved()
     }
 
@@ -602,6 +612,7 @@ final class DrillRunner {
                 ? "That one's safe. Look at what their pieces can reach now."
                 : "Tap your piece that's in danger."
             let flash = SquareMark(square: name, color: .red)
+            marks.removeAll { $0.color == .red }
             marks.append(flash)
             pending?.cancel()
             pending = Task { [weak self] in
@@ -638,16 +649,24 @@ final class DrillRunner {
 
     private func playoutMoved() {
         movesMade += 1
-        if game.winner == learner {
+        switch game.state {
+        case .checkmate(let loser) where loser != learner:
             tone = .success
             message = pick(lines?.correct, or: "Checkmate!") + (movesMade == 1 ? " Checkmate in 1 move." : " Checkmate in \(movesMade) moves.")
             phase = .done(mistakes == 0 ? .firstTry : .afterMistake)
             react(mistakes == 0 ? .brilliant : .afterHelp)
             return
-        }
-        if game.isGameOver {
-            stuck("Stalemate! Their king had no moves but wasn't in check, so it's a draw. Always leave the king a square until the final blow.")
+        case .draw(let reason):
+            let text = reason == .stalemate
+                ? "Stalemate! Their king had no moves but wasn't in check, so it's a draw. Always leave the king a square until the final blow."
+                : "That's a draw by \(reason.displayName), so there's no mate left. Keep pressing without repeating moves or trading away mating material."
+            stuck(text)
             return
+        case .checkmate:
+            stuck("That's checkmate for them. Keep your pieces protected and try again.")
+            return
+        default:
+            break
         }
         if movesMade >= moveLimit {
             stuck("Out of moves this time, but you're close. Try again and keep the box shrinking.")
@@ -668,7 +687,13 @@ final class DrillRunner {
             guard !Task.isCancelled, let move else { return }
             self.playMove(move)
             if self.game.isGameOver {
-                self.stuck("That's a draw, so there's no mate left. Keep your pieces protected and the box shrinking, then try again.")
+                let text: String
+                if case .draw(let reason) = self.game.state {
+                    text = "That's a draw by \(reason.displayName), so there's no mate left. Keep your pieces protected and the box shrinking, then try again."
+                } else {
+                    text = "That's checkmate. Keep your pieces protected and try again."
+                }
+                self.stuck(text)
                 return
             }
             self.phase = .solving

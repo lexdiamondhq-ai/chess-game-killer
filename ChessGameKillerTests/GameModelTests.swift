@@ -324,6 +324,64 @@ final class GameModelTests: XCTestCase {
         XCTAssertNil(game.selected)
     }
 
+    func testEnPassantClearsTargetResetsHalfmoveClockAndDetectsMate() throws {
+        let game = GameModel()
+        XCTAssertTrue(game.playEngineMove("e2e4"))
+        XCTAssertTrue(game.playEngineMove("a7a6"))
+        XCTAssertTrue(game.playEngineMove("e4e5"))
+        XCTAssertTrue(game.playEngineMove("d7d5"))
+        XCTAssertEqual(game.fen.split(separator: " ")[3], "d6")
+        XCTAssertTrue(game.playEngineMove("e5d6"))
+
+        let fields = game.fen.split(separator: " ").map(String.init)
+        XCTAssertEqual(fields[3], "-")
+        XCTAssertEqual(fields[4], "0")
+
+        let mateSetup = try XCTUnwrap(Position(fen: "8/1pN5/8/k1P4R/8/8/2B5/1R4K1 b - - 4 10"))
+        let mateGame = GameModel(position: mateSetup)
+        XCTAssertTrue(mateGame.playEngineMove("b7b5"))
+        XCTAssertTrue(mateGame.playEngineMove("c5b6"))
+        XCTAssertEqual(mateGame.state, .checkmate(color: .black))
+        XCTAssertEqual(mateGame.winner, .white)
+    }
+
+    func testInvalidUCIAndKingPromotionAreRejected() throws {
+        let fen = "7k/P7/8/8/8/8/8/K7 w - - 0 1"
+        let pos = try XCTUnwrap(Position(fen: fen))
+        let game = GameModel(position: pos)
+
+        XCTAssertFalse(game.playEngineMove("a7a8k"))
+        XCTAssertFalse(game.playEngineMove("z9a1"))
+        XCTAssertFalse(game.playEngineMove("a7a8extra"))
+        XCTAssertEqual(game.fen, pos.fen)
+
+        game.tap(.a7)
+        game.tap(.a8)
+        XCTAssertNotNil(game.pendingPromotion)
+        game.promote(to: .king)
+        XCTAssertNotNil(game.pendingPromotion, "king is never a valid promotion target")
+        XCTAssertEqual(game.moves.count, 0)
+    }
+
+    func testStateAtStartPrioritizesCheckmateOverFiftyMoveAndDetectsFiftyMove() throws {
+        let fiftyMoveMate = try XCTUnwrap(Position(fen: "7k/6Q1/6K1/8/8/8/8/8 b - - 100 80"))
+        XCTAssertEqual(GameModel(position: fiftyMoveMate).state, .checkmate(color: .black))
+
+        let fiftyMoveActive = try XCTUnwrap(Position(fen: "7k/8/6K1/8/8/8/4R3/8 b - - 100 80"))
+        XCTAssertEqual(GameModel(position: fiftyMoveActive).state, .draw(reason: .fiftyMoves))
+    }
+
+    func testLegalMovesExcludesLostCastlingRight() throws {
+        let pos = try XCTUnwrap(Position(fen: "r3k2r/8/8/8/8/8/R7/4K2R b Kkq - 0 1"))
+        let game = GameModel(position: pos)
+        // White captures the a8 rook; Black's queenside castling must be filtered out everywhere.
+        let before = try XCTUnwrap(Position(fen: "r3k2r/8/8/8/8/8/R7/4K2R w Kkq - 0 1"))
+        let live = GameModel(position: before)
+        XCTAssertTrue(live.playEngineMove("a2a8"))
+        XCTAssertFalse(live.legalMoves(forPieceAt: .e8).contains(.c8))
+        XCTAssertEqual(game.sideToMove, .black)
+    }
+
     /// The castling field of the game's FEN, like "KQkq" or "-".
     private func castlingField(_ game: GameModel) -> String {
         String(game.fen.split(separator: " ")[2])

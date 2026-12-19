@@ -360,6 +360,12 @@ final class PuzzleStore {
         }
     }
 
+    /// Reads the file again after iCloud brought something back (`CloudProgress`).
+    func reloadFromDisk() {
+        guard let fileURL, let saved = ProgressFile.read(PuzzleProgress.self, at: fileURL), saved != progress else { return }
+        progress = saved
+    }
+
     private func save() {
         guard let fileURL, let data = try? JSONEncoder().encode(progress) else { return }
         try? data.write(to: fileURL, options: .atomic)

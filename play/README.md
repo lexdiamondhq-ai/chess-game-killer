@@ -45,10 +45,19 @@ npm run smoke -- http://localhost:8787   # the post-deploy check, against any se
 `.github/workflows/play.yml` runs the unit and integration tests on every pull request that touches `play/`, and on
 pushes to `main` also deploys with wrangler and plays a game on the live server (`test/smoke.mjs`). It needs one
 repository secret, `CLOUDFLARE_API_TOKEN` (made from Cloudflare's "Edit Cloudflare Workers" template); the account
-ID is looked up from the token. It runs on the Workers Free plan: the Durable Objects use SQLite storage.
+ID is looked up from the token. The Durable Objects use SQLite storage, so it can run on the Workers Free plan, but the Free plan's daily
+ceilings are shared by all three servers and switch everything off until midnight UTC when reached: before
+launch, switch the Cloudflare account to Workers Paid (5 dollars a month; Workers & Pages > Plans).
 
-Settings (`[vars]` in `wrangler.toml`): `MIN_CLOCK_SECONDS` (60). Setting
-`APPLE_TEAM_ID` serves `/.well-known/apple-app-site-association`, so iOS can open invite links in the app.
+Settings (`[vars]` in `wrangler.toml`): `MIN_CLOCK_SECONDS` (60).
+
+Invite links open the iPhone app (universal links) once the server serves `/.well-known/apple-app-site-association`,
+which needs the 10-character Apple team ID (Apple Developer > Membership details). It is not a secret. The server
+takes it from `APPLE_TEAM_ID`, or from the `APNS_TEAM_ID` secret the phone alerts use (the same team), so with alerts
+set up there is nothing more to do. Otherwise add `APPLE_TEAM_ID = "XXXXXXXXXX"` under `[vars]` in `wrangler.toml`:
+a variable typed into the Cloudflare dashboard is wiped by the next deploy. To check: open
+`https://play.chess-game-killer.workers.dev/.well-known/apple-app-site-association`; it must show JSON, not "Not found".
+iPhones fetch the file when the app is installed or updated, so reinstall the app to test a change.
 
 Phone alerts (PROTOCOL.md, "Phone alerts") need three more repository secrets, which the deploy copies into the
 worker's secrets: `APNS_KEY` (the whole text of the .p8 key file from Apple Developer > Keys, with Apple Push

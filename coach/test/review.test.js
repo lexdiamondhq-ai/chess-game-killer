@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { messageFor } from "../src/guard.js";
 import { ClaudeFailure } from "../src/claims.js";
 import { TalkBudget, createHandler } from "../src/index.js";
 import {
@@ -475,7 +476,8 @@ test("one address can't ask for reviews without end", async () => {
   const { handler, env, calls } = setup({}, {}, { limit: false });
   const response = await handler.fetch(post(GAME), env);
   assert.equal(response.status, 429);
-  assert.deepEqual(await response.json(), { error: "rate_limited" });
+  // The code, and a line the apps can show.
+  assert.deepEqual(await response.json(), { error: "rate_limited", message: messageFor("rate_limited") });
   assert.equal(calls.writeReview.length, 0);
 });
 
@@ -488,7 +490,8 @@ test("the day's reviews across everyone have a ceiling of their own", async () =
   }
   const third = await handler.fetch(post(GAME), env);
   assert.equal(third.status, 429);
-  assert.deepEqual(await third.json(), { error: "daily_limit" });
+  // The code, and a line the apps can show.
+  assert.deepEqual(await third.json(), { error: "daily_limit", message: messageFor("daily_limit") });
   assert.equal(calls.writeReview.length, 2);
 });
 

@@ -218,6 +218,9 @@ fun RewindScreen(
         kept = DeepReviews.has(game.id)
     }
 
+    /** The AI notice before the first review that has to be written. */
+    var aiNotice by remember { mutableStateOf(false) }
+
     /** Opens Leo's review of this game. One kept with the game is free to hear again; a new one is Premium's. */
     fun openDeep() {
         stopGhost(); stopReplay()
@@ -225,10 +228,23 @@ fun RewindScreen(
             Premium.offer(PremiumFeature.DEEP_REVIEW)
             return
         }
+        // A new review sends the game to be written: the first one asks before it goes (AiNotice).
+        if (!DeepReviews.has(game.id) && !com.chessgamekiller.app.AiNotices.isAgreed(context, com.chessgamekiller.app.AiNotice.REVIEW)) {
+            aiNotice = true
+            return
+        }
         val player = DeepReviewPlayer(game, scope, context.applicationContext) { Premium.use(PremiumFeature.DEEP_REVIEW, game.id) }
         deepPly = null
         deep = player
         player.start()
+    }
+
+    if (aiNotice) {
+        com.chessgamekiller.app.AiNoticeDialog(
+            com.chessgamekiller.app.AiNotice.REVIEW,
+            onAgree = { aiNotice = false; openDeep() },
+            onNotNow = { aiNotice = false },
+        )
     }
 
     // The board follows the part being read. A part about no one move leaves it where it is.

@@ -567,6 +567,9 @@ final class TalkTests: XCTestCase {
         XCTAssertEqual(request.url?.absoluteString, "https://coach.example.test/talk")
         XCTAssertEqual(request.httpMethod, "POST")
         XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Type"), "application/json")
+        // The app's version and platform go along, so the server can ask an old app to update.
+        XCTAssertEqual(request.value(forHTTPHeaderField: "X-App-Platform"), "ios")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "X-App-Version"), AppIdentity.version)
         let body = try jsonObject(try XCTUnwrap(request.httpBody))
         XCTAssertEqual(body["said"] as? String, TalkTestData.request.said)
         XCTAssertEqual(body["lastMove"] as? String, "f8c5")

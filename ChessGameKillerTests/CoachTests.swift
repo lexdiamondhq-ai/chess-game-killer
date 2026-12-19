@@ -161,4 +161,22 @@ final class CoachTests: XCTestCase {
         XCTAssertEqual(Notation.san(of: "a7a8q", fen: promotion), "a8=Q+")
         XCTAssertEqual(Notation.san(of: "a7a8n", fen: promotion), "a8=N")
     }
+
+    func testNotationRejectsOpponentMovesInvalidPromotionsAndDoesNotMutateBoard() throws {
+        let start = Position.standard.fen
+        XCTAssertNil(Notation.san(of: "e7e5", fen: start))
+
+        let promotion = "7k/P7/8/8/8/8/8/K7 w - - 0 1"
+        XCTAssertNil(Notation.san(of: "a7a8k", fen: promotion))
+
+        var board = Board(position: try XCTUnwrap(Position(fen: promotion)))
+        let originalFEN = board.position.fen
+        XCTAssertNil(Notation.playUCI("a7a8k", on: &board))
+        XCTAssertEqual(board.position.fen, originalFEN)
+    }
+
+    func testTrafficLightDetectsStartingCheck() {
+        let scan = TrafficLightScan(fen: "4k3/8/8/8/8/8/4R3/4K3 b - - 0 1", lastMove: nil)
+        XCTAssertTrue(scan?.red.contains { $0.contains("in check") } == true)
+    }
 }

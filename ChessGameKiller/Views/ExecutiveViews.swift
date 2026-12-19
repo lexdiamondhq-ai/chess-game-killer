@@ -306,7 +306,9 @@ struct ExecutivePlate: View {
             } else if !status.isEmpty {
                 Text(status)
                     .font(inDock ? .app(.subheadline, weight: .bold)
-                          : .app(.footnote, weight: isActive ? .medium : .regular, scale: lineScale))
+                          // Who he is, "Thinking…" and the result stay at footnote size, under his
+                          // name; only his taunt, remarks and captures take `lineScale`.
+                          : .app(.footnote, weight: isActive ? .medium : .regular))
                     .foregroundStyle(inDock ? (isActive ? green : green.opacity(0.6))
                                      : (isActive ? Color.primary.opacity(0.86) : Color.secondary))
                     .lineLimit(1)

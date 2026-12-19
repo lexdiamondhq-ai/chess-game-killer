@@ -76,6 +76,7 @@ struct SculptedBoardView: View {
     @State private var stage = SculptedStage()
     @State private var draggingSquare: Square?
     @State private var dragHoverSquare: Square?
+    @GestureState private var isDragging = false
 
     private var game: GameModel { match.game }
     private var flipped: Bool { match.isBoardFlipped }
@@ -102,9 +103,21 @@ struct SculptedBoardView: View {
                     .contentShape(Rectangle())
                     .gesture(
                         DragGesture(minimumDistance: 0)
+                            .updating($isDragging) { _, state, _ in state = true }
                             .onChanged { value in handleDragChanged(value) }
                             .onEnded { value in handleDragEnded(value) }
                     )
+                    .onChange(of: isDragging) { _, active in
+                        if !active {
+                            DispatchQueue.main.async {
+                                if !isDragging { cancelActiveDrag() }
+                            }
+                        }
+                    }
+                    .onChange(of: match.gameNumber) { _, _ in cancelActiveDrag() }
+                    .onChange(of: browsing != nil) { _, isBrowsing in if isBrowsing { cancelActiveDrag() } }
+                    .onChange(of: game.pendingPromotion != nil) { _, promoting in if promoting { cancelActiveDrag() } }
+                    .onDisappear { cancelActiveDrag() }
                     .accessibilityHidden(true)
                 if let hover = dragHoverSquare, game.targets.contains(hover) {
                     let frame = camera.frame(of: hover, in: size)
@@ -170,6 +183,7 @@ struct SculptedBoardView: View {
                         withAnimation(.snappy(duration: 0.2)) { match.promote(to: kind) }
                     }
                     .frame(width: size.width, height: size.height)
+                    .accessibilityAddTraits(.isModal)
                     .transition(.opacity)
                 }
             }
@@ -270,7 +284,7 @@ struct SculptedBoardView: View {
         }
         if let active = draggingSquare {
             scene.updateDrag(pieceAt: active, to: value.location)
-            dragHoverSquare = scene.square(at: value.location)
+            dragHoverSquare = scene.dropSquare(at: value.location)
         }
     }
 
@@ -282,12 +296,19 @@ struct SculptedBoardView: View {
         }
         draggingSquare = nil
         dragHoverSquare = nil
-        if let drop = scene.square(at: value.location), game.targets.contains(drop) {
+        if let drop = scene.dropSquare(at: value.location), game.targets.contains(drop) {
             scene.endDrag(pieceAt: active, committed: true)
             withAnimation(.snappy(duration: 0.22)) { match.tap(drop) }
         } else {
             scene.endDrag(pieceAt: active, committed: false)
         }
+    }
+
+    private func cancelActiveDrag() {
+        guard let active = draggingSquare else { return }
+        draggingSquare = nil
+        dragHoverSquare = nil
+        stage.scene(for: look).endDrag(pieceAt: active, committed: false)
     }
 
     // MARK: VoiceOver

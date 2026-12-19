@@ -753,6 +753,9 @@ struct HomeYouPanel: View {
                     }
                 }
         )
+        // As the Rooms panel: the panel hangs from the bottom and cannot scroll, so past the
+        // largest standard size it grew off the top of a small phone and took its X with it.
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
         .accessibilityAction(.escape, close)

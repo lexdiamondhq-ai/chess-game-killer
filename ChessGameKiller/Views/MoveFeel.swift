@@ -89,10 +89,13 @@ struct MoveTaps: ViewModifier {
     /// How many moves this board has seen, and the latest of them to be felt.
     @State private var moves = 0
     @State private var latest = 0
+    @State private var scheduledTask: Task<Void, Never>?
 
     func body(content: Content) -> some View {
         content
             .onChange(of: game.moveCount) { _, _ in
+                scheduledTask?.cancel()
+                scheduledTask = nil
                 guard let move = game.lastPlayed else { return }
                 let taps = MoveFeel(of: game).taps(
                     landing: landing(move, game), heavy: threeD, risen: threeD && game.promotedInPlace
@@ -110,12 +113,17 @@ struct MoveTaps: ViewModifier {
                 // stay in step with two tocks.
                 let clock = ContinuousClock()
                 let played = clock.now
-                Task { @MainActor in
+                scheduledTask = Task { @MainActor in
                     for tap in later {
                         try? await Task.sleep(until: played.advanced(by: .seconds(tap.at)), tolerance: Duration.milliseconds(4), clock: clock)
+                        guard !Task.isCancelled else { return }
                         feel(tap.tap, of: number)
                     }
                 }
+            }
+            .onDisappear {
+                scheduledTask?.cancel()
+                scheduledTask = nil
             }
     }
 

@@ -337,16 +337,24 @@ final class SculptedBoardScene {
                 if dx * dx + dy * dy <= 1 { return target }
             }
         }
-        let hits = view.hitTest(point, options: [
-            .searchMode: SCNHitTestSearchMode.closest.rawValue,
-            .categoryBitMask: Self.pieceCategory,
-            .ignoreHiddenNodes: true,
-        ])
-        if let hit = hits.first, let id = Self.pieceID(of: hit.node),
-           let placed = state?.pieces.first(where: { $0.id == id }) {
-            return placed.square
+        if !framing.lying {
+            let hits = view.hitTest(point, options: [
+                .searchMode: SCNHitTestSearchMode.closest.rawValue,
+                .categoryBitMask: Self.pieceCategory,
+                .ignoreHiddenNodes: true,
+            ])
+            if let hit = hits.first, let id = Self.pieceID(of: hit.node),
+               let placed = state?.pieces.first(where: { $0.id == id }) {
+                return placed.square
+            }
         }
         return camera.square(at: point, in: size)
+    }
+
+    /// Square directly under `point` on the `y = 0` board plane, ignoring standing piece meshes
+    /// so drag hover and drop target the underlying square accurately.
+    func dropSquare(at point: CGPoint) -> Square? {
+        camera.square(at: point, in: view.bounds.size)
     }
 
     /// Intersects a screen-space view point with the `y = 0` board plane for live piece dragging.
@@ -368,6 +376,7 @@ final class SculptedBoardScene {
               let hit = boardPoint(at: viewPoint) else { return }
         node.root.removeAction(forKey: "pose")
         node.root.removeAction(forKey: "travel")
+        node.root.removeAction(forKey: "shiver")
         node.root.simdPosition = hit
         let y: Float = Self.travelLift + (node.flat ? 0.10 : 0.18)
         node.model.simdTransform = Self.pose(y: y, axis: SIMD3(1, 0, 0), angle: 0, scale: 1, yaw: node.rest)
@@ -384,6 +393,7 @@ final class SculptedBoardScene {
     func endDrag(pieceAt square: Square, committed: Bool) {
         guard let placed = state?.pieces.first(where: { $0.square == square }),
               let node = nodes[placed.id] else { return }
+        node.root.removeAction(forKey: "shiver")
         if committed {
             node.root.removeAction(forKey: "pose")
             return
@@ -982,6 +992,7 @@ final class SculptedBoardScene {
     }
 
     private func animateMove(_ node: PieceNode, to square: Square, timing: MoveTiming, dust: Float = 1, delay: Double = 0) {
+        node.root.removeAction(forKey: "shiver")
         let start = node.root.simdPosition
         let end = SculptedCamera.position(of: square)
         let startY = node.model.simdPosition.y
@@ -1736,6 +1747,10 @@ final class SculptedBoardScene {
                 }
             } else {
                 lastShiveredCheckMove = nil
+                for node in nodes.values where node.root.action(forKey: "shiver") != nil {
+                    node.root.removeAction(forKey: "shiver")
+                    node.root.simdPosition = SculptedCamera.position(of: node.piece.square)
+                }
             }
             addCoachMarks(new)
         }
@@ -2080,6 +2095,8 @@ final class SculptedBoardScene {
         cameraNode.removeAction(forKey: "finale")
         guard animated, !UIAccessibility.isReduceMotionEnabled else {
             cameraNode.removeAction(forKey: "orbit")
+            labelsNode.removeAction(forKey: "labels")
+            labelsNode.opacity = 1
             place(target)
             for node in nodes.values {
                 node.root.simdOrientation = simd_quatf(angle: turn, axis: SculptedCamera.up)
@@ -2104,12 +2121,18 @@ final class SculptedBoardScene {
             spin.timingMode = .easeInEaseOut
             node.root.runAction(spin, forKey: "turn")
         }
+        labelsNode.removeAction(forKey: "labels")
         labelsNode.runAction(.sequence([
             .fadeOut(duration: duration * 0.3),
-            .run { [weak self] _ in DispatchQueue.main.async { self?.buildLabels(flipped: flipped) } },
+            .run { [weak self] _ in
+                DispatchQueue.main.async {
+                    guard let self, self.state?.flipped == flipped else { return }
+                    self.buildLabels(flipped: flipped)
+                }
+            },
             .wait(duration: duration * 0.5),
             .fadeIn(duration: duration * 0.3),
-        ]))
+        ]), forKey: "labels")
     }
 
     /// How the board is seen now.
@@ -2120,9 +2143,17 @@ final class SculptedBoardScene {
     private func reframe(_ framing: SculptedCamera.Framing, animated: Bool) {
         light(for: framing)
         for node in nodes.values {
+            node.root.removeAction(forKey: "pose")
+            // A piece still rising out of the stone (`appear`) had its fade-in cut with the pose.
+            node.root.opacity = 1
+            node.root.removeAction(forKey: "shiver")
+            node.root.simdPosition = SculptedCamera.position(of: node.piece.square)
             node.model.removeAllActions()
             layDown(node, framing: framing)
             setPose(node, y: node.lifted ? Self.selectionLift : 0)
+            if node.lifted {
+                settle(node, lifted: true)
+            }
         }
         if let state {
             updateHeirlooms(state)

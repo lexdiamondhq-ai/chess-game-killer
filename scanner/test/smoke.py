@@ -12,6 +12,9 @@ import urllib.request
 
 # Cloudflare turns away Python's default "Python-urllib" signature with a 403.
 HEADERS = {"User-Agent": "ChessGameKiller-smoke/1.0"}
+# With APP_CHECK = "enforce" only the real app may scan; this check passes with the debug token.
+if os.environ.get("APP_CHECK_DEBUG_TOKEN", "").strip():
+    HEADERS["X-App-Debug"] = os.environ["APP_CHECK_DEBUG_TOKEN"].strip()
 
 
 def grid(placement):

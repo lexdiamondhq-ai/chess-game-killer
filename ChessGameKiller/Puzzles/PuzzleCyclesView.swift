@@ -421,7 +421,7 @@ private struct CycleSetupView: View {
             .frame(maxWidth: .infinity)
         }
         .scrollBounceBehavior(.basedOnSize)
-        .safeAreaInset(edge: .bottom) { buttons }
+        .safeAreaInset(edge: .bottom, spacing: 0) { buttons.trainingFootBack(theme) }
     }
 
     private var sizes: some View {
@@ -635,7 +635,7 @@ private struct CycleSummaryView: View {
             .frame(maxWidth: .infinity)
         }
         .scrollBounceBehavior(.basedOnSize)
-        .safeAreaInset(edge: .bottom) { buttons }
+        .safeAreaInset(edge: .bottom, spacing: 0) { buttons.trainingFootBack(theme) }
     }
 
     private var runs: [PuzzleCycleRun] { self.set.finishedRuns }

@@ -574,6 +574,17 @@ final class ThinkTests: XCTestCase {
         XCTAssertEqual(runner.band, .expert)
     }
 
+    func testCandidateJudgeEvaluatesMateAndStalemate() {
+        XCTAssertEqual(
+            CandidateJudge.finalEvaluation(of: "g7h7", in: "7k/6Q1/6K1/8/8/8/8/8 w - - 0 1"),
+            .mate(1)
+        )
+        XCTAssertEqual(
+            CandidateJudge.finalEvaluation(of: "f6g6", in: "7k/8/5Q2/8/8/8/8/K7 w - - 0 1"),
+            .centipawns(0)
+        )
+    }
+
     // MARK: Helpers
 
     private func play(_ runner: LevelCheckRunner, _ uci: String) {

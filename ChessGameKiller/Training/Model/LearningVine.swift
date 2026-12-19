@@ -125,9 +125,8 @@ struct LearningVine: Equatable {
     }
 
     static func date(_ key: String, calendar: Calendar = .current) -> Date? {
-        let parts = key.split(separator: "-").compactMap { Int($0) }
-        guard parts.count == 3 else { return nil }
-        return calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
+        // Day names are Gregorian whatever the phone's calendar is (`Trainer.dayString`).
+        Trainer.date(from: key, calendar: calendar)
     }
 
     /// "Today", "Yesterday", "Wed" within the week, then "Nov 2".

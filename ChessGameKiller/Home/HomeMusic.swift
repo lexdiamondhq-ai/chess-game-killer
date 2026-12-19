@@ -80,9 +80,8 @@ final class HomeMusic: HomeBed {
             player?.prepareToPlay()
         }
         guard let player else { return }
-        // Ambient: mixes with other audio and stays quiet on silent. The sound may have been
-        // handed back by Leo or a film, so it is taken again.
-        try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
+        // Reconcile session mode before starting music, then ensure the session is active.
+        SoundBoss.shared.reconcileAudioSession()
         try? AVAudioSession.sharedInstance().setActive(true)
         if !player.isPlaying {
             player.volume = 0

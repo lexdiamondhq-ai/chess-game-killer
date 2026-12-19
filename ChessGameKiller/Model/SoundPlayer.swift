@@ -13,7 +13,7 @@ enum GameSound: String, CaseIterable {
     /// piece set and with no clock press, so the computer's moves never clank (Alex, 2026-11-23).
     /// It has takes like a move (move-soft.mp3, move-soft-2.mp3, ...). Since 2026-11-27 they are
     /// real recordings of wooden pieces set down on a wooden board (Alex: the code-made tones
-    /// sounded like beeps). Source: "chess pieces" by simone_ds (Freesound), via Pixabay.
+    /// sounded like beeps). Source: "chess pieces" by simone_ds, from Pixabay (Pixabay Content License).
     case rivalMove = "move-soft"
     /// A rival's capture, as quiet and soft as its move.
     case rivalCapture = "capture-soft"
@@ -38,15 +38,18 @@ enum GameSound: String, CaseIterable {
     /// One long, low war horn as a mated king lands in the torchlight, on every checkmate
     /// (`TorchFinale`, Alex 2026-12-06: "give me a new tone"). Made in code (a horn's
     /// overtones on a low D with a stone hall's echo, see /mnt/project-files/checkmate-ending/
-    /// tones-synth.py) and set to -16 LUFS like the other long cues.
+    /// tones-synth.py). Its own overtones from 600 Hz to 2.5 kHz were drawn out and mixed in
+    /// (scripts/rebalance_sounds.py, 2026-12-18), so a phone's own speaker plays it too.
     case checkmateHorn = "checkmate-horn"
     /// The chime as the app opens.
     case welcome
 
     /// Sets how the sounds sit against each other. The soft tocks of a move, capture or castle
-    /// sit well under full volume, and check's two knocks a little above them. The longer cues' files are all made the same loudness
-    /// (-16 LUFS, scripts/make_sounds.py), so these alone place them: the endings only a
-    /// little above the knocks, so the end of a game is never a jolt, and the welcome softest.
+    /// sit well under full volume, and check's two knocks a little above them. The files carry the
+    /// rest of the balance (scripts/rebalance_sounds.py, 2026-12-18): the endings' files were
+    /// brought down so that, at these volumes, each ending is heard about 6 dB over a plain
+    /// move, so the end of a game is never a jolt, and the clock move's file so that it sits
+    /// between a soft move and a capture. Change a volume here and that balance moves with it.
     var volume: Float {
         switch self {
         case .clockMove: return 0.75
@@ -107,15 +110,16 @@ final class SoundPlayer: SoundPlaying {
     private var nextPlayer: [GameSound: Int] = [:]
     /// The take each knock played last, so the next one is a different take.
     private var lastTake: [GameSound: Int] = [:]
-    /// Longer cues fading out, to be stopped once they are silent.
-    private var fading: Set<GameSound> = []
+    /// Longer cues fading out, keyed by generation so a re-triggered sound isn't stopped by an older fade.
+    private var fading: [GameSound: Int] = [:]
+    private var fadeGeneration = 0
 
     /// Told when the phone's sound has restarted under the app.
     private var resetObserver: NSObjectProtocol?
 
     private init() {
-        // Ambient: respects the silent switch and mixes with the player's music.
-        try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
+        // Reconcile to the coordinator's active mode (ambient by default).
+        SoundBoss.shared.reconcileAudioSession()
         loadPlayers()
         // Should the phone's sound restart under the app, every player made before it is dead:
         // they are made again, as the music's are (`HomeMusic.watchTheSound`). Before, the
@@ -125,7 +129,7 @@ final class SoundPlayer: SoundPlaying {
             queue: .main
         ) { _ in
             MainActor.assumeIsolated {
-                try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
+                SoundBoss.shared.reconcileAudioSession()
                 SoundPlayer.shared.loadPlayers()
             }
         }
@@ -133,7 +137,7 @@ final class SoundPlayer: SoundPlaying {
 
     private func loadPlayers() {
         players = [:]
-        fading = []
+        fading = [:]
         // A move and a capture play the soft tocks (`takes(of:)`), so their own older takes
         // are never heard: leaving them out spares two dozen players at launch.
         for sound in GameSound.allCases where sound != .move && sound != .capture {
@@ -196,9 +200,10 @@ final class SoundPlayer: SoundPlaying {
         let index = (nextPlayer[voice] ?? 0) % pool.count
         nextPlayer[voice] = index + 1
         let player = pool[index]
-        fading.remove(sound)
+        fading.removeValue(forKey: voice)
+        fading.removeValue(forKey: sound)
         if player.isPlaying { player.stop() }
-        player.volume = sound.volume
+        player.setVolume(sound.volume, fadeDuration: 0)
         player.currentTime = 0
         if delay > 0 {
             // Timed by the audio clock, so it lands with the animation it follows.
@@ -211,26 +216,30 @@ final class SoundPlayer: SoundPlaying {
     }
 
     func stopAll(fade: TimeInterval) {
-        var faded: Set<GameSound> = []
+        var faded: [(sound: GameSound, gen: Int)] = []
         for sound in GameSound.allCases where sound.isLong {
-            for player in (players[sound] ?? []).joined() where player.isPlaying {
+            let active = (players[sound] ?? []).joined().filter(\.isPlaying)
+            guard !active.isEmpty else { continue }
+            fadeGeneration += 1
+            let gen = fadeGeneration
+            fading[sound] = gen
+            faded.append((sound, gen))
+            for player in active {
                 player.setVolume(0, fadeDuration: fade)
-                faded.insert(sound)
             }
         }
         guard !faded.isEmpty else { return }
-        fading.formUnion(faded)
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(fade))
             guard let self else { return }
-            // A cue played again meanwhile has left `fading` and keeps playing.
-            for sound in faded where self.fading.contains(sound) {
-                for player in (self.players[sound] ?? []).joined() {
+            // A cue played again meanwhile has a newer generation or no entry and keeps playing.
+            for entry in faded where self.fading[entry.sound] == entry.gen {
+                for player in (self.players[entry.sound] ?? []).joined() {
                     player.stop()
                     player.currentTime = 0
-                    player.volume = sound.volume
+                    player.setVolume(entry.sound.volume, fadeDuration: 0)
                 }
-                self.fading.remove(sound)
+                self.fading.removeValue(forKey: entry.sound)
             }
         }
     }

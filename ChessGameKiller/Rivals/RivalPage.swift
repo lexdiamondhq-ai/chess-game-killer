@@ -21,6 +21,21 @@ struct RivalPage: View {
     /// How far above the button the page fades away.
     private static let fade: CGFloat = 18
 
+    /// The scroll view's own space, to tell how far the picture has gone up.
+    private static let pageSpace = "rival-page"
+    /// How dark the band behind the close button is: nothing over the picture, full once the
+    /// words reach it.
+    @State private var topBand = 0.0
+
+    /// The band comes in over the last of the picture, so it is whole before the page's words
+    /// reach the close button. `heroTop` is the picture's top edge in the scroll view: 0 at
+    /// rest, negative once scrolled.
+    static func topBandOpacity(heroTop: CGFloat) -> Double {
+        let start = heroHeight - 190
+        let length: CGFloat = 70
+        return Double(min(1, max(0, (-heroTop - start) / length)))
+    }
+
     private var rival: Rival { level.rival }
     private var film: RivalFilm { RivalFilm.of(level) }
     private var character: RivalCharacter { level.character }
@@ -28,9 +43,12 @@ struct RivalPage: View {
     private var marks: Set<RivalMark> { RivalMarks.earned(level, ladder: ladder) }
 
     var body: some View {
-        // The close button keeps to the safe area; the picture runs up under it.
+        // The close button keeps to the safe area; the picture runs up under it. Once the page
+        // is scrolled, a dark band stands behind the button and the clock, and the words slip
+        // under it.
         ZStack(alignment: .topLeading) {
             page
+            topBandView
             closeButton
         }
         .background(Self.ink.ignoresSafeArea())
@@ -77,7 +95,24 @@ struct RivalPage: View {
             }
         }
         .scrollIndicators(.hidden)
+        .coordinateSpace(.named(Self.pageSpace))
         .ignoresSafeArea(edges: .top)
+    }
+
+    /// The page's dark, solid behind the close button and up through the clock, then fading
+    /// into the page.
+    private var topBandView: some View {
+        VStack(spacing: 0) {
+            Color.clear
+                .frame(height: 58)
+                .background(Self.ink.ignoresSafeArea(edges: .top))
+            LinearGradient(colors: [Self.ink, Self.ink.opacity(0)], startPoint: .top, endPoint: .bottom)
+                .frame(height: 26)
+        }
+        .frame(maxWidth: .infinity)
+        .opacity(topBand)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
     // MARK: The picture
@@ -111,6 +146,15 @@ struct RivalPage: View {
                                startPoint: .top, endPoint: .bottom)
             }
             .clipped()
+            .background {
+                GeometryReader { proxy in
+                    Color.clear
+                        .onChange(of: Self.topBandOpacity(heroTop: proxy.frame(in: .named(Self.pageSpace)).minY),
+                                  initial: true) { _, opacity in
+                            topBand = opacity
+                        }
+                }
+            }
             .accessibilityHidden(true)
     }
 

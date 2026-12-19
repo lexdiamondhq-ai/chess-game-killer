@@ -43,9 +43,19 @@ link by text or email; the friend opens it in the app or plays right in the brow
 - **Screenshots are reported.** The app posts `screenshot` when the player takes one (and `recording` when screen
   recording starts). The other side gets a notice; the counts are in the GameState.
 - **Names are filtered.** A name that is a slur or plainly obscene (util.js `isOffensiveName`) becomes `"Player"`.
-- **Reports.** A player may post `report_name` or `report_cheating` about the other side, during or after the game.
-  A name report replaces that name with `"Player"` at once (in rematches too). Each kind counts once per player and
-  is written to the worker's logs as a `player_report` line (Cloudflare dashboard → Workers → play → Logs).
+- **Reports.** A player may post `report_name`, `report_cheating` or `report_chat` about the other side, during or
+  after the game. A name report replaces that name with `"Player"` at once (in rematches too). Each kind counts once
+  per player. A report is written to the worker's logs as a `player_report` line and kept for 90 days in the
+  Directory (the game code, both players, the reason and the newest 20 chat lines), where the owner reads it:
+  `GET /api/admin/reports` with `Authorization: Bearer {ADMIN_KEY}` (a secret of at least 24 characters, set with
+  `wrangler secret put ADMIN_KEY`; without it the address answers 404). Answers `{ "reports": [{ "id", "at", "code",
+  "reason", "reporter": { "name", "username" }, "reported": { "name", "username", "reportsAgainst" }, "chat" }] }`.
+- **Block.** A player may post `block` (and later `unblock`) about the other side. From then on, in that game, the
+  blocked side's chat lines and bubbles are dropped without an error, a rematch on offer is withdrawn and no new one
+  can be asked for. When both seats sent a player key, the Directory keeps the block: neither player finds the other
+  in search or in their list of people, challenges between them are deleted and new ones refused, and the lobby
+  never pairs them (a quick pairing skips the other; taking them on by name answers `not_found`). The GameState
+  never shows a block, so the blocked side isn't told.
 
 ## GameState
 
@@ -77,6 +87,10 @@ Every REST reply carries `{ "game": GameState }`, and the WebSocket sends `{ "ty
 }
 ```
 
+- `chat`: the two players' messages, oldest first. Only the two players get them: a reply to a request that carries
+  a seat's token (`Authorization: Bearer {token}`, on `GET /api/games/{code}` too) and a seat's WebSocket hold the
+  chat; a read by the code alone, a spectator's WebSocket and the invite page get `"chat": []`, and a spectator
+  gets no `chat` notice. A token that isn't for this game reads as none (never 401 on the plain read).
 - `look`: the board look the creator plays with in the app (`BoardTheme.ID`, such as `"gilded"` or `"classic"`), so the
   browser shows the same board. Sent on create; anything but 2–20 lowercase letters is dropped. `null` for games from
   older apps: the browser then shows the app's default look. The browser's looks are exported from the app by
@@ -98,11 +112,26 @@ Every REST reply carries `{ "game": GameState }`, and the WebSocket sends `{ "ty
 - `rematch`: `null`, or `{ "by": "white", "code": null }` once one side asks. When the other side asks too, the server
   makes the new game and sets `code`: same players and clock, colors swapped, both already seated, and **each
   player's token from this game works for their seat in the new one**. Clients just switch to the new code.
-- `result`: `null` until over, then `{ "winner": "white" | "black" | null, "reason": REASON }`.
+  The new game says `rematchOf`: the code of the game it follows (`null` in any other game), so a player who had
+  closed the old game can still find their seat: join the new code with the old game's token. The side that asked
+  first gets a `rematch` phone alert carrying the new code.
+- `result`: `null` until over, then `{ "winner": "white" | "black" | null, "reason": REASON }`. An `aborted` game
+  called off because a first move never came (below) also has `"detail": "no_first_move"`; no other result has `detail`.
+- `firstMoveBy`: in a game paired in the online lobby, when the side to move must have made its first move (ms):
+  60 seconds each for White's first move (from the pairing) and Black's (from White's move) in a live game, 24 hours
+  each in a daily one. Past it the game ends `aborted` with `detail: "no_first_move"`, unrated. `null` once both sides
+  have moved, and always in friends' games and rematches, which have no such wait.
 
 Reasons: `checkmate`, `resign`, `timeout`, `left` (only in games from before the leave rule was removed), `stalemate`, `repetition` (threefold),
 `fifty_moves`, `insufficient`, `agreement`, `timeout_insufficient` (draw), `aborted` (stopped before both sides moved),
 `cancelled` (the creator withdrew before anyone joined), `expired` (nobody joined within 7 days, or no move for 30 days).
+
+## Versions
+
+The iPhone and Android apps send `X-App-Platform` (`ios` or `android`) and `X-App-Version` (such as `1.0.1`) on
+every request. When `MIN_VERSION` (or `MIN_VERSION_IOS` / `MIN_VERSION_ANDROID`) is set and the app is older, every
+`/api/` address answers 426 `update_required` with a `message` the app shows ("Please update Beauty of Chess...").
+The browser board sends neither header and is never turned away.
 
 ## REST
 
@@ -133,7 +162,7 @@ instead of the Authorization header, so a browser can report `away` with `naviga
   - `away`, `back` (presence, see Fair play),
   - `screenshot`, `recording` (reported to the other side; counted only while the game is `active`),
   - `claim_win` (retired: always `cannot_claim` 409, kept so older apps get a clear answer),
-  - `report_name`, `report_cheating` (see Fair play; `bad_request` before anyone joined).
+  - `report_name`, `report_cheating`, `report_chat`, `block`, `unblock` (see Fair play; `bad_request` before anyone joined).
   - `react_nice`, `react_whoa`, `react_hmm`, `react_gg`: a quick bubble for the other side, during the game or after
     it (`bad_request` before anyone joined). The latest is the seat's `reaction` (`{ "kind": "nice", "at": ms }`, or
     `null`); one sent sooner than 1.5 s after the last is dropped quietly.
@@ -169,7 +198,8 @@ and either side may `abort` it at any time (no result).
   one live seek and one daily seek. The game has `days` and no clock, and is **rated**. GameState gains `days` (`null`
   otherwise) and `deadline`: while the game is under way, when the side to move runs out of days (ms; each move starts
   the days again). Running out loses on time (a draw without mating material, as with a clock); before both sides
-  have moved it aborts instead. A daily game can't be aborted once both sides have moved.
+  have moved it aborts instead (`detail: "no_first_move"`; in a lobby game each first move has 24 hours at most, and
+  `deadline` says so). A daily game can't be aborted once both sides have moved.
 - GameState gains `online` (true for games paired here), `rated` (true for those with a clock or days) and `ratings`: `null`, or for each side
   `{ "rating", "provisional", "after", "change" }` (`after` and `change` are `null` until the game is over and counted).
 
@@ -193,7 +223,7 @@ and either side may `abort` it at any time (no result).
 ## WebSocket
 
 `GET /api/games/{code}/live?token={token}` upgrades to a WebSocket. Without a token it is a spectator
-(it gets the same messages but never counts for presence). A token that isn't for this game is refused (401).
+(it gets the same messages, without the chat, and never counts for presence). A token that isn't for this game is refused (401).
 
 Server → client:
 - `{ "type": "state", "game": GameState }`: on connect and after every change.
@@ -241,14 +271,17 @@ Every call is `POST /api/friends/{part}` with a JSON body that always has `"play
 | `phone` | `{ "player", "phone": token\|null, "sandbox"?, "platform"? }` | `200 { "phone": true\|false }`: keeps the phone's push token for alerts, or with `null` forgets it. An iPhone sends Apple's token (`sandbox` true for a build from Xcode); an Android phone sends its Firebase token with `"platform": "android"`. No username needed |
 
 `Person` is `{ "username", "name", "online" }`. All of these count against the moves-and-actions rate limit.
+| `forget` | `{ "player" }` | `200 { "deleted": true }`: **delete my account**. Removes the username and name, the list of people, challenges to and from the player, the phone's push token, blocks either way, the online rating, any place in the lobby and the Today's Move marks. Reports are kept (up to 90 days) but no longer tied to the player. Games already played keep the name typed for them until they expire (30 days after they end). No username needed |
 
 ## Phone alerts
 
-A player's phone gets four alerts (`src/push.js` has the words), each carrying `{ "kind", "code" }` beside `aps`
+A player's phone gets five alerts (`src/push.js` has the words), each carrying `{ "kind", "code" }` beside `aps`
 so a tap opens that game:
 
 - `challenge`: a friend sent you a game by your @username.
 - `accepted`: your friend sat down in the game you made.
+- `rematch`: both asked for a rematch; sent to the side that asked first, if they aren't looking at the old game.
+  Its `code` is the new game's (see `rematchOf`).
 - `move`: it's your move. Only when you aren't looking at the game (no open WebSocket, or away).
 - `last_call`: a daily game's move is due in 6 hours, once per move.
 
@@ -270,9 +303,9 @@ JSON text); each carries `{ "kind", "code" }` as data so a tap opens that game.
 ## Limits
 
 - Per address: 20 new games a minute (asking for a rematch counts as one), 30 joins a minute, 240 moves and
-  actions a minute. Over a limit: `rate_limited` 429 with `Retry-After`. Reading a game (`GET /api/games/{code}`)
-  has no limit, because clients poll it every 3 s when their WebSocket can't connect; any future limit must stay
-  well above 20 a minute per page.
+  actions a minute. Over a limit: `rate_limited` 429 with `Retry-After`. Reads (`GET /api/games/{code}`, `GET /api/lobby`,
+  `POST /api/lobby/me`) share 600 a minute per address: clients poll a game every 3 s when their WebSocket can't
+  connect and the lobby every 2 s while waiting, so the limit stays far above a household of phones.
 - At most 8 WebSockets per game, and 3 per seat: a seat's 4th socket closes that seat's oldest with close code
   4001 (don't reconnect on 4001: the game is open somewhere newer). When 8 are open, a player's socket takes the
   oldest spectator's place (closed with 4002) and a new spectator is refused (429).

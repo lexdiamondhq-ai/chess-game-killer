@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { messageFor } from "../src/guard.js";
 import Anthropic from "@anthropic-ai/sdk";
 import { templateAnswer, wordAnswer } from "../src/answer.js";
 import { ClaudeFailure, parseClaims } from "../src/claims.js";
@@ -564,7 +565,8 @@ test("12 a minute per address: past that, rate_limited before anything else is r
   const limited = setup({}, {}, { limit: false });
   const result = await send(limited.handler, limited.env, talkRequest(BODY, { headers: { "content-type": "text/plain" } }));
   assert.equal(result.status, 429);
-  assert.deepEqual(result.json, { error: "rate_limited" });
+  // The code, and a line the apps can show.
+  assert.deepEqual(result.json, { error: "rate_limited", message: messageFor("rate_limited") });
   assert.equal(result.headers.get("retry-after"), "60");
   assert.equal(limited.calls.parseClaims.length, 0);
   // A limiter hiccup doesn't stop the talk.
@@ -580,7 +582,8 @@ test("when the day's talks are used up, daily_limit, and Claude isn't asked", as
   assert.equal((await send(handler, env)).status, 200);
   const third = await send(handler, env);
   assert.equal(third.status, 429);
-  assert.deepEqual(third.json, { error: "daily_limit" });
+  // The code, and a line the apps can show.
+  assert.deepEqual(third.json, { error: "daily_limit", message: messageFor("daily_limit") });
   assert.equal(calls.parseClaims.length, 2);
 });
 

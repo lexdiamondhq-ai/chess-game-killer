@@ -61,6 +61,9 @@ final class DailyActivityKeeper {
 
     /// One started by an earlier run of the app is still up: keep following it.
     private func adoptLeftover() {
+        if let activity, activity.activityState != .active {
+            self.activity = nil
+        }
         if activity == nil {
             activity = Activity<DailyActivityAttributes>.activities.first { $0.activityState == .active }
         }

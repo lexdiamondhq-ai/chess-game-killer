@@ -18,10 +18,29 @@ struct FriendPerson: Codable, Hashable, Identifiable, Sendable {
     var initial: String { String((name.first { $0.isLetter } ?? username.first ?? "?")).uppercased() }
 }
 
+extension FriendPerson {
+    /// Reads a person kept by any build: only the username has to be there.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        username = try c.decode(String.self, forKey: .username)
+        name = c.lenient(String.self, forKey: .name) ?? username
+        online = c.lenient(Bool.self, forKey: .online) ?? false
+    }
+}
+
 /// The player's own username and the name friends see.
 struct FriendYou: Codable, Equatable, Sendable {
     var username: String
     var name: String
+}
+
+extension FriendYou {
+    /// Reads what any build kept: only the username has to be there.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        username = try c.decode(String.self, forKey: .username)
+        name = c.lenient(String.self, forKey: .name) ?? username
+    }
 }
 
 /// A challenge another player sent by username, waiting to be opened.
@@ -49,6 +68,8 @@ protocol FriendDirectoryAPI: AnyObject {
     func invite(player: String, to username: String, code: String) async throws -> FriendPerson
     func inbox(player: String) async throws -> [FriendInviteNote]
     func dismiss(player: String, id: String) async throws
+    /// Delete my account: the server forgets everything it keeps under this player key.
+    func forget(player: String) async throws
 }
 
 /// The friends server over HTTPS, on the same game server as everything else.
@@ -106,12 +127,17 @@ final class LiveFriendDirectoryAPI: FriendDirectoryAPI {
         let _: Ignored = try await post("dismiss", ["player": player, "id": id])
     }
 
+    func forget(player: String) async throws {
+        let _: Ignored = try await post("forget", ["player": player])
+    }
+
     private func post<Reply: Decodable>(_ part: String, _ body: [String: String]) async throws -> Reply {
         var request = URLRequest(url: base.appending(path: "api/friends/\(part)"))
         request.httpMethod = "POST"
         request.timeoutInterval = 15
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        AppIdentity.stamp(&request)
         request.httpBody = try JSONEncoder().encode(body)
         let result: (Data, URLResponse)
         do {
@@ -177,12 +203,12 @@ final class FriendDirectory {
             you = try? JSONDecoder().decode(FriendYou.self, from: data)
         }
         if let data = defaults.data(forKey: Self.peopleKey),
-           let saved = try? JSONDecoder().decode([FriendPerson].self, from: data) {
+           let saved = try? JSONDecoder().decode([Lossy<FriendPerson>].self, from: data).compactMap(\.value) {
             // Nobody counts as online until the server says so.
             people = saved.map { var person = $0; person.online = false; return person }
         }
         if let data = defaults.data(forKey: Self.addedKey),
-           let saved = try? JSONDecoder().decode([FriendPerson].self, from: data) {
+           let saved = try? JSONDecoder().decode([Lossy<FriendPerson>].self, from: data).compactMap(\.value) {
             added = saved
         }
     }
@@ -310,6 +336,41 @@ final class FriendDirectory {
         guard let api else { return }
         let player = player
         Task { try? await api.dismiss(player: player, id: note.id) }
+    }
+
+    /// Delete my account (Settings). The server deletes the username and name, the people played,
+    /// challenges, the phone's alert address, blocks and the online rating; then this phone forgets
+    /// its side: the username, the people, and the private player key itself, so nothing left on
+    /// the server can be tied to this phone again. Answers why not, or nil once it is done.
+    /// Nothing is cleared here unless the server said yes.
+    func deleteAccount() async -> String? {
+        guard let api else { return ChallengeError.unreachable.message }
+        do {
+            try await api.forget(player: player)
+        } catch let error as ChallengeError {
+            if case .server(_, _, let message?, _) = error { return message }
+            return error.message
+        } catch {
+            return ChallengeError.unreachable.message
+        }
+        searchTask?.cancel()
+        you = nil
+        people = []
+        added = []
+        results = []
+        inbox = []
+        isSearching = false
+        searchFailed = false
+        for key in [Self.youKey, Self.peopleKey, Self.addedKey, OnlinePlayerKey.key, PhoneAlerts.sentKey, BlockedGames.key] {
+            defaults.removeObject(forKey: key)
+        }
+        // The phone's alert address stays off the server until the player next plays people.
+        defaults.set(true, forKey: PhoneAlerts.pausedKey)
+        // A daily seek left waiting went with the account.
+        PendingDailySeek.save(nil, defaults)
+        // The key goes from the player's iCloud too, and their other phones forget it.
+        if defaults === UserDefaults.standard { CloudProgress.shared.accountDeleted() }
+        return nil
     }
 
     /// A username suggested from the player's name: "Alex Medina" → "alexmedina".

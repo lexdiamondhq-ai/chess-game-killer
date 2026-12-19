@@ -220,7 +220,10 @@ test("a spent allowance turns scans away before Claude is asked", async () => {
   };
   const response = await worker.fetch(post(), spent);
   assert.equal(response.status, 429);
-  assert.deepEqual(await response.json(), { error: "daily_limit" });
+  const refused = await response.json();
+  assert.equal(refused.error, "daily_limit");
+  // A line the apps can show.
+  assert.match(refused.message, /tomorrow/);
   assert.equal(asked, false);
 });
 

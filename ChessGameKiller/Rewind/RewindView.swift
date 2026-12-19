@@ -42,6 +42,8 @@ struct RewindView: View {
     @State private var confirmingRematch = false
     /// Ghost lines and second chances are the full Rewind: free once a day, any game with Premium.
     @State private var offer: PremiumFeature?
+    /// The AI notice before the first review that has to be written (one kept with the game sends nothing).
+    @State private var aiNotice: AINotice?
     /// The coach's deep review, while it is open.
     @State private var deep: DeepReviewPlayer?
     /// Where the review last put the board. Anywhere else, the player has taken the board back.
@@ -147,7 +149,7 @@ struct RewindView: View {
         }
         .onAppear {
             // Opened on the better line: only when today's full Rewind allows it, without asking.
-            if opensLine, explorer == nil, Premium.shared.use(.fullRewind, key: game.id.uuidString) {
+            if opensLine, explorer == nil, focused != nil, Premium.shared.use(.fullRewind, key: game.id.uuidString) {
                 startGhost(autoplays: false)
             }
             keptCoach = reviewStore.review(for: game.id)?.speaker
@@ -175,6 +177,7 @@ struct RewindView: View {
             }
         }
         .premiumOffer($offer)
+        .aiNotice($aiNotice) { _ in openDeepReview() }
     }
 
     /// Takes today's free full Rewind for this game (this game again today is free).
@@ -404,7 +407,9 @@ struct RewindView: View {
         if let part = deep?.part, part.boardPly(in: game) == ply, let shown = reviewPosition(part) {
             return shown
         }
-        var shown = ShownPosition(fen: game.positions[min(ply, game.positions.count - 1)])
+        let fallbackFEN = game.positions.first ?? Board().position.fen
+        let index = game.positions.isEmpty ? nil : max(0, min(ply, game.positions.count - 1))
+        var shown = ShownPosition(fen: index.map { game.positions[$0] } ?? fallbackFEN)
         if let focused, let squares = Notation.squares(of: focused.uci) {
             let color = RewindPalette.hex(for: focused, rewritten: game.rewritten.contains(focused.ply))
             if focused.ply == ply + 1 {
@@ -636,6 +641,11 @@ struct RewindView: View {
             offer = .deepReview
             return
         }
+        // A new review sends the game to be written: the first one asks before it goes (AINotice).
+        if !reviewStore.has(game.id), !AINotice.review.isAgreed() {
+            aiNotice = .review
+            return
+        }
         let player = DeepReviewPlayer(game: game, transport: reviews, store: reviewStore, speaker: reviewVoice) {
             _ = Premium.shared.use(.deepReview, key: key)
         }
@@ -665,7 +675,8 @@ struct RewindView: View {
     // MARK: Actions
 
     private func jump(to moment: SavedMoment) {
-        withAnimation(Motion.scene) { ply = max(0, moment.ply - 1) }
+        let clamped = max(0, min(game.moves.count, moment.ply - 1))
+        withAnimation(Motion.scene) { ply = clamped }
     }
 
     // MARK: One move at a time

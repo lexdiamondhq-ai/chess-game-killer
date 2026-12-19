@@ -13,6 +13,9 @@
 // This file checks each request, keeps the limits and runs the streams. It also
 // exports TalkBudget, the Durable Object that counts the day's talks and reviews.
 //
+// guard.js decides who may ask and how much: the app's version, the app check
+// (App Attest, Play Integrity), Premium's proof and the caps per phone and address.
+//
 // Only functions, classes and handler objects are exported: once the worker
 // has a Durable Object, the Workers runtime refuses a plain string or number
 // exported from this file.
@@ -21,6 +24,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { coachOf, templateAnswer, wordAnswer } from "./answer.js";
 import { describePosition } from "./board.js";
 import { claudeTimeoutMs, cleanText, failureCode, parseClaims } from "./claims.js";
+import { Device, admit, appCheckRoutes, refusal, versionGate } from "./guard.js";
 import { checkReview, writeReview } from "./review.js";
 import { Chess } from "./vendor/chess.js";
 import { verifyTalk } from "./verify.js";
@@ -77,6 +81,9 @@ export function createHandler(steps = {}) {
         if (request.method === "GET" || request.method === "HEAD") return json({ ok: true });
         return json({ error: "method_not_allowed" }, 405, { allow: "GET, HEAD" });
       }
+      // POST /app/challenge and /app/attest: a phone proves it runs the real app.
+      const appCheck = await appCheckRoutes(request, env, url, deps);
+      if (appCheck) return appCheck;
       if (url.pathname !== "/talk" && url.pathname !== "/review") return json({ error: "not_found" }, 404);
       if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405, { allow: "POST" });
       const isReview = url.pathname === "/review";
@@ -93,10 +100,15 @@ export function createHandler(steps = {}) {
 
 export default createHandler();
 
+// One checked phone, or one address, and what it has used (guard.js).
+export { Device };
+
 /** POST /talk: everything that can be refused is refused before the stream starts. */
 async function talk(request, env, ctx, deps) {
+  const outdated = await versionGate(request, env);
+  if (outdated) return outdated;
   if (await overLimit(env.TALK_LIMITER, request)) {
-    return json({ error: "rate_limited" }, 429, { "retry-after": "60" });
+    return refusal("rate_limited", 429, {}, { "retry-after": "60" });
   }
   const type = (request.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
   if (type !== "application/json") return json({ error: "unsupported_type" }, 415);
@@ -113,15 +125,20 @@ async function talk(request, env, ctx, deps) {
   if (!anthropicKey(env)) return json({ error: "not_configured" }, 503);
   // The whole app shares a daily allowance, so the bill has a ceiling even if
   // someone scripts requests against this public address from many addresses.
+  // First the caller's own allowance (its phone's and its address's), so one
+  // stranger can't use up everyone's; then the day everyone shares.
+  const entry = await admit(request, env, { kind: "talk", path: "/talk", body: ENCODER.encode(body) }, deps);
+  if (entry.refuse) return entry.refuse;
   if (!(await takeFromBudget(env, "talk", 1, dailyLimit(env.DAILY_TALKS, DEFAULT_DAILY_TALKS)))) {
-    return json({ error: "daily_limit" }, 429);
+    await entry.refund();
+    return refusal("daily_limit", 429);
   }
 
   const { readable, writable } = new TransformStream();
   const work = runTalk(checked.talk, env, deps, writable.getWriter());
   // The steps go on after the response has started, and finish even if the player hangs up.
   if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(work);
-  return new Response(readable, { status: 200, headers: STREAM_HEADERS });
+  return new Response(readable, { status: 200, headers: { ...STREAM_HEADERS, "x-app-check": entry.status } });
 }
 
 // ---------------------------------------------------------------------------
@@ -237,8 +254,10 @@ async function runTalk(talk, env, deps, writer) {
 
 /** POST /review: everything that can be refused is refused before the stream starts. */
 async function review(request, env, ctx, deps) {
+  const outdated = await versionGate(request, env);
+  if (outdated) return outdated;
   if (await overLimit(env.REVIEW_LIMITER, request)) {
-    return json({ error: "rate_limited" }, 429, { "retry-after": "60" });
+    return refusal("rate_limited", 429, {}, { "retry-after": "60" });
   }
   const type = (request.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
   if (type !== "application/json") return json({ error: "unsupported_type" }, 415);
@@ -254,14 +273,17 @@ async function review(request, env, ctx, deps) {
   if (!checked.ok) return badRequest(checked.detail);
   if (!anthropicKey(env)) return json({ error: "not_configured" }, 503);
   // Reviews have their own daily allowance: each costs about ten talks.
+  const entry = await admit(request, env, { kind: "review", path: "/review", body: ENCODER.encode(body) }, deps);
+  if (entry.refuse) return entry.refuse;
   if (!(await takeFromBudget(env, "review", 1, dailyLimit(env.DAILY_REVIEWS, DEFAULT_DAILY_REVIEWS)))) {
-    return json({ error: "daily_limit" }, 429);
+    await entry.refund();
+    return refusal("daily_limit", 429);
   }
 
   const { readable, writable } = new TransformStream();
   const work = runReview(checked.review, env, deps, writable.getWriter());
   if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(work);
-  return new Response(readable, { status: 200, headers: STREAM_HEADERS });
+  return new Response(readable, { status: 200, headers: { ...STREAM_HEADERS, "x-app-check": entry.status } });
 }
 
 /**

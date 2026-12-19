@@ -1,5 +1,6 @@
 package com.chessgamekiller.app.learn
 
+import com.chessgamekiller.app.readOrSetAside
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
@@ -49,8 +50,8 @@ object Think {
         if (prefs != null) return
         val p = context.getSharedPreferences("think", Context.MODE_PRIVATE)
         prefs = p
-        runCatching {
-            val o = JSONObject(p.getString("state", "{}") ?: "{}")
+        p.readOrSetAside("state", "{}") { text ->
+            val o = JSONObject(text)
             positions = o.optInt("positions")
             points = o.optInt("points")
             found = o.optInt("found")

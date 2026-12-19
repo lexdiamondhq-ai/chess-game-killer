@@ -25,18 +25,72 @@ final class SoundBoss {
     private let rival: RivalBed
     /// Whether the microphone has the sound now (Leo is listening).
     private let listening: () -> Bool
+    private let applyAudio: @MainActor (SoundAudioMode, Bool) -> Void
     private(set) var stage = SoundStage()
     private(set) var score = SoundScore.quiet
+    private(set) var audioClaims: [SoundAudioOwner: SoundAudioMode] = [:]
     /// The longest a coach's hello is waited for (`hello`).
     var longestHello: TimeInterval = 15
     /// Counts hellos, so an old one's safety net never lifts a newer one's cover.
     private var hellos = 0
 
     init(home: HomeBed, rival: RivalBed,
-         listening: @escaping () -> Bool = { AVAudioSession.sharedInstance().category == .playAndRecord }) {
+         listening: @escaping () -> Bool = { AVAudioSession.sharedInstance().category == .playAndRecord },
+         applyAudio: (@MainActor (SoundAudioMode, Bool) -> Void)? = nil) {
         self.home = home
         self.rival = rival
         self.listening = listening
+        self.applyAudio = applyAudio ?? { mode, deactivate in
+            SoundBoss.applyAudioSession(mode: mode, deactivateIfAmbient: deactivate)
+        }
+    }
+
+    // MARK: Audio session coordination
+
+    /// Highest-priority audio mode currently claimed, defaulting to `.ambient`.
+    var activeAudioMode: SoundAudioMode {
+        audioClaims.values.max { ($0.priority, $0.specificity) < ($1.priority, $1.specificity) } ?? .ambient
+    }
+
+    /// Registers or updates an audio session claim for `owner` and reconciles the active mode.
+    func claimAudio(_ owner: SoundAudioOwner, mode: SoundAudioMode) {
+        audioClaims[owner] = mode
+        reconcileAudioSession()
+    }
+
+    /// Releases `owner`'s audio claim and reconciles the session back to the highest remaining claim.
+    func releaseAudio(_ owner: SoundAudioOwner, notifyOthers: Bool = false) {
+        audioClaims.removeValue(forKey: owner)
+        reconcileAudioSession(deactivateIfAmbient: notifyOthers)
+    }
+
+    /// Applies `activeAudioMode` unless the microphone is actively recording (`.playAndRecord`).
+    func reconcileAudioSession(deactivateIfAmbient: Bool = false) {
+        guard !listening() else { return }
+        applyAudio(activeAudioMode, deactivateIfAmbient)
+    }
+
+    private static func applyAudioSession(mode: SoundAudioMode, deactivateIfAmbient: Bool) {
+        let session = AVAudioSession.sharedInstance()
+        switch mode {
+        case .ambient:
+            if deactivateIfAmbient {
+                try? session.setActive(false, options: .notifyOthersOnDeactivation)
+            }
+            try? session.setCategory(.ambient, mode: .default, options: [.mixWithOthers])
+        case .playback:
+            try? session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+            try? session.setActive(true)
+        case .spoken(let speaksOnSilent):
+            let wanted = CoachVoice.lessonAudio(speaksOnSilent: speaksOnSilent)
+            do {
+                try session.setCategory(wanted.category, mode: .spokenAudio, options: wanted.options)
+            } catch {
+                // Should the system refuse that pairing, mixing with other audio is the next best.
+                try? session.setCategory(wanted.category, mode: .default, options: [.mixWithOthers])
+            }
+            try? session.setActive(true)
+        }
     }
 
     // MARK: What the screens report
@@ -126,6 +180,38 @@ final class SoundBoss {
         case .rival(let fight):
             home.play(false)
             rival.play(fight)
+        }
+    }
+}
+
+/// One subsystem claiming an `AVAudioSession` mode from `SoundBoss`.
+enum SoundAudioOwner: Hashable {
+    case introFilm
+    case learnFilm
+    case rivalFilm
+    case rivalWelcome
+    case coachPreview
+    case lessonVoice
+}
+
+/// Session behavior requested by an active `SoundAudioOwner`.
+enum SoundAudioMode: Equatable {
+    case ambient
+    case playback
+    case spoken(speaksOnSilent: Bool)
+
+    var priority: Int {
+        switch self {
+        case .ambient: return 0
+        case .playback: return 1
+        case .spoken: return 2
+        }
+    }
+
+    var specificity: Int {
+        switch self {
+        case .spoken(let speaksOnSilent): return speaksOnSilent ? 1 : 0
+        default: return 0
         }
     }
 }
