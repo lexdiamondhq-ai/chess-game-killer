@@ -567,10 +567,11 @@ struct HomeAuroraView: View {
                     .padding(.top, 14)
                     .staggeredEntrance(shown: sectionsEntered, index: 0, reduceMotion: reduceMotion)
             }
-            // The Face a rival coins are gone: the rival you're on stands big in the Next game
-            // card instead (Alex, 2026-11-08). No All rivals link in the corner (Alex,
+            // The heading reads "Rivals", once "Next game" (Alex, 2026-12-18). The Face a rival
+            // coins are gone: the rival you're on stands big in the Rivals card instead (Alex,
+            // 2026-11-08). No All rivals link in the corner (Alex,
             // 2026-11-10): the card swipes through them, and Rivals is in Rooms.
-            HomeAuroraSection(title: "Next game", palette: palette)
+            HomeAuroraSection(title: "Rivals", palette: palette)
                 .staggeredEntrance(shown: sectionsEntered, index: 1, reduceMotion: reduceMotion)
             gameRow
                 .onGeometryChange(for: CGFloat.self) { proxy in
@@ -1369,6 +1370,7 @@ struct HomeAuroraDNA: View {
         .padding(.vertical, 5)
         .accessibilityElement(children: .combine)
         .accessibilityHint("Opens your Chess DNA")
+        .accessibilityIdentifier("home.chessDNA")
     }
 
     private var header: some View {

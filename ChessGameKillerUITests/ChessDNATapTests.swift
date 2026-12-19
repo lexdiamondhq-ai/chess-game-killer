@@ -3,7 +3,7 @@ import XCTest
 /// The Chess DNA page for a Premium player with eleven finished games (`-showcaseDNA YES`):
 /// the card, the two lists, the games under them and the rows at the foot of the page.
 final class ChessDNATapTests: TapTestCase {
-    /// Learn opened on Chess DNA, as the Home's Chess DNA card opens it. `mistakes` saves the
+    /// Chess DNA opened on its own, as the Home's Chess DNA card opens it. `mistakes` saves the
     /// slips from those games as positions to fix (`-showcaseMistakes YES`). `full` is the same
     /// player with a strength found in their moves and a second thing to work on
     /// (`-showcaseFull YES`).
@@ -39,11 +39,55 @@ final class ChessDNATapTests: TapTestCase {
         expectPage("Chess DNA", after: "Skipping Chess DNA's film")
     }
 
-    /// Back from Chess DNA is Learn, and the vine opens from there as well.
-    func testBackFromChessDNAIsLearn() {
+    /// Back on Chess DNA: the page's own Back, or on the old app the system's "< Learn" in the
+    /// bar's leading corner. Never just the bar's first button: that can be Done, which closes
+    /// everything and would pass for the old app too.
+    private func tapBackOnChessDNA() {
+        let bar = app.navigationBars
+        if let back = waitTouchable(buttons("Back"), patience: 5) {
+            back.tap()
+        } else if bar.buttons["BackButton"].exists {
+            bar.buttons["BackButton"].tap()
+        } else if bar.buttons["Learn"].exists {
+            bar.buttons["Learn"].tap()
+        } else {
+            fail("Chess DNA has no Back button")
+        }
+    }
+
+    /// Back on a Chess DNA opened from the Home goes home, not to Learn (Alex, 2026-12-19:
+    /// "When I go to your chest DNA and then I click back, it goes to the learn page").
+    private func expectHomeAfterBack() {
+        // The Home: its Learn tab, or, when the Home was scrolled down to the card and its bar
+        // slid away, the Chess DNA card itself. Either one is covered while Learn is up.
+        let deadline = Date().addingTimeInterval(Self.patience)
+        var home = false
+        repeat {
+            home = touchable(buttons("Learn")) != nil || touchable(buttons("home.chessDNA")) != nil
+            if !home { Thread.sleep(forTimeInterval: 0.4) }
+        } while !home && Date() < deadline
+        if !home { fail("Back from Chess DNA did not go back to the Home") }
+        // Settled: neither Chess DNA nor Learn is left over the Home once the page has moved.
+        Thread.sleep(forTimeInterval: 1.5)
+        if bar("Learn").exists { fail("Back from Chess DNA opened Learn instead of the Home") }
+        if bar("Chess DNA").exists { fail("Back from Chess DNA stayed on Chess DNA") }
+    }
+
+    /// The Home's own Chess DNA card opens Chess DNA, and Back comes home.
+    func testBackFromHomesChessDNACardGoesHome() {
+        launch(Self.premium + ["-showcaseDNA", "YES"])
+        expectTouchable(buttons("Learn"), "The app did not open on Home")
+        tap(buttons("home.chessDNA"), "The Chess DNA card on Home")
+        expectPage("Chess DNA", after: "Tapping the Chess DNA card on Home")
+        tapBackOnChessDNA()
+        expectHomeAfterBack()
+    }
+
+    /// Chess DNA opened straight from outside Learn (as a link to it opens it) also comes home on Back.
+    func testBackFromChessDNAGoesHome() {
         openChessDNA()
-        goBack(to: "Learn")
-        openVine()
+        tapBackOnChessDNA()
+        expectHomeAfterBack()
     }
 
     /// The card on top opens the whole profile.
