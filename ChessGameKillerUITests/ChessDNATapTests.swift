@@ -58,7 +58,15 @@ final class ChessDNATapTests: TapTestCase {
     /// Back on a Chess DNA opened from the Home goes home, not to Learn (Alex, 2026-12-19:
     /// "When I go to your chest DNA and then I click back, it goes to the learn page").
     private func expectHomeAfterBack() {
-        expectTouchable(buttons("Learn"), "Back from Chess DNA did not go back to the Home")
+        // The Home: its Learn tab, or, when the Home was scrolled down to the card and its bar
+        // slid away, the Chess DNA card itself. Either one is covered while Learn is up.
+        let deadline = Date().addingTimeInterval(Self.patience)
+        var home = false
+        repeat {
+            home = touchable(buttons("Learn")) != nil || touchable(buttons("home.chessDNA")) != nil
+            if !home { Thread.sleep(forTimeInterval: 0.4) }
+        } while !home && Date() < deadline
+        if !home { fail("Back from Chess DNA did not go back to the Home") }
         // Settled: neither Chess DNA nor Learn is left over the Home once the page has moved.
         Thread.sleep(forTimeInterval: 1.5)
         if bar("Learn").exists { fail("Back from Chess DNA opened Learn instead of the Home") }
