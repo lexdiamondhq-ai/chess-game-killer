@@ -39,13 +39,17 @@ final class ChessDNATapTests: TapTestCase {
         expectPage("Chess DNA", after: "Skipping Chess DNA's film")
     }
 
-    /// Back on Chess DNA, whatever button the page shows for it: the page's own Back, or the
-    /// bar's first button (on the old app, the system's "< Learn").
+    /// Back on Chess DNA: the page's own Back, or on the old app the system's "< Learn" in the
+    /// bar's leading corner. Never just the bar's first button: that can be Done, which closes
+    /// everything and would pass for the old app too.
     private func tapBackOnChessDNA() {
+        let bar = app.navigationBars
         if let back = waitTouchable(buttons("Back"), patience: 5) {
             back.tap()
-        } else if app.navigationBars.buttons.firstMatch.exists {
-            app.navigationBars.buttons.firstMatch.tap()
+        } else if bar.buttons["BackButton"].exists {
+            bar.buttons["BackButton"].tap()
+        } else if bar.buttons["Learn"].exists {
+            bar.buttons["Learn"].tap()
         } else {
             fail("Chess DNA has no Back button")
         }
@@ -55,7 +59,10 @@ final class ChessDNATapTests: TapTestCase {
     /// "When I go to your chest DNA and then I click back, it goes to the learn page").
     private func expectHomeAfterBack() {
         expectTouchable(buttons("Learn"), "Back from Chess DNA did not go back to the Home")
+        // Settled: neither Chess DNA nor Learn is left over the Home once the page has moved.
+        Thread.sleep(forTimeInterval: 1.5)
         if bar("Learn").exists { fail("Back from Chess DNA opened Learn instead of the Home") }
+        if bar("Chess DNA").exists { fail("Back from Chess DNA stayed on Chess DNA") }
     }
 
     /// The Home's own Chess DNA card opens Chess DNA, and Back comes home.
