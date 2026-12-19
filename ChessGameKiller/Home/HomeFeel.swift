@@ -84,10 +84,23 @@ struct HomeOrbitClock: Equatable {
 /// The dark fade the page sinks into behind the bottom bar. It begins above the bar and runs
 /// on to the very bottom of the screen, so nothing shows sharp in the strip under the bar.
 enum HomeBottomFade {
-    /// How far above the bottom safe edge the fade begins.
-    static let height: CGFloat = 150
-    /// The share of `height` over which it comes up to nearly solid, just above the bar.
-    static let nearlySolidAt: CGFloat = 0.45
+    /// How far the bar reaches up from the bottom safe edge: its 64 point tabs on an 8 point margin.
+    static let barReach: CGFloat = 72
+    /// The space left between the last card and the top of the bar, about the gap between the
+    /// cards above it (Alex, 2026-12-19, picked A: "Close the gap of the card and bottom icon list").
+    static let lastCardGap: CGFloat = 14
+    /// Room under the page's last card, so it comes to rest just above the bar. It was 120 points
+    /// while the bar slid away on scroll; the bar stays put now (#362), so that room only showed
+    /// as an empty band.
+    static let pageEnd: CGFloat = barReach + lastCardGap
+    /// How far above the bottom safe edge the fade begins: just inside the last card's own lower
+    /// padding, so the Weapon and Leak boxes stay clear of it once the page is scrolled to its end.
+    static let height: CGFloat = pageEnd + 10
+    /// The share of `height` over which it comes up to nearly solid, at the top of the bar.
+    static let nearlySolidAt: CGFloat = (height - barReach) / height
+    /// The room kept clear for the Next game card when a game is under way. It stays where it was
+    /// (the old 150 point fade) so the top of Home doesn't shift with this change.
+    static let boardRoom: CGFloat = 150
     static let nearlySolid: Double = 0.94
     /// How far the Next game card's lower edge may dip into the top of the fade: its padding
     /// and a faint first touch, with the Resume pill still plain to see.
@@ -111,7 +124,7 @@ enum HomeBottomFade {
     /// safe area, `gap` the space between the board and the page's top edge.
     static func boardHeight(usual: CGFloat, screen: CGFloat, cardBottom: CGFloat, gap: CGFloat) -> CGFloat {
         guard cardBottom > 0 else { return usual }
-        let room: CGFloat = screen - height + dip - gap - cardBottom
+        let room: CGFloat = screen - boardRoom + dip - gap - cardBottom
         return min(usual, max(smallestBoard, room))
     }
 }
