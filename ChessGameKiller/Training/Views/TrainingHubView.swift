@@ -32,48 +32,39 @@ struct TrainingHubView: View {
     /// Chess DNA's film over the page: once, the first time Chess DNA opens, and again from its page.
     @State private var dnaFilmPlaying = false
 
-    /// Opens straight on one door, Learn behind it (Home's Chess DNA card opens on Chess DNA).
+    /// The door this screen was opened straight on (Home's Chess DNA card opens on Chess DNA).
+    /// That door is the first page, with no Learn behind it, so Back goes home to where the
+    /// player came from (Alex, 2026-12-19: Back from Chess DNA landed on Learn).
+    private let startDoor: TrainDoor?
+
     init(theme: BoardTheme, door: TrainDoor? = nil) {
         self.theme = theme
-        _path = State(initialValue: NavigationPath(door.map { [$0] } ?? []))
+        startDoor = door
+        _path = State(initialValue: NavigationPath())
         // The film is for Learn's own page: a player sent straight to a door went there for the door.
         _filmPlaying = State(initialValue: door == nil && LearnFilm.shouldShow())
     }
 
     var body: some View {
         NavigationStack(path: $path) {
-            ScrollView {
-                if store.library != nil {
-                    // Each block rises into place in turn, as on the board home's sheet.
-                    VStack(alignment: .leading, spacing: 16) {
-                        coachLine
-                            .homeRise(0)
-                        TodayCard(plan: today, theme: theme, offersLevelCheck: offersLevelCheck) {
-                            session = today ?? store.dailyPlan()
-                        } levelCheck: {
-                            showingLevelCheck = true
+            Group {
+                if let startDoor {
+                    destination(startDoor)
+                        .navigationBarBackButtonHidden(true)
+                        .toolbar {
+                            ToolbarItem(placement: .topBarLeading) {
+                                Button { dismiss() } label: {
+                                    Image(systemName: "chevron.left")
+                                        .font(.system(size: 17, weight: .semibold))
+                                }
+                                .accessibilityLabel("Back")
+                                .accessibilityIdentifier("door.back")
+                            }
                         }
-                        .homeRise(1)
-                        // What's been learned, what's next, and what Premium opens (Alex, 2026-11-14).
-                        VineCard(vine: vine, theme: theme)
-                            .homeRise(2)
-                        // No rank card under the doors (Alex, 2026-11-27: "Let's delete these"):
-                        // the rank still shows on the vine and at the end of each lesson.
-                        doors
-                            .homeRise(3)
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 28)
                 } else {
-                    missingContent
+                    hub
                 }
             }
-            .scrollBounceBehavior(.basedOnSize)
-            .background { TrainingBackdrop(theme: theme) }
-            // The tab that opens it says Learn, so the page does too (Alex, 2026-11-08).
-            .navigationTitle("Learn")
-            .navigationBarTitleDisplayMode(.large)
-            .toolbar { toolbar }
             .navigationDestination(for: TrainDoor.self) { door in
                 destination(door)
             }
@@ -251,6 +242,42 @@ struct TrainingHubView: View {
         case .endgames: return endgames.dueForReview().count
         default: return 0
         }
+    }
+
+    /// Learn's own page: today's card, the vine and the six doors.
+    private var hub: some View {
+        ScrollView {
+            if store.library != nil {
+                // Each block rises into place in turn, as on the board home's sheet.
+                VStack(alignment: .leading, spacing: 16) {
+                    coachLine
+                        .homeRise(0)
+                    TodayCard(plan: today, theme: theme, offersLevelCheck: offersLevelCheck) {
+                        session = today ?? store.dailyPlan()
+                    } levelCheck: {
+                        showingLevelCheck = true
+                    }
+                    .homeRise(1)
+                    // What's been learned, what's next, and what Premium opens (Alex, 2026-11-14).
+                    VineCard(vine: vine, theme: theme)
+                        .homeRise(2)
+                    // No rank card under the doors (Alex, 2026-11-27: "Let's delete these"):
+                    // the rank still shows on the vine and at the end of each lesson.
+                    doors
+                        .homeRise(3)
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 28)
+            } else {
+                missingContent
+            }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .background { TrainingBackdrop(theme: theme) }
+        // The tab that opens it says Learn, so the page does too (Alex, 2026-11-08).
+        .navigationTitle("Learn")
+        .navigationBarTitleDisplayMode(.large)
+        .toolbar { toolbar }
     }
 
     @ViewBuilder
