@@ -1307,6 +1307,7 @@ struct HomeAuroraDNA: View {
         .padding(.vertical, 5)
         .accessibilityElement(children: .combine)
         .accessibilityHint("Opens your Chess DNA")
+        .accessibilityIdentifier("home.chessDNA")
     }
 
     private var header: some View {
