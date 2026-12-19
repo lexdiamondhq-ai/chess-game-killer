@@ -189,9 +189,6 @@ struct HomeAuroraView: View {
     @State private var boardFrame: Int?
     /// The rival in front on the Up next card, as you swipe through them. Nil: the one up next.
     @State private var rivalShown: MatchController.Level?
-    /// How far the bottom bar has slid away, 0 (all there) to 1 (gone below the screen): it
-    /// slides down as you scroll down and back up as you scroll up (Alex picked A, 2026-12-10).
-    @State private var barHidden: CGFloat = 0
     /// Counts the taps on Today, each of which scrolls the page back to its top.
     @State private var toTop = 0
     /// The gold knight's ironwork menu is out, and where the knight sits for its branches.
@@ -270,8 +267,6 @@ struct HomeAuroraView: View {
                                 .onGeometryChange(for: CGFloat.self) { proxy in
                                     -proxy.frame(in: .scrollView).minY
                                 } action: { value in
-                                    hideBar(from: pulled, to: value,
-                                            tuckStart: boardHeight + 18 - headerHeight - 6)
                                     pulled = value
                                 }
                                 .id(Self.pageTop)
@@ -316,7 +311,7 @@ struct HomeAuroraView: View {
                                      play: openKnightMenu,
                                      knightAt: { pt in
                                          knightCenter = pt
-                                         if barHidden == 0 { restingKnightCenter = pt }
+                                         restingKnightCenter = pt
                                      },
                                      menuOpen: knightMenuOpen)
                         .padding(.horizontal, 16)
@@ -332,14 +327,9 @@ struct HomeAuroraView: View {
                                 .ignoresSafeArea(edges: .bottom)
                                 .allowsHitTesting(false)
                         }
-                        // The whole bar slides down off the screen as you read down the page, and
-                        // back up the moment you scroll up (Alex, 2026-12-10, picked A: "add back
-                        // in the disappearance of the bottom row when scrolling"). It replaces the
-                        // accordion fold from 2026-11-26. With Reduce Motion it fades instead.
-                        .offset(y: reduceMotion ? 0 : (HomeAuroraTabBar.coin + 40 + geo.safeAreaInsets.bottom) * barHidden)
-                        .opacity(reduceMotion ? 1 - Double(barHidden) : 1)
-                        .allowsHitTesting(barHidden < 0.5)
-                        .accessibilityHidden(barHidden >= 1)
+                        // The bar stays put at the bottom the whole time, however far you scroll
+                        // (Alex, 2026-12-19, picked A: "stay stagnant on the bottom"). It used to
+                        // slide away on scroll (2026-12-10).
                 }
                 // Holding the gold knight grows gilded branches out to four doors (Alex, 2026-11-14).
                 if knightMenuOpen, let knightOrigin = lockedKnightOrigin ?? restingKnightCenter ?? knightCenter {
@@ -383,28 +373,6 @@ struct HomeAuroraView: View {
             diving = false
         }
         .task(id: "\(reduceMotion)-\(stage.masterpiece?.game.id ?? "")") { await playThrough() }
-        // A scroll that stops partway would leave the bar half off the screen: once it has
-        // rested a moment it settles all the way back or all the way gone.
-        .task(id: barHidden) {
-            guard barHidden > 0, barHidden < 1 else { return }
-            try? await Task.sleep(for: .milliseconds(220))
-            guard !Task.isCancelled else { return }
-            withAnimation(Self.barSettle) { barHidden = barHidden < 0.5 ? 0 : 1 }
-        }
-    }
-
-    /// The bar coming back or settling on its own: a soft spring.
-    private static let barSettle: Animation = .spring(response: 0.38, dampingFraction: 0.86)
-
-    /// Scrolling down past where the header tucks away slides the bar off over about 80 points,
-    /// following your finger; any scroll up, or a return above that point, brings it straight back.
-    private func hideBar(from old: CGFloat, to new: CGFloat, tuckStart: CGFloat) {
-        let delta: CGFloat = new - old
-        if new <= tuckStart || delta < -2 {
-            if barHidden > 0 { withAnimation(Self.barSettle) { barHidden = 0 } }
-        } else if delta > 0 {
-            barHidden = min(1, barHidden + delta / 80)
-        }
     }
 
     /// The game of the day plays across the day (Alex, 2026-11-11): a full set at 7 am, the
@@ -794,9 +762,7 @@ struct HomeAuroraView: View {
     }
 
     private func openKnightMenu() {
-        // The vines grow from the knight where it sits with the bar all there, so a bar that has
-        // slid away comes back first and the anchor stays put while the vines grow.
-        if barHidden > 0 { withAnimation(Self.barSettle) { barHidden = 0 } }
+        // The vines grow from the knight where it sits, and the anchor stays put while they grow.
         lockedKnightOrigin = restingKnightCenter ?? knightCenter
         // The note above the bar would lie over the Training door.
         actions.knightMenuOpened()
