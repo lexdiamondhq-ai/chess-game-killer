@@ -255,18 +255,30 @@ final class ChallengeCenter {
         lastRefresh = .now
         // A daily game someone started while the app was closed joins the list first.
         if case .online? = screen {} else { await PendingDailySeek.collect(api: api, store: store, defaults: defaults) }
-        // Games still going, and finished ones not yet kept with the player's games.
-        let due = store.games.filter { !$0.isOver || !$0.recorded }
+        // Games still going, finished ones not yet kept with the player's games, and finished ones
+        // the player asked a rematch of: the friend may accept long after this phone closed the game.
+        let due = store.games.filter { !$0.isOver || !$0.recorded || $0.isWatchedForRematch() }
         for record in due {
             if case .game(let game)? = screen, game.code == record.code { continue }
             do {
-                let state = try await api.game(record.code)
+                let state = try await api.game(record.code, token: record.token)
                 if let updated = store.update(code: record.code, from: state), updated.isOver {
                     keep(updated, state)
+                }
+                // The friend took the rematch while this game was closed: the new game joins the
+                // list, and a banner says so.
+                if record.awaitsRematch, state.status == .over, let next = state.rematch?.code {
+                    if store.game(code: next) != nil {
+                        store.stopAwaitingRematch(code: record.code)
+                    } else if let rematch = await adoptRematch(next, from: record) {
+                        store.stopAwaitingRematch(code: record.code)
+                        announce(GameAlertNote.rematch(rematch.record))
+                    }
                 }
             } catch let error as ChallengeError where error.isNotFound {
                 if record.isOver {
                     store.markRecorded(code: record.code)
+                    store.stopAwaitingRematch(code: record.code)
                 } else {
                     // The server no longer has it: a challenge nobody took, long expired.
                     var expired = record
@@ -280,6 +292,61 @@ final class ChallengeCenter {
                 return
             }
         }
+    }
+
+    // MARK: Rematches made while the old game was closed
+
+    /// Takes the player's seat in a rematch the server made from one of their finished games: the
+    /// old game's token holds the new seat (play/PROTOCOL.md). Nil when it couldn't be taken now.
+    private func adoptRematch(_ next: String, from old: FriendGame) async -> (record: FriendGame, state: FriendGameState)? {
+        guard let ticket = try? await api.join(next, name: playerName, token: old.token) else { return nil }
+        let record = FriendGame(code: next, token: ticket.token, seat: ticket.seat, state: ticket.game)
+        store.add(record)
+        return (record, ticket.game)
+    }
+
+    /// A game opened by its code turned out to be the rematch of one of the player's own games
+    /// (its alert was tapped, say): takes the seat and opens the board. False when it isn't one,
+    /// and the invite screen carries on.
+    func openRematch(_ state: FriendGameState) async -> Bool {
+        guard let before = state.rematchOf, let old = store.game(code: before), store.game(code: state.code) == nil,
+              let rematch = await adoptRematch(state.code, from: old) else { return false }
+        // Still on that invite: on to the board. Otherwise the game waits in the list.
+        if case .invite(let invite)? = screen, invite.code == rematch.record.code {
+            play(rematch.record, initial: rematch.state)
+        }
+        return true
+    }
+
+    // MARK: Alerts while the app is open
+
+    /// A word about one of the player's games while the app is open: a small banner at the top,
+    /// where the phone's own alert would have been. Tapping it opens the game.
+    private(set) var gameAlert: GameAlertNote? = nil
+
+    /// Shows the banner, unless that game is the one on screen.
+    func announce(_ note: GameAlertNote?) {
+        guard let note, !holdsStill else { return }
+        if case .game(let game)? = screen, game.code == note.code { return }
+        if case .composer(let composer)? = screen, composer.game?.code == note.code { return }
+        gameAlert = note
+    }
+
+    /// Puts the banner away: this one, or whichever is up.
+    func dismissGameAlert(_ note: GameAlertNote? = nil) {
+        if let note, gameAlert?.id != note.id { return }
+        gameAlert = nil
+    }
+
+    /// A phone alert arrived while the app was open (DailyNotificationDelegate): the banner shows
+    /// in its place and the list is brought up to date at once.
+    func alertArrived(kind: String?, code: String, title: String, body: String) async {
+        let note = GameAlertNote.make(kind: kind, code: code, title: title, body: body,
+                                      opponent: store.game(code: code)?.opponentName)
+        announce(note)
+        // A challenge shows as the invite banner instead, once the inbox has it.
+        await friends.checkInbox(force: true)
+        await refreshGames(force: true)
     }
 
     /// Keeps a finished game with the player's games, once.
@@ -422,7 +489,11 @@ final class ChallengeInvite {
         guard let center else { return }
         stage = .loading
         do {
-            stage = Self.stage(for: try await center.api.game(code))
+            // No seat yet: the invite shows the game without its chat.
+            let state = try await center.api.game(code, token: nil)
+            // The rematch of one of the player's own games, made after they closed it: theirs to play, not an invite.
+            if state.status != .waiting, await center.openRematch(state) { return }
+            stage = Self.stage(for: state)
         } catch let error as ChallengeError {
             stage = error.isNotFound
                 ? .unavailable(title: "No game with this code",
@@ -445,6 +516,7 @@ final class ChallengeInvite {
             center.store.add(record)
             // Sent or accepted a challenge: the iPhone asks once to allow alerts for it.
             PhoneAlerts.askIfNeeded()
+            guard case .invite(let shown)? = center.screen, shown === self else { return }
             center.play(record, initial: ticket.game)
         } catch is CancellationError {
         } catch let error as ChallengeError {

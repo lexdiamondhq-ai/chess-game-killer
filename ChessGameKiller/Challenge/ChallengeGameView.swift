@@ -23,9 +23,12 @@ struct ChallengeGameView: View {
     @State private var chatting = false
     /// "Try again" on a game that would not open is fetching it now.
     @State private var retrying = false
+    /// How far VoiceOver has been told the game: the moves on the board, and its ending.
+    @State private var spokenPly = 0
+    @State private var spokenOver = false
 
     enum Confirmation: Identifiable {
-        case resign, abort, leave, cancelChallenge, reportName, reportCheating
+        case resign, abort, leave, cancelChallenge, reportName, reportCheating, reportChat, block
 
         var id: Self { self }
     }
@@ -61,7 +64,7 @@ struct ChallengeGameView: View {
                 FriendChatSheet(game: game, theme: theme)
             }
             .onChange(of: chatting) { _, open in game.chatOpen = open }
-            .onChange(of: BoardView.playsIn3D(theme, setting: sculpted3D), initial: true) { _, threeD in
+            .onChange(of: BoardView.playsIn3D(boardTheme, setting: sculpted3D), initial: true) { _, threeD in
                 game.timeSounds(threeD: threeD)
             }
     }
@@ -80,6 +83,9 @@ struct ChallengeGameView: View {
         .overlay(alignment: .top) {
             notices
         }
+        .overlay(alignment: .bottom) {
+            fairPlayNotice
+        }
         .safeAreaInset(edge: .top, spacing: 6) {
             topBar
         }
@@ -89,6 +95,37 @@ struct ChallengeGameView: View {
         .background {
             FriendMarble(theme: theme)
         }
+        .onChange(of: game.match.game.plyCount) { _, _ in announceToVoiceOver() }
+        .onChange(of: game.phase) { _, _ in announceToVoiceOver() }
+    }
+
+    /// VoiceOver hears the other player's move as it lands, and how the game ended: "Maria played
+    /// knight to f3", "Maria resigned. You win". Against a rival the plate says the same
+    /// (`ExecutivePlate`); a friend game has no plate, so the screen says it. A move and an
+    /// ending that arrive together are one announcement, so neither cuts the other off.
+    private func announceToVoiceOver() {
+        let model = game.match.game
+        let ply = model.plyCount
+        var move: String?
+        if ply > spokenPly, game.phase != .loading, game.phase != .waiting,
+           let played = model.lastPlayed, played.color == game.opponentSeat.color,
+           let squares = Notation.squares(of: played.uci) {
+            let mover: Piece.Kind? = played.uci.count == 5 ? .pawn : model.piece(at: squares.to)?.kind
+            let taken: Piece.Kind? = played.isCapture ? model.captureEvents.last?.piece.kind : nil
+            move = OpponentMoveWords.move(by: game.opponentName, san: played.san, mover: mover, taken: taken)
+        }
+        spokenPly = ply
+        var result: String?
+        if game.phase == .over {
+            if !spokenOver { result = game.resultHeadline }
+            spokenOver = true
+        } else {
+            // A rematch on the same screen starts a new game to tell.
+            spokenOver = false
+        }
+        guard UIAccessibility.isVoiceOverRunning,
+              let words = OpponentMoveWords.announcement(move: move, result: result) else { return }
+        AccessibilityNotification.Announcement(words).post()
     }
 
     /// A warning buzz with a notice that matters, such as a screenshot.
@@ -279,6 +316,29 @@ struct ChallengeGameView: View {
                                       systemImage: "exclamationmark.shield")
                             }
                             .disabled(game.reported.contains(.reportCheating))
+                            Button {
+                                confirming = .reportChat
+                            } label: {
+                                Label(game.reported.contains(.reportChat) ? "Chat reported" : "Offensive chat",
+                                      systemImage: "exclamationmark.bubble")
+                            }
+                            .disabled(game.reported.contains(.reportChat))
+                        }
+                        // Block (App Store guideline 1.2): their chat is hidden and they can't reach this player again.
+                        Section {
+                            if game.blockedOpponent {
+                                Button {
+                                    Task { await game.unblockOpponent() }
+                                } label: {
+                                    Label("Unblock \(game.opponentName)", systemImage: "hand.raised.slash")
+                                }
+                            } else {
+                                Button(role: .destructive) {
+                                    confirming = .block
+                                } label: {
+                                    Label("Block \(game.opponentName)", systemImage: "hand.raised")
+                                }
+                            }
                         }
                     }
                 } label: {
@@ -307,12 +367,6 @@ struct ChallengeGameView: View {
 
     private var notices: some View {
         VStack(spacing: 8) {
-            if game.showsFairPlay {
-                banner(symbol: "checkmark.shield.fill", text: fairPlayLine, urgent: false) {
-                    game.dismissFairPlay()
-                }
-                .transition(.move(edge: .top).combined(with: .opacity))
-            }
             if game.connection == .elsewhere {
                 HStack(spacing: 10) {
                     Image(systemName: "rectangle.on.rectangle")
@@ -344,8 +398,36 @@ struct ChallengeGameView: View {
         .padding(.top, 4)
         .frame(maxWidth: 560)
         .animation(.spring(response: 0.4, dampingFraction: 0.86), value: game.toast?.id)
-        .animation(.spring(response: 0.4, dampingFraction: 0.86), value: game.showsFairPlay)
         .animation(.spring(response: 0.4, dampingFraction: 0.86), value: game.connection)
+    }
+
+    /// How long the fair-play rules stay up when the player neither moves nor taps them: time to
+    /// read three sentences, one of them a rule the player is held to.
+    static let fairPlaySeconds: Double = 8
+
+    /// The fair-play rules, at the start of a game. They stand under the board, over the move
+    /// strip (still empty then), so the other side's name and clock stay in sight. They go at the
+    /// player's first move, at a tap, or after `fairPlaySeconds`, fading out.
+    private var fairPlayNotice: some View {
+        Group {
+            if game.showsFairPlay {
+                banner(symbol: "checkmark.shield.fill", text: fairPlayLine, urgent: false) {
+                    game.dismissFairPlay()
+                }
+                .transition(.opacity)
+                .task {
+                    // VoiceOver reads at its own pace: there the rules wait for a tap or the first move.
+                    guard !UIAccessibility.isVoiceOverRunning else { return }
+                    try? await Task.sleep(for: .seconds(Self.fairPlaySeconds))
+                    guard !Task.isCancelled else { return }
+                    game.dismissFairPlay()
+                }
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 6)
+        .frame(maxWidth: 560)
+        .animation(.easeInOut(duration: 0.6), value: game.showsFairPlay)
     }
 
     /// The fair-play rules, on the first screen of a game.
@@ -355,6 +437,10 @@ struct ChallengeGameView: View {
             line += " If you leave, your clock keeps running."
         } else if let days = game.days {
             line += " You have \(DailyDays.label(days)) for each move: close the app between moves."
+        }
+        // Paired online: the server calls the game off if a first move doesn't come (play/PROTOCOL.md, firstMoveBy).
+        if game.state?.firstMoveBy != nil {
+            line += game.days == nil ? " Each side has a minute for its first move." : " Each side has a day for its first move."
         }
         return line + " \(game.opponentName) is told if you take a screenshot."
     }
@@ -762,6 +848,8 @@ struct ChallengeGameView: View {
         case .cancelChallenge?: return "Cancel this challenge?"
         case .reportName?: return "Report \(game.opponentName)'s name?"
         case .reportCheating?: return "Report \(game.opponentName) for cheating?"
+        case .reportChat?: return "Report \(game.opponentName)'s chat?"
+        case .block?: return "Block \(game.opponentName)?"
         case nil: return ""
         }
     }
@@ -778,6 +866,9 @@ struct ChallengeGameView: View {
         case .cancelChallenge: return "The link stops working, and your friend can't join."
         case .reportName: return "Their name is hidden from now on, and we'll take a look."
         case .reportCheating: return "We'll take a look at this game."
+        case .reportChat: return "The recent messages in this game are sent to us to read."
+        case .block:
+            return "Their messages are hidden. They can't challenge you, find you, or be matched with you online. You can unblock them from this menu."
         }
     }
 
@@ -802,6 +893,15 @@ struct ChallengeGameView: View {
             Button("Cancel", role: .cancel) {}
         case .reportCheating:
             Button("Report cheating", role: .destructive) { Task { await game.reportOpponent(.reportCheating) } }
+            Button("Cancel", role: .cancel) {}
+        case .reportChat:
+            Button("Report chat", role: .destructive) { Task { await game.reportOpponent(.reportChat) } }
+            Button("Cancel", role: .cancel) {}
+        case .block:
+            Button("Block", role: .destructive) {
+                chatting = false
+                Task { await game.blockOpponent() }
+            }
             Button("Cancel", role: .cancel) {}
         }
     }
@@ -1445,9 +1545,15 @@ struct FriendChatSheet: View {
                 .padding(.vertical, 8)
             }
             .scrollDismissesKeyboard(.interactively)
-            .onAppear { reader.scrollTo(game.chatLines.count - 1, anchor: .bottom) }
-            .onChange(of: game.chatLines.count) { _, count in
-                withAnimation(.snappy) { reader.scrollTo(count - 1, anchor: .bottom) }
+            .onAppear {
+                if !game.chatLines.isEmpty {
+                    reader.scrollTo(game.chatLines.count - 1, anchor: .bottom)
+                }
+            }
+            .onChange(of: game.chatLines.last?.at) { _, _ in
+                if !game.chatLines.isEmpty {
+                    withAnimation(.snappy) { reader.scrollTo(game.chatLines.count - 1, anchor: .bottom) }
+                }
                 game.markChatRead()
             }
         }

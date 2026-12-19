@@ -1,5 +1,6 @@
 package com.chessgamekiller.app.games
 
+import com.chessgamekiller.app.SetAside
 import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -62,8 +63,12 @@ data class SavedMoment(
 
         fun from(o: JSONObject): SavedMoment? = runCatching {
             SavedMoment(
-                o.getInt("ply"), Grade.valueOf(o.getString("grade")), o.getString("san"), o.getString("uci"),
-                o.getBoolean("byWhite"), o.getString("fenBefore"), o.getString("fenAfter"),
+                // A grade this build doesn't know (a newer one wrote it) reads as a plain good move, and
+                // a move with no side written was made by the side to move in the position before it.
+                o.getInt("ply"), runCatching { Grade.valueOf(o.getString("grade")) }.getOrDefault(Grade.GOOD),
+                o.getString("san"), o.getString("uci"),
+                if (o.has("byWhite")) o.getBoolean("byWhite") else o.getString("fenBefore").split(" ").getOrNull(1) != "b",
+                o.getString("fenBefore"), o.getString("fenAfter"),
                 o.text("best"), o.text("bestUci"), o.optJSONArray("bestLine").texts(), o.text("reply"),
                 o.optDouble("before", 0.0), o.optDouble("after", 0.0),
             )
@@ -215,11 +220,13 @@ data class SavedGame(
             val rewritten = o.optJSONArray("rewritten")
             SavedGame(
                 o.getString("id"), o.getLong("date"), o.getString("opponent"), o.text("rival"),
-                o.getBoolean("playerIsWhite"), GameResult.valueOf(o.getString("result")),
+                o.getBoolean("playerIsWhite"),
+                // A result this build doesn't know counts for nothing, like a game left unfinished.
+                runCatching { GameResult.valueOf(o.getString("result")) }.getOrDefault(GameResult.UNFINISHED),
                 if (o.isNull("accuracy")) null else o.optInt("accuracy"),
-                o.optJSONArray("positions").texts(), o.optJSONArray("moves").texts(),
+                o.getJSONArray("positions").texts(), o.getJSONArray("moves").texts(),
                 (0 until (moments?.length() ?: 0)).mapNotNull { i -> moments?.optJSONObject(i)?.let { SavedMoment.from(it) } },
-                (0 until (rewritten?.length() ?: 0)).map { rewritten!!.getInt(it) }.toSet(),
+                (0 until (rewritten?.length() ?: 0)).mapNotNull { i -> runCatching { rewritten!!.getInt(i) }.getOrNull() }.toSet(),
                 o.text("source"), o.text("sourceId"),
                 if (o.isNull("opponentRating")) null else o.optInt("opponentRating"),
                 if (o.isNull("graded")) null else o.optBoolean("graded"),
@@ -276,8 +283,14 @@ object Vault {
         val dir = context.applicationContext.filesDir
         folder = dir
         games = read(File(dir, "games.json"))
-        starred = runCatching { JSONArray(File(dir, "games.saved.json").readText()).let { a -> (0 until a.length()).map { a.getString(it) }.toSet() } }
-            .getOrDefault(emptySet())
+        starred = readStarred(File(dir, "games.saved.json"))
+    }
+
+    /** The ids saved for analysis. A file that isn't a list is set aside, not written over. */
+    internal fun readStarred(file: File): Set<String> {
+        if (!file.exists()) return emptySet()
+        return runCatching { JSONArray(file.readText()).let { a -> (0 until a.length()).map { a.getString(it) }.toSet() } }
+            .getOrElse { SetAside.move(file); emptySet() }
     }
 
     /** For tests: these games, kept in memory only. Null goes back to the phone's own. */
@@ -290,12 +303,35 @@ object Vault {
         loaded = true; folder = null; games = posed; starred = stars
     }
 
-    /** The games in a file, skipping any one that can't be read. */
-    fun read(file: File): List<SavedGame> = runCatching { parse(file.readText()) }.getOrDefault(emptyList())
+    /**
+     * The games in a file, skipping any one that can't be read. Nothing unread is lost to the
+     * next save: when a game or one of its graded moves is skipped, a copy of the whole file is
+     * kept aside first, and a file that can't be read at all is moved aside ([SetAside]).
+     */
+    fun read(file: File): List<SavedGame> {
+        if (!file.exists()) return emptyList()
+        val text = runCatching { file.readText() }.getOrElse { SetAside.move(file); return emptyList() }
+        val games = runCatching { parse(text) }.getOrElse { SetAside.move(file); return emptyList() }
+        if (skipped(text, games) > 0) SetAside.copy(file)
+        return games
+    }
 
     fun parse(text: String): List<SavedGame> {
         val a = JSONArray(text)
         return (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { SavedGame.from(it) } }
+    }
+
+    /** How many games and graded moves in the saved text did not make it into [read]. */
+    internal fun skipped(text: String, read: List<SavedGame>): Int {
+        val a = JSONArray(text)
+        val byId = read.associateBy { it.id }
+        var moments = 0
+        for (i in 0 until a.length()) {
+            val o = a.optJSONObject(i) ?: continue
+            val game = byId[o.optString("id")] ?: continue
+            moments += ((o.optJSONArray("moments")?.length() ?: 0) - game.moments.size).coerceAtLeast(0)
+        }
+        return (a.length() - read.size).coerceAtLeast(0) + moments
     }
 
     fun game(id: String): SavedGame? = games.firstOrNull { it.id == id }

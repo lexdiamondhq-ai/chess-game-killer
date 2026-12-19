@@ -15,7 +15,9 @@ binding = "ASSETS"
 run_worker_first = ["/", "/c/*", "/api/*", "/.well-known/*"]
 
 # Keep the worker's logs, so player reports ("player_report") can be read in
-# the Cloudflare dashboard: Workers & Pages → play → Logs.
+# the Cloudflare dashboard: Workers & Pages → play → Logs. Reports are also
+# kept for 90 days in the Directory: set the secret ADMIN_KEY (24+ characters,
+# `wrangler secret put ADMIN_KEY`) and read them at /api/admin/reports.
 [observability]
 enabled = true
 
@@ -51,8 +53,14 @@ new_sqlite_classes = ["Directory"]
 # The shortest clock a game may have, in seconds. Tests lower it
 # with `wrangler dev --var MIN_CLOCK_SECONDS:1`.
 MIN_CLOCK_SECONDS = "60"
-# Set APPLE_TEAM_ID (the 10-character Apple team ID) to serve
-# /.well-known/apple-app-site-association for universal links.
+# Invite links open the iPhone app once /.well-known/apple-app-site-association is served, which
+# needs the 10-character Apple team ID (not a secret). The APNS_TEAM_ID secret the phone alerts use
+# is read for it too; without that secret, set it here (not in the dashboard: a deploy wipes that):
+# APPLE_TEAM_ID = "XXXXXXXXXX"
+# The oldest app version that may still play online ("" lets every version in). Older apps get
+# 426 "update_required" and show "Please update". MIN_VERSION_IOS / MIN_VERSION_ANDROID set one
+# platform only. The browser board is never turned away.
+MIN_VERSION = ""
 
 # Limits per address, so a leaked script can't flood the server.
 # New games a minute (a rematch counts as a new game too).
@@ -66,6 +74,13 @@ simple = { limit = 20, period = 60 }
 name = "JOIN_LIMITER"
 namespace_id = "2002"
 simple = { limit = 30, period = 60 }
+
+# Reads a minute (a game by its code, the lobby's list, a rating): the app asks every few
+# seconds while a player waits, so this sits far above one household's phones and only stops a script.
+[[ratelimits]]
+name = "READ_LIMITER"
+namespace_id = "2004"
+simple = { limit = 600, period = 60 }
 
 # Moves and actions a minute.
 [[ratelimits]]

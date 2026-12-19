@@ -7,9 +7,10 @@ import SwiftUI
 // Play makes the checked move as the player's own, graded like one made on the board.
 
 extension MatchController {
-    /// The player's turn in a game still on, with no pawn waiting to promote.
+    /// The player's turn in a game still on, with no pawn waiting to promote. Never against
+    /// the Ashen King, who allows no help of any kind (`Level.allowsHelp`).
     var canTalkItThrough: Bool {
-        !isOver && game.isHumanTurn && game.pendingPromotion == nil
+        setup.level.allowsHelp && !isOver && game.isHumanTurn && game.pendingPromotion == nil
     }
 
     /// A talk about the position on the board, for the side to move. Nil when it isn't their turn.

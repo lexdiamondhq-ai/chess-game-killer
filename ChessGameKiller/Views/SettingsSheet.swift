@@ -54,6 +54,13 @@ struct SettingsSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var premiumSheet: PremiumSheet?
+    /// The game server's side of the player (username, friends, rating): Delete my account clears it.
+    /// Nil in previews, and then the row is hidden.
+    @Environment(ChallengeCenter.self) private var challenges: ChallengeCenter?
+    @State private var confirmingDelete = false
+    @State private var isDeleting = false
+    /// What Delete my account answered: done, or why not.
+    @State private var deleteNote: String?
 
     private var theme: BoardTheme { .named(themeID) }
     private var accent: Color { theme.trainingAccent }
@@ -104,7 +111,7 @@ struct SettingsSheet: View {
                         .opacity(theme.sculptedLook == nil ? 0.4 : 1)
                         .disabled(theme.sculptedLook == nil)
                         if theme.sculptedLook == nil {
-                            Text("\(theme.name) plays flat. Pick a stone board to choose its pieces.")
+                            Text("\(theme.name) plays flat. Pick a 3D board, like Gilded, to choose its pieces.")
                                 .font(.app(.footnote))
                                 .foregroundStyle(.secondary)
                                 .padding(.horizontal, 4)
@@ -235,6 +242,43 @@ struct SettingsSheet: View {
                             }
                             .buttonStyle(.plain)
                             rule
+                            Link(destination: PremiumStyle.terms) {
+                                LinkRowLabel(title: "Terms of use", symbol: "doc.text.fill", theme: theme)
+                            }
+                            .buttonStyle(.plain)
+                            rule
+                            // Delete my account (App Store guideline 5.1.1(v)): the username, friends,
+                            // rating and alerts kept on the game server, deleted from inside the app.
+                            if let challenges {
+                                Button {
+                                    confirmingDelete = true
+                                } label: {
+                                    LinkRowLabel(title: isDeleting ? "Deleting…" : "Delete my account",
+                                                 symbol: "person.crop.circle.badge.minus", theme: theme)
+                                }
+                                .buttonStyle(.plain)
+                                .disabled(isDeleting)
+                                .confirmationDialog("Delete your account?", isPresented: $confirmingDelete, titleVisibility: .visible) {
+                                    Button("Delete my account", role: .destructive) {
+                                        isDeleting = true
+                                        Task {
+                                            let problem = await challenges.friends.deleteAccount()
+                                            isDeleting = false
+                                            deleteNote = problem ?? Self.deletedNote
+                                        }
+                                    }
+                                    Button("Cancel", role: .cancel) {}
+                                } message: {
+                                    Text("Your @username, friends, online rating, challenges and game alerts are deleted from our server for good. Online games you already played keep the name you used until they expire, 30 days after they end. Your progress on this phone and your Premium plan stay.")
+                                }
+                                .alert("Delete my account", isPresented: Binding(get: { deleteNote != nil },
+                                                                                 set: { shown in if !shown { deleteNote = nil } })) {
+                                    Button("OK", role: .cancel) {}
+                                } message: {
+                                    Text(deleteNote ?? "")
+                                }
+                                rule
+                            }
                             // The licenses must stay in the app (Stockfish and the cburnett pieces are GPL,
                             // ChessKit is MIT), but not as a row of their own: tapping Version opens them
                             // (Alex picked B, 2026-11-24). The GPL's offer of the source lives at the foot
@@ -272,7 +316,7 @@ struct SettingsSheet: View {
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
-            .sheetTitleBar()
+            .sheetTitleBar("Settings")
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
@@ -290,6 +334,8 @@ struct SettingsSheet: View {
         .tint(accent)
         .screenScheme(theme)
     }
+
+    private static let deletedNote = "Your account is deleted. If you play online again, you start fresh as a new player."
 
     // MARK: Pieces of the screen
 
@@ -550,6 +596,17 @@ private struct ThemeCard: View {
                                 .background(Circle().fill(theme.screenIsDark ? Color.black : Color.white).padding(-1.5))
                                 .offset(x: 7, y: -7)
                                 .transition(.scale.combined(with: .opacity))
+                        } else if earnedBy != nil || locked {
+                            // The crown (Premium) or lock (a rival's board) sits on the swatch's
+                            // corner, where the check goes, so the name has the tile's full width.
+                            Image(systemName: earnedBy != nil ? "lock.fill" : "crown.fill")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundStyle(earnedBy != nil ? Color.secondary : theme.trainingAccent)
+                                .frame(width: 19, height: 19)
+                                .background(Circle().fill(theme.screenIsDark ? Color(white: 0.13) : Color.white))
+                                .overlay(Circle().strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.5))
+                                .offset(x: 7, y: -7)
+                                .accessibilityHidden(true)
                         }
                     }
                 VStack(alignment: .leading, spacing: 1) {
@@ -567,17 +624,6 @@ private struct ThemeCard: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                if earnedBy != nil {
-                    Image(systemName: "lock.fill")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                        .accessibilityHidden(true)
-                } else if locked {
-                    Image(systemName: "crown.fill")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(theme.trainingAccent)
-                        .accessibilityHidden(true)
-                }
             }
             .padding(.horizontal, 14)
             .frame(maxWidth: .infinity)
@@ -868,9 +914,19 @@ struct LicensesView: View {
         Credit(name: "Lichess puzzle database", license: "CC0",
                detail: "The puzzles and Puzzle Rush: positions from real games, rated by Lichess players.",
                url: URL(string: "https://database.lichess.org/#puzzles")!),
-        Credit(name: "Piece sounds", license: "Pixabay",
-               detail: "The wooden moves, captures and castling: a real recording of chess pieces by simone_ds on Freesound.",
+        Credit(name: "Piece sounds", license: "Pixabay License",
+               detail: "The wooden moves, captures and castling: a real recording of chess pieces by simone_ds, from Pixabay under the Pixabay Content License.",
                url: URL(string: "https://pixabay.com/sound-effects/film-special-effects-chess-pieces-60890/")!),
+        // The typefaces. Each one's OFL.txt ships beside its font files (Shared/Fonts, Home/Fonts, App/Fonts).
+        Credit(name: "Geist", license: "SIL OFL 1.1",
+               detail: "The app's typeface, by Vercel with Basement Studio. Copyright the Geist Project Authors.",
+               url: URL(string: "https://github.com/vercel/geist-font")!),
+        Credit(name: "Cinzel and Cinzel Decorative", license: "SIL OFL 1.1",
+               detail: "The carved titles, by Natanael Gama. Copyright the Cinzel Project Authors.",
+               url: URL(string: "https://github.com/NDISCOVER/Cinzel")!),
+        Credit(name: "Cormorant Garamond", license: "SIL OFL 1.1",
+               detail: "The opening's title, by Christian Thalmann. Copyright the Cormorant Project Authors.",
+               url: URL(string: "https://github.com/CatharsisFonts/Cormorant")!),
     ]
 
     /// "ChessKit on GitHub", or the site's own name, such as "stockfishchess.org".

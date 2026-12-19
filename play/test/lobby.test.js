@@ -65,6 +65,14 @@ test("quick pairing takes the closest rating at the same clock, never yourself",
   assert.equal(bestOpponent(lobby, { clock: BLITZ, playerHash: "me", rating: 1200 }, T0).id, "far");
 });
 
+test("a quick pairing never picks a blocked player", () => {
+  const lobby = emptyLobby();
+  seek(lobby, "near", { rating: 1210 });
+  seek(lobby, "far", { rating: 1500 });
+  assert.equal(bestOpponent(lobby, { clock: BLITZ, playerHash: "me", rating: 1200, avoid: ["near"] }, T0).id, "far");
+  assert.equal(bestOpponent(lobby, { clock: BLITZ, playerHash: "me", rating: 1200, avoid: ["near", "far"] }, T0), null);
+});
+
 test("a player waits once: a new seek replaces their old one", () => {
   const lobby = emptyLobby();
   seek(lobby, "one", { player: "p" });

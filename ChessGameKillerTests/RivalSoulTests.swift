@@ -10,6 +10,17 @@ import XCTest
 @MainActor
 final class RivalSoulTests: XCTestCase {
 
+    /// The rival page's dark band behind the close button: nothing while the picture fills the
+    /// top, whole before the page's words reach the button, and never out of 0...1.
+    func testTheRivalPageTopBandComesInAsThePictureLeaves() {
+        XCTAssertEqual(RivalPage.topBandOpacity(heroTop: 0), 0)
+        XCTAssertEqual(RivalPage.topBandOpacity(heroTop: 40), 0, "pulled down")
+        XCTAssertEqual(RivalPage.topBandOpacity(heroTop: -200), 0)
+        XCTAssertEqual(RivalPage.topBandOpacity(heroTop: -245), 0.5, accuracy: 0.001)
+        XCTAssertEqual(RivalPage.topBandOpacity(heroTop: -280), 1)
+        XCTAssertEqual(RivalPage.topBandOpacity(heroTop: -900), 1)
+    }
+
     private func waitUntil(_ what: String, timeout: Duration = .seconds(20), _ condition: () -> Bool) async {
         let clock = ContinuousClock()
         let deadline = clock.now + timeout
@@ -526,6 +537,12 @@ final class RivalSoulTests: XCTestCase {
         match.showBestMoves = false
         match.start(.init(opponent: .computer, playerColor: .white, level: .beginner))
         XCTAssertFalse(match.hadHelp)
+    }
+
+    func testMoveTraitsRejectsInvalidPromotionAndOpponentMove() {
+        let promotionFEN = "7k/P7/8/8/8/8/8/K7 w - - 0 1"
+        XCTAssertNil(MoveTraits.of(move: "a7a8k", reply: nil, fen: promotionFEN))
+        XCTAssertNotNil(MoveTraits.of(move: "a7a8q", reply: nil, fen: promotionFEN))
     }
 
     // MARK: Pictures

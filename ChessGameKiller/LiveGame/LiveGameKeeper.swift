@@ -17,8 +17,11 @@ final class LiveGameKeeper {
 
     private var activity: Activity<LiveGameAttributes>?
     private var stateWatchTask: Task<Void, Never>?
+    private var activityTask: Task<Void, Never>?
     /// The game on the Lock Screen now.
     private var gameID: UUID?
+    /// A game whose Live Activity the player explicitly dismissed, so we don't re-spawn it.
+    private var dismissedGameID: UUID?
     private var shown: LiveGameAttributes.ContentState?
     /// Last move (`gameID:plyCount`) that triggered a Lock Screen alert, preventing phantom re-alerts on backgrounding.
     private var lastAlertedKey: String?
@@ -39,7 +42,7 @@ final class LiveGameKeeper {
     /// Ends whatever an earlier run of the app left on the Lock Screen: that game went with it.
     func clearLeftovers() {
         for leftover in Activity<LiveGameAttributes>.activities where leftover.id != activity?.id {
-            Task { await leftover.end(nil, dismissalPolicy: .immediate) }
+            enqueue { await leftover.end(nil, dismissalPolicy: .immediate) }
         }
     }
 
@@ -51,6 +54,8 @@ final class LiveGameKeeper {
             clear()
             return
         }
+        if dismissedGameID == match.gameID { return }
+        if dismissedGameID != nil { dismissedGameID = nil }
         if gameID != match.gameID {
             clear()
             gameID = match.gameID
@@ -65,7 +70,7 @@ final class LiveGameKeeper {
             guard let activity else { return }
             let content = ActivityContent(state: state, staleDate: nil)
             let leave = Date.now.addingTimeInterval(Self.afterTheGame)
-            Task { await activity.end(content, dismissalPolicy: .after(leave)) }
+            enqueue { await activity.end(content, dismissalPolicy: .after(leave)) }
             return
         }
         if let activity {
@@ -79,9 +84,9 @@ final class LiveGameKeeper {
                 lastAlertedKey = moveKey
                 let alert = AlertConfiguration(title: LocalizedStringResource(stringLiteral: title),
                                                body: "Your move", sound: .default)
-                Task { await activity.update(content, alertConfiguration: alert) }
+                enqueue { await activity.update(content, alertConfiguration: alert) }
             } else {
-                Task { await activity.update(content) }
+                enqueue { await activity.update(content) }
             }
         } else {
             start(match, state)
@@ -93,7 +98,7 @@ final class LiveGameKeeper {
         stateWatchTask?.cancel()
         stateWatchTask = nil
         if let activity {
-            Task { await activity.end(nil, dismissalPolicy: .immediate) }
+            enqueue { await activity.end(nil, dismissalPolicy: .immediate) }
         }
         activity = nil
         gameID = nil
@@ -101,6 +106,14 @@ final class LiveGameKeeper {
         lastAlertedKey = nil
         finished = false
         opening = nil
+    }
+
+    private func enqueue(_ work: @escaping () async -> Void) {
+        let previous = activityTask
+        activityTask = Task { @MainActor in
+            _ = await previous?.value
+            await work()
+        }
     }
 
     private func start(_ match: MatchController, _ state: LiveGameAttributes.ContentState) {
@@ -112,19 +125,22 @@ final class LiveGameKeeper {
                                                content: ActivityContent(state: state, staleDate: nil),
                                                pushType: nil)
             activity = started
-            watchState(of: started)
+            watchState(of: started, for: match.gameID)
         } catch {
             NSLog("The game's Live Activity did not start: %@", error.localizedDescription)
         }
     }
 
-    private func watchState(of started: Activity<LiveGameAttributes>) {
+    private func watchState(of started: Activity<LiveGameAttributes>, for matchID: UUID) {
         stateWatchTask?.cancel()
         let id = started.id
         stateWatchTask = Task { [weak self] in
             for await state in started.activityStateUpdates {
                 if state == .dismissed || state == .ended {
                     guard let self, self.activity?.id == id else { return }
+                    if state == .dismissed {
+                        self.dismissedGameID = matchID
+                    }
                     self.activity = nil
                     self.stateWatchTask = nil
                     return

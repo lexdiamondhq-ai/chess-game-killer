@@ -279,9 +279,9 @@ final class KeptGameTests: XCTestCase {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("kept-\(UUID().uuidString).json")
         defer {
             try? FileManager.default.removeItem(at: url)
-            try? FileManager.default.removeItem(at: ProgressFile.asideURL(for: url))
+            for aside in ProgressFile.asides(for: url) { try? FileManager.default.removeItem(at: aside) }
         }
-        // A game whose moves no longer play: it is dropped, and the app opens as on any day.
+        // A game whose moves no longer play: it is set aside, and the app opens as on any day.
         var broken = try XCTUnwrap(gameUnderWay().kept)
         broken.moves[0] = "e2e5"
         try JSONEncoder().encode(broken).write(to: url)
@@ -290,11 +290,45 @@ final class KeptGameTests: XCTestCase {
         XCTAssertNil(games.matchAtLaunch { MatchController(engine: nil, sounds: nil) })
         XCTAssertNil(games.game)
         XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+        XCTAssertEqual(ProgressFile.asides(for: url).count, 1, "Kept for a build that can play it, not deleted")
 
         // A file that isn't a game at all is set aside, never read as one.
         try Data("not a game".utf8).write(to: url)
         XCTAssertNil(KeptGames(url: url).game)
         XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+        XCTAssertEqual(ProgressFile.asides(for: url).count, 2, "and the one set aside before it stays")
+    }
+
+    /// The game under way as an older build wrote it, and as a newer one might: fields this
+    /// build added are missing, one it doesn't know is there. The game still comes back.
+    func testAGameKeptByAnotherBuildComesBack() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("kept-\(UUID().uuidString).json")
+        defer {
+            try? FileManager.default.removeItem(at: url)
+            for aside in ProgressFile.asides(for: url) { try? FileManager.default.removeItem(at: aside) }
+        }
+        let kept = try XCTUnwrap(gameUnderWay().kept)
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(kept)) as? [String: Any])
+        for key in ["hinted", "playedHint", "stake", "assisted", "whiteSeconds", "blackSeconds", "moments", "startedAt", "start"] {
+            json.removeValue(forKey: key)
+        }
+        json["addedInALaterBuild"] = ["anything": 1]
+        try JSONSerialization.data(withJSONObject: json).write(to: url)
+
+        let games = KeptGames(url: url)
+        let read = try XCTUnwrap(games.game)
+        XCTAssertEqual(read.id, kept.id)
+        XCTAssertEqual(read.level, kept.level)
+        XCTAssertEqual(read.playerIsWhite, kept.playerIsWhite)
+        XCTAssertEqual(read.clock, kept.clock)
+        XCTAssertEqual(read.moves, kept.moves)
+        XCTAssertEqual(read.start, kept.start, "A game with no start written began from the first position")
+        XCTAssertFalse(read.assisted)
+        XCTAssertEqual(read.moments, [])
+        XCTAssertNil(read.hinted)
+        XCTAssertNotNil(games.matchAtLaunch { MatchController(engine: nil, sounds: nil) })
+        XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
+        XCTAssertTrue(ProgressFile.asides(for: url).isEmpty)
     }
 
     /// With no file to write to (CI's pictures, the unit tests' host), keeping does nothing and

@@ -154,8 +154,8 @@ object Progress {
     }
 
     private fun loadTrophies() {
-        runCatching {
-            val o = org.json.JSONObject(prefs.getString("trophies", "{}")!!)
+        prefs.readOrSetAside("trophies", "{}") { text ->
+            val o = org.json.JSONObject(text)
             winRun = o.optInt("run", 0)
             longestRun = o.optInt("longest", 0)
             bestAccuracy = o.optInt("accuracy", -1).takeIf { it >= 0 }
@@ -168,16 +168,17 @@ object Progress {
 
     /**
      * A finished game, for the Trophy Hall: [won] is null for a draw, [moves] counts both sides'
-     * moves, [accuracy] is the game's number when the engine read it.
+     * moves, [accuracy] is the game's number when the engine read it. A win with [helped] (a hint
+     * was played) is not his first defeat: the day under his bust waits for a win without one.
      */
-    fun noteGame(rival: Rival, won: Boolean?, moves: Int, accuracy: Int?) {
+    fun noteGame(rival: Rival, won: Boolean?, moves: Int, accuracy: Int?, helped: Boolean = false) {
         if (!::prefs.isInitialized) return
         winRun = if (won == true) winRun + 1 else 0
         longestRun = maxOf(longestRun, winRun)
         if (accuracy != null && moves >= 10) bestAccuracy = maxOf(bestAccuracy ?: 0, accuracy)
         if (won == true) {
             val win = Win(rival.name, LocalDate.now().toEpochDay(), (moves + 1) / 2, accuracy)
-            if (rival.name !in firstWins) firstWins = firstWins + (rival.name to win)
+            if (FairPlay.beats(1.0, helped) && rival.name !in firstWins) firstWins = firstWins + (rival.name to win)
             bestWins = (bestWins + win)
                 .sortedWith(compareByDescending<Win> { w -> Rival.entries.firstOrNull { it.name == w.rival }?.strength ?: 0 }.thenByDescending { it.accuracy ?: 0 }.thenByDescending { it.day })
                 .take(3)
@@ -237,21 +238,22 @@ object Progress {
         val allOpen = com.chessgamekiller.app.premium.Premium.isPremium
         // Until someone is beaten, the rival the welcome picked comes first.
         firstRival?.takeIf { beaten.isEmpty() && (allOpen || Rival.open(it, beaten, bestRating)) }?.let { return it }
-        return Rival.current(beaten, bestRating, allOpen = allOpen)
+        // After that the climb goes on from where it started, as on the iPhone.
+        return Rival.current(beaten, bestRating, allOpen = allOpen, start = firstRival)
     }
 
     /**
      * A finished game: [score] is 1 for a win, 0.5 for a draw, 0 for a loss. The rating moves
-     * like Elo against the rival's strength, starting from 1200.
+     * like Elo against the rival's strength, starting from 1200. A win with [helped] (a hint was
+     * played in it) raises the rating half as far and does not beat the rival, so the next one
+     * stays shut until he is beaten without it (the iPhone's SavedGame.helped).
      */
-    fun record(rival: Rival, score: Double) {
-        val now = rating ?: 1200
-        val expected = 1.0 / (1.0 + 10.0.pow((rival.strength - now) / 400.0))
-        val k = if (games < 10) 40 else 24
-        rating = (now + k * (score - expected)).roundToInt().coerceIn(100, 3200)
+    fun record(rival: Rival, score: Double, helped: Boolean = false) {
+        rating = FairPlay.ratingAfter(rating ?: 1200, rival.strength, score, games, helped)
         games += 1
         bestRating = maxOf(bestRating, rating!!)
-        if (score >= 1.0) { wins += 1; beaten = beaten + rival.name }
+        if (score >= 1.0) wins += 1
+        if (FairPlay.beats(score, helped)) beaten = beaten + rival.name
         prefs.edit()
             .putInt("rating", rating!!).putInt("games", games).putInt("wins", wins)
             .putStringSet("beaten", beaten).putInt("bestRating", bestRating)
@@ -276,6 +278,31 @@ object Progress {
         if (last < 0) return 0
         return if (LocalDate.now().toEpochDay() - last <= 1) prefs.getInt("run", 0) else 0
     }
+}
+
+/**
+ * What a game against a rival is worth, as on the iPhone (Home/HomeModel.swift, SavedGame.helped):
+ * a win in which a hint was played counts for half the rating and does not beat the rival.
+ */
+object FairPlay {
+    /** The line the scoreboard adds, gently, to a win with a hint in it. */
+    const val HELPED_LINE = "Won with help: half rating."
+
+    /**
+     * The rating after one finished game. [score] is 1, 0.5 or 0; [gamesBefore] is how many were
+     * played before it (the first ten move the rating faster). Only a win is halved by [helped]:
+     * a loss or a draw with hints costs what it always did.
+     */
+    fun ratingAfter(now: Int, strength: Int, score: Double, gamesBefore: Int, helped: Boolean): Int {
+        val expected = 1.0 / (1.0 + 10.0.pow((strength - now) / 400.0))
+        val k = if (gamesBefore < 10) 40 else 24
+        val change = k * (score - expected)
+        val counted = if (helped && score >= 1.0) change / 2 else change
+        return (now + counted).roundToInt().coerceIn(100, 3200)
+    }
+
+    /** Whether the game beats the rival: a win, and without a hint played. */
+    fun beats(score: Double, helped: Boolean): Boolean = score >= 1.0 && !helped
 }
 
 /** A win against a rival, kept for the Trophy Hall: who, the day, how many moves, how clean. */

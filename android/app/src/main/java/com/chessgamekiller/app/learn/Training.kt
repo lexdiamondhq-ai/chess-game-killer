@@ -1,5 +1,6 @@
 package com.chessgamekiller.app.learn
 
+import com.chessgamekiller.app.readOrSetAside
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
@@ -107,7 +108,7 @@ object Training {
         if (prefs != null) return
         val p = context.getSharedPreferences("training", Context.MODE_PRIVATE)
         prefs = p
-        runCatching { read(JSONObject(p.getString("state", "{}") ?: "{}")) }
+        p.readOrSetAside("state", "{}") { read(JSONObject(it)) }
     }
 
     /** For the tests: start clean, without a phone. */

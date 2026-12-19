@@ -76,8 +76,9 @@ final class GuessRunner {
     /// Finishes a promotion with the piece the player chose, and judges the guess.
     func promote(to kind: Piece.Kind) {
         guard phase == .guessing, board.pendingPromotion != nil else { return }
+        let before = board.moveCount
         board.promote(to: kind)
-        if let played = board.lastPlayed { judge(played) }
+        if board.moveCount != before, let played = board.lastPlayed { judge(played) }
     }
 
     /// The opponent's moves play by themselves; then it's the player's turn.
@@ -88,7 +89,10 @@ final class GuessRunner {
             while self.index < self.game.moves.count, self.board.sideToMove != self.hero {
                 try? await Task.sleep(for: .milliseconds(550))
                 guard !Task.isCancelled else { return }
-                self.board.playEngineMove(self.game.moves[self.index])
+                guard self.board.playEngineMove(self.game.moves[self.index]) else {
+                    self.finish()
+                    return
+                }
                 MoveSound.play(in: self.board)
                 self.index += 1
             }
@@ -146,7 +150,10 @@ final class GuessRunner {
             }
             try? await Task.sleep(for: .milliseconds(900))
             guard !Task.isCancelled else { return }
-            self.board.playEngineMove(gm)
+            guard self.board.playEngineMove(gm) else {
+                self.finish()
+                return
+            }
             MoveSound.play(in: self.board)
             self.index += 1
             try? await Task.sleep(for: .milliseconds(500))
@@ -159,15 +166,11 @@ final class GuessRunner {
     /// 0 to 9 by how much winning chance the guess gives up compared with the grandmaster's
     /// move. Nil when the engine couldn't check it.
     private func score(_ mine: String, against gm: String, fen: String) async -> Int? {
-        guard let engine,
-              let afterMine = TrainingChess.fen(after: [mine], from: fen),
-              let afterGM = TrainingChess.fen(after: [gm], from: fen) else { return nil }
-        let mineLines = await engine.analyze(fen: afterMine, depth: 14, lines: 1, maxTimeMs: 700)
-        guard !Task.isCancelled else { return nil }
-        let gmLines = await engine.analyze(fen: afterGM, depth: 14, lines: 1, maxTimeMs: 700)
-        guard !Task.isCancelled,
-              let m = mineLines.first?.evaluation.flipped.winningChances,
-              let g = gmLines.first?.evaluation.flipped.winningChances else { return nil }
+        guard let engine, let position = Position(fen: fen) else { return nil }
+        guard let m = await winningChances(after: mine, from: position, engine: engine),
+              !Task.isCancelled,
+              let g = await winningChances(after: gm, from: position, engine: engine),
+              !Task.isCancelled else { return nil }
         let loss = g - m
         switch loss {
         case ..<0.03: return 9
@@ -175,6 +178,20 @@ final class GuessRunner {
         case ..<0.15: return 4
         case ..<0.3: return 2
         default: return 0
+        }
+    }
+
+    private func winningChances(after uci: String, from position: Position, engine: ChessEngine) async -> Double? {
+        let probe = GameModel(position: position)
+        guard probe.playEngineMove(uci) else { return nil }
+        switch probe.state {
+        case .checkmate:
+            return 1.0
+        case .draw:
+            return 0.0
+        default:
+            let lines = await engine.analyze(fen: probe.fen, depth: 14, lines: 1, maxTimeMs: 700)
+            return lines.first?.evaluation.flipped.winningChances
         }
     }
 
@@ -201,54 +218,61 @@ struct GuessTheMoveView: View {
             let side = max(200, min(geo.size.width - TrainingBoardView.sideRoom, geo.size.height * 0.58))
             VStack(spacing: 12) {
                 RoomHeader(title: game.title, subtitle: game.playedAt) { dismiss() }
-                if let runner {
-                    HStack {
-                        Label(runner.guesses == 0 ? "—" : "\(runner.points) / \(runner.maxPoints)", systemImage: "star.fill")
-                        Spacer()
-                        Text(runner.guesses == 0 ? "—" : "\(runner.percent)%")
-                        Spacer()
-                        Text(runner.movesLeft == 1 ? "1 move left" : "\(runner.movesLeft) moves left")
-                            .foregroundStyle(.secondary)
-                    }
-                    .font(.app(.subheadline, weight: .semibold).monospacedDigit())
-                    .padding(.horizontal, 20)
-                    TrainerBoard(game: runner.board, theme: theme, side: side, flipped: runner.hero == .black,
-                                 arrows: runner.arrows,
-                                 onTap: runner.phase == .guessing ? { (square: Square) in runner.tap(square) } : nil,
-                                 onPromote: { kind in runner.promote(to: kind) })
-                    RoomMessage(text: runner.message, tone: runner.tone, theme: theme)
-                        .padding(.horizontal, 16)
-                    if runner.phase == .finished {
-                        VStack(spacing: 6) {
-                            Text("You scored \(runner.percent)%")
-                                .font(.app(.title3, weight: .bold).monospacedDigit())
-                                .foregroundStyle(theme.trainingAccent)
-                                .multilineTextAlignment(.center)
-                            if let best = runner.previousBest {
-                                Text(runner.percent > best ? "A new best. Your last best was \(best)%." : "Your best here is \(best)%.")
-                                    .font(.app(.subheadline, weight: .medium))
+                // Scrolls only when it must, so "Play again" and "Done" are never cut off on a
+                // small phone or with larger text.
+                ScrollView {
+                    VStack(spacing: 12) {
+                        if let runner {
+                            HStack {
+                                Label(runner.guesses == 0 ? "—" : "\(runner.points) / \(runner.maxPoints)", systemImage: "star.fill")
+                                Spacer()
+                                Text(runner.guesses == 0 ? "—" : "\(runner.percent)%")
+                                Spacer()
+                                Text(runner.movesLeft == 1 ? "1 move left" : "\(runner.movesLeft) moves left")
                                     .foregroundStyle(.secondary)
                             }
-                            Text(game.blurb)
-                                .font(.app(.footnote))
-                                .foregroundStyle(.secondary)
-                                .multilineTextAlignment(.center)
-                        }
-                        .padding(.horizontal, 24)
-                        HStack(spacing: 10) {
-                            Button {
-                                restart()
-                            } label: {
-                                Label("Play again", systemImage: "arrow.counterclockwise")
+                            .font(.app(.subheadline, weight: .semibold).monospacedDigit())
+                            .padding(.horizontal, 20)
+                            TrainerBoard(game: runner.board, theme: theme, side: side, flipped: runner.hero == .black,
+                                         arrows: runner.arrows,
+                                         onTap: runner.phase == .guessing ? { (square: Square) in runner.tap(square) } : nil,
+                                         onPromote: { kind in runner.promote(to: kind) })
+                            RoomMessage(text: runner.message, tone: runner.tone, theme: theme)
+                                .padding(.horizontal, 16)
+                            if runner.phase == .finished {
+                                VStack(spacing: 6) {
+                                    Text("You scored \(runner.percent)%")
+                                        .font(.app(.title3, weight: .bold).monospacedDigit())
+                                        .foregroundStyle(theme.trainingAccent)
+                                        .multilineTextAlignment(.center)
+                                    if let best = runner.previousBest {
+                                        Text(runner.percent > best ? "A new best. Your last best was \(best)%." : "Your best here is \(best)%.")
+                                            .font(.app(.subheadline, weight: .medium))
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    Text(game.blurb)
+                                        .font(.app(.footnote))
+                                        .foregroundStyle(.secondary)
+                                        .multilineTextAlignment(.center)
+                                }
+                                .padding(.horizontal, 24)
+                                HStack(spacing: 10) {
+                                    Button {
+                                        restart()
+                                    } label: {
+                                        Label("Play again", systemImage: "arrow.counterclockwise")
+                                    }
+                                    .buttonStyle(TrainingButtonStyle(theme: theme, prominent: false))
+                                    Button("Done") { dismiss() }
+                                        .buttonStyle(TrainingButtonStyle(theme: theme))
+                                }
+                                .padding(.horizontal, 16)
                             }
-                            .buttonStyle(TrainingButtonStyle(theme: theme, prominent: false))
-                            Button("Done") { dismiss() }
-                                .buttonStyle(TrainingButtonStyle(theme: theme))
                         }
-                        .padding(.horizontal, 16)
                     }
+                    .padding(.bottom, 12)
                 }
-                Spacer(minLength: 0)
+                .scrollBounceBehavior(.basedOnSize)
             }
             .frame(width: geo.size.width)
         }

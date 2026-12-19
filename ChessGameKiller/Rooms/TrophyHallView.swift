@@ -229,6 +229,9 @@ struct TrophyHallView: View {
                 .accessibilityIdentifier("trophy-hall.record")
             }
         }
+        // Three tiles across leave about 83 pt for "Endgames learned": past the first
+        // accessibility size a word is wider than its tile and breaks in the middle.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 }
 

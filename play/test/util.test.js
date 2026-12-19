@@ -194,3 +194,17 @@ test("JSON replies are never cached and errors carry their status", async () => 
   assert.deepEqual(await error.json(), { error: "stale", message: "Moved on", game: { code: "7KQ2XM" } });
   assert.deepEqual(await errorResponse("not_found", "Gone").json(), { error: "not_found", message: "Gone" });
 });
+
+test("app versions compare number by number", async () => {
+  const { olderThan, outdatedApp } = await import("../src/util.js");
+  assert.equal(olderThan("1.9", "1.10"), true);
+  assert.equal(olderThan("1.10", "1.9"), false);
+  assert.equal(olderThan("1.0", "1.0.0"), false);
+  assert.equal(olderThan(null, "0.1"), true);
+  assert.equal(olderThan("1.0-beta", "0.1"), true);
+  const from = (headers) => new Request("https://play.example/api/lobby", { headers });
+  assert.equal(outdatedApp(from({ "x-app-platform": "ios", "x-app-version": "1.0" }), { MIN_VERSION: "1.1" }), "1.1");
+  assert.equal(outdatedApp(from({ "x-app-platform": "ios", "x-app-version": "1.1" }), { MIN_VERSION: "1.1" }), null);
+  assert.equal(outdatedApp(from({ "x-app-version": "0.1" }), { MIN_VERSION: "1.1" }), null);
+  assert.equal(outdatedApp(from({ "x-app-platform": "ios", "x-app-version": "1.0" }), { MIN_VERSION: "" }), null);
+});

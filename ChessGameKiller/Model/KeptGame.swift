@@ -32,6 +32,33 @@ struct KeptGame: Codable, Equatable {
     /// Hints were on the board at some point (`MatchController.sawHints`). Nil in games kept
     /// before it was written down.
     var hinted: Bool? = nil
+    /// A move the coach was showing was played (`MatchController.playedHint`). Nil in games
+    /// kept before it was written down.
+    var playedHint: Bool? = nil
+}
+
+extension KeptGame {
+    /// Reads a game kept by any build. What it takes to put the game back has to be there: the
+    /// rival, the player's colour, the clock and the moves. Everything else keeps its default
+    /// when the file doesn't have it, so a field added later never costs the game the player
+    /// stepped away from.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = c.lenient(UUID.self, forKey: .id) ?? UUID()
+        startedAt = c.lenient(Date.self, forKey: .startedAt) ?? .now
+        level = try c.decode(Int.self, forKey: .level)
+        playerIsWhite = try c.decode(Bool.self, forKey: .playerIsWhite)
+        clock = try c.decode(String.self, forKey: .clock)
+        stake = c.lenient(ArmySlot.self, forKey: .stake)
+        start = try c.decodeIfPresent(String.self, forKey: .start) ?? Position.standard.fen
+        moves = try c.decode([String].self, forKey: .moves)
+        assisted = c.lenient(Bool.self, forKey: .assisted) ?? false
+        whiteSeconds = c.lenient(Double.self, forKey: .whiteSeconds)
+        blackSeconds = c.lenient(Double.self, forKey: .blackSeconds)
+        moments = c.lenient([Lossy<SavedMoment>].self, forKey: .moments)?.compactMap(\.value) ?? []
+        hinted = c.lenient(Bool.self, forKey: .hinted)
+        playedHint = c.lenient(Bool.self, forKey: .playedHint)
+    }
 }
 
 extension SavedMoment {
@@ -84,12 +111,14 @@ final class KeptGames {
 
     /// The game the player stepped away from, back on its board and waiting there
     /// (`MatchController.pickUp`), or nil when there is none. A game that can't be played
-    /// again is dropped.
+    /// again is set aside.
     func matchAtLaunch(_ make: @MainActor () -> MatchController = { MatchController.live() }) -> MatchController? {
         guard let game = written else { return nil }
         let match = make()
         guard match.pickUp(game) else {
-            write(nil)
+            // Set aside, not deleted: a build that can play this game can still find it.
+            if let url { ProgressFile.setAside(url) }
+            written = nil
             return nil
         }
         return match

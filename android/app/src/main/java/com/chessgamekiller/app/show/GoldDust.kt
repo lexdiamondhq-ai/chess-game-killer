@@ -16,7 +16,13 @@ object OpeningBeat {
     const val dissolves = 3.20f
     const val dissolveLength = 0.50f
     /** The slow camera push-in over the whole opening. */
-    const val pushIn = 0.06f
+    const val pushIn = 0.05f
+    /** The words lift from the middle of the screen into their place between these two moments. */
+    const val liftStarts = 0.55f
+    const val liftEnds = 1.65f
+    /** The gold seams light from the foot of the knight to its head, starting just before it lands. */
+    const val ignitionStarts = 2.42f
+    const val ignitionEnds = 3.18f
     /** With animations removed: the settled picture, a brief hold, then a plain dissolve. */
     const val stillAt = 3.17f
     const val stillDissolve = 0.40f
@@ -30,43 +36,56 @@ object OpeningBeat {
 }
 
 /**
- * Where everything sits: laid out on the iPhone's 390 x 844 design and scaled to the screen. The
- * words are in the top third; the knight settles in the middle (its centre at 58% of the height).
+ * Where everything sits: laid out on the iPhone's 390 x 844 design and scaled to the screen
+ * (GoldDustField.Layout). The words gather in the middle of the screen and lift into their band
+ * (centred at 30.6% of the height); the 264 pt knight settles with its centre at 59.4%.
  */
 class OpeningLayout(val width: Float, val height: Float) {
     val scale: Float = min(width / 390f, height / 844f)
-    private val centre = height * 0.21f
-    /** The baselines of "Beauty", "of" and "Chess". */
-    val baselines: List<Float> = listOf(150f, 205f, 284f).map { centre + (it - 177f) * scale }
-    val knightHeight: Float = 290f * scale
-    val knightAspect: Float = 606f / 1200f
-    val startY: Float = -knightHeight / 2 - 20f * scale
-    val landY: Float = height * 0.58f
-    val floorY: Float = landY + knightHeight * 0.48f
-    val lensRadius: Float = max(knightHeight * 0.62f, 170f * scale)
-    val gap: Float = 2.6f * scale
-    val dotRadius: Float = 1.0f * scale
+    private val titleCentre = height * 0.306f
+    /** The baselines of "Beauty", "of" and "Chess", once the words have lifted into place. */
+    val baselines: List<Float> = listOf(titleCentre - 22f * scale, titleCentre + 20f * scale, titleCentre + 76f * scale)
+    val knightHeight: Float = 264f * scale
+    val knightAspect: Float = 729f / 1400f
+    val startY: Float = -knightHeight / 2 - 22f * scale
+    val landY: Float = height * 0.594f
+    val floorY: Float = landY + knightHeight * 0.482f
+    val lensRadius: Float = max(knightHeight * 0.62f, 168f * scale)
+    val gap: Float = 1.95f * scale
+    val dotRadius: Float = 0.78f * scale
+    /** How far below their place the words gather, before they lift. */
+    val drop: Float = 92f * scale
 
-    class Knight(val visible: Boolean, val y: Float, val rotation: Float)
+    class Knight(val visible: Boolean, val y: Float, val rotation: Float, val scale: Float)
 
-    /** A calm glide: mostly steady, easing in at the top and settling very softly. */
+    /** A slow, straight descent with no turn: it eases in, and settles on a soft cushion as it lands. */
     fun knight(t: Float): Knight {
-        if (t < OpeningBeat.fallStarts) return Knight(false, startY, 0f)
-        val u = min(1f, (t - OpeningBeat.fallStarts) / (OpeningBeat.lands - OpeningBeat.fallStarts))
-        val io = if (u < 0.5f) 4 * u * u * u else 1 - (-2 * u + 2).pow(3) / 2
-        val e = 0.35f * u + 0.65f * io
-        return Knight(true, startY + (landY - startY) * e, (1 - io) * -6f)
+        if (t < OpeningBeat.fallStarts) return Knight(false, startY, 0f, 1f)
+        val u = OpeningBeat.clamp((t - OpeningBeat.fallStarts) / (OpeningBeat.lands - OpeningBeat.fallStarts))
+        val curve = u * u * (3 - 2 * u)
+        val cushion = 1 - (1 - u).pow(2.5f)
+        val e = 0.78f * curve + 0.22f * cushion
+        val size = 1f + 0.055f * (1 - u).pow(2f)
+        return Knight(true, startY + (landY - startY) * e, 0f, size)
     }
 }
 
 /**
- * "Beauty / of Chess" as fine gold dots, how every dot moves while the knight passes through, and
- * the dust it sheds (the iPhone's GoldDustField). The dots' homes come from the drawn words; the
- * fall is worked out once at 60 steps a second (a spring pulls each dot home; inside the glass
- * ball the dots are pushed outward and swirled a little), so drawing only looks up a frame. The
- * dust comes from seeded numbers, so it is the same on every open.
+ * "Beauty / of / Chess" as fine dots (ivory, "of" in champagne gold), how every dot moves while
+ * the knight passes through, the dust it sheds and the sparks on the floor as it lands (the
+ * iPhone's GoldDustField). The dots' homes come from the drawn words; they gather a little lower,
+ * in the middle of the screen, and lift home as the knight comes down. The fall is worked out
+ * once at 60 steps a second (a spring pulls each dot to its place; inside the glass ball the dots
+ * are pushed outward and swirled a little), so drawing only looks up a frame. The dust and the
+ * sparks come from seeded numbers, so they are the same on every open.
  */
-class GoldDust(val layout: OpeningLayout, val homeX: FloatArray, val homeY: FloatArray) {
+class GoldDust(
+    val layout: OpeningLayout,
+    val homeX: FloatArray,
+    val homeY: FloatArray,
+    /** Which word each dot belongs to: 0 "Beauty", 1 "of", 2 "Chess". */
+    val line: ByteArray = ByteArray(min(homeX.size, homeY.size)),
+) {
     val count: Int = min(homeX.size, homeY.size)
     val phase = FloatArray(count)
     val shade = FloatArray(count)
@@ -76,9 +95,13 @@ class GoldDust(val layout: OpeningLayout, val homeX: FloatArray, val homeY: Floa
     var frameCount = 0
         private set
 
-    /** The dust: dx, dy, vx, vy, r for one speck every 1/540 s from the fall's start until just after landing. */
+    /** The dust: dx, dy, vx, vy, r for one speck every 1/520 s from the fall's start until just after landing. */
     private var dust = FloatArray(0)
     val dustCount: Int get() = dust.size / 5
+
+    /** The floor sparks: angle, speed, size, delay, life for each of the 36. */
+    private val sparks = FloatArray(SPARKS * 5)
+    val sparkCount: Int get() = SPARKS
 
     private var seed = 0x9E3779B97F4A7C15uL
     private fun random(): Float {
@@ -87,20 +110,35 @@ class GoldDust(val layout: OpeningLayout, val homeX: FloatArray, val homeY: Floa
     }
 
     init {
-        for (i in 0 until count) { phase[i] = random() * 6.283f; shade[i] = 0.75f + random() * 0.35f }
+        for (k in 0 until SPARKS) {
+            sparks[k * 5] = (k / SPARKS.toFloat()) * 2f * Math.PI.toFloat() + (random() - 0.5f) * 0.14f
+            sparks[k * 5 + 1] = 125f + random() * 85f
+            sparks[k * 5 + 2] = 0.80f + random() * 0.80f
+            sparks[k * 5 + 3] = random() * 0.08f
+            sparks[k * 5 + 4] = 0.52f + random() * 0.24f
+        }
+        for (i in 0 until count) { phase[i] = random() * 6.283f; shade[i] = 0.78f + random() * 0.30f }
         makeDust()
         simulate()
     }
 
-    /** The frame to read at [t], or -1 while the dots are at home. */
+    /** Whether dot [i] is in "of", the gold word. */
+    fun isGold(i: Int): Boolean = line[i].toInt() == 1
+
+    /** The frame to read at [t], or -1 while the dots are still (gathered before the fall, home after it). */
     fun frameIndex(t: Float): Int {
         if (t < OpeningBeat.fallStarts) return -1
         val f = ((t - OpeningBeat.fallStarts) * stepsPerSecond).toInt()
         return if (f < frameCount) f else -1
     }
 
+    /** With no frame: gathered in the middle of the screen before the fall, at home after the dots settle. */
     fun x(i: Int, frame: Int): Float = if (frame < 0) homeX[i] else frames[(frame * count + i) * 3]
-    fun y(i: Int, frame: Int): Float = if (frame < 0) homeY[i] else frames[(frame * count + i) * 3 + 1]
+    fun y(i: Int, frame: Int, t: Float): Float = when {
+        frame >= 0 -> frames[(frame * count + i) * 3 + 1]
+        t < OpeningBeat.fallStarts -> homeY[i] + layout.drop
+        else -> homeY[i]
+    }
     fun size(i: Int, frame: Int): Float = if (frame < 0) 1f else frames[(frame * count + i) * 3 + 2]
 
     /** Calls [body] with x, y, radius and life (1 down to 0) for every speck of dust alive at [t]. */
@@ -115,14 +153,35 @@ class GoldDust(val layout: OpeningLayout, val homeX: FloatArray, val homeY: Floa
             if (age < 0f || age >= dustLife) continue
             val steps = age * stepsPerSecond
             val bornY = layout.knight(born).y
-            val x = cx + speck(i, 0) * kw * 0.8f + speck(i, 2) * steps * s
+            val x = cx + speck(i, 0) * kw * 0.78f + speck(i, 2) * steps * s
             val rise = speck(i, 3) * (1 - 0.99f.pow(steps)) / 0.01f
-            val y = bornY + speck(i, 1) * kh * 0.7f + rise * s
+            val y = bornY + speck(i, 1) * kh * 0.68f + rise * s
             body(x, y, speck(i, 4) * s, 1 - age / dustLife)
         }
     }
 
     fun speck(i: Int, part: Int): Float = dust[i * 5 + part]
+
+    /**
+     * Calls [body] with x, y, radius and brightness (0.92 down to 0) for every floor spark alive
+     * at [t]: they run outward from under the knight, flattened onto the floor at [floorY].
+     */
+    inline fun forEachSpark(t: Float, body: (Float, Float, Float, Float) -> Unit) {
+        val cx = layout.width / 2
+        val s = layout.scale
+        val floorY = layout.floorY
+        for (k in 0 until sparkCount) {
+            val age = (t - OpeningBeat.lands) - spark(k, 3)
+            val life = spark(k, 4)
+            if (age <= 0f || age >= life) continue
+            val su = age / life
+            val out = 1 - (1 - su).pow(1.8f)
+            val dist = (34f + spark(k, 1) * out) * s
+            body(cx + cos(spark(k, 0)) * dist, floorY + sin(spark(k, 0)) * dist * 0.18f, spark(k, 2) * s, (1 - su) * 0.92f)
+        }
+    }
+
+    fun spark(k: Int, part: Int): Float = sparks[k * 5 + part]
 
     private fun makeDust() {
         val total = (((OpeningBeat.lands + 0.3f) - OpeningBeat.fallStarts) * dustPerSecond).toInt()
@@ -130,9 +189,9 @@ class GoldDust(val layout: OpeningLayout, val homeX: FloatArray, val homeY: Floa
         for (i in 0 until total) {
             dust[i * 5] = random() - 0.5f
             dust[i * 5 + 1] = random() - 0.3f
-            dust[i * 5 + 2] = (random() - 0.5f) * 0.5f
-            dust[i * 5 + 3] = -0.3f - random() * 0.6f
-            dust[i * 5 + 4] = 0.4f + random() * 0.9f
+            dust[i * 5 + 2] = (random() - 0.5f) * 0.42f
+            dust[i * 5 + 3] = -0.28f - random() * 0.52f
+            dust[i * 5 + 4] = 0.42f + random() * 0.84f
         }
     }
 
@@ -142,7 +201,9 @@ class GoldDust(val layout: OpeningLayout, val homeX: FloatArray, val homeY: Floa
         val dt = 1f / stepsPerSecond
         frameCount = (((OpeningBeat.lands - OpeningBeat.fallStarts) + settleAfterLanding) * stepsPerSecond).toInt()
         frames = FloatArray(frameCount * n * 3)
-        val x = homeX.copyOf(n); val y = homeY.copyOf(n)
+        val drop = layout.drop
+        val x = homeX.copyOf(n)
+        val y = FloatArray(n) { homeY[it] + drop }
         val vx = FloatArray(n); val vy = FloatArray(n)
         val s = FloatArray(n) { 1f }
         val cx = layout.width / 2
@@ -152,18 +213,21 @@ class GoldDust(val layout: OpeningLayout, val homeX: FloatArray, val homeY: Floa
             val t = OpeningBeat.fallStarts + f * dt
             val knightY = layout.knight(t).y
             val lensOn = t < OpeningBeat.lands
+            // The words lift from the middle of the screen into their place.
+            val lift = (1f - OpeningBeat.smoothstep(OpeningBeat.liftStarts, OpeningBeat.liftEnds, t)) * drop
             for (i in 0 until n) {
-                var tx = homeX[i]; var ty = homeY[i]; var ts = 1f
+                val placeY = homeY[i] + lift
+                var tx = homeX[i]; var ty = placeY; var ts = 1f
                 if (lensOn) {
-                    val dx = homeX[i] - cx; val dy = homeY[i] - knightY
+                    val dx = homeX[i] - cx; val dy = placeY - knightY
                     val d = sqrt(dx * dx + dy * dy)
                     if (d < lens) {
                         val nrm = d / lens
                         val m = sqrt(nrm)
-                        val angle = atan2(dy, dx) + (1 - nrm) * 0.3f
+                        val angle = atan2(dy, dx) + (1 - nrm) * 0.28f
                         tx = cx + cos(angle) * m * lens * 1.02f
                         ty = knightY + sin(angle) * m * lens * 1.02f
-                        ts = 1 + (1 - nrm) * 1.3f
+                        ts = 1 + (1 - nrm) * 1.25f
                     }
                 }
                 vx[i] += (tx - x[i]) * spring
@@ -191,7 +255,8 @@ class GoldDust(val layout: OpeningLayout, val homeX: FloatArray, val homeY: Floa
     companion object {
         const val stepsPerSecond = 60f
         const val settleAfterLanding = 0.7f
-        const val dustPerSecond = 540f
-        const val dustLife = 100f / 60f
+        const val dustPerSecond = 520f
+        const val dustLife = 1.65f
+        const val SPARKS = 36
     }
 }

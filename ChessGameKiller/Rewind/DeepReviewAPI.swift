@@ -67,20 +67,28 @@ struct DeepReviewAPI: DeepReviewTransport {
         request.timeoutInterval = 70
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("application/x-ndjson", forHTTPHeaderField: "Accept")
+        // The app's version and platform, so the server can ask an old app to update.
+        AppIdentity.stamp(&request)
         request.httpBody = try JSONEncoder().encode(review)
         return request
     }
 
     private static func stream(_ request: URLRequest, session: URLSession,
-                               to continuation: Events.Continuation) async throws {
+                               to continuation: Events.Continuation, retried: Bool = false) async throws {
         let result: (URLSession.AsyncBytes, URLResponse)
         do {
-            result = try await session.bytes(for: request)
+            // Signed just before it goes: proof that this is the real app on a real iPhone (AppCheck).
+            result = try await session.bytes(for: await AppCheck.shared.signed(request))
         } catch {
             throw TalkAPI.failure(for: error)
         }
         let (bytes, response) = result
         guard let http = response as? HTTPURLResponse else { throw TalkFailure.badResponse }
+        // The server no longer knows this phone's key: attest again and send it once more.
+        let attestAgain = await AppCheck.shared.shouldRetry(after: http)
+        if attestAgain, !retried {
+            return try await stream(request, session: session, to: continuation, retried: true)
+        }
         guard http.statusCode == 200 else {
             // Refused before the stream started: a small JSON body names the error.
             var body: [UInt8] = []

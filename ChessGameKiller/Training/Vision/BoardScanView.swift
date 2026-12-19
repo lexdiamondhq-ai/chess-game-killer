@@ -8,10 +8,12 @@ struct BoardScanView: View {
     let theme: BoardTheme
     @Environment(PuzzleStore.self) private var puzzles
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @AppStorage("haptics") private var hapticsOn = true
     @AppStorage("visionScanMode") private var modeID = BoardScan.Mode.checks.rawValue
     @State private var runner: BoardScanRunner?
     @State private var loading = false
+    @State private var loadTask: Task<Void, Never>?
     @State private var nothingToScan = false
     private let store: VisionStore
 
@@ -53,7 +55,14 @@ struct BoardScanView: View {
         .sensoryFeedback(.impact(weight: .light), trigger: runner?.foundTaps ?? 0) { old, new in hapticsOn && new > old }
         .sensoryFeedback(.error, trigger: runner?.slipTaps ?? 0) { old, new in hapticsOn && new > old }
         .task { await puzzles.load() }
-        .onDisappear { runner?.cancel() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { runner?.pause() } else { runner?.resume() }
+        }
+        .onDisappear {
+            loadTask?.cancel()
+            loadTask = nil
+            runner?.cancel()
+        }
     }
 
     private var subtitle: String {
@@ -412,12 +421,14 @@ struct BoardScanView: View {
         nothingToScan = false
         let rating = puzzles.progress.rating
         let avoid = store.recentScans
-        Task { @MainActor in
+        loadTask?.cancel()
+        loadTask = Task { @MainActor in
             let exercises = await Task.detached(priority: .userInitiated) {
                 var generator = SystemRandomNumberGenerator()
                 return BoardScan.exercises(from: library, mode: mode, rating: rating, avoid: avoid, using: &generator)
             }.value
             loading = false
+            guard !Task.isCancelled else { return }
             runner?.cancel()
             guard let made = BoardScanRunner(mode: mode, exercises: exercises, store: store, sounds: SoundPlayer.shared) else {
                 nothingToScan = true
@@ -430,6 +441,8 @@ struct BoardScanView: View {
     }
 
     private func close() {
+        loadTask?.cancel()
+        loadTask = nil
         runner?.cancel()
         dismiss()
     }

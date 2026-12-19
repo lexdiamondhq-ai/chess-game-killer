@@ -38,18 +38,25 @@ struct EndgameView: View {
             VStack(spacing: 12) {
                 RoomHeader(title: study.title, subtitle: subtitle) { dismiss() }
                 if let runner {
-                    goalRow(runner)
-                    TrainerBoard(game: runner.board, theme: theme, side: side, flipped: runner.player == .black,
-                                 marks: runner.marks,
-                                 onTap: runner.phase == .playing ? { (square: Square) in runner.tap(square) } : nil,
-                                 onPromote: { kind in runner.promote(to: kind) })
-                        .id(runner.study.id)
-                        .transition(.opacity)
-                    RoomMessage(text: runner.message, tone: runner.tone, theme: theme)
-                        .padding(.horizontal, 16)
-                    controls(runner)
-                        .padding(.horizontal, 16)
-                    Spacer(minLength: 0)
+                    // Scrolls only when it must (larger text, a long card from Leo), so the
+                    // buttons are never cut off; the judge line keeps its place at the foot.
+                    ScrollView {
+                        VStack(spacing: 12) {
+                            goalRow(runner)
+                            TrainerBoard(game: runner.board, theme: theme, side: side, flipped: runner.player == .black,
+                                         marks: runner.marks,
+                                         onTap: runner.phase == .playing ? { (square: Square) in runner.tap(square) } : nil,
+                                         onPromote: { kind in runner.promote(to: kind) })
+                                .id(runner.study.id)
+                                .transition(.opacity)
+                            RoomMessage(text: runner.message, tone: runner.tone, theme: theme)
+                                .padding(.horizontal, 16)
+                            controls(runner)
+                                .padding(.horizontal, 16)
+                        }
+                        .padding(.bottom, 4)
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
                     judgeLine(runner)
                 }
             }

@@ -17,17 +17,61 @@ EFFORT = "low"
 # The most scans a day across everyone. The address is public, so this caps the bill.
 DAILY_LIMIT = "300"
 
+# --- Who may use this server, and how much (src/guard.js) ---
+# The app check: only the real app may ask. iPhone: App Attest; Android: Play Integrity.
+#   "off"     not looked at.
+#   "log"     looked at and logged, nobody is refused. Apps from before the check keep working.
+#   "enforce" a request without proof gets 401 "app_check_failed". Switch to this once
+#             (almost) every player has an app version that sends the proof.
+APP_CHECK = "log"
+# Premium's proof (iPhone: the App Store's signed transaction; Android: the Play purchase token).
+#   "off" / "log"  a caller who proves nothing still gets Premium's caps (logged under "log").
+#   "enforce"      a caller who proves nothing gets the free caps, and no deep reviews.
+#                  Only switch this on after APP_CHECK = "enforce".
+PREMIUM_CHECK = "log"
+# The 10-character Apple team ID (developer.apple.com > Membership). App Attest can't be
+# checked without it. Not a secret.
+APPLE_TEAM_ID = ""
+# The oldest app version that may still ask ("" lets every version in). Older apps get 426
+# "update_required" and show "Please update". MIN_VERSION_IOS / MIN_VERSION_ANDROID set one platform only.
+MIN_VERSION = ""
+# Secrets, set with `wrangler secret put NAME` (never written here):
+#   GOOGLE_SERVICE_ACCOUNT_JSON  the whole JSON key of a Google Cloud service account that may
+#                                use the Play Integrity API and (for Premium) the Play Developer API.
+#   APP_CHECK_DEBUG_TOKEN        16+ random characters. Simulator, debug builds and CI send it as
+#                                X-App-Debug and pass the app check.
+# Caps per phone and per address, each day (UTC). Defaults: a Premium phone 30 scans a day (the
+# app's own cap); a free phone 6 a week (twice the app's 3, since the app's week and the server's
+# start on different days); an address 60 a day. To change one: DEVICE_DAILY_SCAN,
+# FREE_WEEKLY_SCAN, IP_DAILY_SCAN.
+
 # At most 10 scans a minute from one address, so a leaked URL can't run up the bill.
 [[ratelimits]]
 name = "SCAN_LIMITER"
 namespace_id = "1001"
 simple = { limit = 10, period = 60 }
 
-# Counts the day's scans for DAILY_LIMIT. SQLite storage works on the Workers Free plan.
+# At most 10 app-check handshakes a minute from one address (a phone needs one, rarely).
+[[ratelimits]]
+name = "ATTEST_LIMITER"
+namespace_id = "1002"
+simple = { limit = 10, period = 60 }
+
+# Counts the day's scans for DAILY_LIMIT. SQLite storage works on every Workers plan.
 [[durable_objects.bindings]]
 name = "BUDGET"
 class_name = "ScanBudget"
 
+# One per checked phone (its App Attest key or Android pass, and what it used today and this
+# week) and one per address (what it used today).
+[[durable_objects.bindings]]
+name = "DEVICES"
+class_name = "Device"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["ScanBudget"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Device"]

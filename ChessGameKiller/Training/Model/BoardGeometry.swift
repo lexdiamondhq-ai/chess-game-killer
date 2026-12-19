@@ -36,6 +36,11 @@ struct BoardGeometry {
         kind == .king ? 100 : value(kind)
     }
 
+    /// One side's pieces in points.
+    func material(of color: Piece.Color) -> Int {
+        pieces.values.reduce(0) { $0 + ($1.color == color ? Self.value($1.kind) : 0) }
+    }
+
     static func name(_ kind: Piece.Kind) -> String {
         switch kind {
         case .pawn: return "pawn"
@@ -176,7 +181,7 @@ struct BoardGeometry {
         guard let squares = Notation.squares(of: uci) else { return self }
         var promotion: Piece.Kind?
         if uci.count == 5, let letter = uci.last {
-            promotion = Piece.Kind(rawValue: letter.uppercased())
+            promotion = Notation.validPromotionKind(letter)
         }
         return applying(from: squares.from, to: squares.to, promotion: promotion)
     }

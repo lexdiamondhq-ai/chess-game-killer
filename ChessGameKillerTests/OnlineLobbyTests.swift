@@ -162,6 +162,7 @@ final class OnlineLobbyTests: XCTestCase {
         await lobby.tick()
         XCTAssertEqual(shownGame(center)?.seat, .black)
         XCTAssertTrue(api.fetches.contains(state.code))
+        XCTAssertTrue(api.fetchTokens.contains("token-black"), "the game is read with the new seat's token, so its chat comes too")
         center.dismiss()
     }
 

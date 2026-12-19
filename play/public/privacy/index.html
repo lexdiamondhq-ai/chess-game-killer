@@ -12,44 +12,92 @@
   <header>
     <img src="/app-icon.png" alt="">
     <h1>Privacy Policy</h1>
-    <p class="updated">Beauty of Chess · Last updated 8 November 2026</p>
+    <p class="updated">Beauty of Chess · Last updated 18 December 2026</p>
   </header>
 
   <section>
     <h2>The short version</h2>
-    <p>Beauty of Chess has no accounts, no ads, no analytics and no tracking. Your games, progress and settings stay on your iPhone. A few features need a server to work; what they send is used only for that feature and is not tied to who you are.</p>
+    <p>This policy covers Beauty of Chess on iPhone and on Android, and the web page where a friend plays you in a browser. The app has no ads, no analytics and no tracking, and it never asks for your email, phone number or real name. Your games against the computer rivals, your progress and your settings stay on your phone; on iPhone a small copy of your progress is also kept in your own iCloud, so a new iPhone gets it back.</p>
+    <p>Some features need a server. Playing people online keeps a small profile on our game server. Three coach features send something to an AI company to be read, and each asks you first. Everything is listed below, with how long it is kept and how to delete it.</p>
   </section>
 
   <section>
-    <h2>What stays on your iPhone</h2>
-    <p>Your games, ratings against the computer rivals, streaks, puzzles, lessons and settings are stored on your device. Stockfish, the chess engine, runs on the device too. Deleting the app deletes all of it.</p>
+    <h2>What stays on your phone</h2>
+    <p>Your games against the rivals, ratings against them, streaks, puzzles, lessons, saved games, your profile photo and your settings are stored on your device. Stockfish, the chess engine, runs on the device too. A profile photo you pick never leaves the phone; only the name of a built-in portrait is ever sent.</p>
+    <p>On iPhone, a small copy of your progress is also kept in your own iCloud, if you use iCloud: your streak, your army, your ratings, the rivals you have beaten, lessons and training progress, puzzle and room bests, a few settings, the name your friends see and the app's player key (below). It is there so that deleting the app, or moving to a new iPhone with the same Apple ID, brings your progress and your @username back. This copy is stored by Apple under your Apple ID. We cannot see it and it is never sent to our servers. Your saved games, coach reviews and profile photo are not part of it; they stay on the phone. To stop it, turn Beauty of Chess off under <strong>Settings &rsaquo; your name &rsaquo; iCloud</strong> on your iPhone; the app then works from the phone alone.</p>
+    <p>On Android, the phone's own backup (Google's "Back up to Google One", if you have it on) may copy the app's data to your Google account so it comes back on a new phone. That backup is yours and is run by Google, not by us.</p>
   </section>
 
   <section>
-    <h2>What leaves your iPhone, and why</h2>
+    <h2>Playing people online</h2>
+    <p>When you play a friend, play in the online lobby or pick a username, our game server (run on Cloudflare) keeps:</p>
     <ul>
-      <li><strong>Photo of a board.</strong> When you take or pick a photo to analyze, it is sent to our scanner, which asks Anthropic's Claude to read the position. The photo is not stored after the position is read.</li>
-      <li><strong>Talk It Through with Coach Leo.</strong> Your speech is turned into text on your iPhone. That text and the position go to our coach server, which asks Anthropic's Claude for Leo's answer and ElevenLabs for his voice. We don't keep what you said; our logs hold only timings and error codes.</li>
-      <li><strong>Playing a friend or the online lobby.</strong> The name you choose, your moves and a random player key (which holds your online rating) are kept on our game server. Your name is shown to your opponent. Unjoined games expire after 7 days, idle games after 30 days, and finished games are deleted 30 days after they end.</li>
-      <li><strong>Openings, endgames and imports.</strong> To choose a rival's move or show a tablebase result, the app sends the position (never anything about you) to Lichess. If you import your games, the username you type is sent to Chess.com or Lichess to fetch your public games.</li>
-      <li><strong>Premium.</strong> Purchases are handled entirely by Apple. We never see your payment details.</li>
+      <li><strong>A player key.</strong> Your app makes a random key the first time it goes online. The server never stores the key itself, only a one-way code made from it. Everything below is kept under that code. It is not your name, your Apple ID or your Google account.</li>
+      <li><strong>Your name and @username.</strong> The name you type and, if you pick one, your @username. Both are shown to the people you play and to players who search for you. We also keep when you were last online (to show others whether you are around) and when the username was made.</li>
+      <li><strong>Your people and challenges.</strong> The players you have challenged or been challenged by, and challenges waiting to be answered (deleted after 7 days).</li>
+      <li><strong>Your online rating.</strong> A number that moves when you win or lose rated games, and how many you have played.</li>
+      <li><strong>Your games.</strong> The moves, clocks and result of each online game, both players' names and the board look you chose. Your opponent is told if you take a screenshot or record the screen during a game.</li>
+      <li><strong>Chat and reactions.</strong> Messages you send in a game (up to 200 characters each; the newest 60 are kept with the game) and quick reactions. Your opponent sees them. Rude words are starred out automatically.</li>
+      <li><strong>Your phone's alert address.</strong> If you allow notifications, the push token Apple (on iPhone) or Google's Firebase Cloud Messaging (on Android) gives your phone, so we can tell you about a challenge or that it is your move. Those alerts travel through Apple or Google.</li>
+      <li><strong>Reports and blocks.</strong> If you report a player, we keep the game code, both players, the reason and the most recent 20 chat lines of that game so a person can read them. If you block a player, we keep that so they can no longer challenge you, find you or be matched with you. The other player is not told.</li>
+      <li><strong>Today's Move.</strong> When you try the daily puzzle, the app tells the server once whether you found the move, so it can show "62% of players found it". The server keeps a mark that your player code was counted that day.</li>
     </ul>
-    <p>Our servers see your IP address, as every server does, and use it only to apply daily fair-use limits. It is not stored with anything else.</p>
+    <p>A friend who joins from a browser link gives only the name they type.</p>
   </section>
 
   <section>
-    <h2>Camera, microphone and speech</h2>
-    <p>The camera is used only when you photograph a board. The microphone and speech recognition are used only while you hold the button to talk to Leo, and recognition happens on your iPhone. You can turn any of these off in the iPhone's Settings.</p>
+    <h2>Features that use AI</h2>
+    <p>Three features send something to our servers, which pass it to <strong>Anthropic</strong>, an AI company, to be read by its model Claude. The app shows a notice and asks you to agree before the first time you use each one. If you say "Not now", nothing is sent and the feature does not run.</p>
+    <ul>
+      <li><strong>Photo of a board (scan).</strong> The picture you take or choose is redrawn smaller on your phone, which removes where and when it was taken, then sent to be read. It is not stored after the position is read, and nothing that identifies you is sent with it.</li>
+      <li><strong>Talk it through with your coach.</strong> What you say is turned into text (see Speech below). That text, or what you type, goes with the position on the board to be answered. We don't keep what you said.</li>
+      <li><strong>The coach's review of a game.</strong> The game's moves, its result and the ratings go to be reviewed. A person's name is never sent: only a computer rival is named.</li>
+    </ul>
+    <p>The coach's answer and review (the coach's words, not yours) are sent to <strong>ElevenLabs</strong> to be turned into the coach's voice. We keep recordings of lines the coach has spoken so the same line can play again; they hold nothing about you.</p>
+    <p>We use Anthropic's service for businesses. Under its terms, what we send is not used to train Anthropic's AI models, and Anthropic keeps it only for a limited time for safety checks before deleting it. ElevenLabs receives only the coach's words, never yours. Our own logs for these features hold only timings and error codes.</p>
+  </section>
+
+  <section>
+    <h2>Other services the app talks to</h2>
+    <ul>
+      <li><strong>Lichess.</strong> To choose a rival's opening move or show a perfect endgame, the app sends the position (never anything about you).</li>
+      <li><strong>Lichess and Chess.com imports.</strong> If you import your games, the username you type is sent to that site to fetch your public games.</li>
+      <li><strong>Premium.</strong> Purchases are handled by Apple (App Store) or Google (Google Play). We never see your card or payment details; the store only tells the app whether your subscription is active.</li>
+      <li><strong>Cloudflare.</strong> Our servers run on Cloudflare. Like every server, they see your IP address; it is used to apply fair-use limits and is not stored with your profile.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Camera, microphone, speech and photos</h2>
+    <p>The camera is used only when you photograph a board. The microphone is used only while you talk to your coach. On iPhone your speech is turned into text on the phone where the phone supports it; otherwise Apple's speech service does it. On Android the phone's speech service does it (on most phones this is Google's). We never receive the sound of your voice. The app saves a highlight video to your photos only when you ask it to. You can turn any of these off in your phone's Settings.</p>
+  </section>
+
+  <section>
+    <h2>How long we keep things</h2>
+    <ul>
+      <li>A challenge nobody joins: 7 days. A game nobody moves in: 30 days. A finished game, with its chat: deleted 30 days after it ends.</li>
+      <li>Challenges sent by username: 7 days.</li>
+      <li>Reports: 90 days.</li>
+      <li>Your name, @username, people, online rating, blocks and alert address: until you delete your account (below).</li>
+      <li>Board photos and what you tell your coach: not kept by us.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Deleting your account and your data</h2>
+    <p>In the app, open <strong>Settings &rsaquo; Delete my account</strong>. This deletes from our server your name and @username, your people, challenges, online rating, blocks and your phone's alert address, at once and for good. Your phone then throws away its player key (on iPhone the copy in your iCloud goes too, and your other iPhones forget it the next time they open the app), so anything left behind (a daily-puzzle mark, a finished game waiting out its 30 days, a report someone sent) can no longer be connected to you or your phone. Games you already played keep the name you typed until they are deleted on the schedule above.</p>
+    <p>Deleting the app removes what is stored on your phone. On iPhone the small copy of your progress in your own iCloud stays with Apple under your Apple ID, so that installing the app again brings it back; write to us if you want help removing it. Deleting your account does not cancel Premium; cancel that in your App Store or Google Play subscription settings.</p>
+    <p>If you can't use the app, see <a href="/delete/">how to delete your account</a>, or write to us and we'll help.</p>
   </section>
 
   <section>
     <h2>Children</h2>
-    <p>Beauty of Chess does not knowingly collect personal information from children. The only thing anyone can enter is a display name for online games, which is filtered and can be reported.</p>
+    <p>Beauty of Chess is not directed at children under 13, and we do not knowingly collect personal information from them. Online play lets players type a name and chat with other people; names and chat are filtered, and any player can be reported or blocked. If you believe a child has given us information, write to us and we will delete it.</p>
   </section>
 
   <section>
     <h2>Your choices</h2>
-    <p>Every feature that uses a server is optional; you can play the rivals, train and solve puzzles entirely offline. Because nothing is linked to you, there is no account to delete; to ask about anything we hold, write to us and we'll help.</p>
+    <p>Every feature that uses a server is optional: you can play the rivals, train and solve puzzles entirely offline. You can refuse each AI notice, turn off notifications, camera and microphone in your phone's Settings, and delete your account at any time. To ask what we hold about you, or to ask for a copy or a correction, write to us.</p>
   </section>
 
   <section>
@@ -57,7 +105,7 @@
     <p>If this policy changes, the date above changes with it. Questions: <a href="mailto:beautyofchessapp@gmail.com">beautyofchessapp@gmail.com</a>.</p>
   </section>
 
-  <footer>Beauty of Chess is made by Do Better LLC. · <a href="/support/">Support</a></footer>
+  <footer>Beauty of Chess is made by Do Better LLC. · <a href="/terms/">Terms of Use</a> · <a href="/support/">Support</a></footer>
 </main>
 </body>
 </html>

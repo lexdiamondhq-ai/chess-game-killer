@@ -152,10 +152,12 @@ export function listView(lobby, now, { untimed = false, daily = false } = {}) {
  * The waiting player a quick pairing takes on: same clock, not the same
  * player, rating closest (on a tie, the one waiting longest). Null if none.
  */
-export function bestOpponent(lobby, { clock, days = null, playerHash, rating }, now) {
+export function bestOpponent(lobby, { clock, days = null, playerHash, rating, avoid = [] }, now) {
   let best = null;
   for (const seek of openSeeks(lobby, now)) {
     if (seek.playerHash === playerHash || !samePace(seek, { clock, days })) continue;
+    // Never someone this player blocked, or who blocked them.
+    if (avoid.includes(seek.playerHash)) continue;
     const gap = Math.abs(seek.rating - rating);
     if (!best || gap < best.gap || (gap === best.gap && seek.createdAt < best.seek.createdAt)) best = { seek, gap };
   }

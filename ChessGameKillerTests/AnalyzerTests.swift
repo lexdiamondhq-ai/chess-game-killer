@@ -215,6 +215,15 @@ final class BoardReaderTests: XCTestCase {
         XCTAssertEqual(CloudBoardReader.refusal(status: 503, body: json(#"{"error": "not_configured"}"#)), .notSetUp)
         XCTAssertEqual(CloudBoardReader.refusal(status: 502, body: json(#"{"error": "upstream", "status": 529}"#)), .failed)
         XCTAssertEqual(CloudBoardReader.refusal(status: 500, body: Data("oops".utf8)), .failed)
+        // This phone's own allowance, an app too old, and a copy the server couldn't check each say so.
+        for code in ["device_limit", "free_limit", "network_limit"] {
+            XCTAssertEqual(CloudBoardReader.refusal(status: 429, body: json(#"{"error": "\#(code)", "message": "x"}"#)), .spent)
+        }
+        XCTAssertEqual(CloudBoardReader.refusal(status: 426, body: json(#"{"error": "update_required"}"#)), .updateNeeded)
+        XCTAssertTrue(BoardReaderError.updateNeeded.errorDescription?.contains("update") == true)
+        XCTAssertEqual(CloudBoardReader.refusal(status: 401, body: json(#"{"error": "app_check_failed"}"#)), .unchecked)
+        // The hosting's own "daily limit reached" page (no JSON of ours) is the day's ceiling too.
+        XCTAssertEqual(CloudBoardReader.refusal(status: 429, body: Data("error code: 1027".utf8)), .full)
     }
 
     func testNoBoardInThePicture() {

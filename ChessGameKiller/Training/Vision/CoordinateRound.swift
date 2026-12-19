@@ -208,6 +208,16 @@ final class CoordinatesDrill {
         clock = nil
     }
 
+    /// Resets an in-progress countdown cleanly if the app backgrounds before play begins.
+    func pauseForBackground() {
+        if case .countdown = phase {
+            clock?.cancel()
+            clock = nil
+            flashes = []
+            phase = .ready
+        }
+    }
+
     /// Coach Leo's line under the board.
     func message(sideName: String) -> String {
         switch phase {

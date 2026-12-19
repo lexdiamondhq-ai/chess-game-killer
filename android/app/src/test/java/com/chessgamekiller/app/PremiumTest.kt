@@ -9,6 +9,8 @@ import com.chessgamekiller.app.premium.PlayStore
 import com.chessgamekiller.app.premium.Premium
 import com.chessgamekiller.app.premium.PremiumFeature
 import com.chessgamekiller.app.premium.PremiumPlan
+import com.chessgamekiller.app.premium.trialAdjective
+import com.chessgamekiller.app.premium.trialSpan
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -20,6 +22,16 @@ import java.time.LocalDate
 /** Premium's rules on Android: the iPhone's free limits, counted per day and per week. */
 class PremiumTest {
     @After fun everythingOpenAgain() { Premium.pose(null, MapCounts()) }
+
+    @Test fun theTrialIsNamedAsTheStoreNamesIt() {
+        // Google Play reports the yearly plan's week as 7 days: the page says one week, never "7-day".
+        assertEquals("1 week", trialSpan(7))
+        assertEquals("1-week", trialAdjective(7))
+        assertEquals("2 weeks", trialSpan(14))
+        assertEquals("3 days", trialSpan(3))
+        assertEquals("3-day", trialAdjective(3))
+        assertEquals("1 day", trialSpan(1))
+    }
 
     @Test fun theFreeLimitsAreTheIPhones() {
         assertEquals(Allowance.perWeek(3), PremiumFeature.TALK.free)
@@ -118,6 +130,12 @@ class PremiumTest {
         // Someone who beat the Cub is past the Apprentice, and is never sent back to him.
         assertEquals(Rival.HUNTER, Rival.current(setOf(Rival.CUB.name)))
         assertEquals(Rival.ASHEN_KING, Rival.current(Rival.entries.map { it.name }.toSet()))
+        // The climb counts from the welcome's rival: a first win over the Hunter or the Berserker
+        // leads to the one above, not back down to the Cub (as on the iPhone).
+        assertEquals(Rival.BERSERKER, Rival.current(setOf(Rival.HUNTER.name), bestRating = 1200, start = Rival.HUNTER))
+        assertEquals(Rival.LIONHEART, Rival.current(setOf(Rival.BERSERKER.name), bestRating = 1600, start = Rival.BERSERKER))
+        // With everyone above the start beaten, what is left below it comes next.
+        assertEquals(Rival.CUB, Rival.current(Rival.entries.filter { it.ordinal >= Rival.HUNTER.ordinal }.map { it.name }.toSet(), start = Rival.HUNTER))
         assertEquals("Beat the Hunter or reach 1600", Rival.lockWords(Rival.BERSERKER))
         assertEquals("Beat the Lionheart", Rival.lockWords(Rival.ASHEN_KING))
     }

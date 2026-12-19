@@ -49,6 +49,32 @@ struct SavedMoment: Codable, Equatable, Identifiable {
     }
 }
 
+extension SavedMoment {
+    /// Reads a moment written by any build: only what places the move in the game has to be
+    /// there (the ply, the move and the two positions). Everything else keeps its default when
+    /// a file doesn't have it, so a field added later never costs the games saved before it.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        ply = try c.decode(Int.self, forKey: .ply)
+        grade = c.lenient(String.self, forKey: .grade) ?? MoveReview.Grade.good.rawValue
+        san = try c.decode(String.self, forKey: .san)
+        uci = try c.decode(String.self, forKey: .uci)
+        fenBefore = try c.decode(String.self, forKey: .fenBefore)
+        fenAfter = try c.decode(String.self, forKey: .fenAfter)
+        // Without it, the side to move in the position before says whose move it was.
+        byWhite = try c.decodeIfPresent(Bool.self, forKey: .byWhite)
+            ?? (fenBefore.split(separator: " ").dropFirst().first.map { String($0) } != "b")
+        best = c.lenient(String.self, forKey: .best)
+        bestUCI = c.lenient(String.self, forKey: .bestUCI)
+        bestLine = c.lenient([String].self, forKey: .bestLine) ?? []
+        reply = c.lenient(String.self, forKey: .reply)
+        before = c.lenient(Double.self, forKey: .before) ?? 0
+        after = c.lenient(Double.self, forKey: .after) ?? 0
+        beforeEval = c.lenient(Evaluation.self, forKey: .beforeEval)
+        afterEval = c.lenient(Evaluation.self, forKey: .afterEval)
+    }
+}
+
 /// A finished game, kept on this device so it can be rewound.
 struct SavedGame: Codable, Equatable, Identifiable {
     enum Result: String, Codable {
@@ -91,6 +117,24 @@ struct SavedGame: Codable, Equatable, Identifiable {
     /// Set once Leo has graded the player's moves in a game played here against a person.
     /// Those games are kept the moment they end and graded quietly afterwards (`QuietGrader`).
     var graded: Bool? = nil
+    /// The player played a move the coach was showing, or had the coach play one, in a game
+    /// against a rival. A win like that moves the rating half as far and doesn't count as
+    /// beating him (`countsAsBeatingRival`). Nil in games saved before it was kept, and
+    /// when there was no such move.
+    var helped: Bool? = nil
+    /// The game began from a position set up in Analyze ("Play from here"), not from the
+    /// start. It is practice: no rating, no place on the ladder, no rival beaten. Nil otherwise.
+    var setUp: Bool? = nil
+
+    /// A practice game: it began from a set-up position, so it counts for nothing.
+    var isPractice: Bool { setUp == true }
+    /// A win over a rival that counts as beating him: it opens the next rival, his board and
+    /// his coin. Not a win with the coach's moves, and not one from a set-up position.
+    var countsAsBeatingRival: Bool {
+        result == .win && level != nil && helped != true && !isPractice
+    }
+    /// A win that moves the rating half as far: the coach's moves were played in it.
+    var isHelpedWin: Bool { result == .win && helped == true }
 
     /// A game the player played on Lichess or Chess.com and brought in.
     var isImported: Bool { source != nil }
@@ -232,11 +276,41 @@ struct SavedGame: Codable, Equatable, Identifiable {
 }
 
 extension SavedGame {
+    /// Reads a game written by any build. The game itself has to be there: its id, who played
+    /// it and as which colour, when, and its positions and moves. Everything else keeps its
+    /// default when a file doesn't have it, so a field added later never empties Your games
+    /// (and the rating, Trophy Hall and Chess DNA that are worked out from it). A graded move
+    /// that can't be read is skipped and the rest of the game kept.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        date = try c.decode(Date.self, forKey: .date)
+        opponent = try c.decode(String.self, forKey: .opponent)
+        level = try c.decodeIfPresent(Int.self, forKey: .level)
+        playerIsWhite = try c.decode(Bool.self, forKey: .playerIsWhite)
+        // A result this build doesn't know counts for nothing, like a game left unfinished.
+        result = c.lenient(String.self, forKey: .result).flatMap(Result.init(rawValue:)) ?? .unfinished
+        accuracy = c.lenient(Int.self, forKey: .accuracy)
+        positions = try c.decode([String].self, forKey: .positions)
+        moves = try c.decode([String].self, forKey: .moves)
+        moments = c.lenient([Lossy<SavedMoment>].self, forKey: .moments)?.compactMap(\.value) ?? []
+        rewritten = c.lenient(Set<Int>.self, forKey: .rewritten) ?? []
+        clock = c.lenient(String.self, forKey: .clock)
+        source = c.lenient(String.self, forKey: .source)
+        sourceID = c.lenient(String.self, forKey: .sourceID)
+        opponentRating = c.lenient(Int.self, forKey: .opponentRating)
+        graded = c.lenient(Bool.self, forKey: .graded)
+        helped = c.lenient(Bool.self, forKey: .helped)
+        setUp = c.lenient(Bool.self, forKey: .setUp)
+    }
+}
+
+extension SavedGame {
     /// Builds a saved game from what the match kept.
     static func make(
         id: UUID, date: Date, opponent: String, level: Int?, playerColor: Piece.Color,
         winner: Piece.Color?, isOver: Bool, accuracy: Int?, positions: [String], moves: [String],
-        moments: [SavedMoment], clock: TimeControl? = nil
+        moments: [SavedMoment], clock: TimeControl? = nil, helped: Bool = false, setUp: Bool = false
     ) -> SavedGame {
         let result: Result
         if !isOver {
@@ -249,7 +323,7 @@ extension SavedGame {
         return SavedGame(
             id: id, date: date, opponent: opponent, level: level, playerIsWhite: playerColor == .white,
             result: result, accuracy: accuracy, positions: positions, moves: moves, moments: moments,
-            clock: clock?.rawValue
+            clock: clock?.rawValue, helped: helped ? true : nil, setUp: setUp ? true : nil
         )
     }
 }

@@ -21,10 +21,7 @@ struct MissedMove: Identifiable, Equatable {
               let before = PositionDraft(fen: fen), let position = Position(fen: fen)
         else { return nil }
         var board = Board(position: position)
-        guard board.move(pieceAt: squares.from, to: squares.to) != nil else { return nil }
-        if case .promotion(let pawnMove) = board.state {
-            _ = board.completePromotion(of: pawnMove, to: Notation.promotionKind(uci))
-        }
+        guard Notation.playUCI(uci, on: &board) != nil else { return nil }
         guard let after = PositionDraft(fen: board.position.fen) else { return nil }
         id = review.id
         self.before = before

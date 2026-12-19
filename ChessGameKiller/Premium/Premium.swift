@@ -35,13 +35,23 @@ final class Premium {
     @ObservationIgnored private(set) var unlimited: Bool
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var updates: Task<Void, Never>?
+    @ObservationIgnored private var startupTask: Task<Void, Never>?
     @ObservationIgnored private var started = false
+    @ObservationIgnored private var entitlementGen = 0
+    /// Just bought: until then an empty answer from the App Store never turns Premium off,
+    /// whichever check asks (the app coming forward as the payment sheet closes asks too).
+    @ObservationIgnored private var boughtUntil: Date?
 
     init(defaults: UserDefaults = .standard, isPremium: Bool? = nil, unlimited: Bool = false) {
         self.defaults = defaults
         self.ledger = AllowanceLedger(defaults: defaults)
         self.unlimited = unlimited
         self.isPremium = isPremium ?? defaults.bool(forKey: Self.activeKey)
+    }
+
+    deinit {
+        updates?.cancel()
+        startupTask?.cancel()
     }
 
     /// The app's own: unlimited under XCTest (so tests and their pictures aren't counted),
@@ -128,15 +138,18 @@ final class Premium {
     func start() {
         guard !started else { return }
         started = true
+        updates?.cancel()
         updates = Task { [weak self] in
             for await update in Transaction.updates {
+                guard !Task.isCancelled else { break }
                 if case .verified(let transaction) = update { await transaction.finish() }
                 await self?.refreshEntitlement()
             }
         }
-        Task {
-            await loadProducts()
-            await refreshEntitlement()
+        startupTask?.cancel()
+        startupTask = Task { [weak self] in
+            await self?.loadProducts()
+            await self?.refreshEntitlement()
         }
     }
 
@@ -159,17 +172,24 @@ final class Premium {
     /// `keepingActive`: right after a purchase, an empty answer means StoreKit hasn't caught up
     /// yet, not that the subscription ended, so it doesn't turn Premium off.
     func refreshEntitlement(keepingActive: Bool = false) async {
+        entitlementGen += 1
+        let gen = entitlementGen
         var active = false
+        // The App Store's signed transaction, which the coach and the scanner check for themselves.
+        var proof: String?
         for await result in Transaction.currentEntitlements {
             guard case .verified(let transaction) = result, Self.grants(transaction) else { continue }
             active = true
+            proof = result.jwsRepresentation
         }
+        guard gen == entitlementGen else { return }
         #if DEBUG
         // A screenshot launch forced Premium on; leave it.
         if defaults.string(forKey: "premium") != nil { return }
         #endif
-        if keepingActive && isPremium && !active { return }
-        setPremium(active)
+        let justBought = boughtUntil.map { Date.now < $0 } ?? false
+        if (keepingActive || justBought) && isPremium && !active { return }
+        setPremium(active, proof: proof)
     }
 
     /// Whether a transaction is a Premium plan that's live now: not refunded, not expired.
@@ -202,7 +222,11 @@ final class Premium {
                 await transaction.finish()
                 // The App Store just said yes: open Premium now rather than waiting for
                 // currentEntitlements, which can lag behind a fresh purchase (most of all in Sandbox).
-                if Self.grants(transaction) { setPremium(true) }
+                if Self.grants(transaction) {
+                    entitlementGen += 1
+                    boughtUntil = Date.now.addingTimeInterval(60)
+                    setPremium(true, proof: verification.jwsRepresentation)
+                }
                 await refreshEntitlement(keepingActive: true)
             case .pending:
                 problem = "Your purchase is waiting for approval. Premium opens once it's approved."
@@ -217,6 +241,7 @@ final class Premium {
     }
 
     func restore() async {
+        guard !isRestoring else { return }
         problem = nil
         isRestoring = true
         defer { isRestoring = false }
@@ -252,8 +277,28 @@ final class Premium {
         return await subscription.isEligibleForIntroOffer
     }
 
-    private func setPremium(_ active: Bool) {
+    /// How long that trial lasts, from the App Store's product; the planned week before it loads.
+    func trialLength(_ plan: PremiumPlan) -> TrialLength {
+        guard let period = products[plan]?.subscription?.introductoryOffer?.period else { return .oneWeek }
+        let unit: TrialLength.Unit
+        switch period.unit {
+        case .day: unit = .day
+        case .week: unit = .week
+        case .month: unit = .month
+        case .year: unit = .year
+        @unknown default: unit = .day
+        }
+        return TrialLength(value: period.value, unit: unit)
+    }
+
+    /// `proof`: the App Store's signed transaction behind it, kept for the servers (PremiumProof).
+    private func setPremium(_ active: Bool, proof: String? = nil) {
         isPremium = active
         defaults.set(active, forKey: Self.activeKey)
+        if !active {
+            PremiumProof.set(nil, defaults: defaults)
+        } else if let proof {
+            PremiumProof.set(proof, defaults: defaults)
+        }
     }
 }

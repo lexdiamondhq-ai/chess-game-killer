@@ -323,6 +323,7 @@ struct SessionSummary: View {
 
     @State private var shown = false
     @State private var doneLine: String?
+    @State private var promotionLine: String?
     /// The app-wide daily streak, when the app provides it.
     @Environment(DailyStore.self) private var daily: DailyStore?
 
@@ -384,7 +385,7 @@ struct SessionSummary: View {
             .padding(.bottom, 16)
         }
         .scrollBounceBehavior(.basedOnSize)
-        .safeAreaInset(edge: .bottom) {
+        .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 10) {
                 if let next {
                     Button(action: next.action) {
@@ -396,11 +397,16 @@ struct SessionSummary: View {
                     .buttonStyle(TrainingButtonStyle(theme: theme, prominent: next == nil))
             }
             .padding(.horizontal, 20)
+            .padding(.top, 8)
             .padding(.bottom, 8)
+            .trainingFootBack(theme)
         }
         .onAppear {
             if doneLine == nil {
                 doneLine = store.library?.course.lines.sessionDone.randomElement()
+            }
+            if promotionLine == nil {
+                promotionLine = store.library?.course.lines.promotion.randomElement()
             }
             withAnimation(.easeOut(duration: 1.1).delay(0.2)) { shown = true }
         }
@@ -467,7 +473,7 @@ struct SessionSummary: View {
             Text("Promoted to \(rank.title)!")
                 .font(.display(.title3, weight: .semibold))
                 .foregroundStyle(gold)
-            Text(store.library?.course.lines.promotion.randomElement() ?? "A new rank. Well earned.")
+            Text(promotionLine ?? "A new rank. Well earned.")
                 .font(.app(.subheadline))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)

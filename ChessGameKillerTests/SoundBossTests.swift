@@ -278,6 +278,13 @@ final class SoundBossTests: XCTestCase {
         XCTAssertEqual(FightHeat(mood: .doomed, moves: []), .breath)
     }
 
+    /// A rival's film that a Play button opened plays at half, between the quiet Home music and
+    /// the quiet theme; the same film chosen in the hall plays at full, as it always has.
+    func testARivalFilmFromPlayIsHalfAsLoudAsInTheHall() {
+        XCTAssertEqual(RivalWelcome.filmVolume(fromPlay: true), 0.5)
+        XCTAssertEqual(RivalWelcome.filmVolume(fromPlay: false), 1)
+    }
+
     /// Nothing got louder: the theme at its fullest is as loud as it has always been, and the
     /// fight only turns it down. Under a check it steps back for half a second.
     func testNothingIsLouderThanBefore() {
@@ -338,5 +345,40 @@ final class SoundBossTests: XCTestCase {
         for move in ["e1f2", "e8e7", "f2f3", "e7e6"] { tapMove(match, move) }
         XCTAssertEqual(match.game.moves.count, 4)
         XCTAssertEqual(SoundFight(match, atBoard: true)?.heat, .full)
+    }
+
+    func testAudioClaimsFollowPriorityAndSkipWhileListening() {
+        var isListening = false
+        var applied: [(SoundAudioMode, Bool)] = []
+        let boss = SoundBoss(home: FakeStrings(), rival: FakeTheme(), listening: { isListening }) { mode, deactivate in
+            applied.append((mode, deactivate))
+        }
+
+        boss.claimAudio(.introFilm, mode: .playback)
+        XCTAssertEqual(boss.activeAudioMode, .playback)
+        XCTAssertEqual(applied.last?.0, .playback)
+
+        // Higher-priority spoken mode takes over while film still holds its claim.
+        boss.claimAudio(.lessonVoice, mode: .spoken(speaksOnSilent: true))
+        XCTAssertEqual(boss.activeAudioMode, .spoken(speaksOnSilent: true))
+        XCTAssertEqual(applied.last?.0, .spoken(speaksOnSilent: true))
+
+        // Releasing the lesson returns cleanly to playback (still held by introFilm).
+        boss.releaseAudio(.lessonVoice, notifyOthers: true)
+        XCTAssertEqual(boss.activeAudioMode, .playback)
+        XCTAssertEqual(applied.last?.0, .playback)
+
+        // Releasing while microphone is active does not stomp `.playAndRecord`.
+        isListening = true
+        let countBeforeRelease = applied.count
+        boss.releaseAudio(.introFilm, notifyOthers: true)
+        XCTAssertEqual(boss.activeAudioMode, .ambient)
+        XCTAssertEqual(applied.count, countBeforeRelease)
+
+        // Reconciling once mic ends restores `.ambient`.
+        isListening = false
+        boss.reconcileAudioSession(deactivateIfAmbient: true)
+        XCTAssertEqual(applied.last?.0, .ambient)
+        XCTAssertEqual(applied.last?.1, true)
     }
 }

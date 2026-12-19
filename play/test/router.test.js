@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { createGame, view } from "../src/game.js";
-import { handleRequest } from "../src/router.js";
+import { BUNDLE_ID, handleRequest } from "../src/router.js";
 
 const ORIGIN = "https://play.example";
 const TOKEN = "0123456789abcdef0123456789abcdef";
@@ -290,6 +290,39 @@ test("the app-site file for universal links needs a team ID", async () => {
   assert.deepEqual(file.json.applinks.details[0].components[0]["/"], "/c/*");
 });
 
+test("the app-site file is the one iOS reads: served to anyone, as JSON, for invite links only", async () => {
+  const { env } = fakeEnv({ vars: { APPLE_TEAM_ID: " abcde12345 " } });
+  // Apple's servers fetch it with no headers of ours, and without following a redirect.
+  const file = await send(env, "GET", "/.well-known/apple-app-site-association");
+  assert.equal(file.status, 200);
+  assert.match(file.headers.get("content-type"), /^application\/json/);
+  assert.deepEqual(file.json, {
+    applinks: {
+      details: [{ appIDs: ["ABCDE12345.com.chessgamekiller.app"], components: [{ "/": "/c/*", comment: "Challenge links" }] }],
+    },
+  });
+  // The app ID is the team, a dot, and the bundle ID the app is built with (project.yml).
+  assert.equal(BUNDLE_ID, "com.chessgamekiller.app");
+});
+
+test("the app-site file falls back to the phone alerts' team ID, the same team", async () => {
+  // The deploy hands the worker APNS_TEAM_ID (a secret) for alerts: links then open the app with nothing more to set.
+  const alerts = fakeEnv({ vars: { APNS_TEAM_ID: "team123456" } });
+  const file = await send(alerts.env, "GET", "/.well-known/apple-app-site-association");
+  assert.equal(file.status, 200);
+  assert.deepEqual(file.json.applinks.details[0].appIDs, ["TEAM123456.com.chessgamekiller.app"]);
+  // APPLE_TEAM_ID wins when both are set; one that isn't a team ID is passed over.
+  const both = fakeEnv({ vars: { APPLE_TEAM_ID: "ABCDE12345", APNS_TEAM_ID: "TEAM123456" } });
+  assert.deepEqual((await send(both.env, "GET", "/.well-known/apple-app-site-association")).json.applinks.details[0].appIDs,
+    ["ABCDE12345.com.chessgamekiller.app"]);
+  const blank = fakeEnv({ vars: { APPLE_TEAM_ID: "", APNS_TEAM_ID: "TEAM123456" } });
+  assert.equal((await send(blank.env, "GET", "/.well-known/apple-app-site-association")).status, 200);
+  for (const bad of ["short", "ABCDE1234!", "ABCDE123456"]) {
+    const env = fakeEnv({ vars: { APPLE_TEAM_ID: bad } }).env;
+    assert.equal((await send(env, "GET", "/.well-known/apple-app-site-association")).status, 404, bad);
+  }
+});
+
 test("anything else is a plain 404", async () => {
   const { env } = fakeEnv();
   const answer = await send(env, "GET", "/nothing/here");
@@ -346,4 +379,116 @@ test("an Android phone hands over its Firebase token for alerts", async () => {
   // An iPhone's token is still checked as Apple's.
   const apple = await send(env, "POST", "/api/friends/phone", { body: { player, phone: fcm } });
   assert.equal(apple.status, 400);
+});
+
+test("delete my account clears the directory and the lobby", async () => {
+  const { env } = fakeEnv();
+  const seen = [];
+  env.DIRECTORY = {
+    idFromName: (name) => ({ name }),
+    get: () => ({ forget: async (input) => { seen.push(["directory", input]); return { status: 200, body: { deleted: true } }; } }),
+  };
+  env.LOBBY = {
+    idFromName: (name) => ({ name }),
+    get: () => ({ forget: async (input) => { seen.push(["lobby", input]); return { status: 200, body: { deleted: true } }; } }),
+  };
+  const player = "c".repeat(32);
+  const ok = await send(env, "POST", "/api/friends/forget", { body: { player } });
+  assert.equal(ok.status, 200);
+  assert.deepEqual(ok.json, { deleted: true });
+  assert.deepEqual(seen.map((call) => call[0]), ["directory", "lobby"]);
+  // Only the hash of the key reaches storage, the same one for both.
+  assert.match(seen[0][1].playerHash, /^[0-9a-f]{64}$/);
+  assert.equal(seen[0][1].playerHash, seen[1][1].playerHash);
+  // No key, no delete.
+  const bad = await send(env, "POST", "/api/friends/forget", { body: { player: "nope" } });
+  assert.equal(bad.status, 400);
+  assert.equal(seen.length, 2);
+  assert.equal((await send(env, "GET", "/api/friends/forget")).status, 405);
+});
+
+test("block, unblock and a chat report are game actions", async () => {
+  const { env, called } = fakeEnv();
+  for (const type of ["block", "unblock", "report_chat"]) {
+    const response = await send(env, "POST", "/api/games/7KQ2XM/action", { body: { type }, headers: bearer });
+    assert.equal(response.status, 200, type);
+  }
+  assert.deepEqual(called("action").map((call) => call[2].type), ["block", "unblock", "report_chat"]);
+});
+
+test("the owner's report list needs the owner's key", async () => {
+  const key = "k".repeat(32);
+  const reports = [{ id: "abc", code: "7KQ2XM", reason: "chat" }];
+  const directory = {
+    idFromName: (name) => ({ name }),
+    get: () => ({ reports: async () => ({ status: 200, body: { reports } }) }),
+  };
+  // With no key set, the address doesn't exist.
+  const off = fakeEnv();
+  off.env.DIRECTORY = directory;
+  assert.equal((await send(off.env, "GET", "/api/admin/reports", { headers: { authorization: `Bearer ${key}` } })).status, 404);
+  // A short key is as good as none.
+  const weak = fakeEnv({ vars: { ADMIN_KEY: "short" } });
+  weak.env.DIRECTORY = directory;
+  assert.equal((await send(weak.env, "GET", "/api/admin/reports", { headers: { authorization: "Bearer short" } })).status, 404);
+  const on = fakeEnv({ vars: { ADMIN_KEY: key } });
+  on.env.DIRECTORY = directory;
+  assert.equal((await send(on.env, "GET", "/api/admin/reports")).status, 401);
+  assert.equal((await send(on.env, "GET", "/api/admin/reports", { headers: { authorization: "Bearer wrong" } })).status, 401);
+  const ok = await send(on.env, "GET", "/api/admin/reports", { headers: { authorization: `Bearer ${key}` } });
+  assert.equal(ok.status, 200);
+  assert.deepEqual(ok.json, { reports });
+  assert.equal((await send(on.env, "POST", "/api/admin/reports", { headers: { authorization: `Bearer ${key}` } })).status, 405);
+});
+
+// ---------------------------------------------------------------------------
+// Chat for the two players only, versions, and the limit on reads
+
+test("reading a game passes on a seat's token, and never refuses a reader without one", async () => {
+  const { env, called } = fakeEnv({ rooms: { read: () => ({ status: 200, body: { game: {} } }) } });
+  assert.equal((await send(env, "GET", "/api/games/7KQ2XM", { headers: bearer })).status, 200);
+  assert.equal((await send(env, "GET", "/api/games/7KQ2XM")).status, 200);
+  // A token that isn't one reads as a watcher does: the game, without its chat.
+  assert.equal((await send(env, "GET", "/api/games/7KQ2XM", { headers: { authorization: "Bearer nonsense" } })).status, 200);
+  assert.deepEqual(called("read").map((call) => call[2]), [{ token: TOKEN }, { token: null }, { token: null }]);
+});
+
+test("an app older than MIN_VERSION is asked to update; the browser board never is", async () => {
+  const { env, called } = fakeEnv({ vars: { MIN_VERSION: "1.2" }, rooms: { read: () => ({ status: 200, body: { game: {} } }) } });
+  const app = (version, platform = "ios") => ({ "x-app-platform": platform, "x-app-version": version });
+  const old = await send(env, "GET", "/api/games/7KQ2XM", { headers: app("1.1.9") });
+  assert.equal(old.status, 426);
+  assert.equal(old.json.error, "update_required");
+  assert.match(old.json.message, /update/i);
+  assert.equal((await send(env, "POST", "/api/games", { body: { name: "Alex" }, headers: app("1.0", "android") })).status, 426);
+  // An app that names its platform but no version is older than any minimum.
+  assert.equal((await send(env, "GET", "/api/lobby", { headers: { "x-app-platform": "android" } })).status, 426);
+  assert.equal(called("read").length, 0);
+  assert.equal((await send(env, "GET", "/api/games/7KQ2XM", { headers: app("1.2") })).status, 200);
+  assert.equal((await send(env, "GET", "/api/games/7KQ2XM", { headers: app("1.10.0") })).status, 200);
+  assert.equal((await send(env, "GET", "/api/games/7KQ2XM")).status, 200);
+  assert.equal((await send(env, "GET", "/")).status, 200);
+});
+
+test("each platform can have its own minimum, and none lets everyone in", async () => {
+  const rooms = { read: () => ({ status: 200, body: { game: {} } }) };
+  const android = fakeEnv({ vars: { MIN_VERSION_ANDROID: "2.0" }, rooms });
+  assert.equal((await send(android.env, "GET", "/api/games/7KQ2XM", { headers: { "x-app-platform": "android", "x-app-version": "1.9" } })).status, 426);
+  assert.equal((await send(android.env, "GET", "/api/games/7KQ2XM", { headers: { "x-app-platform": "ios", "x-app-version": "1.0" } })).status, 200);
+  const open = fakeEnv({ rooms });
+  assert.equal((await send(open.env, "GET", "/api/games/7KQ2XM", { headers: { "x-app-platform": "ios", "x-app-version": "0.0.1" } })).status, 200);
+});
+
+test("reads have their own limit per address, with a line to show", async () => {
+  const { env, called } = fakeEnv({ rooms: { read: () => ({ status: 200, body: { game: {} } }) } });
+  env.READ_LIMITER = { limit: async () => ({ success: false }) };
+  env.LOBBY = { idFromName: () => ({}), get: () => ({}) };
+  for (const [method, path, body] of [["GET", "/api/games/7KQ2XM"], ["GET", "/api/lobby"], ["POST", "/api/lobby/me", { player: TOKEN }]]) {
+    const answer = await send(env, method, path, { body });
+    assert.equal(answer.status, 429, path);
+    assert.equal(answer.json.error, "rate_limited");
+    assert.match(answer.json.message, /Wait a moment/);
+    assert.equal(answer.headers.get("retry-after"), "60");
+  }
+  assert.equal(called("read").length, 0);
 });

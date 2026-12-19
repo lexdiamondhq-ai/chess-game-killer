@@ -62,6 +62,24 @@ struct HomeStageBoard: View, Animatable {
     /// How much farther back the camera sits than usual, so the whole board, its corners swinging
     /// as it turns, stays inside the view (the Aurora home, where nothing may cut it off).
     var pullBack: Float = 0
+    /// The board's own time: it stops with `still` and goes on from there, so the board holds
+    /// its angle under Settings, Analyze or New game instead of snapping back to its start.
+    @State private var clock: HomeOrbitClock
+
+    init(stage: SculptedStage, look: SculptedLook, pieces: [Piece], black: Bool, light: UIColor?,
+         leaning: Bool, plinth: UIColor?, still: Bool, dive: CGFloat, pullBack: Float = 0) {
+        self.stage = stage
+        self.look = look
+        self.pieces = pieces
+        self.black = black
+        self.light = light
+        self.leaning = leaning
+        self.plinth = plinth
+        self.still = still
+        self.dive = dive
+        self.pullBack = pullBack
+        _clock = State(initialValue: HomeOrbitClock(startsStill: still))
+    }
 
     var animatableData: CGFloat {
         get { dive }
@@ -71,13 +89,17 @@ struct HomeStageBoard: View, Animatable {
     var body: some View {
         GeometryReader { geo in
             TimelineView(.animation(minimumInterval: 1 / 30, paused: still)) { context in
-                let time: Double = still ? 0 : context.date.timeIntervalSinceReferenceDate
+                let time: Double = clock.time(at: context.date.timeIntervalSinceReferenceDate)
                 HomeHeroBoard(stage: stage, look: look, pieces: pieces,
                               camera: Self.camera(size: geo.size, time: time, dive: dive, black: black,
                                                   pullBack: pullBack),
                               presence: light.map { HomeWindowBoard.presence($0, arrival: 0, leaning: leaning) },
                               plinth: plinth)
             }
+        }
+        .onChange(of: still) { _, stops in
+            let now: Double = Date.now.timeIntervalSinceReferenceDate
+            if stops { clock.stop(at: now) } else { clock.go(at: now) }
         }
     }
 

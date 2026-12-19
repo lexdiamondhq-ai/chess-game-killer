@@ -27,6 +27,7 @@ export const ERROR_STATUS = {
   username_taken: 409,
   illegal_move: 422,
   rate_limited: 429,
+  update_required: 426,
   server_error: 500,
 };
 
@@ -270,4 +271,35 @@ export function errorBody(error, message, game) {
 /** An error reply with the status that goes with its code. */
 export function errorResponse(error, message, game, headers) {
   return jsonResponse(errorBody(error, message, game), ERROR_STATUS[error] ?? 500, headers);
+}
+
+/** "1.2.10" as [1, 2, 10]; anything that isn't numbers and dots is version 0. */
+function versionParts(text) {
+  const clean = String(text || "").trim();
+  return /^\d+(\.\d+){0,3}$/.test(clean) ? clean.split(".").map(Number) : [0];
+}
+
+/** True when version `a` is older than `b` (compared number by number, so 1.9 is older than 1.10). */
+export function olderThan(a, b) {
+  const [x, y] = [versionParts(a), versionParts(b)];
+  for (let i = 0; i < Math.max(x.length, y.length); i += 1) {
+    const diff = (x[i] || 0) - (y[i] || 0);
+    if (diff !== 0) return diff < 0;
+  }
+  return false;
+}
+
+/**
+ * The oldest app version that may still use the server, for a request from
+ * the iPhone or Android app (they say so in X-App-Platform and X-App-Version),
+ * when this request's app is older than it; else null. Set with MIN_VERSION,
+ * or MIN_VERSION_IOS / MIN_VERSION_ANDROID for one platform. The browser board
+ * sends no platform and is never turned away: it is always the newest.
+ */
+export function outdatedApp(request, env) {
+  const platform = (request.headers.get("x-app-platform") || "").trim().toLowerCase();
+  if (platform !== "ios" && platform !== "android") return null;
+  const least = String((platform === "ios" ? env.MIN_VERSION_IOS : env.MIN_VERSION_ANDROID) || env.MIN_VERSION || "").trim();
+  if (least === "") return null;
+  return olderThan(request.headers.get("x-app-version"), least) ? least : null;
 }

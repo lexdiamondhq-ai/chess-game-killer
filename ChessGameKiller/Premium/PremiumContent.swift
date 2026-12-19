@@ -30,9 +30,10 @@ enum RivalBoardsEarned {
 
     /// The rivals beaten in these games, by name in lowercase. Only a game against a rival
     /// counts (it has his level): a friend, or a player on a chess site, can carry a rival's
-    /// name, and beating them beats no rival.
+    /// name, and beating them beats no rival. A win with the coach's moves, or from a set-up
+    /// position, beats no rival either (`SavedGame.countsAsBeatingRival`).
     static func beaten(in games: [SavedGame]) -> Set<String> {
-        Set(games.filter { $0.result == .win && $0.level != nil }.map { $0.opponent.lowercased() })
+        Set(games.filter(\.countsAsBeatingRival).map { $0.opponent.lowercased() })
     }
 
     /// Adds every rival beaten in these games.

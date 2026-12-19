@@ -24,18 +24,25 @@ struct ChessGameKillerApp: App {
         LookIntroduction.applyOnce()
         HintsIntroduction.applyOnce()
         HomeLayouts.settle()
+        DungeonCells.renameOldDays()
         // Before the showcase, which may ask for the flat board for a screenshot.
         SculptedSetting.settle()
         // Every bar's title in the display face, set before any bar is made.
         DesignChrome.dressBars()
         let showcase = Showcase.fromLaunchArguments()
         self.showcase = showcase
+        // What the player's iCloud holds (a reinstall, a new iPhone) is joined with this phone's
+        // before any store reads its file. Off in the tests and CI's pictures.
+        if showcase == nil { CloudProgress.shared.start() }
         // Stepping away is not a loss (Alex, 2026-11-28): a game the app was closed on is there
         // again. The unit tests' host shows no screen, and CI's pictures bring their own game.
         pickedUp = showcase == nil && !Self.isUnitTestHost
             ? Showcase.keptGame() ?? KeptGames.shared.matchAtLaunch() : nil
         // A tapped daily reminder opens Today's Move.
         UNUserNotificationCenter.current().delegate = DailyNotificationDelegate.shared
+        if !Self.isUnitTestHost {
+            Task.detached(priority: .utility) { ReelExporter.sweepOrphanedExports() }
+        }
     }
 
     var body: some Scene {

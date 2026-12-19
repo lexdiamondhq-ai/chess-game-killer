@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.chessgamekiller.app.AppCheck
 import com.chessgamekiller.app.Progress
 import com.chessgamekiller.chess.Position
 import kotlinx.coroutines.CancellableContinuation
@@ -221,6 +222,12 @@ fun interface DeepReviewTransport {
 /** The coach's server over HTTPS: one POST /review, then lines (review, a voice line per part, done) as they arrive. */
 class DeepReviewServer(private val baseUrl: String = "https://coach.chess-game-killer.workers.dev") : DeepReviewTransport {
     override fun review(body: JSONObject): Flow<DeepReviewEvent> = flow {
+        // Asked once more only when the server didn't know this phone's pass.
+        if (!ask(body) { emit(it) }) ask(body, retried = true) { emit(it) }
+    }.flowOn(Dispatchers.IO)
+
+    /** One request. False when it was refused for a stale pass and is worth sending again. */
+    private suspend fun ask(body: JSONObject, retried: Boolean = false, emit: suspend (DeepReviewEvent) -> Unit): Boolean {
         val connection = (URL("$baseUrl/review").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             doOutput = true
@@ -231,14 +238,17 @@ class DeepReviewServer(private val baseUrl: String = "https://coach.chess-game-k
             setRequestProperty("Accept", "application/x-ndjson")
         }
         try {
+            AppCheck.sign(connection, baseUrl)
             connection.outputStream.use { it.write(body.toString().toByteArray()) }
             val status = connection.responseCode
+            val stale = AppCheck.shouldRetry(connection, baseUrl, status)
             if (status != 200) {
+                if (stale && !retried) return false
                 // Refused before the stream started: a small JSON body names the error.
                 val text = runCatching { connection.errorStream?.bufferedReader()?.use { it.readText() } }.getOrNull().orEmpty()
                 val code = runCatching { JSONObject(text).optString("error") }.getOrNull().orEmpty()
                 emit(DeepReviewEvent.Failed(code.ifEmpty { if (status == 429) "rate_limited" else "internal" }))
-                return@flow
+                return true
             }
             connection.inputStream.bufferedReader().use { reader ->
                 while (true) {
@@ -248,10 +258,11 @@ class DeepReviewServer(private val baseUrl: String = "https://coach.chess-game-k
                     if (event is DeepReviewEvent.Done || event is DeepReviewEvent.Failed) break
                 }
             }
+            return true
         } finally {
             connection.disconnect()
         }
-    }.flowOn(Dispatchers.IO)
+    }
 
     companion object {
         /** What the app uses; the tap tests put a stand-in here. */
@@ -456,7 +467,8 @@ class DeepReviewPlayer(
             "rate_limited" -> "Leo needs a breath. Try again in a minute."
             "daily_limit" -> "Leo has reviewed a lot of games today. He's back tomorrow."
             "timeout" -> "Leo took too long over this one. Try again."
-            else -> "Leo couldn't review this one. Try again."
+            // An old version, or a limit on this phone or network.
+            else -> AppCheck.line(code) ?: "Leo couldn't review this one. Try again."
         }
     }
 }

@@ -118,9 +118,11 @@ enum MomentFinder {
             }
         }
 
-        // Left a piece where it can be taken.
+        // Left a piece where it can be taken, and taking it really wins material: not an even
+        // trade, and not a piece that had just taken something as good.
         if serious, let reply = review.reply, values["reply"] != nil, let hit = Notation.squares(of: reply),
-           let victim = after.piece(at: hit.to), victim.color == me, victim.kind != .king, after.isHanging(hit.to) {
+           let victim = after.piece(at: hit.to), victim.color == me, victim.kind != .king, after.isHanging(hit.to),
+           materialLost(to: reply, before: before, after: after, me: me) > 0 {
             values["piece"] = BoardGeometry.name(victim.kind)
             values["square"] = hit.to.notation
             return Found(kind: .hungPiece, skill: "safety", values: values)
@@ -251,6 +253,21 @@ enum MomentFinder {
 
     private static func names(_ squares: [Square], on board: BoardGeometry) -> String {
         BoardGeometry.list(squares.compactMap { board.piece(at: $0).map { BoardGeometry.name($0.kind) } })
+    }
+
+    /// Pawns' worth of material the learner ends up behind once their move and the reply
+    /// that takes a piece are both on the board: the piece taken, less whatever the learner's
+    /// own move took first, less the capturing piece when the learner can take it back.
+    /// Zero for an even trade (queen takes queen, rook takes back); below zero when the
+    /// learner came out ahead (bishop takes rook, king takes bishop).
+    static func materialLost(to reply: String, before: BoardGeometry, after: BoardGeometry, me: Piece.Color) -> Int {
+        guard let hit = Notation.squares(of: reply), let victim = after.piece(at: hit.to), victim.color == me,
+              let capturer = after.piece(at: hit.from) else { return 0 }
+        let them = me.opposite
+        let took = before.material(of: them) - after.material(of: them)
+        let next = after.applying(uci: reply)
+        let takenBack = next.isDefended(hit.to, by: me) ? BoardGeometry.value(capturer.kind) : 0
+        return BoardGeometry.value(victim.kind) - max(0, took) - takenBack
     }
 
     // MARK: Words

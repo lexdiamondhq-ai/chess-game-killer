@@ -78,19 +78,20 @@ object Palette {
     val bad = Color(0xFFE0605A)
     val info = Color(0xFF8FB4FF)
 
-    // The board: the iPhone's default wood.
+    // The board: the iPhone's default, Gilded (BoardTheme.gilded). The flat board lays its
+    // marble picture over these two colours; the small editors still use them plain.
     val lightSquare = Color(0xFFCDBC9C)
     val darkSquare = Color(0xFF553420)
     val labelOnLight = Color(0xCC2A2722)
-    val labelOnDark = Color(0xD9E8DFCC)
-    val selected = Color(0x4D5E8FFF)
+    val labelOnDark = Color(0xCCE8DFCC)
+    val selected = Color(0x475E8FFF)
     val lastMove = Color(0x61D9A92B)
     val hintDot = Color(0x66221A10)
     val check = Color(0xFFD92D3F)
 }
 
 object Fonts {
-    /** Cinzel: the carved capitals for labels. */
+    /** Cinzel: the carved capitals for labels, and for every rival's words in a game. */
     val carved = FontFamily(Font(R.font.cinzel_bold, FontWeight.Bold))
     /** Geist: buttons, labels, numbers and running text. */
     val geist = FontFamily(
@@ -121,10 +122,6 @@ object Fonts {
     )
     /** Cinzel Decorative (SIL OFL): the name carved into Home's marble. */
     val decorative = FontFamily(Font(R.font.cinzel_decorative_bold, FontWeight.Bold))
-    /** New Rocker (SIL OFL): the rivals' own hand, for their taunts. */
-    val rocker = FontFamily(Font(R.font.new_rocker, FontWeight.Normal))
-    /** Creepster (SIL OFL): the Ashen King's dripping blood-red words. */
-    val creepster = FontFamily(Font(R.font.creepster, FontWeight.Normal))
 }
 
 object Type {

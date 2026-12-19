@@ -1,5 +1,7 @@
 package com.chessgamekiller.app.learn
 
+import com.chessgamekiller.app.SetAside
+import com.chessgamekiller.app.readOrSetAside
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
@@ -148,7 +150,10 @@ object Repertoire {
         if (prefs != null) return
         val p = context.getSharedPreferences("repertoire", Context.MODE_PRIVATE)
         prefs = p
-        entries = runCatching { read(p.getString("entries", "[]") ?: "[]") }.getOrDefault(emptyList())
+        entries = p.readOrSetAside("entries", "[]") { text ->
+            // A line that can't be read is left out; the whole list is kept aside first, so a save can't drop it for good.
+            read(text).also { if (it.size < JSONArray(text).length()) SetAside.keep(p, "entries") }
+        } ?: emptyList()
     }
 
     /** For the tests: a repertoire as given, kept nowhere. */

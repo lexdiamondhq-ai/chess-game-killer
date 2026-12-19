@@ -139,6 +139,9 @@ def louder(audio: bytes, decibels: float, out: str) -> bytes:
 CUE_LUFS = -16.0
 # ...without their peaks going past this.
 CUE_PEAK_DB = -1.0
+# The files in the app are no longer at this level: scripts/rebalance_sounds.py (2026-12-18)
+# brought the endings and move-clock down from it, gave the horn its middle and closed the
+# hole in music-home. A sound made or tidied again here has to go through that script again.
 
 
 def loudness(path: str) -> tuple[float, float] | None:

@@ -18,7 +18,7 @@ struct CheckCallout: View {
                 .frame(width: 15, height: 15)
                 .background(Circle().fill(ink))
             Text(mate ? "CHECKMATE" : "CHECK")
-                .font(.system(size: 12.5, weight: .bold))
+                .font(.app(size: 12.5, weight: .bold))
                 .tracking(0.8)
                 .foregroundStyle(ink)
                 .fixedSize()

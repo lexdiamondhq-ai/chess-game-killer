@@ -25,11 +25,16 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.BeautyOfChess">
 
+        <!-- configChanges: dark mode at sunset, a new font or display size, a fold, split screen or a
+             keyboard no longer rebuild the screen (which threw the game being played away). Compose
+             redraws for all of these by itself. What Android still ends in the background is
+             covered by the game saved move by move (game/KeptGame.kt). -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:screenOrientation="portrait"
             android:launchMode="singleTask"
+            android:configChanges="uiMode|orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|density|fontScale|fontWeightAdjustment|locale|layoutDirection|colorMode"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

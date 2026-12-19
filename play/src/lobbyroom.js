@@ -54,6 +54,43 @@ export class Lobby extends DurableObject {
     return saved ?? { rating: lobby.START_RATING, games: 0 };
   }
 
+  /**
+   * The players (by hash) this one must never be paired with: those they blocked and those who
+   * blocked them, kept by the Directory. Asked before anything else is read, since other events
+   * can run while this waits. If the Directory can't answer, pairing goes on without it.
+   */
+  async #avoid(playerHash) {
+    if (!this.env.DIRECTORY) return [];
+    try {
+      const list = await this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName("directory")).blockedWith({ playerHash });
+      return Array.isArray(list) ? list : [];
+    } catch (error) {
+      console.error("reading blocks failed:", error && error.message);
+      return [];
+    }
+  }
+
+  /** Delete my account: the player's rating, their place in the lobby, and their Today's Move marks. */
+  async forget({ playerHash }) {
+    const now = Date.now();
+    const keys = [`r:${playerHash}`];
+    // Today's Move marks exist only for days near today (daily.DAY_SLACK_MS); a little wider, to be sure.
+    for (let offset = -4; offset <= 4; offset += 1) {
+      const day = new Date(now + offset * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      keys.push(daily.playerKey(day, playerHash));
+    }
+    await this.ctx.storage.delete(keys);
+    let changed = false;
+    for (const [id, seek] of Object.entries(this.state.seeks)) {
+      if (seek.playerHash === playerHash && !seek.pairing) {
+        delete this.state.seeks[id];
+        changed = true;
+      }
+    }
+    if (changed) await this.#save();
+    return reply(200, { deleted: true });
+  }
+
   #you(record) {
     return { rating: record.rating, games: record.games, provisional: record.games < lobby.PROVISIONAL_GAMES };
   }
@@ -89,11 +126,12 @@ export class Lobby extends DurableObject {
    * player already waiting at that clock, if there is one.
    */
   async seek({ tokenHash, playerHash, name, clock, days = null, look, portrait = null, pair = true }) {
+    const avoid = pair ? await this.#avoid(playerHash) : [];
     const record = await this.#rating(playerHash);
     const now = Date.now();
     await this.#sweep(now);
     if (pair) {
-      const opponent = lobby.bestOpponent(this.state, { clock, days, playerHash, rating: record.rating }, now);
+      const opponent = lobby.bestOpponent(this.state, { clock, days, playerHash, rating: record.rating, avoid }, now);
       if (opponent) {
         const paired = await this.#pair(opponent, { playerHash, name, look, portrait, record });
         if (paired) return reply(200, { match: paired, you: this.#you(record) });
@@ -139,11 +177,14 @@ export class Lobby extends DurableObject {
 
   /** Takes on one waiting player by their seek's id: challenging the online player. */
   async take({ id, playerHash, name, look, portrait = null }) {
+    const avoid = await this.#avoid(playerHash);
     const now = Date.now();
     await this.#sweep(now);
     const seek = this.state.seeks[id];
     if (!seek || seek.match || seek.pairing || !lobby.openSeeks(this.state, now).includes(seek)) return refuse("not_found", GONE);
     if (seek.playerHash === playerHash) return refuse("bad_request", "That's you. Pick someone else.");
+    // Blocked either way: to the taker, that player just isn't there.
+    if (avoid.includes(seek.playerHash)) return refuse("not_found", GONE);
     const record = await this.#rating(playerHash);
     // Looked up again after waiting for storage: someone else may have taken it meanwhile.
     const still = this.state.seeks[id];

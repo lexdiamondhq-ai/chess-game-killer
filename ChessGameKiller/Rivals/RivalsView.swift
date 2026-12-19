@@ -134,9 +134,9 @@ struct RivalsHall: View {
             faceTask?.cancel()
             faceTask = nil
             // The films play with the ring switch off; everything after them is quiet on silent
-            // again. Without this the move sounds and the bells kept playing aloud on a silenced
-            // phone whenever Home music or the rival themes were off (audit, 2026-11-11).
-            try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
+            // again once released.
+            SoundBoss.shared.releaseAudio(.rivalFilm)
+            SoundBoss.shared.releaseAudio(.rivalWelcome)
             SoundBoss.shared.cover(.hall, false)
         }
         .onChange(of: selected) { _, level in
@@ -249,6 +249,8 @@ struct RivalsHall: View {
         .padding(.horizontal, 16)
         .padding(.top, 6)
         .padding(.bottom, 14)
+        // "RIVALS" is spaced wide: past the largest standard size it grew into the X.
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 
     private func cards(in size: CGSize) -> some View {
@@ -536,6 +538,10 @@ struct RivalFilmEnding: View {
                 .font(.app(size: 15, weight: .semibold))
                 .padding(.top, 4)
         }
+        // The lore and the links are fixed sizes and the column cannot scroll, so the carved
+        // words stop growing at the largest standard size: at the accessibility sizes the
+        // King's ending stood taller than a small phone.
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 
     private var rule: some View {
@@ -652,6 +658,9 @@ struct RivalHallFilm<Ending: View>: View {
         .accessibilityHint(ended ? "" : "Ends the film")
         .accessibilityAction(.escape) { player?.pause(); close() }
         .task { await play() }
+        // The hall hands the films' sound back when it closes (`RivalsHall.onDisappear`). Not
+        // here: a film swiped away disappears after the next one has started, and would take
+        // the sound from it.
         .onDisappear { player?.pause() }
         // The end can be posted off the main thread: brought back to it before the words rise.
         .onReceive(NotificationCenter.default.publisher(for: AVPlayerItem.didPlayToEndTimeNotification)
@@ -671,8 +680,7 @@ struct RivalHallFilm<Ending: View>: View {
             return
         }
         // A film you came to watch: it plays with the ring switch off, like the welcome.
-        try? AVAudioSession.sharedInstance().setCategory(.playback, options: [.mixWithOthers])
-        try? AVAudioSession.sharedInstance().setActive(true)
+        SoundBoss.shared.claimAudio(.rivalFilm, mode: .playback)
         let player = AVPlayer(url: url)
         player.actionAtItemEnd = .pause
         self.player = player
@@ -700,6 +708,11 @@ struct RivalWelcome: View {
     var fromPlay = false
     let begin: () -> Void
     let back: () -> Void
+
+    /// How loud the film's own sound plays. A film a Play button opened comes straight out of
+    /// the quiet Home music and goes straight into the quiet theme, so it plays at half
+    /// (about 6 dB down) and is not a jump. In the hall it is what you came to watch: full.
+    static func filmVolume(fromPlay: Bool) -> Float { fromPlay ? 0.5 : 1 }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var player: AVPlayer?
@@ -753,7 +766,10 @@ struct RivalWelcome: View {
             RivalIntros.mark(film.level)
             await play()
         }
-        .onDisappear { player?.pause() }
+        .onDisappear {
+            player?.pause()
+            SoundBoss.shared.releaseAudio(.rivalWelcome)
+        }
         // Leaving the app pauses a film; coming back picks it up where it stopped (it plays on
         // under the name and Face, so there is no moment it should stay still).
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
@@ -786,11 +802,11 @@ struct RivalWelcome: View {
         }
         // Playback: a film chosen in the hall is something you came to watch, so it plays with
         // the ring switch off. One that a Play button opened stays quiet on a silenced phone.
-        try? AVAudioSession.sharedInstance().setCategory(fromPlay ? .ambient : .playback, options: [.mixWithOthers])
-        try? AVAudioSession.sharedInstance().setActive(true)
+        SoundBoss.shared.claimAudio(.rivalWelcome, mode: fromPlay ? .ambient : .playback)
         let player = AVPlayer(url: url)
         player.actionAtItemEnd = .pause
         player.isMuted = fromPlay && !RivalTheme.shared.on
+        player.volume = Self.filmVolume(fromPlay: fromPlay)
         self.player = player
         player.play()
         withAnimation(reduceMotion ? .easeOut(duration: 0.4) : .easeOut(duration: 1.8)) { iris = 1 }

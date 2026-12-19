@@ -72,6 +72,9 @@ final class OnlineGame {
     private(set) var fairPlaySeen = false
     /// What the player has reported about the friend in this game.
     private(set) var reported: Set<ChallengeAction> = []
+    /// The player blocked the other side of this game: their chat and bubbles are hidden.
+    /// Remembered on this phone by the game's code (BlockedGames).
+    private(set) var blockedOpponent = false
     private(set) var pending: PendingMove? = nil
     /// The place in the game of a pending move that has been on its way for a while (a weak signal):
     /// the screen says so, and the player's clock runs again, as it does on the server.
@@ -151,6 +154,26 @@ final class OnlineGame {
     private(set) var unreadChat = 0
     /// The newest friend message already seen, in server milliseconds.
     @ObservationIgnored private var chatReadUpTo: Double = 0
+    /// The newest friend message already shown as a bubble, in server milliseconds.
+    @ObservationIgnored private var chatBubbledUpTo: Double = 0
+
+    deinit {
+        for observer in observers { NotificationCenter.default.removeObserver(observer) }
+        if let live {
+            Task { @MainActor in
+                live.onMessage = nil
+                live.onConnectionChange = nil
+                live.onEnd = nil
+                live.stop()
+            }
+        }
+        pollTask?.cancel()
+        moveTask?.cancel()
+        deadlineTask?.cancel()
+        toastTask?.cancel()
+        replayTask?.cancel()
+        for task in bubbleTasks.values { task.cancel() }
+    }
 
     /// The bubble showing over each side's line, if any.
     private(set) var bubbles: [FriendSeat: Bubble] = [:]
@@ -174,6 +197,8 @@ final class OnlineGame {
         self.sounds = sounds
         self.seen = seen
         match = MatchController(engine: nil, sounds: sounds)
+        // Without `seen` (tests) nothing is read from or kept on the phone.
+        if let seen { blockedOpponent = BlockedGames.contains(record.code, seen) }
         startBoard()
         watchBoard()
         if let initial { apply(initial) }
@@ -337,6 +362,9 @@ final class OnlineGame {
         }
         scheduleDeadline()
         refreshIdleTimer()
+        if phase == .playing, let pending, moveTask == nil {
+            dispatch(pending)
+        }
         if replayMoves != nil { startReplay() } else { markSeen() }
     }
 
@@ -366,7 +394,8 @@ final class OnlineGame {
     /// Fetches the game. While the live connection is down this runs every few seconds.
     func refresh() async {
         do {
-            apply(try await api.game(code))
+            // With the seat's token, so the game comes with its chat (the server gives chat to the two players only).
+            apply(try await api.game(code, token: record.token))
         } catch let error as ChallengeError {
             if state == nil {
                 loadProblem = error.isNotFound ? "This game isn't on the server any more." : error.message
@@ -383,9 +412,10 @@ final class OnlineGame {
         say(text, symbol: symbol)
     }
 
-    /// The fair-play rules show on the first screen of a game under way, until both sides have moved.
+    /// The fair-play rules show on the first screen of a game under way, until the player's own
+    /// first move (or a tap, or the few seconds the screen gives them: ChallengeGameView).
     var showsFairPlay: Bool {
-        phase == .playing && !fairPlaySeen && (state?.moves.count ?? 0) < 2
+        phase == .playing && !fairPlaySeen && (state?.moves.count ?? 0) <= (seat == .white ? 0 : 1)
     }
 
     func dismissFairPlay() {
@@ -404,20 +434,49 @@ final class OnlineGame {
     func abort() async { await act(.abort) }
     func cancelChallenge() async { await act(.cancel) }
 
-    /// Reports the friend's name (hidden at once) or cheating. Each counts once.
+    /// Reports the friend's name (hidden at once), cheating, or offensive chat. Each counts once.
     func reportOpponent(_ action: ChallengeAction) async {
-        guard action == .reportName || action == .reportCheating, !reported.contains(action) else { return }
+        guard action == .reportName || action == .reportCheating || action == .reportChat,
+              !reported.contains(action) else { return }
         guard await act(action) else { return }
         reported.insert(action)
-        say(action == .reportName ? "Thanks. The name is hidden and we'll take a look."
-                                  : "Thanks. We'll take a look at this game.",
-            symbol: "checkmark.shield")
+        let thanks: String
+        switch action {
+        case .reportName: thanks = "Thanks. The name is hidden and we'll take a look."
+        case .reportChat: thanks = "Thanks. We'll read the chat and take a look."
+        default: thanks = "Thanks. We'll take a look at this game."
+        }
+        say(thanks, symbol: "checkmark.shield")
+    }
+
+    /// Blocks the other player. Their chat and bubbles are hidden here at once; the server stops
+    /// them challenging this player, finding them, or being paired with them online.
+    func blockOpponent() async {
+        guard canReport, !blockedOpponent else { return }
+        guard await act(.block) else { return }
+        blockedOpponent = true
+        if let seen { BlockedGames.set(true, for: record.code, seen) }
+        chatOpen = false
+        unreadChat = 0
+        bubbleTasks[opponentSeat]?.cancel()
+        bubbles[opponentSeat] = nil
+        say("\(opponentName) is blocked.", symbol: "hand.raised.fill")
+    }
+
+    func unblockOpponent() async {
+        guard blockedOpponent else { return }
+        guard await act(.unblock) else { return }
+        blockedOpponent = false
+        if let seen { BlockedGames.set(false, for: record.code, seen) }
+        // What they said while blocked never arrived; anything older counts as read.
+        markChatRead()
+        say("\(opponentName) is unblocked.", symbol: "hand.raised")
     }
 
     /// React is on offer: the friend has sat down, the game is on or just over, and the server
     /// keeps bubbles (an older one doesn't, and then the button is hidden).
     var canReact: Bool {
-        guard let state, phase == .playing || phase == .over else { return false }
+        guard let state, phase == .playing || phase == .over, !blockedOpponent else { return false }
         return state[opponentSeat].seated && state[seat].knowsReactions
     }
 
@@ -450,7 +509,7 @@ final class OnlineGame {
 
     /// The friend's newest bubble, when it is new since the last state.
     private func tellReaction(from previous: FriendGameState?, to new: FriendGameState) {
-        guard let previous, let sent = new[opponentSeat].reaction,
+        guard !blockedOpponent, let previous, let sent = new[opponentSeat].reaction,
               sent != previous[opponentSeat].reaction,
               let reaction = FriendReaction(rawValue: sent.kind) else { return }
         showBubble(reaction, on: opponentSeat)
@@ -461,7 +520,7 @@ final class OnlineGame {
     /// Chat is on offer: the friend has sat down, the game is on or just over, and the server
     /// keeps chat (an older one doesn't, and then the button is hidden).
     var canChat: Bool {
-        guard let state, phase == .playing || phase == .over else { return false }
+        guard let state, phase == .playing || phase == .over, !blockedOpponent else { return false }
         return state[opponentSeat].seated && state.knowsChat
     }
 
@@ -503,17 +562,22 @@ final class OnlineGame {
     /// The friend's new messages since the last state: a bubble over their line and the dot,
     /// unless the panel is open. The first state counts as already read.
     private func tellChat(from previous: FriendGameState?, to new: FriendGameState) {
-        guard previous != nil else {
+        guard previous != nil, !blockedOpponent else {
             markChatRead()
+            chatBubbledUpTo = max(chatBubbledUpTo, new.chat.last(where: { $0.seat == opponentSeat })?.at ?? 0)
             return
         }
         let fresh = new.chat.filter { $0.seat == opponentSeat && $0.at > chatReadUpTo }
         guard let newest = fresh.last else { return }
         if chatOpen {
             markChatRead()
+            chatBubbledUpTo = max(chatBubbledUpTo, newest.at)
         } else {
             unreadChat = fresh.count
-            showBubble(Bubble(id: 0, text: newest.text), on: opponentSeat)
+            if newest.at > chatBubbledUpTo {
+                chatBubbledUpTo = newest.at
+                showBubble(Bubble(id: 0, text: newest.text), on: opponentSeat)
+            }
         }
     }
 
@@ -569,10 +633,12 @@ final class OnlineGame {
         if let old = state, Self.isOlder(new, than: old) { return }
         // A move the player has just made goes out before the board follows the server.
         noticeOwnMove()
-        if serverClock == nil {
-            serverClock = ChallengeServerClock(serverNow: new.now)
-        } else {
-            serverClock?.note(serverNow: new.now)
+        if new.now > 0 {
+            if serverClock == nil {
+                serverClock = ChallengeServerClock(serverNow: new.now)
+            } else {
+                serverClock?.note(serverNow: new.now)
+            }
         }
         let previous = state
         state = new
@@ -735,7 +801,7 @@ final class OnlineGame {
     /// The player moved on the board: the move goes to the server with its place in the game.
     private func noticeOwnMove() {
         let game = match.game
-        guard phase == .playing, pending == nil, held == nil, game.pendingPromotion == nil,
+        guard phase == .playing, replayMoves == nil, pending == nil, held == nil, game.pendingPromotion == nil,
               boardBase + game.moves.count == boardMoves.count + 1,
               let played = game.lastPlayed, played.color == seat.color else { return }
         let move = PendingMove(uci: played.uci, san: played.san, ply: boardMoves.count, at: serverNow())
@@ -1097,7 +1163,7 @@ final class OnlineGame {
                 break
             }
         }
-        if let game = try? await api.game(next) {
+        if let game = try? await api.game(next, token: record.token) {
             begin(next, seat: seat.opposite, token: record.token, game: game)
             return
         }
@@ -1114,6 +1180,13 @@ final class OnlineGame {
         pending = nil
         releaseHeld()
         deadlineTask?.cancel()
+        for task in bubbleTasks.values { task.cancel() }
+        bubbleTasks = [:]
+        bubbles = [:]
+        chatReadUpTo = 0
+        chatBubbledUpTo = 0
+        unreadChat = 0
+        reclaimedAway = nil
         dropReplay()
         var fresh = FriendGame(code: next, token: token, seat: newSeat, state: game)
         if fresh.opponentName == nil { fresh.opponentName = record.opponentName }
@@ -1145,6 +1218,8 @@ final class OnlineGame {
         // A daily game: the side to move runs out of days. Waits longer than a task should are
         // left to the next refresh (the screen reopens, the app comes back).
         if let deadline = state.deadline, deadline - serverNow() < 6 * 3_600_000 { deadlines.append(deadline) }
+        // A game paired online: the server calls it off when a first move doesn't come in time.
+        if let first = state.firstMoveBy, first - serverNow() < 6 * 3_600_000 { deadlines.append(first) }
         guard let first = deadlines.min() else { return }
         let now = serverNow()
         let overdue = now - first
@@ -1341,5 +1416,24 @@ enum ChallengeMaterial {
     /// How far ahead `color` is, in pawns.
     static func lead(for color: Piece.Color, pieces: [Piece]) -> Int {
         pieces.reduce(0) { $0 + (values[$1.kind] ?? 0) * ($1.color == color ? 1 : -1) }
+    }
+}
+
+/// The online games in which the player blocked the other side, by game code, kept on this phone
+/// so the other side's chat stays hidden when the game is opened again. The block itself lives on
+/// the server (play/PROTOCOL.md, "Block").
+enum BlockedGames {
+    static let key = "challenge.blockedGames"
+    /// Old games drop off the end: a game is deleted from the server 30 days after it ends.
+    static let limit = 200
+
+    static func contains(_ code: String, _ defaults: UserDefaults = .standard) -> Bool {
+        (defaults.stringArray(forKey: key) ?? []).contains(code)
+    }
+
+    static func set(_ blocked: Bool, for code: String, _ defaults: UserDefaults = .standard) {
+        var codes = (defaults.stringArray(forKey: key) ?? []).filter { $0 != code }
+        if blocked { codes.insert(code, at: 0) }
+        defaults.set(Array(codes.prefix(limit)), forKey: key)
     }
 }

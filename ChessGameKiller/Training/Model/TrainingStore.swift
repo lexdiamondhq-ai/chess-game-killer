@@ -47,7 +47,8 @@ final class TrainingStore {
     /// The app's store: the bundled course and the progress saved on this device.
     static func live() -> TrainingStore {
         let url = ProgressFile.url("training-progress.json")
-        let progress = ProgressFile.read(TrainingProgress.self, at: url) ?? TrainingProgress()
+        var progress = ProgressFile.read(TrainingProgress.self, at: url) ?? TrainingProgress()
+        progress.renameOldDays()
         return TrainingStore(library: TrainingLibrary.shared, progress: progress, fileURL: url)
     }
 
@@ -326,6 +327,15 @@ final class TrainingStore {
     func reset() {
         progress = TrainingProgress()
         save()
+        // Erased in the player's iCloud too, so it doesn't come back from there.
+        if fileURL != nil { CloudProgress.shared.startedOver(.training) }
+    }
+
+    /// Reads the file again after iCloud brought something back (`CloudProgress`).
+    func reloadFromDisk() {
+        guard let fileURL, var saved = ProgressFile.read(TrainingProgress.self, at: fileURL) else { return }
+        saved.renameOldDays()
+        if saved != progress { progress = saved }
     }
 
     // MARK: Private

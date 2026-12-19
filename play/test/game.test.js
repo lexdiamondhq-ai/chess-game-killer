@@ -51,6 +51,7 @@ test("a new game seats its creator and waits", () => {
     clock: { initial: 600, increment: 0 },
     days: null,
     deadline: null,
+    firstMoveBy: null,
     creator: "white",
     look: null,
     white: { name: "Alex", portrait: null, seated: true, online: true, away: null, screenshots: 0, recordings: 0, reaction: null },
@@ -63,6 +64,7 @@ test("a new game seats its creator and waits", () => {
     drawOffer: null,
     chat: [],
     rematch: null,
+    rematchOf: null,
     result: null,
     online: false,
     rated: false,
@@ -808,7 +810,9 @@ test("reporting a name hides it at once, in the rematch too", () => {
   assert.equal(out.ok, true);
   assert.equal(out.changed, true);
   assert.deepEqual(out.notices, [], "the reported player isn't told");
-  assert.deepEqual(out.report, { code: "7KQ2XM", by: "white", reason: "name", at: T0 + 5000, name: "Sam", moves: 2, status: "active" });
+  assert.deepEqual(out.report, {
+    code: "7KQ2XM", by: "white", reason: "name", at: T0 + 5000, name: "Sam", moves: 2, status: "active", byName: "Alex", chat: [],
+  });
   assert.equal(game.black.name, "Player");
   assert.equal(rules.view(game, T0 + 5000).black.name, "Player");
   // Once per kind of report.
@@ -823,6 +827,57 @@ test("reporting a name hides it at once, in the rematch too", () => {
   assert.equal(game.reports.length, 2);
   const next = rules.rematchRecord(game, "NEXT22", T0 + 9000);
   assert.equal(next.white.name, "Player");
+});
+
+test("a chat report carries the newest chat lines", () => {
+  const game = newGame();
+  for (let i = 0; i < 25; i += 1) rules.act(game, i % 2 ? "white" : "black", "chat", T0 + 1000 * (i + 1), { text: `line ${i}` });
+  const out = rules.act(game, "white", "report_chat", T0 + 60000);
+  assert.equal(out.report.reason, "chat");
+  assert.equal(out.report.byName, "Alex");
+  assert.equal(out.report.chat.length, rules.REPORT_CHAT_LINES);
+  assert.deepEqual(out.report.chat.at(-1), { seat: "black", text: "line 24", at: T0 + 25000 });
+  assert.deepEqual(out.notices, [], "the reported player isn't told");
+});
+
+test("blocking stops the other side's chat and bubbles, and nobody is told", () => {
+  const game = newGame();
+  rules.act(game, "black", "chat", T0 + 1000, { text: "hello" });
+  const out = rules.act(game, "white", "block", T0 + 2000);
+  assert.equal(out.ok, true);
+  assert.deepEqual(out.block, { by: "white", on: true });
+  assert.deepEqual(out.notices, []);
+  assert.equal("blocks" in rules.view(game, T0 + 2000), false, "the view never shows a block");
+  // The blocked side's lines and bubbles are dropped without an error.
+  const line = rules.act(game, "black", "chat", T0 + 3000, { text: "still there?" });
+  assert.equal(line.ok, true);
+  assert.equal(line.changed, false);
+  assert.equal(game.chat.length, 1);
+  const bubble = rules.act(game, "black", "react_gg", T0 + 4000);
+  assert.equal(bubble.changed, false);
+  assert.equal(game.black.reaction ?? null, null);
+  // The blocker can still write.
+  assert.equal(rules.act(game, "white", "chat", T0 + 5000, { text: "bye" }).changed, true);
+  // Unblocking lets lines through again.
+  assert.deepEqual(rules.act(game, "white", "unblock", T0 + 6000).block, { by: "white", on: false });
+  assert.equal(rules.act(game, "black", "chat", T0 + 7000, { text: "sorry" }).changed, true);
+});
+
+test("a block withdraws a rematch offer and stops new ones", () => {
+  const game = newGame();
+  play(game, "e2e4 e7e5");
+  rules.act(game, "black", "resign", T0 + 5000);
+  rules.act(game, "black", "rematch", T0 + 6000);
+  assert.deepEqual(game.rematch, { by: "black", code: null });
+  rules.act(game, "white", "block", T0 + 7000);
+  assert.equal(game.rematch, null);
+  assert.equal(rules.act(game, "black", "rematch", T0 + 8000).error, "bad_request");
+  assert.equal(rules.act(game, "white", "rematch", T0 + 9000).error, "bad_request");
+});
+
+test("there is no one to block before a friend joins", () => {
+  const game = newGame({ joined: false });
+  assert.equal(rules.act(game, "white", "block", T0 + 1000).error, "bad_request");
 });
 
 test("there is no one to report before a friend joins", () => {
@@ -856,12 +911,14 @@ test("a daily game is rated, has no clock and shows each move's deadline", () =>
   assert.equal(state.clocks, null);
   assert.equal(state.days, 2);
   assert.equal(state.rated, true);
-  assert.equal(state.deadline, T0 + 2 * DAY);
-  const { now } = play(game, "e2e4", { step: 5 * 60 * 60 * SECOND });
-  // The days start again from each move.
+  // Paired in the lobby: each side's first move has a day at most, whatever the days per move.
+  assert.equal(state.deadline, T0 + DAY);
+  const first = play(game, "e2e4", { step: 5 * 60 * 60 * SECOND });
+  assert.equal(rules.view(game, first.now).deadline, first.now + DAY);
+  // Once both have moved, the days start again from each move.
+  const { now } = play(game, "e7e5", { from: first.now });
   assert.equal(rules.view(game, now).deadline, now + 2 * DAY);
   // Not one to end any time: an abort after both sides moved is refused.
-  play(game, "e7e5", { from: now });
   assert.equal(rules.act(game, "white", "abort", now + 2 * SECOND).ok, false);
 });
 
@@ -877,9 +934,128 @@ test("running out of days loses, and the alarm finds it", () => {
 
 test("a daily game nobody starts is called off, not lost", () => {
   const game = dailyGame(3);
-  rules.tick(game, T0 + 3 * DAY);
-  assert.deepEqual(game.result, { winner: null, reason: "aborted" });
+  assert.equal(rules.nextDeadline(game), T0 + DAY);
+  assert.equal(rules.tick(game, T0 + DAY - 1).changed, false);
+  rules.tick(game, T0 + DAY);
+  assert.deepEqual(game.result, { winner: null, reason: "aborted", detail: "no_first_move" });
   assert.equal(rules.needsRatingReport(game), false);
+});
+
+// ---------------------------------------------------------------------------
+// The first move (lobby games)
+
+/** A live game paired in the lobby at T0: Alex White, Sam Black. */
+function lobbyGame(clock = { initial: 300, increment: 0 }) {
+  const seat = (player) => ({ player, rating: 1200, games: 0 });
+  return rules.createPairedGame({
+    code: "L0BBY1".replace("0", "9"), white: { name: "Alex", tokenHash: WHITE }, black: { name: "Sam", tokenHash: BLACK },
+    clock, rated: { white: seat("pa"), black: seat("pb") }, now: T0,
+  });
+}
+
+test("a lobby game is called off when White never makes a first move", () => {
+  const game = lobbyGame();
+  assert.equal(rules.FIRST_MOVE_LIVE_MS, 60 * SECOND);
+  assert.equal(rules.firstMoveDeadline(game), T0 + 60 * SECOND);
+  assert.equal(rules.view(game, T0).firstMoveBy, T0 + 60 * SECOND);
+  // The room's alarm is set for it.
+  assert.equal(rules.nextDeadline(game), T0 + 60 * SECOND);
+  assert.equal(rules.tick(game, T0 + 60 * SECOND - 1).changed, false);
+  assert.equal(rules.tick(game, T0 + 60 * SECOND).changed, true);
+  assert.deepEqual(game.result, { winner: null, reason: "aborted", detail: "no_first_move" });
+  assert.equal(game.endedAt, T0 + 60 * SECOND);
+  assert.deepEqual(rules.view(game, T0 + 61 * SECOND).result, { winner: null, reason: "aborted", detail: "no_first_move" });
+  assert.equal(rules.view(game, T0 + 61 * SECOND).firstMoveBy, null);
+  // Nobody loses rating for it, and both clocks are whole.
+  assert.equal(rules.needsRatingReport(game), false);
+  assert.deepEqual(game.remaining, { white: 300000, black: 300000 });
+  // A move that comes too late is refused: the game is over.
+  assert.equal(moveAs(game, "white", "e2e4", T0 + 62 * SECOND).error, "game_over");
+});
+
+test("Black's first move has its own minute, counted from White's move", () => {
+  const game = lobbyGame();
+  assert.equal(moveAs(game, "white", "e2e4", T0 + 50 * SECOND).ok, true);
+  assert.equal(game.result, null);
+  assert.equal(rules.firstMoveDeadline(game), T0 + 110 * SECOND);
+  assert.equal(rules.nextDeadline(game), T0 + 110 * SECOND);
+  // White's own minute is long past, and the game goes on.
+  assert.equal(rules.tick(game, T0 + 109 * SECOND).changed, false);
+  assert.equal(game.result, null);
+  rules.tick(game, T0 + 110 * SECOND);
+  assert.deepEqual(game.result, { winner: null, reason: "aborted", detail: "no_first_move" });
+  assert.equal(rules.needsRatingReport(game), false);
+});
+
+test("once both sides have moved the first-move wait is over and the clocks decide", () => {
+  const game = lobbyGame();
+  moveAs(game, "white", "e2e4", T0 + 59 * SECOND);
+  moveAs(game, "black", "e7e5", T0 + 118 * SECOND);
+  assert.equal(rules.firstMoveDeadline(game), null);
+  assert.equal(rules.view(game, T0 + 118 * SECOND).firstMoveBy, null);
+  // White's clock runs now: its flag is the next thing that can happen.
+  assert.equal(rules.nextDeadline(game), T0 + 118 * SECOND + 300 * SECOND);
+  rules.tick(game, T0 + 118 * SECOND + 300 * SECOND);
+  assert.deepEqual(game.result, { winner: "black", reason: "timeout" });
+});
+
+test("an online game with no clock is called off the same way", () => {
+  const game = lobbyGame(null);
+  rules.tick(game, T0 + 60 * SECOND);
+  assert.deepEqual(game.result, { winner: null, reason: "aborted", detail: "no_first_move" });
+});
+
+test("a friend's game never has a first-move wait, with a clock, without one, or daily", () => {
+  const timed = newGame({ clock: { initial: 300, increment: 0 } });
+  assert.equal(rules.firstMoveDeadline(timed), null);
+  assert.equal(rules.view(timed, T0).firstMoveBy, null);
+  assert.equal(rules.nextDeadline(timed), T0 + rules.IDLE_EXPIRY_MS);
+  assert.equal(rules.tick(timed, T0 + 7 * DAY).changed, false);
+  assert.equal(timed.result, null);
+  // White moved and Black takes an hour: still on.
+  moveAs(timed, "white", "e2e4", T0 + SECOND);
+  assert.equal(rules.tick(timed, T0 + 3600 * SECOND).changed, false);
+  assert.equal(timed.result, null);
+
+  const untimed = newGame();
+  assert.equal(rules.firstMoveDeadline(untimed), null);
+  assert.equal(rules.tick(untimed, T0 + DAY).changed, false);
+
+  // A friend's daily game keeps its own days for the first move, as before.
+  const daily = rules.createGame({ code: "FR13ND", name: "Alex", side: "white", clock: null, days: 3, tokenHash: WHITE, now: T0 });
+  rules.join(daily, { name: "Sam", tokenHash: BLACK }, T0);
+  assert.equal(rules.firstMoveDeadline(daily), null);
+  assert.equal(rules.view(daily, T0).deadline, T0 + 3 * DAY);
+  assert.equal(rules.tick(daily, T0 + DAY).changed, false);
+  assert.equal(daily.result, null);
+});
+
+test("a rematch has no first-move wait, and says which game it follows", () => {
+  const game = lobbyGame();
+  play(game, "e2e4 e7e5");
+  rules.act(game, "white", "resign", T0 + 5 * SECOND);
+  const next = rules.rematchRecord(game, "N3XT02", T0 + 10 * SECOND);
+  assert.equal(next.online, true);
+  assert.equal(rules.firstMoveDeadline(next), null);
+  assert.equal(rules.tick(next, T0 + DAY).changed, false);
+  assert.equal(next.result, null);
+  // The app finds the new game from an alert's code by the old game it holds a token for.
+  assert.equal(next.rematchOf, "L9BBY1");
+  assert.equal(rules.view(next, T0 + 10 * SECOND).rematchOf, "L9BBY1");
+});
+
+test("a lobby game paired before the first-move wait existed is left as it was", () => {
+  const game = lobbyGame();
+  delete game.firstMoveWait;
+  assert.equal(rules.firstMoveDeadline(game), null);
+  assert.equal(rules.tick(game, T0 + DAY).changed, false);
+});
+
+test("a player's own abort before the first moves carries no detail", () => {
+  const game = lobbyGame();
+  rules.act(game, "black", "abort", T0 + 5 * SECOND);
+  assert.deepEqual(game.result, { winner: null, reason: "aborted" });
+  assert.deepEqual(rules.view(game, T0 + 6 * SECOND).result, { winner: null, reason: "aborted" });
 });
 
 test("a rematch of a daily game keeps its days", () => {
@@ -967,4 +1143,14 @@ test("chat lines are kept, tidied and starred, and told to the other side", () =
 test("no chat before anyone has joined", () => {
   const game = newGame({ joined: false });
   assert.equal(rules.act(game, "white", "chat", T0 + 1000, { text: "hi" }).error, "bad_request");
+});
+
+test("the chat is left out of the game for anyone who isn't one of the two players", () => {
+  const game = newGame();
+  rules.act(game, "white", "chat", T0 + 1000, { text: "good luck" });
+  assert.equal(rules.view(game, T0 + 2000, {}, { chat: true }).chat.length, 1);
+  const watching = rules.view(game, T0 + 2000, {}, { chat: false });
+  assert.deepEqual(watching.chat, []);
+  // Everything else is the same game.
+  assert.deepEqual({ ...watching, chat: null }, { ...rules.view(game, T0 + 2000), chat: null });
 });

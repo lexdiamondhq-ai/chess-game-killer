@@ -362,10 +362,21 @@ struct ThroneRoadView: View {
             .accessibilityIdentifier("throne-road-face")
         }
         .padding(18)
-        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Color(hex: 0x1C1714).opacity(0.96)))
+        // Solid: at 96 % the rival names of the road behind showed inside its words.
+        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Color(hex: 0x1C1714)))
         .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(gold.opacity(0.28), lineWidth: 1))
         .padding(.horizontal, 14)
         .padding(.bottom, 8)
+        // The road fades into the page's dark behind the card and under it.
+        .background {
+            LinearGradient(stops: [.init(color: Color(hex: 0x0D0907).opacity(0), location: 0),
+                                   .init(color: Color(hex: 0x0D0907), location: 0.45)],
+                           startPoint: .top, endPoint: .bottom)
+                .padding(.top, -24)
+                .ignoresSafeArea(edges: .bottom)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
     }
 
     private var closeButton: some View {

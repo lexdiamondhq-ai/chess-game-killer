@@ -249,23 +249,34 @@ enum PGN {
     /// The main line's moves in standard notation: headers, comments, side lines, move numbers,
     /// annotation marks and the result are left out.
     static func moves(in pgn: String) -> [String] {
-        // The tags are lines in square brackets; the moves are everything else.
-        let body = pgn
-            .split(whereSeparator: \.isNewline)
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("[") }
-            .joined(separator: " ")
         var text = ""
         var commentDepth = 0
         var variationDepth = 0
-        for character in body {
-            switch character {
-            case "{": commentDepth += 1
-            case "}": commentDepth = max(0, commentDepth - 1)
-            case "(" where commentDepth == 0: variationDepth += 1
-            case ")" where commentDepth == 0: variationDepth = max(0, variationDepth - 1)
-            default:
-                if commentDepth == 0, variationDepth == 0 { text.append(character) }
+        for rawLine in pgn.split(whereSeparator: \.isNewline) {
+            if commentDepth == 0, variationDepth == 0,
+               rawLine.trimmingCharacters(in: .whitespaces).hasPrefix("[") {
+                continue
             }
+            for character in rawLine {
+                if commentDepth == 0, character == ";" {
+                    break
+                }
+                switch character {
+                case "{":
+                    commentDepth += 1
+                case "}":
+                    if commentDepth > 0 { commentDepth -= 1 }
+                case "(" where commentDepth == 0:
+                    variationDepth += 1
+                case ")" where commentDepth == 0:
+                    if variationDepth > 0 { variationDepth -= 1 }
+                default:
+                    if commentDepth == 0, variationDepth == 0 {
+                        text.append(character)
+                    }
+                }
+            }
+            text.append(" ")
         }
         var moves: [String] = []
         for raw in text.split(whereSeparator: \.isWhitespace) {

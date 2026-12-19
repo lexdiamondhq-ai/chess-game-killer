@@ -1,5 +1,6 @@
 package com.chessgamekiller.app.rooms
 
+import com.chessgamekiller.app.readOrSetAside
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.activity.compose.BackHandler
@@ -130,10 +131,10 @@ object Dungeon {
         escapes = stored()
     }
 
-    private fun stored(): Map<String, String> = runCatching {
-        val o = JSONObject(prefs?.getString("escapes", "{}") ?: "{}")
+    private fun stored(): Map<String, String> = prefs?.readOrSetAside("escapes", "{}") { text ->
+        val o = JSONObject(text)
         o.keys().asSequence().associateWith { o.getString(it) }
-    }.getOrDefault(emptyMap())
+    } ?: emptyMap()
 
     /** Days since 2026-01-01 on the phone's calendar: the cell turns at midnight. */
     fun dayNumber(date: LocalDate = LocalDate.now()): Int = ChronoUnit.DAYS.between(LocalDate.of(2026, 1, 1), date).toInt()

@@ -36,6 +36,9 @@ export const ACTIONS = [
   "claim_win", // retired: leaving no longer loses a game; older apps get cannot_claim
   "report_name",
   "report_cheating",
+  "report_chat",
+  "block",
+  "unblock",
   "react_nice",
   "react_whoa",
   "react_hmm",
@@ -53,13 +56,25 @@ export const CHAT_GAP_MS = 700;
 export const CHAT_KEEP = 60;
 
 /** The reports a player can make about the other side, by action type. */
-export const REPORTS = { report_name: "name", report_cheating: "cheating" };
+export const REPORTS = { report_name: "name", report_cheating: "cheating", report_chat: "chat" };
+/** The newest chat lines that go along with a report. */
+export const REPORT_CHAT_LINES = 20;
 
 const DAY = 24 * 60 * 60 * 1000;
 /** A game nobody joins expires after 7 days. */
 export const WAITING_EXPIRY_MS = 7 * DAY;
 /** A game with no move for 30 days expires. */
 export const IDLE_EXPIRY_MS = 30 * DAY;
+/**
+ * A game paired in the online lobby is called off when the side to move has
+ * not made its first move in time: a minute each for White's first move and
+ * for Black's in a live game, a day each in a daily one. Friends' games (and
+ * rematches) are left alone: a friend sent a link may take a while to open it.
+ */
+export const FIRST_MOVE_LIVE_MS = 60 * 1000;
+export const FIRST_MOVE_DAILY_MS = DAY;
+/** result.detail of a game called off because a first move never came. */
+export const NO_FIRST_MOVE = "no_first_move";
 /** A finished game is deleted 30 days after it ended. */
 export const KEEP_FINISHED_MS = 30 * DAY;
 
@@ -236,6 +251,8 @@ export function createPairedGame({ code, white, black, clock, days = null, look 
   game.joinedAt = now;
   game.lastMoveAt = now;
   game.online = true;
+  // Two strangers: a first move that never comes calls the game off (firstMoveDeadline).
+  game.firstMoveWait = true;
   // Games with no clock and no days per move are just for fun: not rated.
   if (clock || game.days) {
     game.rated = {
@@ -295,6 +312,8 @@ export function rematchRecord(game, code, now) {
   next.creator = other(game.creator);
   next.joinedAt = now;
   next.lastMoveAt = now;
+  // So a player who had closed the old game can find the new one from its code (the app joins with the old token).
+  next.rematchOf = game.code;
   if (game.online) next.online = true;
   if (game.rated) {
     // A rematch of a rated game is rated too, from each player's newest rating.
@@ -360,7 +379,7 @@ export function tick(game, now) {
 function catchUp(game, now, out) {
   const event = nextEvent(game);
   if (event && event.at <= now) {
-    finish(game, event.winner, event.reason, event.at);
+    finish(game, event.winner, event.reason, event.at, event.detail);
     touch(game, out, now);
   }
 }
@@ -392,10 +411,13 @@ function nextEvent(game) {
     // moved that just calls the game off, like an abort.
     const loser = turnOf(game);
     const winner = other(loser);
-    if (game.moves.length < 2) events.push({ at: deadline, winner: null, reason: "aborted" });
+    if (game.moves.length < 2) events.push({ at: deadline, winner: null, reason: "aborted", detail: NO_FIRST_MOVE });
     else if (hasMatingMaterial(game.fen, winner)) events.push({ at: deadline, winner, reason: "timeout" });
     else events.push({ at: deadline, winner: null, reason: "timeout_insufficient" });
   }
+  const firstMove = firstMoveDeadline(game);
+  // A lobby game whose first move never came: called off, like an abort, and it counts for nothing.
+  if (firstMove !== null) events.push({ at: firstMove, winner: null, reason: "aborted", detail: NO_FIRST_MOVE });
   events.push({ at: (game.lastMoveAt ?? game.createdAt) + IDLE_EXPIRY_MS, winner: null, reason: "expired" });
   // The earliest wins; on a tie the first listed (a flag beats expiry).
   return events.reduce((first, event) => (event.at < first.at ? event : first));
@@ -407,7 +429,20 @@ function nextEvent(game) {
  */
 export function moveDeadline(game) {
   if (!game.days || game.result || statusOf(game) !== "active") return null;
-  return (game.lastMoveAt ?? game.joinedAt ?? game.createdAt) + game.days * DAY;
+  // A lobby game's two first moves each have a day at most (firstMoveDeadline).
+  const first = firstMoveDeadline(game);
+  const due = (game.lastMoveAt ?? game.joinedAt ?? game.createdAt) + game.days * DAY;
+  return first === null ? due : Math.min(first, due);
+}
+
+/**
+ * In a game paired in the lobby, when the side to move must have made its
+ * first move (ms): White's counts from the pairing, Black's from White's
+ * move. Null once both sides have moved, and in every other game.
+ */
+export function firstMoveDeadline(game) {
+  if (!game.firstMoveWait || game.result || statusOf(game) !== "active" || game.moves.length >= 2) return null;
+  return (game.lastMoveAt ?? game.joinedAt ?? game.createdAt) + (game.days ? FIRST_MOVE_DAILY_MS : FIRST_MOVE_LIVE_MS);
 }
 
 /**
@@ -425,7 +460,7 @@ export function shouldDelete(game, now, keepMs = KEEP_FINISHED_MS) {
 }
 
 /** Ends the game at time `at`: stops the clock (charging the running side up to `at`) and sets the result. */
-function finish(game, winner, reason, at) {
+function finish(game, winner, reason, at, detail = null) {
   if (game.running) {
     const used = Math.max(0, at - game.since);
     game.remaining[game.running] = Math.max(0, game.remaining[game.running] - used);
@@ -434,6 +469,8 @@ function finish(game, winner, reason, at) {
   game.since = null;
   game.drawOffer = null;
   game.result = { winner, reason };
+  // Why, when the reason alone doesn't say (older apps read only the reason).
+  if (detail) game.result.detail = detail;
   game.endedAt = at;
 }
 
@@ -665,7 +702,11 @@ export function act(game, seat, type, now, extra = {}) {
       return fail(out, "cannot_claim", "Leaving doesn't end a game. Your friend's clock keeps running.");
     case "report_name":
     case "report_cheating":
+    case "report_chat":
       return report(game, seat, REPORTS[type], now, out);
+    case "block":
+    case "unblock":
+      return setBlock(game, seat, type === "block", now, out);
     case "cancel":
       if (status === "over") return fail(out, "game_over", GAME_OVER);
       if (status === "active") return fail(out, "bad_request", "Your friend has already joined. You can abort or resign instead.");
@@ -739,6 +780,7 @@ function react(game, seat, kind, now, out) {
   if (!REACTIONS.includes(kind)) return fail(out, "bad_request", "Unknown action.");
   const player = game[seat];
   if (!player || !game[other(seat)]) return fail(out, "bad_request", NOT_JOINED);
+  if (isBlockedBy(game, seat)) return out; // blocked: nothing reaches the other side, and nothing says so
   if (player.reaction && now - player.reaction.at < REACTION_GAP_MS) return out;
   player.reaction = { kind, at: now };
   touch(game, out, now);
@@ -755,6 +797,7 @@ function chat(game, seat, input, now, out) {
   if (!game[seat] || !game[other(seat)]) return fail(out, "bad_request", NOT_JOINED);
   const text = cleanChat(input);
   if (text === null) return fail(out, "bad_chat", "Let's keep it friendly.");
+  if (isBlockedBy(game, seat)) return out; // blocked: the line is dropped, and nothing says so
   game.chat ??= [];
   const last = [...game.chat].reverse().find((line) => line.seat === seat);
   if (last && now - last.at < CHAT_GAP_MS) return fail(out, "too_fast", "One moment, then send again.");
@@ -779,7 +822,36 @@ function report(game, seat, reason, now, out) {
   game.reports.push(entry);
   if (reason === "name") them.name = DEFAULT_NAME;
   touch(game, out, now);
-  out.report = { code: game.code, ...entry, status: statusOf(game) };
+  out.report = {
+    code: game.code,
+    ...entry,
+    status: statusOf(game),
+    byName: game[seat] ? game[seat].name : null,
+    chat: (game.chat ?? []).slice(-REPORT_CHAT_LINES).map((line) => ({ seat: line.seat, text: line.text, at: line.at })),
+  };
+  return out;
+}
+
+/** True when the other side has blocked `seat` in this game. */
+function isBlockedBy(game, seat) {
+  return Array.isArray(game.blocks) && game.blocks.includes(other(seat));
+}
+
+/**
+ * `seat` blocks (or unblocks) the other player. In this game their chat lines and bubbles stop
+ * arriving and no rematch can be made; the room also tells the Directory (out.block), which keeps
+ * the two apart everywhere else. The view never shows it: the blocked side isn't told.
+ */
+function setBlock(game, seat, on, now, out) {
+  if (!game[other(seat)]) return fail(out, "bad_request", "Nobody has joined yet, so there's no one to block.");
+  const blocks = new Set(game.blocks ?? []);
+  if (on) blocks.add(seat);
+  else blocks.delete(seat);
+  game.blocks = [...blocks];
+  // A rematch on offer between them is withdrawn, unless its game was already made.
+  if (on && game.rematch && !game.rematch.code) game.rematch = null;
+  touch(game, out, now);
+  out.block = { by: seat, on };
   return out;
 }
 
@@ -787,6 +859,7 @@ function askForRematch(game, seat, now, out) {
   if (!game.result) return fail(out, "bad_request", "You can ask for a rematch once the game is over.");
   if (!game.white || !game.black) return fail(out, "bad_request", "Nobody joined this game, so there's no one to play a rematch with.");
   if (game.rematch && game.rematch.code) return out; // already made: switch to rematch.code
+  if (Array.isArray(game.blocks) && game.blocks.length > 0) return fail(out, "bad_request", "A rematch isn't on offer for this game.");
   if (!game.rematch) {
     game.rematch = { by: seat, code: null };
     touch(game, out, now);
@@ -819,9 +892,10 @@ function seatView(game, seat, connected) {
 
 /**
  * The GameState in PROTOCOL.md. `connected` says which seats have an open
- * WebSocket right now ({ white, black }); `now` is the server's time.
+ * WebSocket right now ({ white, black }); `now` is the server's time. `chat:
+ * false` leaves the chat out, for anyone who isn't one of the two players.
  */
-export function view(game, now, connected = {}) {
+export function view(game, now, connected = {}, { chat = true } = {}) {
   return {
     code: game.code,
     status: statusOf(game),
@@ -830,6 +904,7 @@ export function view(game, now, connected = {}) {
     clock: game.clock ? { initial: game.clock.initial, increment: game.clock.increment } : null,
     days: game.days ?? null,
     deadline: moveDeadline(game),
+    firstMoveBy: firstMoveDeadline(game),
     creator: game.creator,
     look: game.look ?? null,
     white: seatView(game, "white", connected.white),
@@ -842,9 +917,14 @@ export function view(game, now, connected = {}) {
       ? { white: game.remaining.white, black: game.remaining.black, running: game.running, since: game.since }
       : null,
     drawOffer: game.drawOffer,
-    chat: (game.chat ?? []).map((line) => ({ seat: line.seat, text: line.text, at: line.at })),
+    // Chat is for the two players only: anyone reading by the code alone gets none.
+    chat: chat ? (game.chat ?? []).map((line) => ({ seat: line.seat, text: line.text, at: line.at })) : [],
     rematch: game.rematch ? { by: game.rematch.by, code: game.rematch.code } : null,
-    result: game.result ? { winner: game.result.winner, reason: game.result.reason } : null,
+    rematchOf: game.rematchOf ?? null,
+    // `detail` is there only when there is one, so a result reads as it always has.
+    result: game.result
+      ? { winner: game.result.winner, reason: game.result.reason, ...(game.result.detail ? { detail: game.result.detail } : {}) }
+      : null,
     online: isOnline(game),
     rated: Boolean(game.rated),
     ratings: game.rated ? { white: ratingView(game.rated, "white"), black: ratingView(game.rated, "black") } : null,

@@ -296,7 +296,7 @@ struct TrainingBoardView: View {
 
     private func labelLayer(size: CGFloat) -> some View {
         ZStack(alignment: .topLeading) {
-            ForEach(labels, id: \.self) { label in
+            ForEach(uniqueLabels, id: \.square) { label in
                 if let square = square(named: label.square) {
                     let color = Color(hex: (label.color ?? .blue).hex(on: theme))
                     let cell = cell(of: square)
@@ -316,9 +316,18 @@ struct TrainingBoardView: View {
             }
         }
         .frame(width: size * 8, height: size * 8, alignment: .topLeading)
-        .animation(.spring(duration: 0.3, bounce: 0.35), value: labels)
+        .animation(.spring(duration: 0.3, bounce: 0.35), value: uniqueLabels)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+
+    private var uniqueLabels: [SquareLabel] {
+        var seen = Set<String>()
+        var result: [SquareLabel] = []
+        for label in labels.reversed() where seen.insert(label.square).inserted {
+            result.append(label)
+        }
+        return result.reversed()
     }
 
     // MARK: Captures

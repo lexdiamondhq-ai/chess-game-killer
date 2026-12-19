@@ -27,6 +27,9 @@ struct AnalyzeSheet: View {
     @State private var capturedPhoto: UIImage?
     /// Photo scans run out (3 a week free; Premium only meets a high fair-use guard): then the offer shows.
     @State private var offer: PremiumFeature?
+    /// The AI notice before the first scan, and the picture waiting on its answer.
+    @State private var aiNotice: AINotice?
+    @State private var waitingPhoto: UIImage?
     @Environment(\.dismiss) private var dismiss
     /// The player's games, for the Your games row. Absent only in pictures that don't need it.
     @Environment(GameVault.self) private var vault: GameVault?
@@ -78,6 +81,12 @@ struct AnalyzeSheet: View {
     private func scan(_ image: UIImage) {
         guard Premium.shared.canUse(.scan) else {
             offer = .scan
+            return
+        }
+        // The first scan asks before the picture leaves the phone (AINotice). Not now: it stays here.
+        guard AINotice.scan.isAgreed() else {
+            waitingPhoto = image
+            aiNotice = .scan
             return
         }
         // Counted when the reader answers, not when the picture is sent: a scan lost to a bad
@@ -192,6 +201,12 @@ struct AnalyzeSheet: View {
                 .ignoresSafeArea()
         }
         .premiumOffer($offer)
+        .aiNotice($aiNotice) { _ in
+            if let photo = waitingPhoto { scan(photo) }
+            waitingPhoto = nil
+        } declined: { _ in
+            waitingPhoto = nil
+        }
         .tint(accent)
         .presentationBackground {
             TrainingBackdrop(theme: theme, wash: false)

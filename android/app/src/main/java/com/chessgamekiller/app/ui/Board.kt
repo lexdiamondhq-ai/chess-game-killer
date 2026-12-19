@@ -72,6 +72,44 @@ fun pieceDrawable(c: Char): Int = when (c) {
     'b' -> R.drawable.piece_bb; 'n' -> R.drawable.piece_bn; else -> R.drawable.piece_bp
 }
 
+/** The flat board's own pieces: the iPhone's Floating Cut-outs, which go with its Gilded marble. */
+fun cutoutDrawable(c: Char): Int = when (c) {
+    'K' -> R.drawable.cutout_wk; 'Q' -> R.drawable.cutout_wq; 'R' -> R.drawable.cutout_wr
+    'B' -> R.drawable.cutout_wb; 'N' -> R.drawable.cutout_wn; 'P' -> R.drawable.cutout_wp
+    'k' -> R.drawable.cutout_bk; 'q' -> R.drawable.cutout_bq; 'r' -> R.drawable.cutout_br
+    'b' -> R.drawable.cutout_bb; 'n' -> R.drawable.cutout_bn; else -> R.drawable.cutout_bp
+}
+
+private fun cutoutShadowDrawable(c: Char): Int = when (c.lowercaseChar()) {
+    'k' -> R.drawable.cutout_shadow_k; 'q' -> R.drawable.cutout_shadow_q; 'r' -> R.drawable.cutout_shadow_r
+    'b' -> R.drawable.cutout_shadow_b; 'n' -> R.drawable.cutout_shadow_n; else -> R.drawable.cutout_shadow_p
+}
+
+/**
+ * A cut-out piece filling the square it is given, with its soft shadow down and to the right, at
+ * the iPhone's size for that piece (CutoutSet). [modifier] sets the square.
+ */
+@Composable
+private fun CutoutPiece(piece: Char, modifier: Modifier = Modifier) {
+    val span = CutoutSet.span(piece)
+    Box(modifier) {
+        Image(
+            painterResource(cutoutShadowDrawable(piece)),
+            contentDescription = null,
+            modifier = Modifier.fillMaxSize().graphicsLayer {
+                scaleX = span; scaleY = span
+                translationX = size.width * CutoutSet.SHADOW_X; translationY = size.height * CutoutSet.SHADOW_Y
+                alpha = CutoutSet.SHADOW_ALPHA
+            },
+        )
+        Image(
+            painterResource(cutoutDrawable(piece)),
+            contentDescription = null,
+            modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = span; scaleY = span },
+        )
+    }
+}
+
 private fun pieceName(c: Char): String {
     val color = if (c.isUpperCase()) "White" else "Black"
     val kind = when (c.lowercaseChar()) {
@@ -81,7 +119,8 @@ private fun pieceName(c: Char): String {
 }
 
 /**
- * The board. Tap a piece, then tap where it goes. With [onSquareTap] set it only reports taps
+ * The flat board, in the iPhone's default look: Gilded marble (cream and rich brown stone with
+ * dark veins) under the Floating Cut-out pieces. Tap a piece, then tap where it goes. With [onSquareTap] set it only reports taps
  * (the piece editor). Every square carries a test tag like "square-e2" for the tap tests.
  */
 @Composable
@@ -212,6 +251,14 @@ fun ChessBoard(
             },
     ) {
         val cell = maxWidth / 8
+        // The Gilded marble under the squares. Seen from Black's side the stone turns with the
+        // board, which keeps the light and dark squares where they belong.
+        Image(
+            painterResource(R.drawable.board_gilded),
+            contentDescription = null,
+            contentScale = androidx.compose.ui.layout.ContentScale.FillBounds,
+            modifier = Modifier.fillMaxSize().background(Palette.darkSquare).graphicsLayer { rotationZ = if (flipped) 180f else 0f },
+        )
         Column(Modifier.fillMaxSize()) {
             for (row in 0..7) {
                 Row(Modifier.fillMaxWidth().weight(1f)) {
@@ -221,12 +268,10 @@ fun ChessBoard(
                         val sq = rank * 8 + file
                         val light = (file + rank) % 2 == 1
                         val piece = position[sq]
-                        val base = if (light) Palette.lightSquare else Palette.darkSquare
                         Box(
                             Modifier
                                 .weight(1f)
                                 .fillMaxSize()
-                                .background(base)
                                 .background(
                                     when {
                                         sq == selected -> Palette.selected
@@ -252,10 +297,9 @@ fun ChessBoard(
                                 ))
                             }
                             if (piece != '.') {
-                                Image(
-                                    painterResource(pieceDrawable(piece)),
-                                    contentDescription = null,
-                                    modifier = Modifier.fillMaxSize().padding(cell * 0.06f).then(
+                                CutoutPiece(
+                                    piece,
+                                    modifier = Modifier.fillMaxSize().then(
                                         when {
                                             // In your hand: a faint print stays on its square.
                                             sq == inHand -> Modifier.alpha(0.3f)
@@ -305,24 +349,22 @@ fun ChessBoard(
             if (piece == '.') continue
             val from = corner(g.from); val to = corner(g.to)
             g.taken?.let { taken ->
-                Image(
-                    painterResource(pieceDrawable(taken)),
-                    contentDescription = null,
+                CutoutPiece(
+                    taken,
                     modifier = Modifier
                         .offset { IntOffset((to.x * cell.toPx()).roundToInt(), (to.y * cell.toPx()).roundToInt()) }
-                        .size(cell).padding(cell * 0.06f)
+                        .size(cell)
                         .graphicsLayer { alpha = (1f - glide.value).coerceIn(0f, 1f) },
                 )
             }
-            Image(
-                painterResource(pieceDrawable(piece)),
-                contentDescription = null,
+            CutoutPiece(
+                piece,
                 modifier = Modifier
                     .offset {
                         val at = from + (to - from) * glide.value
                         IntOffset((at.x * cell.toPx()).roundToInt(), (at.y * cell.toPx()).roundToInt())
                     }
-                    .size(cell).padding(cell * 0.06f)
+                    .size(cell)
                     .graphicsLayer { alpha = if (glide.value < 1f) 1f else 0f },
             )
         }
@@ -330,9 +372,8 @@ fun ChessBoard(
         val point = carryPoint
         if (inHand != null && point != null) {
             val big = cell * 1.5f
-            Image(
-                painterResource(pieceDrawable(position[inHand])),
-                contentDescription = null,
+            CutoutPiece(
+                position[inHand],
                 modifier = Modifier
                     .offset { IntOffset((point.x - big.toPx() / 2).roundToInt(), (point.y - big.toPx() * 0.85f).roundToInt()) }
                     .size(big),
@@ -384,7 +425,7 @@ fun ChessBoard(
                     for (p in "qrbn") {
                         val c = if (white) p.uppercaseChar() else p
                         Image(
-                            painterResource(pieceDrawable(c)),
+                            painterResource(cutoutDrawable(c)),
                             contentDescription = pieceName(c),
                             modifier = Modifier
                                 .size(56.dp)

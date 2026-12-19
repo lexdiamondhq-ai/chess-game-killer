@@ -68,6 +68,28 @@ final class EndgameProgress {
         return EndgameProgress(studies: studies, records: saved?.records ?? [:], fileURL: url)
     }
 
+    /// The records saved at `url`, for `CloudProgress`, which joins them with iCloud's before
+    /// the store is made.
+    static func savedRecords(at url: URL?) -> [String: EndgameRecord] {
+        ProgressFile.read(Saved.self, at: url)?.records ?? [:]
+    }
+
+    /// Saves records the way the store does.
+    static func write(_ records: [String: EndgameRecord], to url: URL) {
+        do {
+            try JSONEncoder().encode(Saved(records: records)).write(to: url, options: .atomic)
+        } catch {
+            NSLog("Couldn't save endgame progress: %@", "\(error)")
+        }
+    }
+
+    /// Reads the file again after iCloud brought something back (`CloudProgress`).
+    func reloadFromDisk() {
+        guard let fileURL else { return }
+        let saved = Self.savedRecords(at: fileURL)
+        if saved != records { records = saved }
+    }
+
     // MARK: Reading
 
     func isDone(_ id: String) -> Bool { records[id] != nil }

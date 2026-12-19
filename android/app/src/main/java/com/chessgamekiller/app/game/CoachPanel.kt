@@ -193,10 +193,11 @@ fun CoachPanel(
             }
         }
 
-        if (talking) talk()
+        if (talking && rival.allowsHelp) talk()
 
         Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            PanelAction("Talk it through", Icons.Filled.Forum, on = talking, modifier = Modifier.weight(1f).testTag("coach-talk"), onClick = onTalk)
+            // The Ashen King allows no help of any kind: no Talk it through either.
+            if (rival.allowsHelp) PanelAction("Talk it through", Icons.Filled.Forum, on = talking, modifier = Modifier.weight(1f).testTag("coach-talk"), onClick = onTalk)
             PanelAction("Analyze", Icons.Filled.Search, modifier = Modifier.weight(1f).testTag("coach-analyze"), enabled = rival.allowsHelp, onClick = onAnalyze)
             PanelAction("Resign", Icons.Filled.Flag, modifier = Modifier.weight(1f).testTag("coach-resign"), enabled = canResign, onClick = onResign)
         }

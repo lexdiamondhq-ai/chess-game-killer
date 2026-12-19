@@ -42,6 +42,16 @@ struct TrainingProgress: Codable, Equatable {
     }
 }
 
+extension TrainingProgress {
+    /// Days saved in the phone's own calendar by an older build, renamed (`Trainer.gregorianDay`).
+    mutating func renameOldDays(calendar: Calendar = .current, now: Date = .now) {
+        let fix: (String) -> String = { Trainer.gregorianDay($0, writtenIn: calendar, now: now) }
+        streak.lastDay = streak.lastDay.map(fix)
+        streak.restDay = streak.restDay.map(fix)
+        days = Dictionary(days.map { (fix($0.key), $0.value) }, uniquingKeysWith: { kept, _ in kept })
+    }
+}
+
 /// One day of training, as the vine on Learn remembers it: the XP earned and what was done.
 struct DayNote: Codable, Equatable {
     var xp = 0
@@ -282,28 +292,36 @@ enum Trainer {
         return (newBox, due)
     }
 
+    private static func gregorian(_ calendar: Calendar) -> Calendar {
+        var result = Calendar(identifier: .gregorian)
+        result.timeZone = calendar.timeZone
+        return result
+    }
+
     static func dayString(_ date: Date, calendar: Calendar = .current) -> String {
-        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        let g = gregorian(calendar)
+        let parts = g.dateComponents([.year, .month, .day], from: date)
         return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
     }
 
     /// Counts a day of training. One missed day a week is forgiven as a rest
     /// day, because breaking a streak is the fastest way to make people quit.
     static func streak(_ streak: Streak, trainingOn date: Date, calendar: Calendar = .current) -> (streak: Streak, usedRestDay: Bool) {
+        let g = gregorian(calendar)
         var s = streak
-        let today = dayString(date, calendar: calendar)
+        let today = dayString(date, calendar: g)
         guard s.lastDay != today else { return (s, false) }
         var usedRest = false
-        if let last = s.lastDay, let lastDate = Self.date(from: last, calendar: calendar) {
-            let gap = calendar.dateComponents([.day], from: calendar.startOfDay(for: lastDate),
-                                              to: calendar.startOfDay(for: date)).day ?? 99
+        if let last = s.lastDay, let lastDate = Self.date(from: last, calendar: g) {
+            let gap = g.dateComponents([.day], from: g.startOfDay(for: lastDate),
+                                       to: g.startOfDay(for: date)).day ?? 99
             // The clock went backwards (a time zone change, say): still the same day.
             guard gap > 0 else { return (s, false) }
             if gap == 1 {
                 s.current += 1
-            } else if gap == 2, canRest(s, on: date, calendar: calendar) {
+            } else if gap == 2, canRest(s, on: date, calendar: g) {
                 s.current += 1
-                s.restDay = dayString(calendar.date(byAdding: .day, value: -1, to: date) ?? date, calendar: calendar)
+                s.restDay = dayString(g.date(byAdding: .day, value: -1, to: date) ?? date, calendar: g)
                 usedRest = true
             } else {
                 s.current = 1
@@ -319,23 +337,42 @@ enum Trainer {
     /// Whether the streak is still alive today (trained today or yesterday,
     /// or the day before with a rest day available).
     static func isAlive(_ streak: Streak, on date: Date, calendar: Calendar = .current) -> Bool {
-        guard let last = streak.lastDay, let lastDate = Self.date(from: last, calendar: calendar) else { return false }
-        let gap = calendar.dateComponents([.day], from: calendar.startOfDay(for: lastDate),
-                                          to: calendar.startOfDay(for: date)).day ?? 99
-        return gap <= 1 || (gap == 2 && canRest(streak, on: date, calendar: calendar))
+        let g = gregorian(calendar)
+        guard let last = streak.lastDay, let lastDate = Self.date(from: last, calendar: g) else { return false }
+        let gap = g.dateComponents([.day], from: g.startOfDay(for: lastDate),
+                                   to: g.startOfDay(for: date)).day ?? 99
+        return gap <= 1 || (gap == 2 && canRest(streak, on: date, calendar: g))
     }
 
     private static func canRest(_ streak: Streak, on date: Date, calendar: Calendar) -> Bool {
-        guard let rest = streak.restDay, let restDate = Self.date(from: rest, calendar: calendar) else { return true }
-        let since = calendar.dateComponents([.day], from: calendar.startOfDay(for: restDate),
-                                            to: calendar.startOfDay(for: date)).day ?? 99
+        let g = gregorian(calendar)
+        guard let rest = streak.restDay, let restDate = Self.date(from: rest, calendar: g) else { return true }
+        let since = g.dateComponents([.day], from: g.startOfDay(for: restDate),
+                                     to: g.startOfDay(for: date)).day ?? 99
         return since >= 7
     }
 
     static func date(from day: String, calendar: Calendar = .current) -> Date? {
         let parts = day.split(separator: "-").compactMap { Int($0) }
         guard parts.count == 3 else { return nil }
-        return calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
+        return gregorian(calendar).date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
+    }
+
+    /// A day name saved by an older build, which wrote days in the phone's own calendar
+    /// ("2569-12-17" on a Buddhist-calendar phone, "0008-12-17" on a Japanese one), as the
+    /// Gregorian name every build writes now. A name that is already Gregorian comes back
+    /// unchanged, so this is safe to run on every launch.
+    static func gregorianDay(_ day: String, writtenIn calendar: Calendar = .current, now: Date = .now) -> String {
+        guard calendar.identifier != .gregorian else { return day }
+        let parts = day.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3 else { return day }
+        // The app's first day is in 2026: a year from then up to next year is Gregorian already.
+        let thisYear = gregorian(calendar).component(.year, from: now)
+        guard !(2026...(thisYear + 1)).contains(parts[0]) else { return day }
+        let era = calendar.component(.era, from: now)
+        guard let date = calendar.date(from: DateComponents(era: era, year: parts[0], month: parts[1], day: parts[2]))
+        else { return day }
+        return dayString(date, calendar: calendar)
     }
 
     /// 0 = not started, 1 = learned, 2 = strong, 3 = mastered.

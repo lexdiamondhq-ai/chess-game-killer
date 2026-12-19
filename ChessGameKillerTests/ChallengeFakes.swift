@@ -63,6 +63,8 @@ final class FakeChallengeAPI: ChallengeAPI {
 
     private(set) var creates: [CreateRequest] = []
     private(set) var fetches: [String] = []
+    /// The seat token each fetch carried (nil: none), in the same order as `fetches`.
+    private(set) var fetchTokens: [String?] = []
     private(set) var joins: [JoinRequest] = []
     private(set) var moves: [MoveRequest] = []
     private(set) var actions: [ActionRequest] = []
@@ -78,8 +80,9 @@ final class FakeChallengeAPI: ChallengeAPI {
         return created
     }
 
-    func game(_ code: String) async throws -> FriendGameState {
+    func game(_ code: String, token: String?) async throws -> FriendGameState {
         fetches.append(code)
+        fetchTokens.append(token)
         if let failure { throw failure }
         guard let game = games[code] else { throw Self.notFound }
         return game

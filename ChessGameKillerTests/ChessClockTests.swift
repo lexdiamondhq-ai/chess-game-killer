@@ -185,4 +185,14 @@ final class ChessClockTests: XCTestCase {
         XCTAssertEqual(clock.remaining(for: .black, at: t0 + .seconds(11)), .seconds(59))
         clock.pause(at: t0 + .seconds(11))
     }
+
+    func testMovedAfterClockReachedZeroFlagsInsteadOfGrantingIncrement() {
+        let clock = ChessClock(initial: .seconds(5), increment: .seconds(3))
+        let t0 = ContinuousClock.now
+        clock.start(.white, at: t0)
+        clock.moved(by: .white, at: t0 + .seconds(5))
+        XCTAssertEqual(clock.flagged, .white)
+        XCTAssertEqual(clock.remaining(for: .white, at: t0 + .seconds(5)), .zero)
+        XCTAssertNil(clock.running)
+    }
 }

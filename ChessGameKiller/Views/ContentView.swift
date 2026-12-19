@@ -181,6 +181,20 @@ struct ContentView: View {
     /// How much of the screen the unfolded coach may take, so the board stays usable under it.
     private static let coachShare: CGFloat = 0.45
     private static let resultShare: CGFloat = 0.53
+    /// What a game in play needs above the open coach: the title bar, the players' strip, the
+    /// moves and the gaps, and a board about 250 pt across. On a short phone (an iPhone SE) the
+    /// coach gives up height for it, and its details scroll; its share left the board 208 pt.
+    private static let boardRoomOverCoach: CGFloat = 398
+    /// The open coach is never asked to be shorter than this.
+    private static let coachFloor: CGFloat = 200
+
+    /// How tall the unfolded coach stands on a screen this tall: its share, less on a short
+    /// phone during a game so the board stays playable. Taller phones are as they were.
+    static func coachHeight(screen height: CGFloat, isOver: Bool) -> CGFloat {
+        // A finished game gives the result a little more room: the board has had its say.
+        guard !isOver else { return height * resultShare }
+        return min(height * coachShare, max(coachFloor, height - boardRoomOverCoach))
+    }
     /// A finished game's summary may stand this tall when its prizes need the room (the rating,
     /// a piece's new name, a rival's coin: Alex's pick, 2026-11-28). What it grows past
     /// `resultShare` stands over the foot of the board, which keeps its size; a summary with
@@ -247,7 +261,10 @@ struct ContentView: View {
                 router.onboardingActive = onboarding
             }
             .onChange(of: router.isBlockingExternalLinks) { _, blocked in
-                if !blocked, DailyLink.pending { openDaily() }
+                if !blocked {
+                    if DailyLink.pending { openDaily() }
+                    if LiveGameLink.pending { openLiveGame() }
+                }
             }
             .onChange(of: welcomeSeen) { _, seen in
                 // Settings › How it works › Replay the welcome.
@@ -572,6 +589,10 @@ struct ContentView: View {
                 if match.isOver { recordGame() }
             }
             .onChange(of: match.gameNumber) { _, _ in
+                newsTurn?.cancel()
+                newsTurn = nil
+                newsQueue.removeAll()
+                armyNews = nil
                 coach.gameStarted()
                 announceGrudge()
                 // Nothing on screen carries over from the last game.
@@ -591,7 +612,13 @@ struct ContentView: View {
             .onChange(of: hallOpen, initial: true) { _, open in
                 AppOrientation.allowLandscape(open)
             }
+            .onChange(of: CloudProgress.shared.arrivals) { _, _ in
+                takeCloudProgress()
+            }
             .onChange(of: scenePhase) { _, phase in
+                // Progress goes to the player's iCloud on the way out, and what another phone
+                // sent is picked up on the way back.
+                if phase != .inactive { CloudProgress.shared.sync() }
                 // A new day may have started while away; the reminders, widget, and entitlements follow.
                 if phase == .active {
                     refreshDaily()
@@ -740,6 +767,18 @@ struct ContentView: View {
         }
     }
     #endif
+
+    /// iCloud brought progress back while the app is open (a new iPhone's first minute, or the
+    /// player's other phone): the stores read their files again, and the widget follows.
+    private func takeCloudProgress() {
+        training.reloadFromDisk()
+        daily.reloadFromDisk()
+        puzzles.reloadFromDisk()
+        army.reloadFromDisk()
+        EndgameProgress.shared.reloadFromDisk()
+        if vault.isOnDevice { RatingStanding.note(vault.games) }
+        refreshDaily()
+    }
 
     private func refreshDaily() {
         DailyUpkeep.refresh(daily: daily, army: army, lastGame: vault.games.map(\.date).max())
@@ -920,6 +959,7 @@ struct ContentView: View {
         GeometryReader { screen in
             let showBroadcast = hallOpen && screen.size.width > screen.size.height
             ZStack {
+                // Kept alive under the scene: turning the phone back finds the game as it was left.
                 uprightGame(screen)
                     .opacity(showBroadcast ? 0 : 1)
                     .allowsHitTesting(!showBroadcast)
@@ -970,8 +1010,7 @@ struct ContentView: View {
                     .padding(.bottom, 8)
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                // A finished game gives the result a little more room: the board has had its say.
-                let coachHeight = screen.size.height * (match.isOver ? Self.resultShare : Self.coachShare)
+                let coachHeight = Self.coachHeight(screen: screen.size.height, isOver: match.isOver)
                 // Its summary may grow past that, over the board, as far as its prizes need.
                 let summaryHeight: CGFloat? = match.isOver ? screen.size.height * Self.prizesShare : nil
                 if boardSheet {

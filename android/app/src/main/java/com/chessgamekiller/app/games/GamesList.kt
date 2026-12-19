@@ -89,6 +89,8 @@ fun GamesScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
     remember { Vault.load(context); DeepReviews.start(context); true }
     val games = Vault.games
     var deleting by remember { mutableStateOf<SavedGame?>(null) }
+    // The system's Back goes back one screen, like the arrow, not out of the app.
+    androidx.activity.compose.BackHandler(onBack = onBack)
     // Games against people are kept without grades: Leo reads your side of them while this list is open.
     LaunchedEffect(Unit) { QuietGrader.run(com.chessgamekiller.app.engine.Engines.get(context)) }
 

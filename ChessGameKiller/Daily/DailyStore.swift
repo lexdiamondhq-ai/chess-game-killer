@@ -27,9 +27,11 @@ final class DailyStore {
     /// The app's store, carrying over the training streak the first time.
     static func live(trainingStreak: Streak) -> DailyStore {
         let url = ProgressFile.url("daily.json")
-        let saved = ProgressFile.read(DailyRecord.self, at: url) ?? DailyRecord()
+        let read = ProgressFile.read(DailyRecord.self, at: url) ?? DailyRecord()
+        var saved = read
+        saved.renameOldDays()
         let store = DailyStore(state: DailyRules.seeded(saved, training: trainingStreak), fileURL: url)
-        if !saved.seeded { store.save() }
+        if !saved.seeded || saved != read { store.save() }
         return store
     }
 
@@ -150,6 +152,17 @@ final class DailyStore {
         fresh.seeded = true
         state = fresh
         save()
+        onChange?()
+    }
+
+    /// Reads the file again after iCloud brought something back (`CloudProgress`).
+    func reloadFromDisk() {
+        guard let fileURL, var saved = ProgressFile.read(DailyRecord.self, at: fileURL) else { return }
+        saved.renameOldDays()
+        // The first launch's hand-over from the training streak is behind it.
+        saved.seeded = true
+        guard saved != state else { return }
+        state = saved
         onChange?()
     }
 

@@ -25,6 +25,17 @@ final class OnlineGamesTests: XCTestCase {
                        ["e4", "e5", "Nf3", "Nc6", "Bc4", "Bc5", "0-0"])
     }
 
+    func testPGNStripsLineCommentsMultiLineCommentsAndNestedVariations() {
+        let pgn = """
+        [Event "Test"]
+        ; Header comment after tag
+        1. e4 {multi-line
+        comment with ; semicolon inside} 1... e5 ; end-of-line comment
+        2. Nf3 (2. d4 exd4 (2... d6 3. dxe5) 3. Qxd4) 2... Nc6 $14 1/2-1/2
+        """
+        XCTAssertEqual(PGN.moves(in: pgn), ["e4", "e5", "Nf3", "Nc6"])
+    }
+
     // MARK: Replaying
 
     func testScholarsMateReplaysAndEndsInMate() throws {

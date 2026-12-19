@@ -14,6 +14,9 @@ import UserNotifications
 enum PhoneAlerts {
     /// The phone address last given to the server, so it's sent again only when it changes.
     static let sentKey = "phoneAlerts.sentToken"
+    /// Set by Delete my account (FriendDirectory.deleteAccount): the phone's address is not handed to
+    /// the server again until the player next sends or gets a challenge (askIfNeeded).
+    static let pausedKey = "phoneAlerts.paused"
 
     /// Never during tests or CI's screenshots: the system prompt would cover the screen.
     private static var isQuiet: Bool {
@@ -24,6 +27,8 @@ enum PhoneAlerts {
     /// A challenge was sent or arrived: asks once, then signs the phone up.
     static func askIfNeeded() {
         guard !isQuiet else { return }
+        // Playing people again after deleting an account: alerts may be signed up again.
+        UserDefaults.standard.removeObject(forKey: pausedKey)
         Task {
             let center = UNUserNotificationCenter.current()
             let settings = await center.notificationSettings()
@@ -41,7 +46,7 @@ enum PhoneAlerts {
 
     /// At launch: a phone already allowed to show alerts is signed up (its address can change).
     static func refresh() {
-        guard !isQuiet else { return }
+        guard !isQuiet, !UserDefaults.standard.bool(forKey: pausedKey) else { return }
         Task {
             let settings = await UNUserNotificationCenter.current().notificationSettings()
             guard [.authorized, .provisional, .ephemeral].contains(settings.authorizationStatus) else { return }
@@ -52,6 +57,7 @@ enum PhoneAlerts {
     /// Apple gave the phone its address: the server keeps it with the player's private key.
     static func registered(_ deviceToken: Data, defaults: UserDefaults = .standard) {
         let token = deviceToken.map { String(format: "%02x", $0) }.joined()
+        guard !defaults.bool(forKey: pausedKey) else { return }
         let sandbox = isSandbox
         let mark = "\(token)|\(sandbox)|\(OnlinePlayerKey.current(defaults))"
         guard defaults.string(forKey: sentKey) != mark else { return }
@@ -91,8 +97,15 @@ enum PhoneAlerts {
 @MainActor
 enum PhoneAlertLink {
     static let notification = Notification.Name("ChessGameKiller.openAlertGame")
-    /// An alert came in while the app was open: look for new challenges now, not in 30 seconds.
-    static let inboxNotification = Notification.Name("ChessGameKiller.checkInboxNow")
+    /// An alert came in while the app was open: the app shows its own banner instead, and looks for
+    /// new challenges now, not in 30 seconds. The notification's `userInfo` holds `ArrivedKey`'s values.
+    static let arrivedNotification = Notification.Name("ChessGameKiller.gameAlertArrived")
+    enum ArrivedKey {
+        static let code = "code"
+        static let kind = "kind"
+        static let title = "title"
+        static let body = "body"
+    }
     /// A game code asked for before ChallengeHost was there to hear it.
     static var pending: String?
 
@@ -111,6 +124,60 @@ enum PhoneAlertLink {
     static func take() -> String? {
         defer { pending = nil }
         return pending
+    }
+}
+
+/// A word about one of the player's games, shown as a small banner while the app is open
+/// ("Maria moved", "Maria accepted"), in place of the phone's own alert. Tapping it opens the game.
+struct GameAlertNote: Identifiable, Equatable, Sendable {
+    let id: UUID
+    let code: String
+    let title: String
+    let detail: String
+    /// An SF Symbol for the banner's gold mark.
+    let symbol: String
+
+    init(id: UUID = UUID(), code: String, title: String, detail: String, symbol: String) {
+        self.id = id
+        self.code = code
+        self.title = title
+        self.detail = detail
+        self.symbol = symbol
+    }
+
+    /// The banner for a phone alert as the server words it (play/src/push.js): `kind` is "move",
+    /// "accepted", "rematch" or "last_call". Nil for a challenge, which has its own banner with
+    /// the friend's face, and for an alert with no words.
+    static func make(kind: String?, code: String, title: String, body: String, opponent: String?) -> GameAlertNote? {
+        let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let body = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !code.isEmpty, kind != "challenge", !(title.isEmpty && body.isEmpty) else { return nil }
+        let name = opponent.map(ChallengeName.clean).flatMap { $0.isEmpty ? nil : $0 }
+        switch kind {
+        case "move":
+            // "Maria moved", with what she played under it ("Maria played knight to f3." says the name twice).
+            guard let name else { return GameAlertNote(code: code, title: title.isEmpty ? "Your move" : title, detail: body, symbol: "arrow.turn.down.right") }
+            var played = body
+            if played.hasPrefix(name + " ") {
+                played = String(played.dropFirst(name.count + 1))
+                played = played.prefix(1).uppercased() + played.dropFirst()
+            }
+            let detail = played.isEmpty || played == "Has moved." ? "Your move" : "\(played) Your move"
+            return GameAlertNote(code: code, title: "\(name) moved", detail: detail, symbol: "arrow.turn.down.right")
+        case "accepted", "rematch":
+            return GameAlertNote(code: code, title: title.isEmpty ? "Challenge accepted" : title, detail: body, symbol: "checkmark.circle.fill")
+        case "last_call":
+            return GameAlertNote(code: code, title: title.isEmpty ? "Time is running out" : title, detail: body, symbol: "hourglass")
+        default:
+            return GameAlertNote(code: code, title: title.isEmpty ? body : title, detail: title.isEmpty ? "" : body, symbol: "bell.fill")
+        }
+    }
+
+    /// A rematch the friend accepted while its old game was closed, found by the list.
+    static func rematch(_ game: FriendGame) -> GameAlertNote {
+        let name = game.opponentName ?? "Your friend"
+        return GameAlertNote(code: game.code, title: "\(name) accepted your rematch",
+                             detail: "The board is set. You play \(game.seat.name).", symbol: "checkmark.circle.fill")
     }
 }
 

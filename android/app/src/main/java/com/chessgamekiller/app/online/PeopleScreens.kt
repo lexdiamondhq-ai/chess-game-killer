@@ -127,6 +127,8 @@ private fun HubPage(onBack: () -> Unit, open: (String) -> Unit, onOpenGame: (Str
         if (yes) Alerts.register(context)
     }
     LaunchedEffect(Unit) {
+        // Playing people again after Delete my account: alerts may be signed up again.
+        Online.resumeAlerts()
         if (Alerts.ready) {
             if (Alerts.allowed(context)) Alerts.register(context)
             else if (android.os.Build.VERSION.SDK_INT >= 33 && !Online.askedForAlerts) {
@@ -135,18 +137,14 @@ private fun HubPage(onBack: () -> Unit, open: (String) -> Unit, onOpenGame: (Str
             }
         }
     }
-    LaunchedEffect(Unit) {
-        runCatching { Online.checkIn() }
-        Online.refresh()
-        while (true) {
-            runCatching { Online.loadInbox() }
-            delay(15_000)
-        }
-    }
+    LaunchedEffect(Unit) { runCatching { Online.checkIn() } }
+    // Your games and the challenges: fresh every 15 s while this page shows, and on coming back.
+    com.chessgamekiller.app.home.PeopleWatch()
 
     fun accept(invite: Invite) {
         scope.launch {
-            runCatching { PlayServer.join(invite.code, Online.shownName, Online.player) }
+            // A seat already taken through the alert is taken again with its own token.
+            runCatching { PlayServer.join(invite.code, Online.shownName, Online.player, Online.ticket(invite.code)?.token) }
                 .onSuccess { t -> Online.remember(t); runCatching { Online.dismiss(invite.id) }; onOpenGame(t.code) }
                 .onFailure { e -> problem = e.message; runCatching { Online.dismiss(invite.id) } }
         }
@@ -375,13 +373,32 @@ private fun ChallengePage(onBack: () -> Unit, onOpenGame: (String) -> Unit) {
 @Composable
 private fun LobbyPage(onBack: () -> Unit, onOpenGame: (String) -> Unit) {
     val scope = rememberCoroutineScope()
-    var pace by remember { mutableStateOf(Pace.all[1]) }
-    var waiting by remember { mutableStateOf<Pair<String, String>?>(null) }
+    // A daily seek left waiting earlier is still waiting: the page opens on it.
+    var pace by remember { mutableStateOf(Online.dailySeek?.let { kept -> Pace.all.firstOrNull { it.days == kept.days } } ?: Pace.all[1]) }
+    /** A live seek (a clock or none): its id and token. It lives only while this page is open. */
+    var live by remember { mutableStateOf<Pair<String, String>?>(null) }
+    /** A daily seek is kept on the phone (Online.dailySeek), so its game arrives whatever is open. */
+    val daily = Online.dailySeek
+    val waiting = live ?: daily?.let { it.id to it.token }
     var players by remember { mutableStateOf<List<Seek>>(emptyList()) }
     var rating by remember { mutableStateOf<Int?>(null) }
     var why by remember { mutableStateOf<String?>(null) }
+    /** Two check-ins in a row went unanswered: the page says so instead of "Looking" for ever. */
+    var lost by remember { mutableStateOf(false) }
 
-    fun matched(t: Ticket) { Online.remember(t); waiting = null; onOpenGame(t.code) }
+    fun matched(t: Ticket) { Online.remember(t); live = null; lost = false; onOpenGame(t.code) }
+
+    /** Posts the seek at the pace picked: a game at once, or a place in the lobby. */
+    suspend fun seek(): Boolean {
+        val asked = pace
+        val reply = runCatching { PlayServer.seek(Online.shownName, asked.clock, asked.days, Online.player) }
+            .onFailure { why = it.message }.getOrNull() ?: return false
+        val match = reply.match
+        if (match != null) { matched(match); return true }
+        if (reply.seekId == null || reply.token == null) return false
+        if (asked.days != null) Online.keepSeek(reply.seekId, reply.token, asked.days) else live = reply.seekId to reply.token
+        return true
+    }
 
     LaunchedEffect(Unit) {
         rating = runCatching { PlayServer.rating(Online.player) }.getOrNull()
@@ -390,21 +407,44 @@ private fun LobbyPage(onBack: () -> Unit, onOpenGame: (String) -> Unit) {
             delay(5000)
         }
     }
-    // While waiting, check in every 2 s (the lobby drops a seek after 20 s without one).
-    LaunchedEffect(waiting) {
-        val (id, token) = waiting ?: return@LaunchedEffect
-        if (pace.days != null) return@LaunchedEffect
+    // While waiting for a live game, check in every 2 s (the lobby drops a seek after 20 s without one).
+    LaunchedEffect(live) {
+        val (id, token) = live ?: return@LaunchedEffect
+        var misses = 0
         while (true) {
             delay(2000)
-            val reply = runCatching { PlayServer.checkSeek(id, token) }.getOrNull() ?: continue
-            reply.match?.let { matched(it); return@LaunchedEffect }
+            val reply = runCatching { PlayServer.checkSeek(id, token) }
+            val match = reply.getOrNull()?.match
+            if (match != null) { matched(match); return@LaunchedEffect }
+            if (reply.isSuccess) { misses = 0; lost = false; continue }
+            if ((reply.exceptionOrNull() as? PlayError)?.status == 404) {
+                // The lobby let the seek go (no check-in for 20 s: a tunnel, another app). Wait
+                // again at the same pace, quietly, as the iPhone does.
+                // On the page's own scope: clearing the seek ends this loop.
+                scope.launch { live = null; lost = false; seek() }
+                return@LaunchedEffect
+            }
+            misses += 1
+            if (misses >= 2) lost = true
+        }
+    }
+    // A daily seek is asked about every 15 s while this page shows; Home and the hub ask too.
+    LaunchedEffect(daily?.id) {
+        if (daily == null) return@LaunchedEffect
+        while (true) {
+            val match = Online.checkDailySeek()
+            if (match != null) { onOpenGame(match.code); return@LaunchedEffect }
+            delay(15_000)
         }
     }
 
-    Screen("Play online", "Find a game", {
-        waiting?.let { (id, token) -> scope.launch { runCatching { PlayServer.cancelSeek(id, token) }.getOrNull()?.match?.let { Online.remember(it) } } }
+    // Leaving stops a live seek (the arrow and the system's Back alike). A daily one stays, as the page promises.
+    val leave = {
+        live?.let { (id, token) -> Online.cancelLiveSeek(id, token) }
         onBack()
-    }, "people-lobby") {
+    }
+    BackHandler { leave() }
+    Screen("Play online", "Find a game", leave, "people-lobby") {
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Play someone new, on iPhone or Android. Games with a clock or days are rated." + (rating?.let { " Your online rating: $it." } ?: ""),
                 style = Type.small, modifier = Modifier.testTag("lobby-rating"))
@@ -414,26 +454,33 @@ private fun LobbyPage(onBack: () -> Unit, onOpenGame: (String) -> Unit) {
             }
             if (waiting == null) {
                 GoldButton("Find a game", modifier = Modifier.fillMaxWidth().testTag("lobby-seek")) {
-                    why = null
-                    scope.launch {
-                        runCatching { PlayServer.seek(Online.shownName, pace.clock, pace.days, Online.player) }
-                            .onSuccess { r ->
-                                val match = r.match
-                                if (match != null) matched(match)
-                                else if (r.seekId != null && r.token != null) waiting = r.seekId to r.token
-                            }
-                            .onFailure { why = it.message }
-                    }
+                    why = null; lost = false
+                    scope.launch { seek() }
                 }
             } else {
                 Column(Modifier.fillMaxWidth().card(padding = 16.dp, glow = Palette.gold).testTag("lobby-waiting"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Looking for someone at ${pace.label}…", style = Type.heading.copy(fontSize = 18.sp))
-                    Text(if (pace.days != null) "You can close the app: we'll keep your seat for a week." else "Keep this open. It usually takes under a minute.", style = Type.small)
+                    val days = if (live == null) daily?.days else null
+                    Text(
+                        when (days) { null -> if (pace.clock == null) "Looking for someone with no clock…" else "Looking for someone at ${pace.label}…"; 1 -> "Looking for someone at 1 day a move…"; else -> "Looking for someone at $days days a move…" },
+                        style = Type.heading.copy(fontSize = 18.sp),
+                    )
+                    Text(
+                        when {
+                            days != null -> "You can close the app: we'll keep your seat for a week. The game shows on Home when someone takes it."
+                            lost -> "Connection lost. Still trying…"
+                            else -> "Keep this open. It usually takes under a minute."
+                        },
+                        style = Type.small.copy(color = if (lost && days == null) Palette.bad else Type.small.color),
+                        modifier = Modifier.testTag("lobby-waiting-note"),
+                    )
                     QuietButton("Stop looking", modifier = Modifier.fillMaxWidth().testTag("lobby-cancel")) {
-                        val (id, token) = waiting ?: return@QuietButton
+                        val (id, token) = waiting
+                        val wasDaily = live == null
                         scope.launch {
                             val reply = runCatching { PlayServer.cancelSeek(id, token) }.getOrNull()
-                            reply?.match?.let { matched(it) } ?: run { waiting = null }
+                            if (wasDaily) Online.dropSeek() else live = null
+                            lost = false
+                            reply?.match?.let { matched(it) }
                         }
                     }
                 }
@@ -446,10 +493,15 @@ private fun LobbyPage(onBack: () -> Unit, onOpenGame: (String) -> Unit) {
                 Row(Modifier.fillMaxWidth().card(padding = 12.dp).testTag("seek-${p.id}"), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(p.name, style = Type.heading.copy(fontSize = 17.sp))
-                        Text("${p.rating}${if (p.provisional) "?" else ""} · " + (p.days?.let { "$it days a move" } ?: p.clock?.label ?: "No clock"), style = Type.small.copy(fontSize = 12.sp))
+                        Text("${p.rating}${if (p.provisional) "?" else ""} · " + (p.days?.let { if (it == 1) "1 day a move" else "$it days a move" } ?: p.clock?.label ?: "No clock"), style = Type.small.copy(fontSize = 12.sp))
                     }
                     Pill("Play", main = true) {
                         scope.launch {
+                            // Your own live seek is taken down first, so nobody pairs with it behind this game.
+                            live?.let { (id, token) ->
+                                live = null
+                                runCatching { PlayServer.cancelSeek(id, token) }.getOrNull()?.match?.let { matched(it); return@launch }
+                            }
                             runCatching { PlayServer.takeSeek(p.id, Online.shownName, Online.player) }
                                 .onSuccess { r -> r.match?.let(::matched) }
                                 .onFailure { why = it.message }

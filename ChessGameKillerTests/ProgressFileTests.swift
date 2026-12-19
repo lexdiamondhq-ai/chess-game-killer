@@ -46,8 +46,10 @@ final class ProgressFileTests: XCTestCase {
         let store = ThinkStore(progress: ThinkStore.load(from: url) ?? ThinkProgress(), fileURL: url)
         XCTAssertEqual(store.progress, ThinkProgress(), "The store starts fresh")
 
-        let aside = ProgressFile.asideURL(for: url)
-        XCTAssertEqual(aside.lastPathComponent, "think-progress.unreadable.json")
+        let aside = try XCTUnwrap(ProgressFile.asides(for: url).first)
+        XCTAssertEqual(ProgressFile.asides(for: url).count, 1)
+        XCTAssertTrue(aside.lastPathComponent.hasPrefix("think-progress.unreadable-"), aside.lastPathComponent)
+        XCTAssertTrue(aside.lastPathComponent.hasSuffix(".json"), aside.lastPathComponent)
         XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
         XCTAssertEqual(try String(contentsOf: aside, encoding: .utf8), "this is not json", "The old file is kept to recover from")
 
@@ -56,19 +58,41 @@ final class ProgressFileTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: aside, encoding: .utf8), "this is not json", "and the old file stays")
     }
 
-    func testTheNextUnreadableFileReplacesTheOneSetAside() throws {
+    /// The first file set aside is the one most worth having back, so a later one never replaces it.
+    func testEveryUnreadableFileIsKeptUnderItsOwnDate() throws {
+        let day = Date(timeIntervalSince1970: 1_797_626_580) // 2026-12-18 20:43:00 UTC
         let url = try file("army.json", "first")
-        XCTAssertNil(ProgressFile.read(ArmyStore.Army.self, at: url))
+        XCTAssertNil(ProgressFile.read(ArmyStore.Army.self, at: url, now: day))
         _ = try file("army.json", "second")
+        XCTAssertNil(ProgressFile.read(ArmyStore.Army.self, at: url, now: day), "The same second: a name of its own all the same")
+        _ = try file("army.json", "third")
+        XCTAssertNil(ProgressFile.read(ArmyStore.Army.self, at: url, now: day.addingTimeInterval(86_400)))
+
+        let asides = ProgressFile.asides(for: url)
+        XCTAssertEqual(asides.map(\.lastPathComponent), [
+            "army.unreadable-20261218-204300-2.json", "army.unreadable-20261218-204300.json",
+            "army.unreadable-20261219-204300.json",
+        ])
+        XCTAssertEqual(try asides.map { try String(contentsOf: $0, encoding: .utf8) }, ["second", "first", "third"])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+    }
+
+    /// A file set aside by a build that kept only one (`name.unreadable.json`) is still found, and stays.
+    func testAFileSetAsideByAnOlderBuildStays() throws {
+        let old = try file("army.unreadable.json", "from before")
+        let url = try file("army.json", "broken")
         XCTAssertNil(ProgressFile.read(ArmyStore.Army.self, at: url))
-        XCTAssertEqual(try String(contentsOf: ProgressFile.asideURL(for: url), encoding: .utf8), "second")
+        XCTAssertEqual(ProgressFile.asides(for: url).count, 2)
+        XCTAssertEqual(try String(contentsOf: old, encoding: .utf8), "from before")
+        let other = try file("armyx.json", "{}")
+        XCTAssertTrue(ProgressFile.asides(for: other).isEmpty, "Another store's files aren't this one's")
     }
 
     func testEndgameProgressStartsFreshFromAnUnreadableFileAndKeepsIt() throws {
         let url = try file("endgame-progress.json", "{not json")
         let progress = EndgameProgress.load(from: url, studies: [])
         XCTAssertTrue(progress.records.isEmpty)
-        XCTAssertTrue(FileManager.default.fileExists(atPath: ProgressFile.asideURL(for: url).path))
+        XCTAssertEqual(ProgressFile.asides(for: url).count, 1)
         XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
     }
 
@@ -203,6 +227,9 @@ final class ProgressFileTests: XCTestCase {
         XCTAssertEqual(entries.map(\.lineID), ["italian", "sicilian"], "A line with no id is dropped")
         XCTAssertEqual(entries[0], RepertoireEntry(lineID: "italian", name: "Italian Game", moves: ["e2e4", "e7e5", "g1f3", "b8c6", "f1c4"],
                                                    side: "w", box: 2, due: Date(timeIntervalSinceReferenceDate: 790_000_000)))
+        let asides = ProgressFile.asides(for: url)
+        XCTAssertEqual(asides.count, 1, "A line was skipped, so the whole file is kept aside before a save can drop it")
+        XCTAssertEqual(try String(contentsOf: try XCTUnwrap(asides.first), encoding: .utf8), json)
         XCTAssertEqual(entries[1].name, "")
         XCTAssertEqual(entries[1].color, .white)
         XCTAssertEqual(entries[1].box, 0)
@@ -219,5 +246,40 @@ final class ProgressFileTests: XCTestCase {
         XCTAssertEqual(games.first?.code, game.code)
         XCTAssertEqual(games.first?.seat, .white)
         XCTAssertTrue(FileManager.default.fileExists(atPath: url.path), "A file that reads is left where it is")
+        XCTAssertEqual(ProgressFile.asides(for: url).count, 1, "and a copy is kept, for the game that was skipped")
+
+        // Opening the app again without a save in between keeps no second copy of the same bytes.
+        _ = ChallengeStore.load(from: url)
+        XCTAssertEqual(ProgressFile.asides(for: url).count, 1)
+    }
+
+    func testAFileThatReadsInFullLeavesNothingAside() throws {
+        let game = FriendGame.sample(FriendGameState.sample(), seat: .white)
+        let encoded = try XCTUnwrap(String(data: JSONEncoder().encode(game), encoding: .utf8))
+        let url = try file("friend-games.json", "[\(encoded)]")
+        XCTAssertEqual(ChallengeStore.load(from: url).count, 1)
+        XCTAssertTrue(ProgressFile.asides(for: url).isEmpty)
+    }
+
+    /// A training file with a mistake that can't be read: the rest is read, and the file is
+    /// copied aside, because the next save writes the list without that mistake.
+    func testAnItemSkippedInsideAFileKeepsACopyOfTheFile() throws {
+        let json = #"{"xp":5,"mistakes":[{"id":"broken"}]}"#
+        let url = try file("training-progress.json", json)
+        let progress = try XCTUnwrap(ProgressFile.read(TrainingProgress.self, at: url))
+        XCTAssertEqual(progress.xp, 5)
+        XCTAssertTrue(progress.mistakes.isEmpty)
+        XCTAssertEqual(try ProgressFile.asides(for: url).map { try String(contentsOf: $0, encoding: .utf8) }, [json])
+        XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), json)
+    }
+
+    /// People kept in preferences read from any build, and one that can't be read costs only itself.
+    func testFriendsKeptByAnotherBuildReadBack() throws {
+        let json = #"[{"username":"maria","name":"Maria Lopez","online":true,"new":1},{"username":"sam"},{"name":"nobody"}]"#
+        let people = try JSONDecoder().decode([Lossy<FriendPerson>].self, from: Data(json.utf8)).compactMap(\.value)
+        XCTAssertEqual(people, [FriendPerson(username: "maria", name: "Maria Lopez", online: true),
+                                FriendPerson(username: "sam", name: "sam", online: false)])
+        let you = try JSONDecoder().decode(FriendYou.self, from: Data(#"{"username":"alex"}"#.utf8))
+        XCTAssertEqual(you, FriendYou(username: "alex", name: "alex"))
     }
 }

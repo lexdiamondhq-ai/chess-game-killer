@@ -96,6 +96,12 @@ struct RatingChange: Equatable {
     let now: Int
     /// No game before this one left the rating as high.
     let isBest: Bool
+    /// Why the game counted for less than a plain one, said gently under the numbers: it was
+    /// won with the coach's moves, or it was practice from a set-up position. Nil otherwise.
+    var caveat: String? = nil
+
+    static let helpedCaveat = "Won with help: half rating"
+    static let practiceCaveat = "Practice game: no rating"
 
     /// The rating went up, or there is one for the first time.
     var rose: Bool { before.map { now > $0 } ?? true }
@@ -113,6 +119,7 @@ struct RatingChange: Equatable {
 
     /// The small line under the numbers. Nil when there is nothing more to say.
     var note: String? {
+        if let caveat { return caveat }
         if before == nil { return "Your first rating" }
         return isBest ? "Your best yet" : nil
     }
@@ -150,7 +157,13 @@ extension RatingChange {
             }
             best = now > max(peak, bestBefore)
         }
-        self.init(before: before, now: now, isBest: best)
+        var caveat: String?
+        if game.isPractice {
+            caveat = Self.practiceCaveat
+        } else if game.isHelpedWin, game.level != nil {
+            caveat = Self.helpedCaveat
+        }
+        self.init(before: before, now: now, isBest: best, caveat: caveat)
     }
 }
 
