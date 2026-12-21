@@ -92,12 +92,13 @@ final class HomeFeelTests: XCTestCase {
         XCTAssertEqual(stops.count, 4)
         XCTAssertEqual(stops[0].strength, 0)
         XCTAssertEqual(stops[0].location, 0)
-        // Nearly solid just above the bar, where it always was: 67.5 points down a 184 point fade.
+        // Nearly solid at the top of the bar, 72 points above the safe edge: 24 points down a
+        // 130 point fade (96 above the safe edge, 34 below it).
         XCTAssertEqual(stops[1].strength, 0.94)
-        XCTAssertEqual(stops[1].location, 67.5 / 184, accuracy: 0.0001)
+        XCTAssertEqual(stops[1].location, 24.0 / 130, accuracy: 0.0001)
         // Solid at the safe edge, and on through the home-indicator strip.
         XCTAssertEqual(stops[2].strength, 1)
-        XCTAssertEqual(stops[2].location, 150.0 / 184, accuracy: 0.0001)
+        XCTAssertEqual(stops[2].location, 96.0 / 130, accuracy: 0.0001)
         XCTAssertEqual(stops[3].strength, 1)
         XCTAssertEqual(stops[3].location, 1)
         for (earlier, later) in zip(stops, stops.dropFirst()) {
@@ -105,10 +106,19 @@ final class HomeFeelTests: XCTestCase {
         }
     }
 
-    func testAPhoneWithNoStripBelowKeepsTheOldFade() {
+    func testAPhoneWithNoStripBelowKeepsTheSameShape() {
         let stops = HomeBottomFade.stops(below: 0)
-        XCTAssertEqual(stops[1].location, 0.45, accuracy: 0.0001)
+        XCTAssertEqual(stops[1].location, 0.25, accuracy: 0.0001)
         XCTAssertEqual(stops[2].location, 1)
+    }
+
+    func testTheLastCardRestsJustAboveTheBar() {
+        // Alex, 2026-12-19: a small even gap between the last card and the bar, not 120 points.
+        XCTAssertEqual(HomeBottomFade.pageEnd, 86)
+        XCTAssertEqual(HomeBottomFade.pageEnd - HomeBottomFade.barReach, 14)
+        // The fade begins only inside the card's lower padding, below Weapon and Leak.
+        XCTAssertGreaterThan(HomeBottomFade.height, HomeBottomFade.pageEnd)
+        XCTAssertLessThan(HomeBottomFade.height - HomeBottomFade.pageEnd, 16)
     }
 
     func testTheBoardKeepsItsHeightWhenResumeIsAlreadyClear() {
@@ -124,7 +134,7 @@ final class HomeFeelTests: XCTestCase {
         XCTAssertEqual(board, 215)
         // The card then ends no deeper than the allowed dip into the fade's top.
         let cardEnd: CGFloat = board + 18 + 400
-        XCTAssertEqual(cardEnd, 759 - HomeBottomFade.height + HomeBottomFade.dip)
+        XCTAssertEqual(cardEnd, 759 - HomeBottomFade.boardRoom + HomeBottomFade.dip)
     }
 
     func testTheBoardNeverGetsTiny() {
