@@ -793,8 +793,8 @@ final class HomeSnapshotTests: XCTestCase {
     }
 
     /// The weather on each rival's card above the board, like Alex's rain clip (2026-12-13):
-    /// rain that splashes on the Berserker's card, snow resting on the Hunter's, embers rising
-    /// out of the Ashen King's and the Lionheart's, each reaching a little past the top edge.
+    /// rain that splashes on the Berserker's bottom rim, snow landing on the Hunter's, embers
+    /// rising in the Ashen King's and the Lionheart's, all kept inside the card (Alex, 2026-12-20).
     func testTheWeatherOnEachRivalsCard() throws {
         let levels: [MatchController.Level] = [.club, .casual, .grandmaster, .expert]
         let study = VStack(spacing: 44) {
@@ -810,7 +810,6 @@ final class HomeSnapshotTests: XCTestCase {
                     RivalCardBackdrop(rival: level.rival)
                         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                 }
-                .overlay { RivalCardRim(rival: level.rival) }
             }
         }
         .padding(.horizontal, 16)

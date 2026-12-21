@@ -173,13 +173,6 @@ struct ExecutivePlate: View {
         }
         .glassPane(shape)
         .overlay {
-            // The weather that spills over the card's top edge: drops splash on it, snow rests
-            // on it, sparks hop over it (Alex's clip, 2026-12-13).
-            if showsWeather {
-                RivalCardRim(rival: match.setup.rival)
-            }
-        }
-        .overlay {
             // Whose move it is. Every pane has a gilded edge, so the side to move wears the
             // bright one.
             if glow == nil, isActive {
