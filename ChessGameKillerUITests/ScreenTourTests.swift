@@ -422,15 +422,26 @@ class ScreenTour: TapTestCase {
     }
 
     func test28YourGames() {
-        begin(sample + Self.premium + ["-showcaseOpen", "games", "-showcaseFull", "YES"])
-        wait(1); pages("games", 2)
-        toTop()
-        if step(buttons(containing: "to rewrite"), scrolls: true) {
-            wait(3); shoot("rewind")
-            for _ in 0..<4 { step(buttons("Next move"), patience: 2, settle: 0.5) }
-            shoot("rewind-moves")
+        begin(sample + Self.premium + ["-showcaseOpen", "games", "-tourRewind", "YES"])
+        wait(4); shoot("games-1")
+        if step(buttons(containing: "moments to rewrite"), patience: 20) {
+            wait(6); shoot("rewind")
+            for _ in 0..<2 { step(buttons("Next move"), patience: 6, settle: 0.8) }
+            wait(1); shoot("rewind-moves")
             slide(0.4); shoot("rewind-2"); slide(0.4); shoot("rewind-3")
         }
+    }
+
+    /// The longest words a Rewind card has, and the card once its moment is rewritten.
+    func test36RewindCard() {
+        begin(sample + Self.free + ["-showcaseOpen", "games", "-tourRewind", "YES"])
+        guard step(buttons(containing: "moments to rewrite"), patience: 20) else { return }
+        wait(6); shoot("card-1")
+        if step(buttons(startingWith: "8. Nxh7"), patience: 8) || step(buttons(containing: "Nxh7"), patience: 3) { wait(2); shoot("card-2") }
+        if step(buttons("Take it back"), patience: 8) { wait(3); shoot("card-3") }
+    }
+
+    func test37NoGames() {
         begin(["-showcaseOpen", "games"])
         wait(1); shoot("games-empty")
     }
@@ -478,18 +489,27 @@ class ScreenTour: TapTestCase {
 
     /// Before the first game: the army's card in Rooms, and the Trophy Hall's empty frames.
     func test33EmptyCorners() {
-        begin(Self.free)
-        if step(buttons("Rooms")) {
-            wait(1); shoot("new-rooms")
-            if step(buttons("Trophy Hall")) { wait(1); pages("new-trophies", 3) }
-        }
+        // Each opened by a launch word: the Home's 3D board keeps a slow Mac too busy to be asked for a button.
+        begin(Self.free + ["-showcaseShortcuts", "YES"])
+        wait(6); shoot("new-rooms")
+        begin(Self.free + ["-tourRoom", "trophies"])
+        wait(6); pages("new-trophies", 3)
+    }
+
+    /// The hall with its busts and best wins.
+    func test38Rooms() {
+        begin(sample + ["-tourRoom", "trophies"])
+        wait(6); pages("trophies", 4)
+        begin(sample + ["-tourRoom", "famous"])
+        wait(6); shoot("famous-1")
+        begin(sample + ["-showcaseShortcuts", "YES"])
+        wait(6); shoot("rooms")
     }
 
     /// The nine doors, and a tap on today's.
     func test34DungeonDoors() {
-        begin(sample)
-        guard step(buttons("Rooms")), step(buttons(endingWith: "Dungeon")) else { return }
-        wait(1); pages("doors", 2)
+        begin(sample + ["-tourRoom", "dungeon"])
+        wait(6); pages("doors", 2)
         toTop()
         let doors = anythings("0 of 9 cells escaped").firstMatch
         guard doors.exists else { print("TAPNOTE TOUR no doors"); return }
@@ -501,6 +521,51 @@ class ScreenTour: TapTestCase {
             if !doors.exists || !doors.isHittable { print("TAPNOTE TOUR door \(spot + 1) opened"); wait(2); shoot("doors-cell"); return }
         }
         print("TAPNOTE TOUR no door opened")
+    }
+
+    // MARK: Big letters, each screen opened by a launch word
+
+    func test40BigHome() {
+        begin(sample + Self.premium)
+        wait(3); pages("home", 4)
+        begin(sample + ["-tourRoom", "road"])
+        wait(5); pages("road", 3)
+        begin(sample + ["-showcaseShortcuts", "YES"])
+        wait(5); shoot("rooms")
+        begin(sample + ["-showcaseYou", "YES"])
+        wait(5); shoot("you")
+    }
+
+    func test41BigRooms() {
+        begin(sample + ["-tourRoom", "trophies"])
+        wait(5); pages("trophies", 4)
+        begin(sample + ["-tourRoom", "dungeon"])
+        wait(5); pages("doors", 3)
+        begin(sample + ["-tourRoom", "famous"])
+        wait(5); shoot("famous")
+        begin(sample + ["-showcaseOpen", "army"])
+        wait(5); pages("army", 3)
+    }
+
+    func test42BigPages() {
+        begin(sample + Self.free + ["-showcaseOpen", "newgame"])
+        wait(4); pages("newgame", 4)
+        begin(Self.free + ["-showcaseOpen", "premium"])
+        wait(4); pages("premium", 3)
+        begin(sample + ["-showcaseOpen", "games", "-tourRewind", "YES"])
+        wait(4); shoot("games")
+        if step(buttons(containing: "moments to rewrite"), patience: 20) { wait(5); pages("rewind", 3) }
+        begin(sample + Self.premium + ["-showcaseOpen", "settings"])
+        wait(4); pages("settings", 3)
+    }
+
+    func test43BigLearn() {
+        begin(sample + ["-showcaseOpen", "learn"])
+        wait(4); pages("learn", 4)
+        begin(sample + ["-showcaseOpen", "dna"])
+        wait(4); pages("dna", 4)
+        begin(sample + ["-showcaseOpen", "puzzles"])
+        wait(4); pages("puzzles", 3)
     }
 
     func test35SettingsJumps() {
@@ -518,6 +583,7 @@ final class TourMiddle: ScreenTour { override var tone: String { "middle" } }
 final class TourLight: ScreenTour { override var tone: String { "light" } }
 /// The same walk with the text size many people over 50 pick.
 final class TourBigText: ScreenTour {
+    override var tone: String { "middle" }
     override var suffix: String { "-big" }
     override var more: [String] { ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"] }
 }

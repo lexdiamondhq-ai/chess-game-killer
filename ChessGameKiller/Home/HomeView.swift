@@ -431,6 +431,12 @@ struct HomeView: View {
             openYou(.bottom)
             return
         }
+        // TEMPORARY for the screen tour: one of the castle's rooms, straight from a launch word.
+        if let word = UserDefaults.standard.string(forKey: "tourRoom") {
+            try? await Task.sleep(for: .seconds(2))
+            cover = CastleRoom(rawValue: word).map { .castle($0) } ?? .road
+            return
+        }
         guard !Welcome.isUnderTest, !vault.games.isEmpty, TipBook.canShow(.jewelShortcuts) else { return }
         try? await Task.sleep(for: .seconds(2.5))
         guard !Task.isCancelled, !veiled, TipBook.canShow(.jewelShortcuts) else { return }
