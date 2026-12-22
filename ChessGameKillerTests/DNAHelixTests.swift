@@ -84,6 +84,21 @@ final class DNAHelixTests: XCTestCase {
         }
     }
 
+    /// Strands asked for some steps show those whole and nothing of the next: a step left half out,
+    /// its stone hanging in the air, looks broken.
+    func testStrandsShowWholeSteps() {
+        for count in 1...DNAHelix.steps.count {
+            let grown: Float = DNAHelix.grown(steps: count)
+            XCTAssertLessThan(grown, 1)
+            for (index, step) in DNAHelix.steps.enumerated() {
+                // With the knight out of the way, only its strand can hold a step back.
+                let free = DNAHelix.Step(climb: step.climb, isOpen: false)
+                let shown: Float = DNAHelix.reach(of: free, on: .gold, spin: 0, grown: grown)
+                XCTAssertEqual(shown, index < count ? 1 : 0, accuracy: 0.001, "Step \(index) of \(count)")
+            }
+        }
+    }
+
     func testAStrandClimbsOnlyAsFarAsItIsAsked() throws {
         XCTAssertTrue(DNAHelix.thread(.gold, grown: 0).indices.isEmpty)
         for grown: Float in [0.05, 0.12, 0.5, 1] {

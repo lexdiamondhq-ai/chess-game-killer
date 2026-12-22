@@ -5,7 +5,7 @@ import UIKit
 
 /// How far the strands round the knight have climbed, and which of their steps are lit.
 struct DNAStrands: Hashable {
-    /// 1 is all the way up, once your style is named. Less while your games are still being read.
+    /// 1 is all the way up, once your style is named. Until then, a step more for every game read.
     var grown: Float = 1
     /// The green step over his ears stands for your weapon, the orange one under his base for
     /// your leak. Without one, that step is like the others.
@@ -206,15 +206,21 @@ final class DNAKnightScene {
         let warm: Float = min(grown / 0.03, (1 - grown) / 0.06, 1) * (0.86 + 0.14 * sin(spin * 2))
         for (strand, node) in sparks {
             node.isHidden = warm < 0.01
-            node.opacity = CGFloat(max(warm, 0))
+            node.opacity = Self.asLight(warm)
             node.simdPosition = turned.act(DNAHelix.point(grown, strand)) + 0.05 * toPlayer
         }
         for speck in dust {
             let way: Float = (speck.start + turn * speck.rises).truncatingRemainder(dividingBy: 1)
             let aside: Float = 0.035 * sin(way * 2 * .pi + speck.sway)
             speck.node.simdPosition = SIMD3<Float>(speck.x + aside, -0.36 + 1.66 * way, speck.z)
-            speck.node.opacity = CGFloat(speck.glow * sin(way * .pi))
+            speck.node.opacity = Self.asLight(speck.glow * sin(way * .pi))
         }
+    }
+
+    /// How much light looks this bright, both 0 to 1. The glows are added up as light, before the
+    /// screen's own curve, where half as much still looks nearly three quarters as bright.
+    private static func asLight(_ bright: Float) -> CGFloat {
+        CGFloat(pow(max(bright, 0), 2.2))
     }
 
     /// Shows this much of a part, from nothing at 0 to all of it at 1.
@@ -272,7 +278,7 @@ final class DNAKnightScene {
     /// light from the front that keeps his black from going flat on the black card.
     private func buildLights(_ assets: SculptedAssets) {
         scene.lightingEnvironment.contents = assets.environment(.gilded)
-        scene.lightingEnvironment.intensity = 2.2
+        scene.lightingEnvironment.intensity = 2.6
         let lights: [(CGFloat, UIColor, SIMD3<Float>)] = [
             (730, UIColor(red: 1, green: 0.977, blue: 0.945, alpha: 1), SIMD3(-6, 9, 5)),
             (760, UIColor(red: 0.906, green: 0.94, blue: 1, alpha: 1), SIMD3(7, 4, -6)),
@@ -294,10 +300,13 @@ final class DNAKnightScene {
     /// The gilded set's dark knight, turned a little toward the player.
     private func buildKnight(_ assets: SculptedAssets) {
         let knight = assets.makePiece(.knight, color: .black, look: .gilded)
+        let gem: SCNMaterial = assets.material(.gem, for: .black, look: .gilded)
         // In stones of his own: the boards share the set's.
         for part in knight.childNodes {
             guard let shape = part.geometry?.copy() as? SCNGeometry else { continue }
-            shape.materials = shape.materials.map { Self.toned($0.copy() as? SCNMaterial ?? $0) }
+            shape.materials = shape.materials.map { (stone: SCNMaterial) -> SCNMaterial in
+                stone === gem ? Self.amber : Self.toned(stone.copy() as? SCNMaterial ?? stone)
+            }
             part.geometry = shape
         }
         knight.simdOrientation = simd_quatf(angle: -0.32, axis: SculptedCamera.up)
@@ -356,7 +365,7 @@ final class DNAKnightScene {
 
     private func buildSparks() {
         for strand in DNAHelix.Strand.allCases {
-            let node = glow(0.2, UIColor(red: 1, green: 0.91, blue: 0.68, alpha: 1), MarkImages.spark)
+            let node = glow(0.28, SIMD3<Float>(1, 0.807, 0.42), MarkImages.spark)
             scene.rootNode.addChildNode(node)
             sparks[strand] = node
         }
@@ -377,21 +386,26 @@ final class DNAKnightScene {
             let rises: Float = next() < 0.5 ? 1 : 2
             let sway: Float = next() * 2 * .pi
             let bright: Float = 0.35 + next() * 0.6
-            let node = glow(CGFloat(size) * 3.4, UIColor(red: 0.953, green: 0.812, blue: 0.525, alpha: 1), MarkImages.speck)
+            let node = glow(CGFloat(size) * 3.4, SIMD3<Float>(0.896, 0.624, 0.238), MarkImages.speck)
             scene.rootNode.addChildNode(node)
             dust.append(Speck(node: node, x: x, z: z, start: start, sway: sway, glow: bright, rises: rises))
         }
     }
 
-    /// A soft round light, `width` across, that always faces the player.
-    private func glow(_ width: CGFloat, _ color: UIColor, _ mask: UIImage) -> SCNNode {
+    /// A soft round light, `width` across, that always faces the player. `color` is plain light, and
+    /// `mask` says how bright each point of it looks: taken for the light itself, a halo's faint rim
+    /// would stand out as the hard edge of a disc.
+    private func glow(_ width: CGFloat, _ color: SIMD3<Float>, _ mask: UIImage) -> SCNNode {
         let material = SCNMaterial()
         material.lightingModel = .constant
-        material.diffuse.contents = color
-        material.transparent.contents = mask
-        material.transparencyMode = .aOne
+        material.diffuse.contents = mask
+        material.diffuse.mipFilter = .linear
         material.blendMode = .alpha
         material.writesToDepthBuffer = false
+        material.shaderModifiers = [.fragment: """
+            float glowLight = _output.color.a * pow(_surface.diffuse.a, 1.2);
+            _output.color = float4(float3(\(color.x), \(color.y), \(color.z)) * glowLight, glowLight);
+            """]
         let plane = SCNPlane(width: width, height: width)
         plane.materials = [material]
         let node = SCNNode(geometry: plane)
@@ -433,6 +447,9 @@ final class DNAKnightScene {
                                      glow: (0.117, 0.586, 0.338))
     private static let orange = stone((1, 0.541, 0.361), metalness: 0.2, roughness: 0.25, coat: 1, coatRoughness: 0.03,
                                       glow: (0.793, 0.304, 0.117))
+    /// His eyes. The set's own would turn from amber to salmon by the curve below.
+    private static let amber = stone((1, 0.81, 0.506), metalness: 0, roughness: 0.1, coat: 1, coatRoughness: 0.02,
+                                     glow: (0.954, 0.7, 0.33))
 
     private static func stone(_ color: (CGFloat, CGFloat, CGFloat), metalness: CGFloat, roughness: CGFloat, coat: CGFloat,
                               coatRoughness: CGFloat, glow: (CGFloat, CGFloat, CGFloat)) -> SCNMaterial {

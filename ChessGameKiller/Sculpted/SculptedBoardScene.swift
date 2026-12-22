@@ -2595,9 +2595,12 @@ enum MarkImages {
 
     static let glow = radial(256, stops: [(0, 1), (0.35, 0.75), (1, 0)])
     static let contact = radial(128, stops: [(0, 1), (0.42, 0.7), (0.62, 0.25), (1, 0)])
-    /// The spark at the tip of a DNA strand: a bright heart in a wide, faint halo.
-    static let spark = radial(128, stops: [(0, 1), (0.16, 0.85), (0.42, 0.28), (1, 0)])
-    /// A speck of gold dust, soft only at its edge.
+    /// The spark at the tip of a DNA strand, as bright as it should look: a small bright heart in
+    /// a halo that fades away without an edge.
+    static let spark = radial(128, stops: [
+        (0, 1), (0.07, 0.95), (0.14, 0.7), (0.22, 0.42), (0.34, 0.24), (0.5, 0.13), (0.68, 0.055), (0.85, 0.014), (1, 0),
+    ])
+    /// A speck of gold dust, as bright as it should look: soft only at its edge.
     static let speck = radial(32, stops: [(0, 1), (0.45, 0.9), (1, 0)])
 
     /// A dark rectangle with soft edges, under the whole board.

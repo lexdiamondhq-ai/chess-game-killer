@@ -8,8 +8,9 @@ import SwiftUI
 /// the DNA strands around it") and picked "Around the knight": two strands climb round him as real
 /// DNA does, with a green step for the weapon and an orange one for the leak.
 ///
-/// Until enough games are read to name a style, the strands have climbed only part of the way.
-/// Every game long enough to read takes them higher, and at eight they stand complete.
+/// Until enough games are read to name a style, the strands have climbed only part of the way:
+/// half of it before the first game, then a step higher with every game long enough to read. At
+/// eight they stand complete.
 struct HomeAuroraDNA: View {
     let dna: ChessDNA
     let palette: HomeAuroraPalette
@@ -62,12 +63,12 @@ struct HomeAuroraDNA: View {
                    weapon: dna.weapon != nil, leak: dna.leak != nil)
     }
 
-    /// A first turn of the strands stands before any game is read. The last of the climb waits for
-    /// the style's name.
+    /// One step for every game read, on top of those that stand there before the first. The last
+    /// one waits for the style's name.
     static func grown(games: Int, named: Bool) -> Float {
         guard !named else { return 1 }
-        let share: Float = Float(games) / Float(ChessDNA.gamesForStyle)
-        return min(0.12 + 0.88 * share, 0.95)
+        let missing: Int = max(ChessDNA.gamesForStyle - games, 1)
+        return DNAHelix.grown(steps: DNAHelix.steps.count - missing)
     }
 
     /// A habit's place among real players (0 to 1) as a score out of 100, never the ends.
@@ -354,7 +355,10 @@ struct DNACardSplit: Layout {
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         guard subviews.count == 2 else { return }
-        subviews[0].place(at: CGPoint(x: bounds.minX + Self.side, y: bounds.minY + Self.head),
+        // Few words stand level with him, not up in the corner.
+        let tall: CGFloat = subviews[0].sizeThatFits(Self.wordsRoom(bounds.width)).height
+        let spare: CGFloat = max(bounds.height - Self.head - tall - Self.foot, 0)
+        subviews[0].place(at: CGPoint(x: bounds.minX + Self.side, y: bounds.minY + Self.head + (spare / 2).rounded(.down)),
                           proposal: Self.wordsRoom(bounds.width))
         let picture: CGRect = Self.picture(width: bounds.width, height: bounds.height)
         subviews[1].place(at: CGPoint(x: bounds.minX + picture.minX, y: bounds.minY + picture.minY),

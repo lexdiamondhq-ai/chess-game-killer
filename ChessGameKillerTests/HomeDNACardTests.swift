@@ -19,17 +19,18 @@ final class HomeDNACardTests: XCTestCase {
         XCTAssertEqual(HomeAuroraDNA.score(1), 99)
     }
 
-    /// Each game read takes the strands higher, but only a named style brings them to the top.
-    func testTheStrandsClimbWithEveryGameRead() {
-        var last: Float = 0
-        for games in 0..<ChessDNA.gamesForStyle {
-            let grown: Float = HomeAuroraDNA.grown(games: games, named: false)
-            XCTAssertGreaterThan(grown, last, "After \(games) games")
-            last = grown
+    /// The strands stand half way up before the first game, and every game read adds a step. Only a
+    /// named style brings them to the top.
+    func testEveryGameReadAddsAStep() {
+        let all: Int = DNAHelix.steps.count, needed: Int = ChessDNA.gamesForStyle
+        XCTAssertEqual(HomeAuroraDNA.grown(games: 0, named: false), 0.55, accuracy: 0.01)
+        for games in 0..<needed {
+            XCTAssertEqual(HomeAuroraDNA.grown(games: games, named: false), DNAHelix.grown(steps: all - needed + games),
+                           "After \(games) games")
         }
-        XCTAssertLessThan(last, 1)
-        XCTAssertLessThan(HomeAuroraDNA.grown(games: 40, named: false), 1)
-        XCTAssertEqual(HomeAuroraDNA.grown(games: ChessDNA.gamesForStyle, named: true), 1)
+        // Games enough, but too few long ones for a name: the last step still waits.
+        XCTAssertEqual(HomeAuroraDNA.grown(games: 40, named: false), DNAHelix.grown(steps: all - 1))
+        XCTAssertEqual(HomeAuroraDNA.grown(games: needed, named: true), 1)
     }
 
     /// The picture's camera shows 1.8 of the knight's own units from top to bottom, and the strands

@@ -74,12 +74,21 @@ enum DNAHelix {
         return Step(climb: climb, isOpen: y > 0 && y < 0.965, mark: mark)
     }
 
+    /// How far a strand climbs on while a step it has passed grows out to its full length. It is a
+    /// little less than the way to the next step.
+    static let sprout: Float = 0.05
+
+    /// How high the strands stand with this many steps between them, the last one just complete.
+    static func grown(steps count: Int) -> Float {
+        steps[count - 1].climb + sprout
+    }
+
     /// How much of one half of a step shows, 0 to 1. It grows out of its strand once the strand has
     /// climbed past it. An open one also draws back into its strand while that strand passes in
     /// front of the knight, so nothing ever crosses his face. `spin` is how far the strands have
     /// turned, in radians.
     static func reach(of step: Step, on strand: Strand, spin: Float, grown: Float) -> Float {
-        let born: Float = smooth((grown - step.climb) / 0.05)
+        let born: Float = smooth((grown - step.climb) / sprout)
         guard step.isOpen else { return born }
         // 1 is straight in front of him, -1 straight behind.
         let near: Float = -sin(angle(step.climb, strand) - spin)
