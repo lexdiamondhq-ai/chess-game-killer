@@ -260,7 +260,8 @@ private struct PremiumOfferHeader: View {
             }
             Text("Premium")
                 .font(.display(size: 38, weight: .medium))
-            Text("Get better faster. Your coach learns how you play and builds every session around it.")
+            // The space in "around it" doesn't break, so a small phone never leaves "it." alone on a line.
+            Text("Get better faster. Your coach learns how you play and builds every session around\u{00A0}it.")
                 .font(.app(.body))
                 .foregroundStyle(Color.quietInk)
                 .multilineTextAlignment(.center)
