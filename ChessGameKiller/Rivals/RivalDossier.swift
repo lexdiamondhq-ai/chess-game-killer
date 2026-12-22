@@ -95,13 +95,17 @@ struct GateShine: View {
             let t = timeline.date.timeIntervalSinceReferenceDate
             let phase = paused ? 0.45 : (t.truncatingRemainder(dividingBy: Self.every)) / 1.6
             GeometryReader { geo in
+                let band = geo.size.width * 0.35
+                let left = -geo.size.width * 0.4 + CGFloat(min(phase, 1.2)) * geo.size.width * 1.4
+                // Longer than the gate is tall: leaning, a band of the gate's own height showed its
+                // cut corners as a hard slanted edge across the words.
                 LinearGradient(stops: [.init(color: .clear, location: 0),
                                        .init(color: Color(hex: 0xF6DD9A).opacity(0.22), location: 0.5),
                                        .init(color: .clear, location: 1)],
                                startPoint: .leading, endPoint: .trailing)
-                    .frame(width: geo.size.width * 0.35)
+                    .frame(width: band, height: geo.size.height + band)
                     .rotationEffect(.degrees(18))
-                    .offset(x: -geo.size.width * 0.4 + CGFloat(min(phase, 1.2)) * geo.size.width * 1.4)
+                    .position(x: left + band / 2, y: geo.size.height / 2)
                     .opacity(phase <= 1.2 ? 1 : 0)
             }
         }

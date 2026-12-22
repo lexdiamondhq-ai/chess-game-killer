@@ -254,6 +254,14 @@ struct HomeAuroraRibbon: View {
                         .minimumScaleFactor(0.75)
                 }
                 Spacer(minLength: 0)
+                // Alone on the ribbon its right half stood empty; a small arrow says it opens.
+                if army == nil {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(palette.goldInk)
+                        .padding(.trailing, 10)
+                        .accessibilityHidden(true)
+                }
             }
             .padding(.leading, 12)
             .padding(.trailing, 8)

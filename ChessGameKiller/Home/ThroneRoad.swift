@@ -88,22 +88,16 @@ struct ThroneRoadView: View {
 
     private let gold = Polish.goldBase(dark: true)
     private let ink = Color(hex: 0xF2EEE6)
+    private let night = Color(hex: 0x0D0907)
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            Color(hex: 0x0D0907).ignoresSafeArea()
+            night.ignoresSafeArea()
             ScrollViewReader { scroller in
                 ScrollView(showsIndicators: false) {
                     LazyVStack(spacing: 0) {
-                        Text("The road to the throne".uppercased())
-                            .font(.carved(15, relativeTo: .headline))
-                            .tracking(3)
-                            .foregroundStyle(gold)
-                            .padding(.top, 70)
-                            .padding(.bottom, 14)
-                            .accessibilityAddTraits(.isHeader)
-                            .accessibilityIdentifier("throne-road")
                         climb
+                            .padding(.top, 76)
                         ForEach(road.gates) { gate in
                             gateRow(gate)
                                 .id(gate.id)
@@ -122,7 +116,37 @@ struct ThroneRoadView: View {
             }
             callout
         }
-        .overlay(alignment: .topTrailing) { closeButton }
+        .overlay(alignment: .top) { header }
+    }
+
+    /// The road's name and the way out, held at the top. The road opens at your next gate, often
+    /// far below the first, so a name that scrolled away was never read; and the gates fade into
+    /// the dark before they reach the X, which used to sit on their faces and danger bars.
+    private var header: some View {
+        HStack(spacing: 12) {
+            Text("The road to the throne".uppercased())
+                .font(.carved(15, relativeTo: .headline))
+                .tracking(3)
+                .foregroundStyle(gold)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("throne-road")
+            Spacer(minLength: 0)
+            closeButton
+        }
+        .padding(.leading, 20)
+        .padding(.trailing, 16)
+        .padding(.top, 10)
+        .padding(.bottom, 18)
+        .background {
+            LinearGradient(stops: [.init(color: night, location: 0.8),
+                                   .init(color: night.opacity(0), location: 1)],
+                           startPoint: .top, endPoint: .bottom)
+                .ignoresSafeArea(edges: .top)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
     }
 
     // MARK: Climb
@@ -244,7 +268,9 @@ struct ThroneRoadView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .background(alignment: .trailing) {
             GeometryReader { geo in
-                RivalFaceBand(film: gate.film, height: geo.size.height, weather: !locked, at: still)
+                // The next gate's face sits lower, clear of the gold tag in the corner above it.
+                RivalFaceBand(film: gate.film, height: geo.size.height, weather: !locked, at: still,
+                              drop: isNext ? 22 : 0)
                     .frame(width: geo.size.width * 0.5)
                     .saturation(locked ? 0.15 : 1)
                     .opacity(locked ? 0.5 : 1)
@@ -369,8 +395,8 @@ struct ThroneRoadView: View {
         .padding(.bottom, 8)
         // The road fades into the page's dark behind the card and under it.
         .background {
-            LinearGradient(stops: [.init(color: Color(hex: 0x0D0907).opacity(0), location: 0),
-                                   .init(color: Color(hex: 0x0D0907), location: 0.45)],
+            LinearGradient(stops: [.init(color: night.opacity(0), location: 0),
+                                   .init(color: night, location: 0.45)],
                            startPoint: .top, endPoint: .bottom)
                 .padding(.top, -24)
                 .ignoresSafeArea(edges: .bottom)
@@ -387,8 +413,6 @@ struct ThroneRoadView: View {
                 .frame(width: 44, height: 44)
                 .background(.ultraThinMaterial, in: Circle())
         }
-        .padding(.trailing, 16)
-        .padding(.top, 10)
         .accessibilityLabel("Close")
         .accessibilityIdentifier("throne-road-close")
     }

@@ -476,13 +476,15 @@ struct RivalFaceBand: View {
     var moves = true
     /// A moment to hold the weather at, for pictures in tests.
     var at: Double? = nil
+    /// How much lower than usual his face sits, when something stands over the band's top.
+    var drop: CGFloat = 0
 
     var body: some View {
         GeometryReader { geo in
             let width = geo.size.width
             if let still = film.cardImage {
                 let tall = width * still.size.height / max(still.size.width, 1)
-                let lift = -film.faceFocus * max(tall - height, 0)
+                let lift = min(drop - film.faceFocus * max(tall - height, 0), 0)
                 Image(uiImage: still)
                     .resizable()
                     .interpolation(.high)

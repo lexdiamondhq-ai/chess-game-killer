@@ -150,7 +150,9 @@ struct HomeAuroraPalette {
     var leak: Color { StoneInk.carnelian.color(dark: dark) }
     var rose: Color { dark ? Color(hex: 0xFF6688) : Color(hex: 0xD9335E) }
     var violet: Color { dark ? Color(hex: 0x9B7CFF) : Color(hex: 0x603CEA) }
-    var teal: Color { dark ? Color(hex: 0x2FE2C2) : Color(hex: 0x089F84) }
+    /// On the day pages the app's own jade ink, the stone of the jewel beside it: the brighter teal
+    /// gave a small word only 2.5 to 1 on Middle's card.
+    var teal: Color { dark ? Color(hex: 0x2FE2C2) : StoneInk.jade.color(dark: false) }
     var shadow: Color { .black.opacity(dark ? 0.45 : (middle ? 0.16 : 0.12)) }
     var glow: Double { dark ? 1.3 : (middle ? 0.52 : 0.65) }
 
