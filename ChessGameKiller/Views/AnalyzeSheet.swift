@@ -334,16 +334,19 @@ private struct PlainStepStyle: ButtonStyle {
 }
 
 /// Play the line in the slim bottom strip: the one filled gold pill, so it reads as the main button.
+/// The page's gold for words is a deep bronze on a light page, where black on it could hardly be
+/// read, so the pill wears the same gold as every other main button.
 private struct GoldPlayStyle: ButtonStyle {
-    let accent: Color
+    let theme: BoardTheme
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
+        let gilded: Bool = theme.screenTone != nil
         configuration.label
-            .foregroundStyle(Color.black.opacity(0.85))
+            .foregroundStyle(Polish.pillInk(gilded: gilded))
             .padding(.horizontal, 16)
             .frame(height: 38)
-            .background(accent, in: Capsule())
+            .background { MainPillFill(gilded: gilded, plain: theme.homeMetalAccent) }
             .contentShape(Capsule())
             .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.4)
             .frame(maxWidth: .infinity)
@@ -1184,7 +1187,7 @@ struct AnalysisView: View {
                 }
             }
             .accessibilityLabel(model.isPlayingLine ? "Pause" : "Play the line")
-            .buttonStyle(GoldPlayStyle(accent: accent))
+            .buttonStyle(GoldPlayStyle(theme: theme))
             .layoutPriority(1)
             .disabled(!model.isPlayingLine && !model.canPlayLine)
             .accessibilityHint("Plays the engine's best line out on the board, a move at a time")

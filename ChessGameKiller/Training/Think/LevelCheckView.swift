@@ -240,7 +240,7 @@ struct LevelCheckView: View {
                     .frame(maxWidth: .infinity)
                     .trainingCard(theme)
                     .accessibilityElement(children: .combine)
-                    Text("You solved \(runner.solved) of \(runner.estimator.answers.count). Puzzle ratings run from about 400 to 2900.")
+                    Text("You solved \(runner.solved) of \(runner.estimator.answers.count). Puzzle ratings run from about 400 to 2,900.")
                         .font(.app(.footnote))
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
