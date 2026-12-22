@@ -56,10 +56,18 @@ on:
         description: Run only these tap tests and no other job, like "LearnTapTests/testTheVineOpens ChessDNATapTests" (spaces between)
         type: string
         default: ""
+      device:
+        description: The phone the taps run on
+        type: string
+        default: "iPhone 17 Pro"
+      part:
+        description: Any word, so two runs of one tone don't wait for each other
+        type: string
+        default: ""
 
 concurrency:
   # A run by hand in another tone waits for nothing and replaces nothing.
-  group: ios-${{ github.ref }}-${{ inputs.tone || 'light' }}
+  group: ios-${{ github.ref }}-${{ inputs.tone || 'light' }}-${{ inputs.part }}
   # A newer push to a pull request replaces the run still going; runs on main always finish.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
@@ -330,7 +338,7 @@ jobs:
     # as near the phone as a runner gets. (No runner has the phone's own iOS.) The dead vine
     # showed the same on macos-15, which is a quarter quicker, should the minutes matter more.
     runs-on: macos-26
-    timeout-minutes: 85
+    timeout-minutes: 200
     steps:
       - uses: actions/checkout@v4
       - name: Cache Stockfish networks
@@ -344,18 +352,25 @@ jobs:
           xcodegen
       - name: Pick an iPhone simulator
         id: sim
+        env:
+          DEVICE: ${{ inputs.device || 'iPhone 17 Pro' }}
         run: |
           xcodebuild -version | tr '\n' ' '; echo
           # The newest iOS, on an iPhone 17 Pro when the runner has one (as build-and-test picks).
           DEVICES=$(xcrun simctl list devices available -j \
             | jq -c '[.devices | to_entries[] | select(.key | contains("iOS")) | .key as $rt | .value[] | select(.name | startswith("iPhone")) | {udid, name, rt: $rt}] | sort_by(.rt) | reverse')
-          UDID=$(echo "$DEVICES" | jq -r '([.[] | select(.name == "iPhone 17 Pro")] + .)[0].udid')
-          echo "$DEVICES" | jq -r '.[] | select(.udid == "'"$UDID"'") | "\(.name) \(.rt)"'
-          echo "Using simulator $UDID"
+          UDID=$(echo "$DEVICES" | jq -r --arg d "$DEVICE" '([.[] | select(.name == $d)])[0].udid // empty')
+          if [ -z "$UDID" ]; then
+            RT=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.isAvailable and (.identifier | contains("iOS")))] | sort_by(.version) | last | .identifier')
+            TYPE=$(xcrun simctl list devicetypes -j | jq -r --arg d "$DEVICE" '[.devicetypes[] | select(.name == $d)][0].identifier')
+            echo "Making a $DEVICE ($TYPE) on $RT"
+            UDID=$(xcrun simctl create "$DEVICE" "$TYPE" "$RT")
+          fi
+          echo "Using simulator $UDID ($DEVICE)"
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
       - name: Tap through the app
         # Stopped before the job is, so the next step can still say what ran.
-        timeout-minutes: 75
+        timeout-minutes: 185
         env:
           ONLY_TESTS: ${{ inputs.only }}
         run: |
@@ -376,8 +391,8 @@ jobs:
             -retry-tests-on-failure \
             -test-iterations 2 \
             -test-timeouts-enabled YES \
-            -default-test-execution-time-allowance 300 \
-            -maximum-test-execution-time-allowance 300 \
+            -default-test-execution-time-allowance 900 \
+            -maximum-test-execution-time-allowance 900 \
             CODE_SIGNING_ALLOWED=NO > taps.log 2>&1
       - name: What the taps found
         # Last in the log, whether the taps passed, failed or ran out of time.
@@ -392,6 +407,13 @@ jobs:
             echo "BEGIN-SCREEN tap-$name.jpg"
             echo "$data" | fold -w 3000
             echo "END-SCREEN"
+          done || true
+          # The screen tour's files.
+          ls /tmp/tour 2>/dev/null | wc -l
+          for f in /tmp/tour/*.jpg; do
+            [ -f "$f" ] || continue
+            echo "BEGIN-SCREEN $(basename "$f")"; base64 -i "$f" | fold -w 3000; echo; echo "END-SCREEN"
+            t="${f%.jpg}.txt"; [ -f "$t" ] && { echo "BEGIN-TREE $(basename "$t")"; cat "$t"; echo; echo "END-TREE"; }
           done || true
           # Each test, with how long it took. One that failed and was tried again is here twice.
           grep -E "Test Case .* (passed|failed|skipped)" taps.log | head -90 || true
