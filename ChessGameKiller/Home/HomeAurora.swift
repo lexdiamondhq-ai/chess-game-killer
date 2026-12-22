@@ -303,11 +303,17 @@ struct HomeAuroraView: View {
                         }
                     }
                 }
-                // Once the header has tucked away, a slim veil keeps the cards from running
-                // sharp under the clock and battery.
-                LinearGradient(colors: [palette.bg, palette.bg.opacity(0)], startPoint: .top, endPoint: .bottom)
-                    .frame(height: 14)
-                    .ignoresSafeArea(edges: .top)
+                // Once the header has tucked away, a veil keeps the cards from running sharp under
+                // the clock and battery: solid behind them, gone just under the safe edge. It was
+                // 14 points tall and began below them, so a name in Your games sat under the clock.
+                let above: CGFloat = geo.safeAreaInsets.top
+                let veil: CGFloat = above + 12
+                LinearGradient(stops: [.init(color: palette.bg.opacity(0.96), location: 0),
+                                       .init(color: palette.bg.opacity(0.96), location: max(above - 8, 0) / veil),
+                                       .init(color: palette.bg.opacity(0), location: 1)],
+                               startPoint: .top, endPoint: .bottom)
+                    .frame(height: veil)
+                    .offset(y: -above)
                     .opacity(Double(tuck))
                     .allowsHitTesting(false)
                 header

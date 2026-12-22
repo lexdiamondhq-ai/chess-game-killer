@@ -25,8 +25,12 @@ struct ClassicGame: Decodable, Identifiable, Hashable {
     var hero: Piece.Color { result == "0-1" ? .black : .white }
     var heroName: String { hero == .white ? white : black }
     var title: String { "\(white) – \(black)" }
-    /// "Tata Steel Chess 2025", or just the event when the year isn't known.
-    var playedAt: String { year > 0 ? "\(event) \(String(year))" : event }
+    /// "Tata Steel Chess 2025", or just the event when the year isn't known or its name already
+    /// says it ("46th FIDE Chess Olympiad Samarkand 2026").
+    var playedAt: String {
+        guard year > 0, !event.contains(String(year)) else { return event }
+        return "\(event) \(String(year))"
+    }
 }
 
 /// An endgame every player must know, played against perfect defence. Built and checked
@@ -100,6 +104,21 @@ struct OpeningLine: Identifiable, Hashable {
     }
     /// The side that plays the last move of the line, which is usually the side that chose it.
     var naturalSide: Piece.Color { moves.count % 2 == 1 ? .white : .black }
+
+    /// Who plays a whole family of lines (`lines` shortest first). Its name knows better than its
+    /// first line: the King's Indian Defense is Black's, though White makes that line's last move.
+    static func side(ofFamily family: String, lines: [OpeningLine]) -> Piece.Color {
+        let lastMover: Piece.Color = lines.first?.naturalSide ?? .white
+        // "French Defense, Classical, 4. Bg5": the opening's own name stands before the comma.
+        let words: [String] = family.prefix { $0 != "," }.split(separator: " ").map(String.init)
+        // A gambit taken or turned down belongs to the side that did so.
+        if words.last == "Accepted" || words.last == "Declined" { return lastMover }
+        if words.contains(where: { $0 == "Defense" || $0.hasPrefix("Counter") }) { return .black }
+        if words.contains(where: { ["Opening", "Attack", "Game"].contains($0) }) { return .white }
+        // A system is how White sets up, all but the Marienbad: its 4...c5 is Black's.
+        if words.last == "System", words.first != "Marienbad" { return .white }
+        return lastMover
+    }
 }
 
 /// Everything in the Grandmaster Room that ships with the app.

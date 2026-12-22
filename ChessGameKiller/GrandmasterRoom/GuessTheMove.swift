@@ -30,7 +30,7 @@ final class GuessRunner {
         let model = GameModel()
         model.humanColors = []
         board = model
-        message = "You're \(game.heroName). Guess each of their moves."
+        message = "You're \(game.heroName). Guess each of your moves."
         previousBest = Self.best(for: game.id)
     }
 

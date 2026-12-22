@@ -300,7 +300,7 @@ struct UnitCard: View {
                     }
                     Spacer(minLength: 4)
                     if !lessons.isEmpty {
-                        Text("\(done) / \(lessons.count)")
+                        Text("\(done)/\(lessons.count)")
                             .font(.app(.caption, weight: .bold).monospacedDigit())
                             .foregroundStyle(color)
                             .padding(.horizontal, 9)

@@ -206,7 +206,7 @@ struct OpeningsView: View {
     @ViewBuilder
     private var everyOpening: some View {
         let row = TrainRow(symbol: "books.vertical.fill", title: "Every opening",
-                           detail: "All \(GrandmasterContent.shared.openings.count) named lines, A to Z, with their ECO codes.",
+                           detail: "All \(GrandmasterContent.shared.openings.count.formatted()) named lines, A to Z, with their ECO codes.",
                            value: allOpen ? nil : "Premium", theme: theme)
         if allOpen {
             NavigationLink {
@@ -305,6 +305,8 @@ struct OpeningsView: View {
 private struct OpeningFamilyRow: View {
     let name: String
     let lines: [OpeningLine]
+    /// Off in a `List`, which draws an arrow of its own on every link.
+    var arrow = true
 
     var body: some View {
         HStack(spacing: 12) {
@@ -318,10 +320,12 @@ private struct OpeningFamilyRow: View {
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Image(systemName: "chevron.right")
-                .font(.app(.caption, weight: .bold))
-                .foregroundStyle(.tertiary)
-                .accessibilityHidden(true)
+            if arrow {
+                Image(systemName: "chevron.right")
+                    .font(.app(.caption, weight: .bold))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
@@ -330,9 +334,8 @@ private struct OpeningFamilyRow: View {
     }
 
     private var caption: String {
-        let side = lines.first.map { $0.naturalSide == .white ? "For White" : "For Black" } ?? ""
-        let count = lines.count == 1 ? "1 line" : "\(lines.count) lines"
-        return side.isEmpty ? count : "\(side) · \(count)"
+        let side = OpeningLine.side(ofFamily: name, lines: lines) == .white ? "For White" : "For Black"
+        return "\(side) · " + (lines.count == 1 ? "1 line" : "\(lines.count) lines")
     }
 }
 
@@ -345,10 +348,11 @@ private struct AllOpeningsView: View {
             NavigationLink {
                 OpeningFamilyView(name: family.name, lines: family.lines, theme: theme)
             } label: {
-                OpeningFamilyRow(name: family.name, lines: family.lines)
+                OpeningFamilyRow(name: family.name, lines: family.lines, arrow: false)
             }
-            .listRowInsets(EdgeInsets())
-            .listRowBackground(Color.white.opacity(0.05))
+            // The row keeps its own margins; the list's arrow gets the same one at its end.
+            .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 16))
+            .listRowBackground(theme.listRowFill)
         }
         .navigationTitle("Every opening")
         .navigationBarTitleDisplayMode(.inline)
@@ -377,7 +381,7 @@ private struct OpeningFamilyView: View {
                         .lineLimit(1)
                 }
             }
-            .listRowBackground(Color.white.opacity(0.05))
+            .listRowBackground(theme.listRowFill)
         }
         .navigationTitle(name)
         .navigationBarTitleDisplayMode(.inline)
@@ -502,6 +506,7 @@ private struct RepertoireList: View {
             ForEach(repertoire.entries.sorted { $0.due < $1.due }) { entry in
                 VStack(alignment: .leading, spacing: 3) {
                     Text(entry.name)
+                        .font(.app(.subheadline, weight: .semibold))
                     Text("\(entry.color == .white ? "White" : "Black") · next \(entry.due.formatted(.relative(presentation: .named)))")
                         .font(.app(.caption))
                         .foregroundStyle(.secondary)
@@ -509,6 +514,7 @@ private struct RepertoireList: View {
                 .swipeActions {
                     Button(role: .destructive) { repertoire.remove(entry) } label: { Label("Remove", systemImage: "trash") }
                 }
+                .listRowBackground(theme.listRowFill)
             }
         }
         .navigationTitle("My repertoire")

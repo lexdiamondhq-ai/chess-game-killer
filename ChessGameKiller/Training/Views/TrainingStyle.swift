@@ -313,6 +313,14 @@ struct TrainingCard: ViewModifier {
     }
 }
 
+extension BoardTheme {
+    /// The back of the rows in a plain `List`, so its page has a card like every other: the
+    /// cards' cream by day (a breath of white there was no card at all), a faint light in the dark.
+    var listRowFill: Color {
+        screenIsDark ? Color.white.opacity(0.05) : HomeTone.warmWhite.opacity(0.75)
+    }
+}
+
 extension View {
     func trainingCard(_ theme: BoardTheme, tint: Color? = nil, cornerRadius: CGFloat = 22) -> some View {
         modifier(TrainingCard(theme: theme, tint: tint, cornerRadius: cornerRadius))

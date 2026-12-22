@@ -84,7 +84,7 @@ struct CalculationDoorView: View {
     private var guessRow: some View {
         TrainRow(symbol: "person.fill.questionmark", title: "Guess the Move",
                  detail: "Sit in a grandmaster's chair. Guess every move of a famous classic or a recent top game and get scored against the master.",
-                 value: roomsOpen ? "\(GrandmasterContent.shared.games.count + GrandmasterContent.shared.masterGames.count) games" : "Premium",
+                 value: roomsOpen ? "\((GrandmasterContent.shared.games.count + GrandmasterContent.shared.masterGames.count).formatted()) games" : "Premium",
                  theme: theme)
     }
 

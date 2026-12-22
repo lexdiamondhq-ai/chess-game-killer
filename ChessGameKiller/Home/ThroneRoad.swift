@@ -117,6 +117,8 @@ struct ThroneRoadView: View {
             callout
         }
         .overlay(alignment: .top) { header }
+        // Dark in either light, so the clock and battery are light too, as on a rival's page.
+        .preferredColorScheme(.dark)
     }
 
     /// The road's name and the way out, held at the top. The road opens at your next gate, often

@@ -142,22 +142,13 @@ struct TrainRow: View {
         HStack(spacing: 14) {
             TrainIcon(symbol: symbol, theme: theme, size: 44, tint: tint)
             VStack(alignment: .leading, spacing: 3) {
-                Text(title)
-                    .font(.display(.headline, weight: .semibold))
-                    .foregroundStyle(.primary)
+                heading
                 Text(detail)
                     .font(.app(.subheadline))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if let value {
-                Text(value)
-                    .font(.app(.subheadline, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .fixedSize()
-            }
             if badge > 0 {
                 TrainBadge(count: badge, theme: theme)
             }
@@ -171,6 +162,42 @@ struct TrainRow: View {
         .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
+    }
+
+    /// The row's name, with where the player stands at the far end of its line. That note had a
+    /// column of its own, which squeezed the words under the name into four and six short lines.
+    @ViewBuilder
+    private var heading: some View {
+        if let value {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    name.lineLimit(1)
+                    Spacer(minLength: 0)
+                    standing(value)
+                }
+                // Too wide for one line, in large type: the note goes under the name.
+                VStack(alignment: .leading, spacing: 3) {
+                    name
+                    standing(value)
+                }
+            }
+        } else {
+            name
+        }
+    }
+
+    private var name: some View {
+        Text(title)
+            .font(.display(.headline, weight: .semibold))
+            .foregroundStyle(.primary)
+    }
+
+    private func standing(_ value: String) -> some View {
+        Text(value)
+            .font(.app(.subheadline, weight: .semibold).monospacedDigit())
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .fixedSize()
     }
 }
 

@@ -29,6 +29,36 @@ final class GrandmasterRoomTests: XCTestCase {
         XCTAssertEqual(line.naturalSide, .black)
     }
 
+    /// "For White" or "For Black" beside a family comes from its name: many families' first line
+    /// ends on the other side's move.
+    func testAnOpeningFamilyKnowsWhosePlayItIs() {
+        let families = GrandmasterContent.shared.openingFamilies
+        func side(_ name: String) -> Piece.Color? {
+            families.first { $0.name == name }.map { OpeningLine.side(ofFamily: $0.name, lines: $0.lines) }
+        }
+        for name in ["King's Indian Defense", "Old Indian Defense", "Semi-Slav Defense", "Sicilian Defense",
+                     "French Defense, Classical, 4. Bg5", "Benko Gambit", "Blumenfeld Countergambit",
+                     "Queen's Gambit Declined", "King's Gambit Accepted", "Marienbad System"] {
+            XCTAssertEqual(side(name), .black, name)
+        }
+        for name in ["King's Indian Attack", "King's Indian Attack, with e6", "Four Knights Game", "Ruy Lopez",
+                     "Queen's Gambit", "Colle System", "London System", "Polish Opening, with d5",
+                     "Vienna Gambit, with Max Lange Defense"] {
+            XCTAssertEqual(side(name), .white, name)
+        }
+    }
+
+    /// An event whose name already says the year isn't given it twice.
+    func testAnEventIsNotGivenItsYearTwice() {
+        func playedAt(_ event: String, _ year: Int) -> String {
+            ClassicGame(id: "t", white: "A", black: "B", event: event, year: year, result: "1-0", blurb: "",
+                        moves: ["e2e4"]).playedAt
+        }
+        XCTAssertEqual(playedAt("46th FIDE Chess Olympiad Samarkand 2026", 2026), "46th FIDE Chess Olympiad Samarkand 2026")
+        XCTAssertEqual(playedAt("Tata Steel Chess", 2025), "Tata Steel Chess 2025")
+        XCTAssertEqual(playedAt("Paris Opera", 0), "Paris Opera")
+    }
+
     func testRepertoireSchedule() {
         let store = RepertoireStore()
         let line = OpeningLine(eco: "C50", name: "Italian Game", moves: ["e2e4", "e7e5", "g1f3", "b8c6", "f1c4"])
