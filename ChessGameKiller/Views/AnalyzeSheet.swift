@@ -637,9 +637,13 @@ struct BoardEditorView: View {
         } label: {
             Label(title, systemImage: symbol)
                 .font(.app(.subheadline, weight: .medium))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
                 .frame(maxWidth: .infinity)
         }
         .buttonStyle(.bordered)
+        // Three to a row: in very big letters each word broke in two.
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 
     /// Places the chosen piece, or takes it off if it's already there.

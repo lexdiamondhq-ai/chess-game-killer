@@ -87,7 +87,7 @@ struct CastleRoomScreen: View {
                     content
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 }
-                .overlay { CastleHeaderVeil(room: room, header: Self.headerHeight) }
+                .overlay { HeaderVeil(header: Self.headerHeight) { CastleBackdrop(room: room) } }
                 .transition(.opacity)
             }
         }
@@ -191,18 +191,18 @@ struct CastleBackdrop: View {
     }
 }
 
-/// The room's own back again, just under the header: what scrolls away fades into the stone there
-/// instead of ending in a straight cut. It is gone before a room's first words, so a room at rest
-/// looks the same with it.
-struct CastleHeaderVeil: View {
-    let room: CastleRoom
+/// The page's own back again, just under a header that stays put: what scrolls away fades into it
+/// there instead of ending in a straight cut. It is gone before the page's first words, so a page
+/// at rest looks the same with it. For the castle's rooms and the army.
+struct HeaderVeil<Backdrop: View>: View {
     /// How far under the clock the header ends.
     let header: CGFloat
+    @ViewBuilder let backdrop: Backdrop
 
     var body: some View {
         GeometryReader { geo in
             let top: CGFloat = geo.safeAreaInsets.top + header
-            CastleBackdrop(room: room)
+            backdrop
                 .mask {
                     VStack(spacing: 0) {
                         Color.clear.frame(height: top)

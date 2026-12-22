@@ -47,6 +47,7 @@ struct LessonPlayerView: View {
     var onSkip: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var player: LessonPlayer?
     /// Shared with CoachVoice.isMuted.
     @AppStorage("coachVoiceMuted") private var muted = false
@@ -122,7 +123,9 @@ struct LessonPlayerView: View {
     // MARK: Top
 
     private func header(_ player: LessonPlayer) -> some View {
-        HStack(spacing: 12) {
+        // Bigger letters get one more line each, between the round buttons.
+        let more: Int = typeSize > .large ? 1 : 0
+        return HStack(spacing: 12) {
             Button {
                 player.close()
                 dismiss()
@@ -140,12 +143,12 @@ struct LessonPlayerView: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(lesson.title)
                     .font(.display(.headline, weight: .semibold))
-                    .lineLimit(1)
+                    .lineLimit(1 + more)
                     .minimumScaleFactor(0.85)
                 Text(lesson.subtitle)
                     .font(.app(.caption))
                     .foregroundStyle(.quiet)
-                    .lineLimit(2)
+                    .lineLimit(2 + more)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 8)
@@ -186,6 +189,8 @@ struct LessonPlayerView: View {
             .buttonStyle(.plain)
             .accessibilityLabel(muted ? "Turn the coach's voice on" : "Mute the coach's voice")
         }
+        // Past this there is no room for a lesson's name beside the buttons.
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .padding(.horizontal, 16)
         .padding(.top, 8)
     }

@@ -320,7 +320,9 @@ struct ArmyView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                armyBar
+                // The bar's room. The bar itself is laid over the page, so its soft shadow falls
+                // on the veil too.
+                Color.clear.frame(height: Self.barHeight)
                 ScrollView {
                     // Each block rises into place in turn, as on the board home's sheet.
                     VStack(spacing: 18) {
@@ -348,6 +350,8 @@ struct ArmyView: View {
                     .padding(.vertical, 12)
                 }
             }
+            .overlay { HeaderVeil(header: Self.barHeight) { TrainingBackdrop(theme: theme) } }
+            .overlay(alignment: .top) { armyBar.accessibilitySortPriority(1) }
             .background { TrainingBackdrop(theme: theme) }
             // The page draws its own bar, so nothing of the old system bar shows while the
             // knight's veil lifts (Alex, 2026-12-14).
@@ -420,6 +424,9 @@ struct ArmyView: View {
         .padding(.top, 6)
         .padding(.bottom, 4)
     }
+
+    /// The bar with its margins, as tall as they add up to above.
+    private static let barHeight: CGFloat = 6 + 52 + 4
 
     private func barCircle(_ glyph: some View) -> some View {
         glyph

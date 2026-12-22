@@ -15,6 +15,7 @@ struct DailyMoveView: View {
     @Environment(TrainingStore.self) private var training
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     /// The day the Move on screen was loaded for. The screen can be left open overnight: by
     /// morning that Move is yesterday's.
@@ -145,7 +146,7 @@ struct DailyMoveView: View {
                 Text(dateline)
                     .font(.app(.caption))
                     .foregroundStyle(.quiet)
-                    .lineLimit(1)
+                    .lineLimit(typeSize > .large ? 2 : 1)
                     .minimumScaleFactor(0.8)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -166,6 +167,8 @@ struct DailyMoveView: View {
 
             StreakPill(streak: daily.streak, theme: theme)
         }
+        // Past this the day was cut short between the round buttons.
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .padding(.horizontal, 16)
         .padding(.top, 8)
     }

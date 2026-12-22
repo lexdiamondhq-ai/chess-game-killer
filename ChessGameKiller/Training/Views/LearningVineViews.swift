@@ -389,12 +389,16 @@ struct VineStem: View {
                 .font(.app(node.kind == .bloom ? .headline : .subheadline, weight: .semibold))
                 .foregroundStyle(ahead ? AnyShapeStyle(.quiet) : AnyShapeStyle(.primary))
                 .lineLimit(2)
+                .minimumScaleFactor(0.85)
             Text(node.detail)
                 .font(.app(.caption, weight: .medium))
                 .foregroundStyle(node.kind == .bloom || node.kind == .premiumBud ? AnyShapeStyle(VineGold.text(theme)) : AnyShapeStyle(.quiet))
                 .lineLimit(2)
         }
         .multilineTextAlignment(right ? .leading : .trailing)
+        // The rows are a fixed way apart, and a label has half the page: bigger letters were cut
+        // and ran up into the label above.
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .frame(width: room, alignment: right ? .leading : .trailing)
         .position(x: right ? p.x + gap + room / 2 : p.x - gap - room / 2, y: p.y)
         .accessibilityElement(children: .combine)

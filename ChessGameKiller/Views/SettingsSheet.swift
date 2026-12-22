@@ -68,6 +68,7 @@ struct SettingsSheet: View {
     // The jump buttons under the title (Alex's pick A, 2026-12-22: "Same page, same order. Tap a
     // name and you are there").
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
     /// The parts whose title has come up to the title bar.
     @State private var reached: Set<SettingsPart> = []
     @State private var atEnd = false
@@ -454,7 +455,9 @@ struct SettingsSheet: View {
     private static let looks = BoardTheme.all.filter { look in !BoardTheme.rivals.contains { $0.id == look.id } }
 
     private func themeGrid(_ options: [BoardTheme]) -> some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+        // Two to a row, or one in very big letters, where half a row cut every name.
+        let columns: Int = typeSize.isAccessibilitySize ? 1 : 2
+        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: columns), spacing: 12) {
             ForEach(options) { option in
                 let open: Bool = RivalBoardsEarned.opens(option)
                 ThemeCard(option: option, isSelected: option.id == themeID, theme: theme, locked: !open,
@@ -807,8 +810,9 @@ private struct ThemeCard: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.horizontal, 14)
+            .padding(.vertical, 8)
             .frame(maxWidth: .infinity)
-            .frame(height: 72)
+            .frame(minHeight: 72)
             .background(SettingsCard(theme: theme, selected: isSelected, color: theme.trainingAccent))
             .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }

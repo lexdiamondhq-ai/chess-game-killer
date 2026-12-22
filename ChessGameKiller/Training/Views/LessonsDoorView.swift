@@ -190,6 +190,10 @@ struct UnitCard: View {
     let watch: (Lesson) -> Void
     let practice: (Skill) -> Void
     @Environment(TrainingStore.self) private var store
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// Very big letters: a lesson's line may run on, and a drill's button goes under its name.
+    private var big: Bool { typeSize.isAccessibilitySize }
 
     var body: some View {
         let color = theme.glows ? unit.color.color(on: theme) : theme.trainingAccent
@@ -204,6 +208,9 @@ struct UnitCard: View {
             if isOpen {
                 expandedCard(lessons: lessons, skills: skills, done: done, complete: complete,
                              nextLessonID: nextLessonID, color: color)
+                    // As tall as its words. Left to share out the row's height, it cut a lesson's
+                    // title short in big letters and kept the room as air under the card.
+                    .fixedSize(horizontal: false, vertical: true)
                     .padding(.vertical, 6)
             } else {
                 compactRow(lessons: lessons, done: done, complete: complete, color: color)
@@ -362,7 +369,7 @@ struct UnitCard: View {
                         Text(lesson.subtitle)
                             .font(.app(.caption))
                             .foregroundStyle(.quiet)
-                            .lineLimit(2)
+                            .lineLimit(big ? 6 : 2)
                     }
                     Spacer(minLength: 4)
                     Image(systemName: locked ? "crown.fill" : "play.fill")
@@ -404,7 +411,7 @@ struct UnitCard: View {
                         Text(lesson.subtitle)
                             .font(.app(.caption))
                             .foregroundStyle(.quiet)
-                            .lineLimit(2)
+                            .lineLimit(big ? 6 : 2)
                     }
                     Spacer(minLength: 4)
                     Image(systemName: "chevron.right")
@@ -437,13 +444,21 @@ struct UnitCard: View {
                 Text(TrainingStore.levelName(level))
                     .font(.app(.caption))
                     .foregroundStyle(level >= 2 ? color : Color.quiet)
+                if hasDrills, big {
+                    practiceButton(skill)
+                        .padding(.top, 8)
+                }
             }
             Spacer(minLength: 4)
-            if hasDrills {
-                Button("Practice") { practice(skill) }
-                    .buttonStyle(TrainingPillStyle(theme: theme))
+            if hasDrills, !big {
+                practiceButton(skill)
             }
         }
         .accessibilityElement(children: .combine)
+    }
+
+    private func practiceButton(_ skill: Skill) -> some View {
+        Button("Practice") { practice(skill) }
+            .buttonStyle(TrainingPillStyle(theme: theme))
     }
 }

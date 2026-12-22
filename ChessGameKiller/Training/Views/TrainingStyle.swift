@@ -412,6 +412,7 @@ struct TrainingPillStyle: ButtonStyle {
         configuration.label
             .font(.app(.caption, weight: .bold))
             .foregroundStyle(ink)
+            .lineLimit(1)
             .padding(.horizontal, 13)
             .padding(.vertical, 7)
             .background { Capsule().fill(LinearGradient(colors: [top, foot], startPoint: .top, endPoint: .bottom)) }

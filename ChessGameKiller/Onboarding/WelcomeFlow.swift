@@ -20,6 +20,7 @@ struct WelcomeFlow: View {
     @AppStorage(HomeToneMode.key) private var toneMode = HomeToneMode.defaultMode
     @AppStorage("haptics") private var hapticsOn = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private static let pages = 4
     /// The way the last page turn went, so the pages slide the right way.
@@ -257,7 +258,10 @@ struct WelcomeFlow: View {
                 .rotation3DEffect(.degrees(previewTilt), axis: (x: 0, y: 1, z: 0), perspective: 0.45)
                 .frame(maxWidth: .infinity)
                 .animation(.easeInOut(duration: 0.3), value: choice.look)
-            HStack(spacing: 10) {
+            // Side by side, or one under the other in very big letters: "Midnight" broke in two.
+            let row: AnyLayout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10))
+                                                              : AnyLayout(HStackLayout(spacing: 10))
+            row {
                 ForEach(Welcome.looks, id: \.self) { id in
                     LookChip(look: .named(id), isSelected: choice.look == id, accent: accent) {
                         withAnimation(.easeInOut(duration: 0.3)) { choice.look = id }
@@ -409,7 +413,10 @@ private struct LookChip: View {
                 Text(look.name)
                     .font(.app(.subheadline, weight: .semibold))
                     .foregroundStyle(isSelected ? accent : Color.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
             }
+            .padding(.horizontal, 6)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 11)
             .glassPane(Capsule(), tint: isSelected ? accent.opacity(0.18) : nil)

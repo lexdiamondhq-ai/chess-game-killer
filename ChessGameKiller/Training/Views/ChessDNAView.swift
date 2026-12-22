@@ -116,9 +116,11 @@ struct ChessDNACard: View {
                     .tracking(1.1)
                     .foregroundStyle(dot)
                     .lineLimit(1)
-                    // "PRIMARY LEAK" is wider than its half of the card in very big letters.
-                    .minimumScaleFactor(0.5)
+                    .minimumScaleFactor(0.7)
             }
+            // Bigger than this, "PRIMARY LEAK" is wider than its half of the card: it shrank to
+            // half the size of "WEAPON" beside it.
+            .dynamicTypeSize(...DynamicTypeSize.xLarge)
             Text(title)
                 .font(.app(.footnote, weight: .semibold))
                 .foregroundStyle(ink)

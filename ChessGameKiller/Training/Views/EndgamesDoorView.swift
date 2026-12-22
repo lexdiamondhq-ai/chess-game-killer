@@ -6,6 +6,7 @@ struct EndgamesDoorView: View {
     let theme: BoardTheme
     @Environment(EndgameProgress.self) private var progress
     @Environment(TrainingStore.self) private var training: TrainingStore?
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var study: EndgameStudy?
     @State private var offer: PremiumFeature?
 
@@ -88,7 +89,7 @@ struct EndgamesDoorView: View {
                     Text(next.idea)
                         .font(.app(.subheadline))
                         .foregroundStyle(.quiet)
-                        .lineLimit(3)
+                        .lineLimit(typeSize.isAccessibilitySize ? 8 : 3)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 2)
                 }

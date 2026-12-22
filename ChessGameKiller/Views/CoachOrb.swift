@@ -1138,6 +1138,8 @@ private struct CoachPanel: View {
                 }
             }
         }
+        // Five or six to a row: any bigger and "Analyze" was cut, beside words of other sizes.
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 
     /// The rival above the one just beaten, while it is still unbeaten: the climb's next step
