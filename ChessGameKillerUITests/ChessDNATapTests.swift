@@ -77,6 +77,13 @@ final class ChessDNATapTests: TapTestCase {
     func testBackFromHomesChessDNACardGoesHome() {
         launch(Self.premium + ["-showcaseDNA", "YES"])
         expectTouchable(buttons("Learn"), "The app did not open on Home")
+        // The strands round the knight turn only in the running app (the unit tests' pictures hold
+        // still), so the log gets the card as a player sees it, once they have climbed.
+        let card = buttons("home.chessDNA").firstMatch
+        if park(card, { $0.maxY }, at: app.frame.height * 0.86, slack: 30) {
+            Thread.sleep(forTimeInterval: 4)
+            shoot("home-dna-card", of: card)
+        }
         tap(buttons("home.chessDNA"), "The Chess DNA card on Home")
         expectPage("Chess DNA", after: "Tapping the Chess DNA card on Home")
         tapBackOnChessDNA()
