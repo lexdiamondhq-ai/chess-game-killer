@@ -268,15 +268,22 @@ final class DNAKnightScene {
         scene.fogEndDistance = CGFloat(distance + 1.55)
     }
 
+    // TEMP-TUNE: numbers from the launch arguments, to look at several settings in one run.
+    static let tune: [CGFloat] = {
+        let words = UserDefaults.standard.string(forKey: "dnaTune") ?? ""
+        let list = words.split(separator: ",").compactMap { Double($0) }.map { CGFloat($0) }
+        return list.count == 5 ? list : [2.2, 730, 760, 143, 1]
+    }()
+
     /// The gilded set's own studio with its key from the upper left and its cool rim, and a warm
     /// light from the front that keeps his black from going flat on the black card.
     private func buildLights(_ assets: SculptedAssets) {
         scene.lightingEnvironment.contents = assets.environment(.gilded)
-        scene.lightingEnvironment.intensity = 2.2
+        scene.lightingEnvironment.intensity = Self.tune[0]
         let lights: [(CGFloat, UIColor, SIMD3<Float>)] = [
-            (730, UIColor(red: 1, green: 0.977, blue: 0.945, alpha: 1), SIMD3(-6, 9, 5)),
-            (760, UIColor(red: 0.906, green: 0.94, blue: 1, alpha: 1), SIMD3(7, 4, -6)),
-            (143, UIColor(red: 1, green: 0.915, blue: 0.767, alpha: 1), SIMD3(3, 1, 8)),
+            (Self.tune[1], UIColor(red: 1, green: 0.977, blue: 0.945, alpha: 1), SIMD3(-6, 9, 5)),
+            (Self.tune[2], UIColor(red: 0.906, green: 0.94, blue: 1, alpha: 1), SIMD3(7, 4, -6)),
+            (Self.tune[3], UIColor(red: 1, green: 0.915, blue: 0.767, alpha: 1), SIMD3(3, 1, 8)),
         ]
         for (intensity, color, position) in lights {
             let lamp = SCNLight()
@@ -433,6 +440,7 @@ final class DNAKnightScene {
         let material = SculptedAssets.pbr(UIColor(red: color.0, green: color.1, blue: color.2, alpha: 1), roughness: roughness,
                                           metalness: metalness, coat: coat, coatRoughness: coatRoughness)
         material.emission.contents = UIColor(red: glow.0, green: glow.1, blue: glow.2, alpha: 1)
+        material.emission.intensity = tune[4]
         return material
     }
 }
