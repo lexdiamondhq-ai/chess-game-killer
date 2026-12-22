@@ -107,6 +107,29 @@ private struct ScarMark: View {
     }
 }
 
+// MARK: A piece beside its name
+
+/// A piece in a row of words. Only a king fills its picture, so at the row's own height a pawn was
+/// twelve points tall and the marks the row is about could not be seen. It is drawn bigger than
+/// the room it takes, and its foot keeps level with the words.
+private struct ArmyRowPiece: View {
+    let piece: Piece
+    let rank: ArmyRank
+    let theme: BoardTheme
+    var heirloom: Heirloom?
+    let size: CGFloat
+    let room: CGSize
+
+    var body: some View {
+        // A flat piece fills its picture already.
+        let drawn = theme.spritePieces ? size : room.height
+        PieceImage(piece: piece, theme: theme, size: drawn, heirloom: heirloom)
+            .modifier(VeteranAura(rank: rank, piece: piece, theme: theme, size: drawn, onBoard: false))
+            .offset(y: (room.height - drawn) * 0.3)
+            .frame(width: room.width, height: room.height)
+    }
+}
+
 // MARK: After a game
 
 /// A banner at the top of the game screen when a piece earns a name, a scar or gold.
@@ -146,8 +169,8 @@ struct ArmyNewsBanner: View {
         // This banner is drawn only on the game screen, which is always dark: the board's colors.
         let tint = news.rank.color(for: piece, theme: theme)
         return HStack(spacing: 12) {
-                PieceImage(piece: piece, theme: theme, size: 38)
-                    .modifier(VeteranAura(rank: news.rank, piece: piece, theme: theme, size: 38, onBoard: false))
+                ArmyRowPiece(piece: piece, rank: news.rank, theme: theme, size: 54,
+                             room: CGSize(width: 42, height: 38))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(news.label)
                         .font(.app(.caption2, weight: .semibold))
@@ -198,9 +221,8 @@ struct PieceOfTheMatchCard: View {
         // This card is drawn only on the game screen, which is always dark: the board's colors.
         let tint = record.rank == .recruit ? ArmyRank.gold : record.rank.color(for: piece, theme: theme)
         HStack(spacing: 12) {
-            PieceImage(piece: piece, theme: theme, size: 34, heirloom: store.heirloom(for: hero.slot))
-                .modifier(VeteranAura(rank: max(record.rank, .veteran), piece: piece, theme: theme,
-                                      size: 34, onBoard: false))
+            ArmyRowPiece(piece: piece, rank: max(record.rank, .veteran), theme: theme,
+                         heirloom: store.heirloom(for: hero.slot), size: 62, room: CGSize(width: 44, height: 44))
             VStack(alignment: .leading, spacing: 2) {
                 Text("PIECE OF THE MATCH")
                     .font(.app(.caption2, weight: .semibold))
@@ -552,8 +574,8 @@ struct ArmyView: View {
         let piece = Piece(slot.kind, color: color, square: .a1)
         let tint = record.rank.pageColor(for: piece, theme: theme)
         return HStack(spacing: 12) {
-            PieceImage(piece: piece, theme: theme, size: 34, heirloom: store.heirloom(for: slot))
-                .modifier(VeteranAura(rank: record.rank, piece: piece, theme: theme, size: 34, onBoard: false))
+            ArmyRowPiece(piece: piece, rank: record.rank, theme: theme, heirloom: store.heirloom(for: slot),
+                         size: 48, room: CGSize(width: 40, height: 34))
             VStack(alignment: .leading, spacing: 1) {
                 Text(record.name ?? slot.title)
                     .font(.display(.subheadline, weight: .semibold))
