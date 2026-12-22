@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// The way into the coach's deep review: one slim gold row on Rewind, between the game's
-/// line and its card.
+/// line and its card. One line of words, so the card under it has room for its own
+/// (Alex's pick A, 2026-12-22).
 struct DeepReviewRow: View {
     let theme: BoardTheme
     let coach: Coach
@@ -11,46 +12,55 @@ struct DeepReviewRow: View {
     let open: Bool
     let action: () -> Void
 
-    private var subtitle: String {
+    /// How tall the row is at the usual text size: the board above it leaves this much.
+    static let height: CGFloat = 40
+
+    /// How long it takes, or what it asks for: a word or two at the row's end.
+    private var note: String {
         if kept { return "Hear it again" }
-        return open ? "The whole game, in about 90 seconds" : "Premium · the whole game, in about 90 seconds"
+        return open ? "90 seconds" : "Premium"
+    }
+
+    private var spoken: String {
+        if kept { return "Hear it again" }
+        return (open ? "" : "Premium. ") + "The whole game, in about 90 seconds"
     }
 
     var body: some View {
         let gold = RewindPalette.goldInk(on: theme)
-        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
         Button(action: action) {
-            HStack(spacing: 12) {
-                CoachAvatar(theme: theme, size: 36, coach: coach)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("\(coach.name)'s deep review")
-                        .font(.display(.callout, weight: .semibold))
-                        .foregroundStyle(.primary)
-                    Text(subtitle)
-                        .font(.app(.caption))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                }
+            HStack(spacing: 9) {
+                CoachAvatar(theme: theme, size: 28, coach: coach)
+                Text("\(coach.name)'s deep review")
+                    .font(.display(.callout, weight: .semibold))
+                    .foregroundStyle(.primary)
                 Spacer(minLength: 8)
+                Text(note)
+                    .font(.app(.caption))
+                    .foregroundStyle(Color.quietInk)
                 Image(systemName: open || kept ? "play.fill" : "lock.fill")
-                    .font(.app(.footnote, weight: .bold))
+                    .font(.app(.caption, weight: .bold))
                     .foregroundStyle(gold)
-                    .frame(width: 36, height: 36)
+                    .frame(width: 28, height: 28)
                     // The same gold well as the step and play discs in the review itself.
                     .background {
                         Circle().fill(gold.opacity(0.12))
                             .overlay { Circle().strokeBorder(gold.opacity(0.35), lineWidth: 0.75) }
                     }
             }
-            .padding(.horizontal, 12)
-            .frame(minHeight: 56)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .padding(.leading, 9)
+            .padding(.trailing, 6)
+            .frame(minHeight: Self.height)
             .background { shape.fill(gold.opacity(0.10)) }
             .overlay { PolishedEdge(shape: shape, edge: .card, dark: theme.screenIsDark) }
-            .contentShape(shape)
+            // Slim to look at, with a finger's height to tap.
+            .contentShape(TapRoom(y: 3))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(coach.name)'s deep review. \(subtitle)")
+        .accessibilityLabel("\(coach.name)'s deep review. \(spoken)")
     }
 }
 

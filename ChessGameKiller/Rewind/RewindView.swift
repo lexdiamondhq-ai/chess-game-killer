@@ -35,9 +35,9 @@ struct RewindView: View {
     @AppStorage(ReviewLevel.storageKey) private var levelID = ReviewLevel.club.rawValue
     @AppStorage("sculpted3D") private var sculpted3D = true
     @AppStorage(BoardTilt.storageKey) private var tilt = BoardTilt.tilted
-    /// The card with a moment's tag and title in view, over its buttons and the row between the
-    /// moments. It grows with the reader's text size.
-    @ScaledMetric(relativeTo: .title2) private var cardRoom: CGFloat = 198
+    /// The card with a moment's headline and its whole explanation in view (three lines, as long as
+    /// they come), over its buttons and the row between the moments. It grows with the text size.
+    @ScaledMetric(relativeTo: .title2) private var cardRoom: CGFloat = 222
     private let engine: ChessEngine?
     private let opensLine: Bool
     @State private var chance: SecondChance?
@@ -98,7 +98,7 @@ struct RewindView: View {
                 VStack(spacing: 0) {
                     header
                     board(side: side)
-                        .padding(.top, 8)
+                        .padding(.top, 2)
                     Lifeline(game: game, ply: $ply, ghost: ghostBranch, dotFill: theme.screenIsDark ? Color(hex: 0x101114) : .white) { moment in
                         jump(to: moment)
                     }
@@ -310,7 +310,7 @@ struct RewindView: View {
             ? DrillBoard.height3D(side: DrillBoard.width3D(side: widest), framing: tilt.framing)
             : widest + TrainingBoardView.headroom(theme: theme, side: widest, coordinates: true)
         // The header, the line with the step buttons, the coach's row and the air between them.
-        let others: CGFloat = 184 + (offersReview ? 66 : 0)
+        let others: CGFloat = 174 + (offersReview ? DeepReviewRow.height + 10 : 0)
         return widest * min(1, max(0.7, (room.height - others - cardRoom) / max(tall, 1)))
     }
 
@@ -512,19 +512,16 @@ struct RewindView: View {
                     }
                 )
             } else {
-                ScrollView {
-                    Group {
-                        if let focused, let note {
-                            momentText(focused, note: note)
-                        } else {
-                            plainCard
-                        }
+                // All in view wherever it fits; a small phone or large text scrolls it.
+                ViewThatFits(in: .vertical) {
+                    cardWords(note)
+                    ScrollView {
+                        cardWords(note).padding(.bottom, 12)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.bottom, 12)
+                    .scrollBounceBehavior(.basedOnSize)
+                    .mask { FadingBottom() }
                 }
-                .scrollBounceBehavior(.basedOnSize)
-                .mask { FadingBottom() }
+                .frame(maxHeight: .infinity, alignment: .top)
                 if let focused, let note {
                     momentActions(focused, note: note)
                 }
@@ -542,27 +539,55 @@ struct RewindView: View {
         .animation(.snappy(duration: 0.25), value: deep == nil)
     }
 
+    @ViewBuilder
+    private func cardWords(_ note: RewindNote?) -> some View {
+        Group {
+            if let focused, let note {
+                momentText(focused, note: note)
+            } else {
+                plainCard
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// What happened, said once and in full (Alex's pick A, 2026-12-22): a mark in the moment's
+    /// color, one headline with its move at the end of the line, and the whole explanation. A tag
+    /// over the headline said the same thing first ("Missed fork", "There was a fork") and the
+    /// explanation under them was out of sight.
     private func momentText(_ moment: SavedMoment, note: RewindNote) -> some View {
         let rewritten = game.rewritten.contains(moment.ply)
         let color = RewindPalette.color(for: moment, rewritten: rewritten)
-        return VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Tag(text: rewritten ? "Rewritten" : note.tag, symbol: rewritten ? "checkmark" : nil, color: color)
-                Spacer()
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 9) {
+                if rewritten {
+                    Image(systemName: "checkmark")
+                        .font(.app(.callout, weight: .bold))
+                        .foregroundStyle(color)
+                } else {
+                    Circle().fill(color)
+                        .frame(width: 9, height: 9)
+                        // Level with the middle of the headline's small letters.
+                        .alignmentGuide(.firstTextBaseline) { $0[.bottom] + 1 }
+                }
+                Text(rewritten ? "You found it." : note.title)
+                    .font(.display(.title2, weight: .semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
                 Text(moment.numbered)
                     .font(.app(.subheadline, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.quietInk)
+                    .lineLimit(1)
+                    .fixedSize()
             }
-            Text(rewritten ? "You found it." : note.title)
-                .font(.display(.title2, weight: .semibold))
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 10)
             Text(rewritten ? "This moment is rewritten. \(game.leftToRewrite == 0 ? "Every moment in this game is fixed." : "\(game.leftToRewrite) left in this game.")" : note.detail)
                 .font(.app(.body))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.primary.opacity(0.74))
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 6)
         }
+        .accessibilityElement(children: .combine)
+        // The mark's color, for whoever doesn't see it: what kind of moment this is.
+        .accessibilityValue(rewritten ? "Rewritten" : note.tag)
     }
 
     @ViewBuilder
@@ -589,7 +614,7 @@ struct RewindView: View {
                     }
                 }
             }
-            .padding(.top, 4)
+            .padding(.top, 10)
         }
     }
 
@@ -1132,30 +1157,6 @@ private struct FadingBottom: View {
             LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
                 .frame(height: 12)
         }
-    }
-}
-
-private struct Tag: View {
-    let text: String
-    var symbol: String?
-    let color: Color
-
-    @Environment(\.colorScheme) private var scheme
-
-    var body: some View {
-        HStack(spacing: 6) {
-            if let symbol {
-                Image(systemName: symbol).font(.app(.caption, weight: .bold))
-            } else {
-                Circle().fill(color).frame(width: 7, height: 7)
-            }
-            Text(text).font(.app(.subheadline, weight: .semibold))
-        }
-        .foregroundStyle(color)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
-        .background(Capsule().fill(color.opacity(scheme == .dark ? 0.17 : 0.10)))
-        .overlay { Capsule().strokeBorder(color.opacity(0.35), lineWidth: 0.75) }
     }
 }
 

@@ -323,6 +323,15 @@ final class TourSnapshotTests: XCTestCase {
         let game = try show(RewindView(game: won, theme: theme, engine: nil).environment(vault), wait: 3)
         try save(game, "tour-rewind")
         game.isHidden = true
+        // The longest explanation there is, all of it in view, and a moment already rewritten.
+        let long = try show(RewindView(game: won, theme: theme, startAt: 14, engine: nil).environment(vault), wait: 3)
+        try save(long, "tour-rewind-long")
+        long.isHidden = true
+        var mended = won
+        mended.rewritten = [11]
+        let rewritten = try show(RewindView(game: mended, theme: theme, startAt: 10, engine: nil).environment(vault), wait: 3)
+        try save(rewritten, "tour-rewind-rewritten")
+        rewritten.isHidden = true
         let games = try show(RewindGamesView(theme: theme).environment(vault), wait: 2.5)
         try save(games, "tour-your-games")
         games.isHidden = true

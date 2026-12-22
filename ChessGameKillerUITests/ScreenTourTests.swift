@@ -422,10 +422,10 @@ class ScreenTour: TapTestCase {
     }
 
     func test28YourGames() {
-        begin(sample + Self.premium + ["-showcaseOpen", "games"])
+        begin(sample + Self.premium + ["-showcaseOpen", "games", "-showcaseFull", "YES"])
         wait(1); pages("games", 2)
         toTop()
-        if step(buttons(containing: "accuracy"), scrolls: true) || step(app.cells) || step(buttons(containing: "vs")) {
+        if step(buttons(containing: "to rewrite"), scrolls: true) {
             wait(3); shoot("rewind")
             for _ in 0..<4 { step(buttons("Next move"), patience: 2, settle: 0.5) }
             shoot("rewind-moves")
