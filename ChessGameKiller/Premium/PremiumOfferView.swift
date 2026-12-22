@@ -2,13 +2,16 @@ import StoreKit
 import SwiftUI
 
 /// The one Premium screen: what it adds, the two plans with the yearly one picked, and a clear
-/// way out. Opened when a free allowance runs out (it says which) or from Settings.
+/// way out. The plans and the gold button are held at the foot, in sight from the first moment and
+/// however far the list is scrolled (Alex's pick A, 2026-12-22: they waited two screens down).
+/// Opened when a free allowance runs out (it says which) or from Settings.
 struct PremiumOfferView: View {
     /// What the player just reached the end of, if anything.
     let feature: PremiumFeature?
 
     @AppStorage("boardTheme") private var themeID: BoardTheme.ID = .gilded
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var plan: PremiumPlan = .yearly
     @State private var trial = false
     /// Apple's page for the plan, for a subscriber who came here from You.
@@ -64,20 +67,21 @@ struct PremiumOfferView: View {
                             PremiumReasonCard(text: feature.limitLine, accent: accent)
                         }
                         PremiumBenefitList(accent: accent)
-                        plans
-                        buyButton
-                        PremiumFinePrint(plan: plan, price: premium.price(plan), trial: plan == .yearly && trial,
-                                         trialLength: premium.trialLength(.yearly))
+                        if !holdsPlans { plans }
+                        PremiumFinePrint(plan: plan, price: premium.price(plan))
                         footerLinks
                     }
                 }
                 .padding(.horizontal, 20)
-                .padding(.top, 64)
+                .padding(.top, 44)
                 .padding(.bottom, 28)
                 .frame(maxWidth: 560)
                 .frame(maxWidth: .infinity)
             }
             .scrollBounceBehavior(.basedOnSize)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if !justBought, !premium.isPremium { foot }
+            }
             closeButton
         }
         .screenScheme(theme)
@@ -140,19 +144,47 @@ struct PremiumOfferView: View {
         .buttonStyle(ChallengePressStyle())
     }
 
-    private var plans: some View {
-        VStack(spacing: 10) {
-            PremiumPlanCard(plan: .yearly, price: premium.price(.yearly), selected: plan == .yearly,
-                            note: premium.yearlyNote, accent: accent) { plan = .yearly }
-            PremiumPlanCard(plan: .monthly, price: premium.price(.monthly), selected: plan == .monthly,
-                            note: nil, accent: accent) { plan = .monthly }
+    /// In the largest text the two plans would fill the screen by themselves: they go back into
+    /// the page there, one over the other, and only the button is held.
+    private var holdsPlans: Bool { !typeSize.isAccessibilitySize }
+
+    /// Held at the foot of the page: the plans, the gold button, and what it costs in one line.
+    private var foot: some View {
+        VStack(spacing: 12) {
+            if holdsPlans { plans }
+            buyButton
         }
+        .padding(.horizontal, 20)
+        .padding(.top, 14)
+        .padding(.bottom, 10)
+        .frame(maxWidth: 560)
+        .trainingFootBack(theme, fade: 24)
+    }
+
+    private var plans: some View {
+        let layout = holdsPlans ? AnyLayout(HStackLayout(spacing: 10)) : AnyLayout(VStackLayout(spacing: 16))
+        let deal = premium.yearlyDeal
+        return layout {
+            PremiumPlanCard(plan: .yearly, price: premium.price(.yearly), selected: plan == .yearly,
+                            note: deal.aMonth, saving: deal.saving, accent: accent, gilded: gilded) { plan = .yearly }
+            PremiumPlanCard(plan: .monthly, price: premium.price(.monthly), selected: plan == .monthly,
+                            note: "Cancel any time", accent: accent, gilded: gilded) { plan = .monthly }
+        }
+        // Both cards as tall as the taller one.
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// Under the gold button: what is paid, and when.
+    private var costLine: String {
+        let price = "\(premium.price(plan)) \(plan.per)"
+        let free = plan == .yearly && trial
+        return (free ? "\(premium.trialLength(.yearly).span) free, then \(price)" : price) + ". Cancel any time."
     }
 
     private var buyButton: some View {
         let busy: Bool = premium.purchasing != nil
         let title: String = plan == .yearly && trial ? "Start \(premium.trialLength(.yearly).adjective) free trial" : "Subscribe"
-        return VStack(spacing: 10) {
+        return VStack(spacing: 9) {
             Button {
                 Task { await premium.buy(plan) }
             } label: {
@@ -170,12 +202,11 @@ struct PremiumOfferView: View {
             }
             .buttonStyle(ChallengePressStyle())
             .disabled(busy)
-            if let problem = premium.problem {
-                Text(problem)
-                    .font(.app(.footnote))
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-            }
+            Text(premium.problem ?? costLine)
+                .font(.app(.footnote))
+                .foregroundStyle(Color.quietInk)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -335,65 +366,88 @@ private struct PremiumBenefitRow: View {
     }
 }
 
+/// One plan: its name, what it costs, and a line on why. The two stand side by side.
 private struct PremiumPlanCard: View {
     let plan: PremiumPlan
     let price: String
     let selected: Bool
-    let note: String?
+    let note: String
+    /// On the card's upper edge, in gold: what a year saves.
+    var saving: String?
     let accent: Color
+    let gilded: Bool
     let pick: () -> Void
+
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
         Button(action: pick) {
-            HStack(spacing: 14) {
-                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(selected ? accent : Color.secondary)
-                VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 7) {
+                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                        .font(.app(.title3, weight: .semibold))
+                        .foregroundStyle(selected ? accent : Color.secondary)
                     Text(plan.name)
                         .font(.app(.headline))
-                    if let note {
-                        Text(note)
-                            .font(.app(.subheadline, weight: .semibold))
-                            .foregroundStyle(accent)
-                    }
                 }
-                Spacer(minLength: 8)
                 Text("\(price) \(plan.per)")
                     .font(.app(.subheadline, weight: .semibold).monospacedDigit())
+                    .padding(.top, 5)
+                Text(note)
+                    .font(.app(.footnote, weight: .semibold))
+                    .foregroundStyle(plan == .yearly ? accent : Color.quietInk)
             }
-            .padding(16)
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .padding(.horizontal, 13)
+            .padding(.vertical, 12)
             .glassPane(shape)
             .overlay {
                 shape.strokeBorder(selected ? accent : Color.clear, lineWidth: 1.5)
             }
+            .overlay(alignment: .topTrailing) { savingTag }
             .contentShape(shape)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(plan.name), \(price) \(plan.per)")
+        .accessibilityLabel(["\(plan.name), \(price) \(plan.per)", saving, note].compactMap { $0 }.joined(separator: ". "))
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    @ViewBuilder
+    private var savingTag: some View {
+        if let saving {
+            Text(saving)
+                .font(.app(size: 12, weight: .bold).monospacedDigit())
+                .foregroundStyle(gilded ? Polish.onMetal : (scheme == .dark ? Color.black : Color.white))
+                .fixedSize()
+                .padding(.horizontal, 9)
+                .frame(height: 20)
+                .background {
+                    if gilded {
+                        PolishedFill(shape: Capsule(), quiet: true)
+                    } else {
+                        Capsule().fill(accent)
+                    }
+                }
+                .padding(.trailing, 12)
+                .offset(y: -10)
+        }
     }
 }
 
+/// The subscription's terms, at the end of the page.
 private struct PremiumFinePrint: View {
     let plan: PremiumPlan
     let price: String
-    let trial: Bool
-    /// The trial's length as the App Store has it ("1 week"), never a number written here.
-    var trialLength: TrialLength = .oneWeek
 
     var body: some View {
-        Text(words)
+        Text("Renews at \(price) \(plan.per) until you cancel. Cancel any time in your Apple ID's subscription settings.")
             .font(.app(.footnote))
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.quietInk)
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private var words: String {
-        let renewal = "Renews at \(price) \(plan.per) until you cancel. Cancel any time in your Apple ID's subscription settings."
-        return trial ? "\(trialLength.span) free, then \(price) \(plan.per). " + renewal : renewal
     }
 }
 
