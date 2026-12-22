@@ -430,7 +430,7 @@ struct HomeAuroraPedestal: View {
                 .minimumScaleFactor(0.75)
                 .padding(.top, 2)
             Text(game.status.words.uppercased())
-                .font(.custom(HomeAuroraArmy.nameFont, size: 8.5))
+                .font(.custom(HomeAuroraArmy.nameFont, fixedSize: 8.5))
                 .tracking(1.7)
                 .foregroundStyle(status)
                 .lineLimit(1)

@@ -163,7 +163,7 @@ struct HomeAuroraArmy: View {
         }
         return VStack(alignment: .leading, spacing: 3) {
             Text(record.name ?? slot.title)
-                .font(.custom(Self.nameFont, size: named ? 19 : 16))
+                .font(.custom(Self.nameFont, fixedSize: named ? 19 : 16))
                 .foregroundStyle(nameColor)
                 // Never cut (Alex, 2026-12-10): a long name the player gave takes a second line.
                 .lineLimit(2)
@@ -330,7 +330,7 @@ struct HomeAuroraRibbon: View {
                     VStack(alignment: .leading, spacing: 2) {
                         eyebrow("Your army", ink: palette.goldInk)
                         Text(name(model, champion: champion))
-                            .font(.custom(HomeAuroraArmy.nameFont, size: 14))
+                            .font(.custom(HomeAuroraArmy.nameFont, fixedSize: 14))
                             .foregroundStyle(nameColor(model, champion: champion))
                             .lineLimit(1)
                             .minimumScaleFactor(0.65)

@@ -479,12 +479,12 @@ struct HomeAuroraView: View {
     private var header: some View {
         HStack(spacing: 8) {
             (Text("Beauty ")
-                .font(.custom(GildedKnightOpening.titleFont, size: 25))
+                .font(.custom(GildedKnightOpening.titleFont, fixedSize: 25))
              + Text("of ")
-                .font(.custom(GildedKnightOpening.titleItalicFont, size: 23))
+                .font(.custom(GildedKnightOpening.titleItalicFont, fixedSize: 23))
                 .foregroundColor(palette.goldInk)
              + Text("Chess")
-                .font(.custom(GildedKnightOpening.titleFont, size: 25)))
+                .font(.custom(GildedKnightOpening.titleFont, fixedSize: 25)))
                 .foregroundStyle(palette.ink)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)

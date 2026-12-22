@@ -165,7 +165,7 @@ struct DailyCalendarView: View {
                 ? month.start.formatted(.dateTime.month(.wide))
                 : month.start.formatted(.dateTime.month(.wide).year())
             Text(heading.uppercased())
-                .font(.custom(HomeCarvingFont.plain, size: 21))
+                .font(.custom(HomeCarvingFont.plain, fixedSize: 21))
                 .tracking(5)
                 .foregroundStyle(accent)
                 .lineLimit(1)

@@ -242,7 +242,7 @@ struct ChallengeAvatar: View {
         let accent = theme.challengeAccent
         let gilded = crest && !theme.glows
         Text(portrait == nil ? initial : "")
-            .font(gilded ? Font.custom("Cinzel-Bold", size: size * 0.44) : Font.app(size: size * 0.42, weight: .semibold))
+            .font(gilded ? Font.carved(fixed: size * 0.44) : Font.app(size: size * 0.42, weight: .semibold))
             .foregroundStyle(gilded ? Polish.goldBase(dark: true) : Color.primary)
             .frame(width: size, height: size)
             .background {

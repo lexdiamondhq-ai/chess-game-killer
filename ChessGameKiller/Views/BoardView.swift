@@ -1322,7 +1322,7 @@ struct PromotionPicker: View {
     private var card: some View {
         VStack(spacing: squareSize * 0.2) {
             Text("PROMOTE TO")
-                .font(.custom("Cinzel-Bold", size: squareSize * 0.27))
+                .font(.carved(fixed: squareSize * 0.27))
                 .tracking(squareSize * 0.06)
                 .foregroundStyle(accentColor)
                 .accessibilityHidden(true)

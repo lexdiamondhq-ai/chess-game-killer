@@ -26,6 +26,10 @@ extension Font {
     static func carved(_ size: CGFloat, relativeTo style: Font.TextStyle = .caption) -> Font {
         .custom("Cinzel-Bold", size: size, relativeTo: style)
     }
+
+    /// The same letters at one size, whatever the phone's text size: on a coin or a seal, or in a
+    /// row whose other words don't grow either. Growing alone, they were cut or ran over a face.
+    static func carved(fixed size: CGFloat) -> Font { .custom("Cinzel-Bold", fixedSize: size) }
 }
 
 /// The system's own bars, dressed in the display face, so "Learn", "Settings" and every page

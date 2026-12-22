@@ -34,7 +34,7 @@ struct HomeAuroraArmyIntro: View {
                     }
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Meet your army")
-                        .font(.custom(HomeAuroraArmy.nameFont, size: 18))
+                        .font(.custom(HomeAuroraArmy.nameFont, fixedSize: 18))
                         .foregroundStyle(palette.ink)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)

@@ -216,7 +216,7 @@ struct TorchFinaleLayer: View {
         return VStack(spacing: max(4, unit * 0.12)) {
             Text("Checkmate")
                 .textCase(.uppercase)
-                .font(.custom(CastleStyle.titleFont, size: max(20, unit * 0.62)))
+                .font(.custom(CastleStyle.titleFont, fixedSize: max(20, unit * 0.62)))
                 .tracking(max(4, unit * 0.13))
                 .foregroundStyle(stone)
                 // Cut into the stone: a dark lip under the letters, and the torch's warmth on them.

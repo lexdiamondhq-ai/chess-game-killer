@@ -127,7 +127,7 @@ struct ThroneRoadView: View {
     private var header: some View {
         HStack(spacing: 12) {
             Text("The road to the throne".uppercased())
-                .font(.carved(15, relativeTo: .headline))
+                .font(.carved(fixed: 15))
                 .tracking(3)
                 .foregroundStyle(gold)
                 .lineLimit(1)
@@ -172,7 +172,7 @@ struct ThroneRoadView: View {
                 Spacer()
                 Text("THE THRONE")
             }
-            .font(.carved(10))
+            .font(.carved(fixed: 10))
             .tracking(2)
             .foregroundStyle(gold.opacity(0.85))
             GeometryReader { geo in
@@ -235,7 +235,7 @@ struct ThroneRoadView: View {
         let record = RivalRecord.of(gate.film.level, in: games)
         return VStack(alignment: .leading, spacing: 0) {
             Text("\(gate.film.numeral) · \(gate.film.title.uppercased())")
-                .font(.carved(9.5))
+                .font(.carved(fixed: 9.5))
                 .tracking(1.6)
                 .foregroundStyle(gold.opacity(locked ? 0.55 : 0.88))
                 .lineLimit(1)

@@ -71,7 +71,7 @@ struct RivalWaxSeal: View {
                                      center: UnitPoint(x: 0.35, y: 0.3), startRadius: 0, endRadius: size * 0.6))
             Circle().strokeBorder(Color(hex: 0xA8302B), lineWidth: size * 0.075).padding(size * 0.08)
             Text("WON")
-                .font(.carved(size * 0.24))
+                .font(.carved(fixed: size * 0.24))
                 .foregroundStyle(Color(hex: 0xF7D9B0))
         }
         .frame(width: size, height: size)
@@ -183,10 +183,10 @@ struct RivalRankMedal: View {
                                      center: UnitPoint(x: 0.35, y: 0.3), startRadius: 0, endRadius: size * 0.7))
             Circle().strokeBorder(Color(hex: 0xF3D99A), lineWidth: size * 0.05).padding(size * 0.04)
             VStack(spacing: 1) {
-                Text(numeral).font(.carved(size * 0.31))
+                Text(numeral).font(.carved(fixed: size * 0.31))
                 // 9 points on the New game card: at 7 the King's "?" read as a comma.
                 Text(elo == Rival.unknownElo ? "?" : elo.replacingOccurrences(of: "~", with: ""))
-                    .font(.carved(size * (elo == Rival.unknownElo ? 0.21 : 0.155)))
+                    .font(.carved(fixed: size * (elo == Rival.unknownElo ? 0.21 : 0.155)))
                     .tracking(0.4)
             }
             .foregroundStyle(Color(hex: 0x3A2608))

@@ -753,7 +753,7 @@ private struct CoachPanel: View {
             HStack(alignment: .center, spacing: 20) {
                 scoreSide(.white)
                 Text(scoreline)
-                    .font(.custom("Cinzel-Bold", size: 42))
+                    .font(.carved(fixed: 42))
                     .foregroundStyle(accent)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
