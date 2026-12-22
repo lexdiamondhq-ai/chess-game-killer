@@ -177,9 +177,11 @@ struct TrainRow: View {
 /// A heading above a group of rows: carved gold capitals and a fine rule (`SectionLabel`).
 struct TrainSectionTitle: View {
     let text: String
+    /// A quiet note at the far end ("won, drawn, lost").
+    var note: String? = nil
 
     var body: some View {
-        SectionLabel(text: text)
+        SectionLabel(text: text, note: note)
             .padding(.horizontal, 4)
             .padding(.top, 12)
             .padding(.bottom, 1)

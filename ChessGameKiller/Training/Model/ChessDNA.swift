@@ -212,8 +212,17 @@ struct ChessDNA: Equatable {
         var games: Int { wins + draws + losses }
         /// Points per game, 0 to 1: a win 1, a draw ½.
         var score: Double { games == 0 ? 0 : (Double(wins) + Double(draws) / 2) / Double(games) }
-        /// "3–1–0".
+        /// "3–1–0": won, drawn, lost.
         var tally: String { "\(wins)–\(draws)–\(losses)" }
+        /// The same count in words, without what never happened: "6 wins and 2 losses". A sentence
+        /// says it so: "6–0–2" reads as six wins and two draws to many people.
+        var words: String {
+            let parts: [String] = [(wins, "win", "wins"), (draws, "draw", "draws"), (losses, "loss", "losses")]
+                .filter { $0.0 > 0 }
+                .map { "\($0.0) \($0.0 == 1 ? $0.1 : $0.2)" }
+            guard let last = parts.last else { return "" }
+            return parts.count == 1 ? last : parts.dropLast().joined(separator: ", ") + " and " + last
+        }
     }
 
     /// One opening to learn next, and why.
@@ -913,7 +922,7 @@ extension ChessDNA {
             let record = after.openings.first { $0.family == line.family && $0.playerIsWhite == game.playerIsWhite }
             let color = game.playerIsWhite ? "White" : "Black"
             if let record, record.games >= 2 {
-                return "You're \(record.tally) with the \(line.family) as \(color) now."
+                return "That's \(record.words) with the \(line.family) as \(color)."
             }
             if record?.games == 1 || record == nil {
                 return "First time I've seen you in the \(line.family) as \(color). I'll keep count."

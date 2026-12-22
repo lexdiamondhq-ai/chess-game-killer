@@ -148,7 +148,7 @@ struct ChessDNAView: View {
             TrainSectionTitle(text: "Getting better")
             growthCard
             if !dna.openings.isEmpty {
-                TrainSectionTitle(text: "Your openings")
+                TrainSectionTitle(text: "Your openings", note: "won, drawn, lost")
                 openingsCard
             }
             if !dna.picks.isEmpty {
@@ -590,6 +590,7 @@ struct DNAOpeningRow: View {
             Text(record.tally)
                 .font(.app(.subheadline, weight: .bold).monospacedDigit())
                 .foregroundStyle(record.score >= 0.5 ? AnyShapeStyle(theme.trainingAccent) : AnyShapeStyle(.secondary))
+                .accessibilityLabel(record.words)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)

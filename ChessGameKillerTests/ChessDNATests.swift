@@ -77,6 +77,7 @@ final class ChessDNATests: XCTestCase {
         XCTAssertEqual(italian.family, "Italian Game")
         XCTAssertTrue(italian.playerIsWhite)
         XCTAssertEqual(italian.tally, "2–0–1")
+        XCTAssertEqual(italian.words, "2 wins and 1 loss")
         XCTAssertEqual(italian.accuracy, 80)
         XCTAssertEqual(dna.openings.count, 2)
         // Two thirds of the points in three games: the Italian is theirs, so it's the pick for White.
@@ -516,7 +517,7 @@ final class ChessDNATests: XCTestCase {
         let before = ChessDNA.make(games: [games[1]])
         let after = ChessDNA.make(games: games)
         let line = try XCTUnwrap(ChessDNA.learned(before: before, after: after, game: games[0]))
-        XCTAssertEqual(line, "You're 2–0–0 with the Queen's Pawn Game as White now.")
+        XCTAssertEqual(line, "That's 2 wins with the Queen's Pawn Game as White.")
         let first = try XCTUnwrap(ChessDNA.learned(before: ChessDNA.make(games: []), after: before, game: games[1]))
         XCTAssertTrue(first.hasPrefix("First time I've seen you in the Queen's Pawn Game"), first)
     }
