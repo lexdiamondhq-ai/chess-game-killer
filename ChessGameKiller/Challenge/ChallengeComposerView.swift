@@ -62,6 +62,7 @@ struct ChallengeComposerView: View {
             .animation(.snappy(duration: 0.35), value: composer.sendsStraight)
         }
         .scrollDismissesKeyboard(.interactively)
+        .overlay { ChallengeClockVeil(theme: theme) }
         .safeAreaInset(edge: .top, spacing: 0) {
             ChallengeTopBar(title: composer.created == nil ? "Play a friend" : "Send the link", theme: theme,
                             close: { center.dismiss() }) {
@@ -540,8 +541,7 @@ struct ChallengeComposerView: View {
         .padding(.top, 12)
         .padding(.bottom, 8)
         .frame(maxWidth: 600)
-        .frame(maxWidth: .infinity)
-        .background { ChallengeBarBackground() }
+        .trainingFootBack(theme)
         .animation(.snappy(duration: 0.25), value: composer.problem)
     }
 }
@@ -755,19 +755,5 @@ private struct DeliveryRow: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
         .challengeGlass(RoundedRectangle(cornerRadius: 16, style: .continuous))
-    }
-}
-
-/// A bar at the foot of a screen: frosted, with a hairline along its top.
-struct ChallengeBarBackground: View {
-    var body: some View {
-        Rectangle()
-            .fill(.ultraThinMaterial)
-            .overlay(alignment: .top) {
-                Rectangle()
-                    .fill(Color.primary.opacity(0.1))
-                    .frame(height: 0.5)
-            }
-            .ignoresSafeArea(edges: .bottom)
     }
 }

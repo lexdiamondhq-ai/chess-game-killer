@@ -196,6 +196,35 @@ struct ChallengeTopBar<Trailing: View>: View {
     }
 }
 
+/// The page's own back again, over what scrolls up under the clock and battery: a card or a line
+/// of words ran sharp behind them. Solid behind the clock and gone where the top bar begins, so a
+/// page at rest looks the same with it. Goes over the scroll view, under its top bar.
+struct ChallengeClockVeil: View {
+    let theme: BoardTheme
+    /// What the page pins under the clock: `ChallengeTopBar` and its margins.
+    var bar: CGFloat = 56
+
+    var body: some View {
+        GeometryReader { geo in
+            let clock: CGFloat = max(geo.safeAreaInsets.top - bar, 0)
+            TrainingBackdrop(theme: theme)
+                .mask {
+                    VStack(spacing: 0) {
+                        LinearGradient(stops: [.init(color: .black, location: 0),
+                                               .init(color: .black, location: 0.8),
+                                               .init(color: .clear, location: 1)],
+                                       startPoint: .top, endPoint: .bottom)
+                            .frame(height: clock + 8)
+                        Color.clear
+                    }
+                    .ignoresSafeArea()
+                }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 /// A person's initial in a circle, with a dot that lights while they have the game open.
 struct ChallengeAvatar: View {
     let name: String?

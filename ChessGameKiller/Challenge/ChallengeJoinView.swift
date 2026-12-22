@@ -28,6 +28,7 @@ struct ChallengeJoinView: View {
             .animation(.snappy(duration: 0.3), value: invite.stage)
         }
         .scrollDismissesKeyboard(.interactively)
+        .overlay { ChallengeClockVeil(theme: theme) }
         .safeAreaInset(edge: .top, spacing: 0) {
             ChallengeTopBar(title: "Challenge", theme: theme, close: { center.dismiss() }) {
                 Color.clear
@@ -182,8 +183,7 @@ struct ChallengeJoinView: View {
         .padding(.top, 12)
         .padding(.bottom, 8)
         .frame(maxWidth: 560)
-        .frame(maxWidth: .infinity)
-        .background { ChallengeBarBackground() }
+        .trainingFootBack(theme)
         .animation(.snappy(duration: 0.25), value: invite.joinProblem)
     }
 }

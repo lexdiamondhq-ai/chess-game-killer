@@ -40,6 +40,7 @@ struct OnlineLobbyView: View {
             .padding(.bottom, 28)
         }
         .scrollDismissesKeyboard(.interactively)
+        .overlay { ChallengeClockVeil(theme: theme) }
         .safeAreaInset(edge: .top, spacing: 0) {
             ChallengeTopBar(title: "Play online", detail: lobby.you.map { "Your rating \($0.label)" }, theme: theme,
                             close: { center.dismiss() }) {
@@ -196,10 +197,9 @@ struct OnlineLobbyView: View {
         .padding(.top, 10)
         .padding(.bottom, 8)
         .frame(maxWidth: 560)
-        .frame(maxWidth: .infinity)
-        // The same frosted bar as under "Create challenge": without it the list scrolled on
+        // The same solid back as under "Create challenge": without it the list scrolled on
         // behind the button, and the two seats sat on top of the fair-play card's words.
-        .background { ChallengeBarBackground() }
+        .trainingFootBack(theme)
         .animation(.snappy(duration: 0.25), value: lobby.problem)
     }
 }
