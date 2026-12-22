@@ -53,6 +53,7 @@ struct WelcomeFlow: View {
                 .animation(.easeInOut(duration: 0.4), value: choice.look)
             VStack(spacing: 0) {
                 topBar
+                    .padding(.horizontal, 24)
                 GeometryReader { geo in
                     ScrollView {
                         VStack(spacing: 0) {
@@ -62,6 +63,9 @@ struct WelcomeFlow: View {
                                 .transition(pageTransition)
                             Spacer(minLength: 12)
                         }
+                        // The margins stay inside the page: with them outside, the scroll view cut
+                        // the cards' soft shadows off in a straight line down both sides.
+                        .padding(.horizontal, 24)
                         .frame(maxWidth: .infinity, minHeight: geo.size.height)
                     }
                     .scrollIndicators(.hidden)
@@ -71,8 +75,8 @@ struct WelcomeFlow: View {
                     .padding(.top, 8)
                     .padding(.bottom, 18)
                 buttons
+                    .padding(.horizontal, 24)
             }
-            .padding(.horizontal, 24)
             .padding(.bottom, 12)
             .frame(maxWidth: 520)
         }

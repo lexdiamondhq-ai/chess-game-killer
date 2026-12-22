@@ -485,6 +485,8 @@ private struct CoachPanel: View {
     /// How tall the summary is, and how much of it the panel has room to show (`summaryScrolls`).
     @State private var summaryHeight: CGFloat = 0
     @State private var summaryWindow: CGFloat = 0
+    /// The summary has been moved up, so what runs under the header fades there too.
+    @State private var summaryRunsUnder = false
     /// The piece being renamed, on the row that says it earned its name.
     @State private var renaming: ArmySlot?
     @State private var showsRename = false
@@ -583,8 +585,12 @@ private struct CoachPanel: View {
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
                             summaryHeight = height
                         }
+                        .onGeometryChange(for: Bool.self) { $0.frame(in: .named(Self.summarySpace)).minY < -1 } action: { up in
+                            withAnimation(.easeOut(duration: 0.2)) { summaryRunsUnder = up }
+                        }
                         .padding(.bottom, summaryScrolls ? 14 : 0)
                 }
+                .coordinateSpace(.named(Self.summarySpace))
                 .scrollBounceBehavior(.basedOnSize)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
                     summaryWindow = height
@@ -596,7 +602,7 @@ private struct CoachPanel: View {
                         withAnimation(Motion.panel) { proxy.scrollTo(newest, anchor: .bottom) }
                     }
                 }
-                .mask { bottomFade(summaryScrolls) }
+                .mask { bottomFade(summaryScrolls, top: summaryRunsUnder) }
             }
         }
     }
@@ -604,10 +610,15 @@ private struct CoachPanel: View {
     /// The summary holds more than the panel has room for, so it scrolls.
     private var summaryScrolls: Bool { summaryHeight > summaryWindow + 0.5 }
 
+    private static let summarySpace = "summary"
+
     /// What runs past the bottom of a scrolling panel fades out, so it reads as more to scroll,
-    /// not cut off. Nothing fades while it all fits.
-    private func bottomFade(_ fades: Bool) -> some View {
+    /// not cut off. Nothing fades while it all fits. The top does the same once the list has been
+    /// moved up under the header, as it is by itself when a prize arrives below the fold.
+    private func bottomFade(_ fades: Bool, top: Bool = false) -> some View {
         VStack(spacing: 0) {
+            LinearGradient(colors: [top ? .clear : .black, .black], startPoint: .top, endPoint: .bottom)
+                .frame(height: 22)
             Color.black
             LinearGradient(colors: [.black, fades ? .clear : .black], startPoint: .top, endPoint: .bottom)
                 .frame(height: 22)

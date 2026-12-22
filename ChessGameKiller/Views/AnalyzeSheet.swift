@@ -169,6 +169,9 @@ struct AnalyzeSheet: View {
             }
             .navigationDestination(for: ScanSession.Step.self) { step in
                 destination(step)
+                    // A page pushed inside a sheet is plain white (black in the dark) on its own:
+                    // it wears the first page's color, as its bottom bar already did.
+                    .background { TrainingBackdrop(theme: theme, wash: false) }
             }
         }
         // Opens the line to the photo reader while a photo is picked or taken.

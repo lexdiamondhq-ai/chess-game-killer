@@ -285,7 +285,9 @@ class ScreenTour: TapTestCase {
         wait(1); shoot("analyze")
         if step(buttons(startingWith: "Set up position"), scrolls: true) {
             shoot("analyze-editor")
-            if step(buttons("Analyze")) { wait(6); pages("analyze-result", 3) }
+            // The back arrow is called Analyze too: the gold one is the last of the two.
+            let go = app.buttons.matching(NSPredicate(format: "label == 'Analyze'"))
+            if go.count > 0 { go.element(boundBy: go.count - 1).tap(); wait(8); pages("analyze-result", 3) }
         }
         begin(sample + ["-showcaseOpen", "analyze"])
         if step(buttons(startingWith: "Your games"), scrolls: true) { shoot("analyze-games") }
