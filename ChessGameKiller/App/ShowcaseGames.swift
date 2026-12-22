@@ -31,8 +31,6 @@ extension Showcase {
             games.append(game(quietLondon, white: false, result: day == 0 ? .draw : .loss, accuracy: 78,
                               daysAgo: Double(day * 2 + 1), grades: [:]))
         }
-        // TEMPORARY for the screen tour: a game with three moments to rewrite.
-        if asked("tourRewind", defaults) { games.append(tourRewind()) }
         return GameVault(games: games.sorted { $0.date > $1.date })
     }
 
@@ -77,40 +75,6 @@ extension Showcase {
     private static func asked(_ key: String, _ defaults: UserDefaults) -> Bool {
         guard let text = defaults.string(forKey: key)?.lowercased() else { return false }
         return ["yes", "true", "1"].contains(text)
-    }
-
-    /// TEMPORARY for the screen tour: a Two Knights where White castles instead of playing the
-    /// fork on f7, then throws a knight away on h7 (the unit tests' `RewindSample`).
-    private static func tourRewind() -> SavedGame {
-        let line = "e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 f3g5 d7d5 e4d5 f6d5 e1g1 f8e7 f1e1 e8g8 g5h7 g8h7 d1h5 h7g8 c4d5 d8d5 b1c3 d5d4"
-        let ucis = line.split(separator: " ").map(String.init)
-        var positions = [Position.standard.fen]
-        var sans: [String] = []
-        for uci in ucis {
-            let fen = positions[positions.count - 1]
-            sans.append(Notation.san(of: uci, fen: fen) ?? uci)
-            positions.append(TrainingChess.fen(after: [uci], from: fen) ?? fen)
-        }
-        func moment(_ ply: Int, _ grade: MoveReview.Grade, _ before: Double, _ after: Double,
-                    best: String? = nil, line: [String] = []) -> SavedMoment {
-            let fen = positions[ply - 1]
-            return SavedMoment(ply: ply, grade: grade.rawValue, san: sans[ply - 1], uci: ucis[ply - 1], byWhite: true,
-                               fenBefore: fen, fenAfter: positions[ply], best: best.flatMap { Notation.san(of: $0, fen: fen) },
-                               bestUCI: best, bestLine: line, reply: nil, before: before, after: after)
-        }
-        let moments: [SavedMoment] = [
-            moment(1, .best, 0.05, 0.05), moment(3, .best, 0.05, 0.06), moment(5, .good, 0.06, 0.05),
-            moment(7, .best, 0.05, 0.22), moment(9, .best, 0.2, 0.2),
-            moment(11, .mistake, 0.55, 0.12, best: "g5f7", line: ["g5f7", "e8f7", "d1f3", "f7e6"]),
-            moment(13, .good, 0.12, 0.1),
-            moment(15, .blunder, 0.1, -0.55, best: "d2d3", line: ["d2d3", "c8g4"]),
-            moment(17, .good, -0.5, -0.5),
-            moment(19, .inaccuracy, -0.45, -0.6, best: "h5h3", line: ["h5h3"]),
-            moment(21, .good, -0.6, -0.62),
-        ]
-        return SavedGame(id: UUID(), date: Date().addingTimeInterval(-20), opponent: "The Hunter",
-                         level: MatchController.Level.casual.rawValue, playerIsWhite: true, result: .loss, accuracy: 71,
-                         positions: positions, moves: sans, moments: moments)
     }
 
     /// The Fried Liver: a knight given up on f7 for an attack on the king, checks all the way.
