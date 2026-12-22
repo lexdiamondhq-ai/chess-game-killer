@@ -329,7 +329,7 @@ jobs:
     # The Mac with the Xcode the phone's build is made with and the newest iOS a runner offers:
     # as near the phone as a runner gets. (No runner has the phone's own iOS.) The dead vine
     # showed the same on macos-15, which is a quarter quicker, should the minutes matter more.
-    runs-on: macos-26
+    runs-on: macos-15 # TEMP-TUNE: the macos-26 queue is long
     timeout-minutes: 85
     steps:
       - uses: actions/checkout@v4
