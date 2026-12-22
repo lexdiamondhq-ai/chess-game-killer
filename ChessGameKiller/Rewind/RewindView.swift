@@ -1184,6 +1184,8 @@ private struct CardButton: View {
     let action: () -> Void
 
     @Environment(\.colorScheme) private var scheme
+    /// As tall for every symbol, so the words under them stand on one line.
+    @ScaledMetric(relativeTo: .body) private var symbolRoom: CGFloat = 22
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
@@ -1193,6 +1195,7 @@ private struct CardButton: View {
         Button(action: action) {
             VStack(spacing: 5) {
                 Image(systemName: symbol).font(.app(.body, weight: .semibold))
+                    .frame(height: symbolRoom)
                 Text(title).font(.app(.footnote, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
             }
             .frame(maxWidth: .infinity, minHeight: 52)
