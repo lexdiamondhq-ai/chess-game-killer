@@ -98,11 +98,11 @@ struct RewindView: View {
                     Lifeline(game: game, ply: $ply, ghost: ghostBranch, dotFill: theme.screenIsDark ? Color(hex: 0x101114) : .white) { moment in
                         jump(to: moment)
                     }
-                    .frame(height: explorer == nil ? 78 : 56)
+                    .frame(height: explorer != nil ? 56 : stepsBesideSwitch ? 70 : 78)
                     .frame(maxWidth: 640)
-                    .padding(.top, 10)
+                    .padding(.top, stepsBesideSwitch ? 4 : 10)
                     .padding(.horizontal, 8)
-                    if explorer == nil, deep == nil {
+                    if stepsShown, !stepsBesideSwitch {
                         stepRow.padding(.top, 2)
                     }
                     if deep == nil, explorer == nil, DeepReviewRequest.offered(for: game) {
@@ -318,7 +318,12 @@ struct RewindView: View {
                 )
                 .overlay { promotionPicker }
                 .frame(width: width, height: DrillBoard.height3D(side: width, framing: framing))
-                HStack {
+                HStack(spacing: 0) {
+                    if stepsBesideSwitch {
+                        // The buttons are drawn smaller than they are tapped: pulled out so the
+                        // first one starts where the row does.
+                        stepRow.padding(.leading, -5)
+                    }
                     Spacer(minLength: 0)
                     BoardViewSwitch(theme: theme)
                 }
@@ -685,8 +690,16 @@ struct RewindView: View {
 
     // MARK: One move at a time
 
-    /// Back a move, play, forward a move, under the line: in a long game the line is too fine
-    /// to drag to one chosen move.
+    /// While a better line or the coach's review has the board, its own buttons move it.
+    private var stepsShown: Bool { explorer == nil && deep == nil }
+
+    /// Under the 3D board the step buttons share the row of the 3D | Flat switch. On a row of their
+    /// own they took the room of the card's words: on an iPhone 17 Pro a moment showed its tag and
+    /// its buttons, and what happened there was out of sight.
+    private var stepsBesideSwitch: Bool { stepsShown && BoardView.playsIn3D(theme, setting: sculpted3D) }
+
+    /// Back a move, play, forward a move: in a long game the line is too fine to drag to one
+    /// chosen move.
     private var stepRow: some View {
         HStack(spacing: 10) {
             stepButton("chevron.left", label: "Previous move", disabled: ply == 0) {
