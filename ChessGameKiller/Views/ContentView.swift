@@ -768,10 +768,7 @@ struct ContentView: View {
             case "army": router.present(.army)
             case "games": router.present(.games(opening: nil, ply: nil))
             case "premium": router.present(.premium)
-            // TEMPORARY for the screen tour: one of Learn's doors.
-            case "puzzledoor": router.present(.training(door: .puzzles))
-            default:
-                if let door = TrainDoor(rawValue: screen) { router.present(.training(door: door)) }
+            default: break
             }
         }
     }
