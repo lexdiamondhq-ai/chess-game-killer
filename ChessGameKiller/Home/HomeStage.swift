@@ -141,6 +141,7 @@ private struct HomeStagePressBody<Label: View>: View {
         label
             .scaleEffect(pressed ? 0.95 : 1)
             .animation(Motion.press, value: pressed)
+            .onChange(of: pressed) { _, now in DNATapProbe.note("button pressed: \(now)") }
             .sensoryFeedback(.impact(weight: .light), trigger: pressed) { _, down in down && ticks && hapticsOn }
     }
 }

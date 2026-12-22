@@ -101,6 +101,7 @@ final class AppRouter {
     /// Presents a full-screen cover cleanly, dismissing any active cover/sheet first and
     /// waiting for dismissal to finish before presenting the new screen.
     func present(_ next: Cover) {
+        DNATapProbe.note("present, cover \(cover != nil), sheet \(sheet != nil), up \(ScreenCovers.anyUp), turning \(ChallengePresenter.isTransitioning)")
         queuedSheet = nil
         afterDismiss = nil
         settleTask?.cancel()

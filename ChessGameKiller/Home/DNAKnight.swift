@@ -66,6 +66,7 @@ final class DNAKnightScene {
     private var grown: Float
     private var goal: Float
     private var wantsMoving = false
+    private var holds = false
     private var powerObservers: [NSObjectProtocol] = []
 
     init(_ strands: DNAStrands, assets: SculptedAssets = .shared) {
@@ -138,7 +139,7 @@ final class DNAKnightScene {
     /// It moves only while the card is in sight and motion is welcome.
     func setMoving(_ moving: Bool) {
         wantsMoving = moving
-        let on: Bool = moving && !UIAccessibility.isReduceMotionEnabled && view.window != nil
+        let on: Bool = moving && !UIAccessibility.isReduceMotionEnabled && view.window != nil && !holds
         if scene.isPaused == on { scene.isPaused = !on }
     }
 
@@ -162,6 +163,12 @@ final class DNAKnightScene {
             self?.grow(to: from + (next - from) * share)
         }
         helix.runAction(climbing, forKey: "climb")
+        if DNATapProbe.held {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
+                self.holds = true
+                self.setMoving(self.wantsMoving)
+            }
+        }
     }
 
     // MARK: The still picture
@@ -193,6 +200,7 @@ final class DNAKnightScene {
     /// Stands everything where it belongs at one moment of the turn; `turn` counts whole turns.
     /// It runs on the renderer's own thread while the strands move.
     private func pose(turn: Float) {
+        DNATapProbe.posed()
         let spin: Float = turn * 2 * .pi
         let turned = simd_quatf(angle: -spin, axis: SculptedCamera.up)
         helix.simdOrientation = turned
@@ -533,14 +541,16 @@ struct DNAKnight: View {
         }
         .onGeometryChange(for: Sight.self) { proxy in
             Sight(proxy.size, window: proxy.bounds(of: .scrollView))
-        } action: { sight = $0 }
+        } action: { sight = $0; DNATapProbe.note("sight \($0)") }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
 
     @ViewBuilder
     private var picture: some View {
-        if !SculptedAssets.shared.isLoaded {
+        if DNATapProbe.gone {
+            Color.clear
+        } else if !SculptedAssets.shared.isLoaded {
             HomeAuroraJewel(style: style)
                 .frame(width: 88, height: 88)
         } else if isReady {
@@ -562,6 +572,7 @@ struct DNAKnight: View {
         // Once Home has settled, so that making the 3D view never costs its opening a frame.
         try? await Task.sleep(for: .seconds(0.8))
         guard !Task.isCancelled else { return }
+        DNATapProbe.note("ready")
         withAnimation(.easeOut(duration: 0.4)) { isReady = true }
     }
 }
@@ -577,6 +588,7 @@ private struct DNAKnightLive: UIViewRepresentable {
 
     func updateUIView(_ view: ShowcaseSCNView, context: Context) {
         let scene = context.coordinator
+        DNATapProbe.note("update, moving \(moving), climbs \(climbs)")
         scene.strands = strands
         scene.setMoving(moving)
         if climbs { scene.climb() }
