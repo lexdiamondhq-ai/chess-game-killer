@@ -155,10 +155,12 @@ struct DungeonView: View {
                         .foregroundStyle(escaped ? CastleStyle.gold : CastleStyle.ink)
                         .contentTransition(.symbolEffect(.replace))
                         .symbolEffect(.bounce, value: escapes)
-                    Text("TODAY'S CELL · \(number)")
+                    // The number as its door wears it.
+                    Text("TODAY'S CELL · \(DungeonDoor.roman(number))")
                         .font(.custom(CastleStyle.titleFont, size: 15, relativeTo: .headline))
                         .tracking(1.5)
                         .foregroundStyle(CastleStyle.ink)
+                        .accessibilityLabel("Today's cell, number \(number)")
                     Spacer(minLength: 0)
                     Text(cell.levelName)
                         .font(.app(.caption, weight: .semibold))

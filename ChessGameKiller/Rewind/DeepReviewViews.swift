@@ -60,6 +60,7 @@ struct DeepReviewRow: View {
             .contentShape(TapRoom(y: 3))
         }
         .buttonStyle(.plain)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .accessibilityLabel("\(coach.name)'s deep review. \(spoken)")
     }
 }
@@ -172,6 +173,7 @@ struct DeepReviewCard: View {
             .tint(.primary)
             .accessibilityLabel("Close the review")
         }
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 
     private var chapter: String {
@@ -241,6 +243,7 @@ struct DeepReviewCard: View {
                     .foregroundStyle(.quiet)
             }
         }
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 
     private var waiting: some View {

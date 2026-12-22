@@ -11,6 +11,7 @@ struct ChallengeEntryRow: View {
     var online: (() -> Void)? = nil
     /// Players waiting online now, when known.
     var waiting: Int? = nil
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
@@ -54,7 +55,8 @@ struct ChallengeEntryRow: View {
                     + Text("  ·  \(detail)")
                     .font(.app(.footnote))
                     .foregroundStyle(.quiet))
-                    .lineLimit(1)
+                    .multilineTextAlignment(.leading)
+                    .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
                     .minimumScaleFactor(0.85)
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right")
@@ -63,6 +65,7 @@ struct ChallengeEntryRow: View {
             }
             .padding(.leading, 12)
             .padding(.trailing, 14)
+            .padding(.vertical, 9)
             .frame(minHeight: 60)
             .contentShape(Rectangle())
         }

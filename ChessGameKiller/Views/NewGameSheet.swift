@@ -69,6 +69,7 @@ struct NewGameSheet: View {
     /// The saved games, for what the rival remembers. Absent in tests that draw the sheet alone.
     @Environment(GameVault.self) private var vault: GameVault?
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
     /// Which rivals are open: each waits until the one before it is beaten (Alex, 2026-11-08).
     private let defaults: UserDefaults
     private var ladder: RivalLadder { RivalLadder.live(defaults) }
@@ -222,7 +223,8 @@ struct NewGameSheet: View {
                 Text("How \(draftRival.name.lowercasedFirstWord) plays")
                     .font(.app(.subheadline, weight: .semibold))
                     .foregroundStyle(.primary)
-                    .lineLimit(1)
+                    .multilineTextAlignment(.leading)
+                    .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
                     .minimumScaleFactor(0.8)
                     .contentTransition(.opacity)
                 Spacer(minLength: 8)
@@ -233,6 +235,7 @@ struct NewGameSheet: View {
                     .foregroundStyle(Color.secondary.opacity(0.7))
             }
             .padding(.horizontal, 16)
+            .padding(.vertical, 8)
             .frame(minHeight: 50)
             .background {
                 let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
@@ -840,6 +843,8 @@ private struct MatchRowButton<Icon: View>: View {
             }
             .padding(.leading, 12)
             .padding(.trailing, 14)
+            // In big letters the two lines keep the same air from the row's edges as the Hints row's.
+            .padding(.vertical, 9)
             .frame(minHeight: 60)
             .background(isOpen ? Color.primary.opacity(theme.screenIsDark ? 0.04 : 0.03) : .clear)
             .contentShape(Rectangle())

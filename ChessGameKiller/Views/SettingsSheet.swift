@@ -949,25 +949,35 @@ private struct PickerRow<Choice: View>: View {
     let symbol: String
     let theme: BoardTheme
     @ViewBuilder let choice: Choice
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        // With very big letters the menu goes under the words: beside them it broke its own
+        // value in two ("Mid-dle").
+        let big: Bool = typeSize.isAccessibilitySize
+        let layout = big ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 12))
         HStack(spacing: 12) {
             IconTile(symbol: symbol, theme: theme)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.app(.body, weight: .semibold))
-                if let subtitle {
-                    Text(subtitle)
-                        .font(.app(.caption))
-                        .foregroundStyle(.quiet)
-                        .fixedSize(horizontal: false, vertical: true)
+            layout {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.app(.body, weight: .semibold))
+                    if let subtitle {
+                        Text(subtitle)
+                            .font(.app(.caption))
+                            .foregroundStyle(.quiet)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                choice
+                    .pickerStyle(.menu)
+                    .labelsHidden()
+                    .tint(theme.trainingAccent)
+                    // Air between the words and the menu; under them it starts where they do, a
+                    // menu's own padding taken back.
+                    .padding(.leading, big ? -12 : 20)
             }
-            Spacer(minLength: 8)
-            choice
-                .pickerStyle(.menu)
-                .labelsHidden()
-                .tint(theme.trainingAccent)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)

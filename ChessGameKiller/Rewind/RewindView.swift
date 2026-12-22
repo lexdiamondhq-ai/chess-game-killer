@@ -123,6 +123,9 @@ struct RewindView: View {
                         .padding(.top, 10)
                 }
                 .frame(width: geo.size.width)
+                // The page doesn't scroll, only the card's words do: past this size one line of
+                // them was all that fitted. What stands round the words stops growing sooner.
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             }
         }
         .screenScheme(theme)
@@ -259,6 +262,7 @@ struct RewindView: View {
             .frame(width: Self.headerSide, alignment: .trailing)
         }
         .padding(.horizontal, 8)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 
     private var positionTitle: String {
@@ -579,6 +583,7 @@ struct RewindView: View {
                     .foregroundStyle(Color.quietInk)
                     .lineLimit(1)
                     .fixedSize()
+                    .dynamicTypeSize(...DynamicTypeSize.xxLarge)
             }
             Text(rewritten ? "This moment is rewritten. \(game.leftToRewrite == 0 ? "Every moment in this game is fixed." : "\(game.leftToRewrite) left in this game.")" : note.detail)
                 .font(.app(.body))
@@ -615,6 +620,7 @@ struct RewindView: View {
                 }
             }
             .padding(.top, 10)
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         }
     }
 
@@ -674,6 +680,9 @@ struct RewindView: View {
             .disabled(next == nil)
         }
         .font(.app(.subheadline, weight: .semibold))
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .tint(.primary)
     }
 
@@ -1128,6 +1137,9 @@ private struct ExplorerCard: View {
                     .foregroundStyle(RewindPalette.goldInk(on: theme))
             }
         }
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 
     private func roundButton(_ symbol: String, label: String, disabled: Bool, action: @escaping () -> Void) -> some View {

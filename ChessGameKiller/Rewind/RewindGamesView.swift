@@ -108,21 +108,19 @@ struct RewindGamesView: View {
                 .eyebrow()
                 .textCase(.uppercase)
                 .foregroundStyle(RewindPalette.goldInk(on: theme))
-            HStack(alignment: .firstTextBaseline, spacing: 22) {
-                stat(fixed, "rewritten")
-                stat(left, "to rewrite")
-                Spacer()
-                if let next {
-                    Button {
-                        path.append(next.id)
-                    } label: {
-                        HStack(spacing: 4) {
-                            Text("Next")
-                            Image(systemName: "chevron.right")
-                        }
-                        .font(.app(.subheadline, weight: .semibold))
-                    }
-                    .tint(.primary)
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 22) {
+                    stat(fixed, "rewritten")
+                    stat(left, "to rewrite")
+                    Spacer(minLength: 0)
+                    if let next { nextButton(next) }
+                }
+                // With big letters one under the other: side by side they broke in the middle
+                // of a word.
+                VStack(alignment: .leading, spacing: 6) {
+                    stat(fixed, "rewritten")
+                    stat(left, "to rewrite")
+                    if let next { nextButton(next) }
                 }
             }
         }
@@ -134,6 +132,20 @@ struct RewindGamesView: View {
                          tint: theme.screenIsDark ? nil : RewindPalette.gold)
         }
         .padding(.top, 8)
+    }
+
+    /// Opens the newest game that still has a moment to rewrite.
+    private func nextButton(_ next: SavedGame) -> some View {
+        Button {
+            path.append(next.id)
+        } label: {
+            HStack(spacing: 4) {
+                Text("Next")
+                Image(systemName: "chevron.right")
+            }
+            .font(.app(.subheadline, weight: .semibold))
+        }
+        .tint(.primary)
     }
 
     private func stat(_ value: Int, _ label: String) -> some View {
@@ -148,6 +160,7 @@ struct RewindGamesView: View {
 private struct GameCard: View {
     let game: SavedGame
     let theme: BoardTheme
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var rival: Rival? { Rival.of(saved: game) }
 
@@ -160,9 +173,16 @@ private struct GameCard: View {
     }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 14) {
+        // With very big letters the board goes over the words: beside it a name was cut to "Th…".
+        let big: Bool = typeSize.isAccessibilitySize
+        let side: CGFloat = big ? 150 : 104
+        let lines: Int = big ? 2 : 1
+        let layout = big ? AnyLayout(VStackLayout(alignment: .leading, spacing: 14))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 14))
+        layout {
             CutoutStillBoard(fen: game.finalFEN, theme: theme, flipped: !game.playerIsWhite)
-                .frame(width: 104, height: 104)
+                .frame(width: side, height: side)
+                .frame(maxWidth: big ? .infinity : nil)
                 .allowsHitTesting(false)
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .top, spacing: 10) {
@@ -172,7 +192,7 @@ private struct GameCard: View {
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
                             Text(game.opponentShown)
                                 .font(.display(.headline, weight: .semibold))
-                                .lineLimit(1)
+                                .lineLimit(lines)
                             Spacer(minLength: 4)
                             Text(game.result.title.uppercased())
                                 .font(.app(.caption2, weight: .bold))
@@ -188,7 +208,7 @@ private struct GameCard: View {
                         Text("\(game.movesLabel) · \(game.date.formatted(.relative(presentation: .named)))")
                             .font(.app(.caption))
                             .foregroundStyle(.quiet)
-                            .lineLimit(1)
+                            .lineLimit(lines)
                             .minimumScaleFactor(0.85)
                     }
                 }
@@ -205,6 +225,8 @@ private struct GameCard: View {
                         Image(systemName: "chevron.right")
                     }
                     .font(.app(.caption, weight: .semibold))
+                    // The words beside it wrap first, so this one never breaks in two.
+                    .fixedSize()
                 }
             }
         }

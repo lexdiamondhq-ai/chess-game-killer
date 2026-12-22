@@ -475,6 +475,11 @@ private struct TrainingButton: View {
     let configuration: ButtonStyleConfiguration
     @AppStorage(HomeLayout.key) private var sheet = HomeLayout.defaultOn
     @AppStorage(HomeToneMode.key) private var mode = HomeToneMode.defaultMode
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// How far a label may shrink to stay on its one line. Two buttons share a row on many
+    /// pages, and in very big letters "Show me" was cut there.
+    private var smallest: CGFloat { typeSize.isAccessibilitySize ? 0.55 : 0.8 }
 
     var body: some View {
         if let tone = HomeTone.screen(for: theme, sheet: sheet, mode: mode) {
@@ -498,7 +503,7 @@ private struct TrainingButton: View {
         return configuration.label
             .font(.app(.headline))
             .lineLimit(1)
-            .minimumScaleFactor(0.8)
+            .minimumScaleFactor(smallest)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 14)
             .padding(.horizontal, 12)
@@ -535,7 +540,7 @@ private struct TrainingButton: View {
         return configuration.label
             .font(.app(.headline))
             .lineLimit(1)
-            .minimumScaleFactor(0.8)
+            .minimumScaleFactor(smallest)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 14)
             .padding(.horizontal, 12)

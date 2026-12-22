@@ -95,8 +95,10 @@ struct DoorTile: View {
     let status: String
     var badge = 0
     let theme: BoardTheme
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        let lines: Int = typeSize.isAccessibilitySize ? 2 : 1
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top) {
                 JewelIcon(symbol: door.symbol, stone: door.stone, size: 44)
@@ -109,12 +111,12 @@ struct DoorTile: View {
             Text(door.title)
                 .font(.display(.title3, weight: .semibold))
                 .foregroundStyle(.primary)
-                .lineLimit(1)
+                .lineLimit(lines)
                 .minimumScaleFactor(0.8)
             Text(status)
                 .font(.app(.footnote))
                 .foregroundStyle(.quiet)
-                .lineLimit(1)
+                .lineLimit(lines)
                 .minimumScaleFactor(0.8)
                 .padding(.top, 2)
         }

@@ -183,6 +183,9 @@ struct GildedSegments<Value: Hashable>: View {
         // As tall as the system's own two-way switch, so swapping one for the other moves nothing.
         .padding(2)
         .frame(height: 32)
+        // Its height is fixed, so its words stop growing where the 3D | Flat switch's do: past
+        // that "Puzzle Rush" was cut.
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .glassPane(Capsule())
         .accessibilityElement(children: .contain)
         .accessibilityLabel(title)

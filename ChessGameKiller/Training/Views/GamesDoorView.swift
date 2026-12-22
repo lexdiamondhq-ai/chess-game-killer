@@ -263,6 +263,7 @@ struct GamesDoorView: View {
 struct RecentGameRow: View {
     let game: SavedGame
     let theme: BoardTheme
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var rival: Rival? { Rival.of(saved: game) }
 
@@ -281,7 +282,7 @@ struct RecentGameRow: View {
                 Text(detail)
                     .font(.app(.caption))
                     .foregroundStyle(.quiet)
-                    .lineLimit(1)
+                    .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if game.leftToRewrite > 0 {

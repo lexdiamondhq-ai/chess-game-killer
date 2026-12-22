@@ -434,6 +434,7 @@ struct ArmyView: View {
         VStack(spacing: 6) {
             Text("Every piece remembers.")
                 .font(.display(.title3, weight: .semibold))
+                .multilineTextAlignment(.center)
             Text("Win with them and they earn a name, then a battle scar, then a gold name.")
                 .font(.app(.subheadline))
                 .foregroundStyle(Color.quietInk)
