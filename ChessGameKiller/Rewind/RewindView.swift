@@ -35,6 +35,9 @@ struct RewindView: View {
     @AppStorage(ReviewLevel.storageKey) private var levelID = ReviewLevel.club.rawValue
     @AppStorage("sculpted3D") private var sculpted3D = true
     @AppStorage(BoardTilt.storageKey) private var tilt = BoardTilt.tilted
+    /// The card with a moment's tag and title in view, over its buttons and the row between the
+    /// moments. It grows with the reader's text size.
+    @ScaledMetric(relativeTo: .title2) private var cardRoom: CGFloat = 198
     private let engine: ChessEngine?
     private let opensLine: Bool
     @State private var chance: SecondChance?
@@ -90,7 +93,8 @@ struct RewindView: View {
         ZStack {
             TrainingBackdrop(theme: theme).ignoresSafeArea()
             GeometryReader { geo in
-                let side = min(geo.size.width - TrainingBoardView.sideRoom, geo.size.height * 0.46, 620)
+                let offersReview = DeepReviewRequest.offered(for: game)
+                let side = boardSide(in: geo.size, offersReview: offersReview)
                 VStack(spacing: 0) {
                     header
                     board(side: side)
@@ -98,14 +102,14 @@ struct RewindView: View {
                     Lifeline(game: game, ply: $ply, ghost: ghostBranch, dotFill: theme.screenIsDark ? Color(hex: 0x101114) : .white) { moment in
                         jump(to: moment)
                     }
-                    .frame(height: explorer != nil ? 56 : stepsBesideSwitch ? 70 : 78)
+                    .frame(height: explorer == nil ? 70 : 56)
                     .frame(maxWidth: 640)
-                    .padding(.top, stepsBesideSwitch ? 4 : 10)
+                    .padding(.top, stepsBesideSwitch ? 4 : 8)
                     .padding(.horizontal, 8)
                     if stepsShown, !stepsBesideSwitch {
                         stepRow.padding(.top, 2)
                     }
-                    if deep == nil, explorer == nil, DeepReviewRequest.offered(for: game) {
+                    if stepsShown, offersReview {
                         DeepReviewRow(theme: theme, coach: keptCoach ?? Coach.current, kept: keptCoach != nil,
                                       open: Premium.shared.opens(.deepReview)) { openDeepReview() }
                             .frame(maxWidth: 640)
@@ -295,6 +299,20 @@ struct RewindView: View {
     }
 
     // MARK: Board
+
+    /// As wide as the screen and a little under half its height, but never so big that the card
+    /// under it can't say what happened. Seen flat from above, on a look without a 3D board and on
+    /// a small phone, a moment's title was squeezed out of sight. The size stays the same while a
+    /// line or the coach's review has the board, so nothing jumps.
+    private func boardSide(in room: CGSize, offersReview: Bool) -> CGFloat {
+        let widest = min(room.width - TrainingBoardView.sideRoom, room.height * 0.46, 620)
+        let tall = BoardView.playsIn3D(theme, setting: sculpted3D)
+            ? DrillBoard.height3D(side: DrillBoard.width3D(side: widest), framing: tilt.framing)
+            : widest + TrainingBoardView.headroom(theme: theme, side: widest, coordinates: true)
+        // The header, the line with the step buttons, the coach's row and the air between them.
+        let others: CGFloat = 184 + (offersReview ? 66 : 0)
+        return widest * min(1, max(0.7, (room.height - others - cardRoom) / max(tall, 1)))
+    }
 
     /// The board as everywhere else in the app: the real 3D board, tilted with the pieces standing
     /// or flat from above, edge to edge with the Tilted / Flat switch under it, when the look has one
