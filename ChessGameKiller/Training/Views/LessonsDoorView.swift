@@ -381,12 +381,23 @@ struct UnitCard: View {
                         .strokeBorder(Color.primary.opacity(theme.screenIsDark ? 0.12 : 0.08), lineWidth: 0.75)
                 }
             } else {
-                let symbol: String = isDone ? "checkmark.circle.fill" : locked ? "crown.fill" : "play.circle.fill"
                 HStack(spacing: 12) {
-                    Image(systemName: symbol)
-                        .font(.system(size: 22))
-                        .foregroundStyle(washedDone ? color.opacity(0.72) : color)
-                        .frame(width: 28)
+                    Group {
+                        if locked, !isDone {
+                            // The crown in a coin the size of the check and the play mark in this
+                            // column. Bare, it broke the row of round icons.
+                            Image(systemName: "crown.fill")
+                                .font(.system(size: 10.5, weight: .bold))
+                                .foregroundStyle(theme.screenIsDark ? Color.black.opacity(0.82) : Color.white)
+                                .frame(width: 22, height: 22)
+                                .background(Circle().fill(color))
+                        } else {
+                            Image(systemName: isDone ? "checkmark.circle.fill" : "play.circle.fill")
+                                .font(.system(size: 22))
+                                .foregroundStyle(washedDone ? color.opacity(0.72) : color)
+                        }
+                    }
+                    .frame(width: 28)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(lesson.title)
                             .font(.display(.callout, weight: .semibold))

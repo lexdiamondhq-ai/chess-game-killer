@@ -243,9 +243,9 @@ struct RewindView: View {
                     .frame(minHeight: 44)
                     .tint(.primary)
                     .accessibilityLabel("Rematch \(game.opponentShown)")
-                    .confirmationDialog("Leave your game against \(forfeits ?? game.opponentShown)?",
+                    .confirmationDialog("Leave your game against \((forfeits ?? game.opponentShown).midSentence)?",
                                         isPresented: $confirmingRematch, titleVisibility: .visible) {
-                        Button("Resign and play \(game.opponentShown)", role: .destructive) { onPlayAgain(game) }
+                        Button("Resign and play \(game.opponentShown.midSentence)", role: .destructive) { onPlayAgain(game) }
                         Button("Keep playing", role: .cancel) {}
                     } message: {
                         Text("It counts as a loss.")
@@ -259,8 +259,11 @@ struct RewindView: View {
 
     private var positionTitle: String {
         if ply == 0 { return "The start" }
-        // The move being decided: before White's sixth move is "Move 6".
-        return "Move \(min(game.moveCount, ply / 2 + 1)) of \(game.moveCount)"
+        // The move being decided: before White's sixth move is "Move 6". A game set up from a
+        // position counts on from there.
+        let before = TrainingChess.pliesBefore(game.positions.first ?? "")
+        let last = (before + game.moves.count + 1) / 2
+        return "Move \(min(last, (before + ply) / 2 + 1)) of \(last)"
     }
 
     /// While a line is open the title picks how deep the review goes.
@@ -590,8 +593,9 @@ struct RewindView: View {
 
     private func moveName(_ ply: Int) -> String {
         guard ply > 0, ply <= game.moves.count else { return "" }
-        let number = (ply + 1) / 2
-        return ply % 2 == 1 ? "\(number). \(game.moves[ply - 1])" : "\(number)... \(game.moves[ply - 1])"
+        let count = TrainingChess.pliesBefore(game.positions.first ?? "") + ply
+        let number = (count + 1) / 2
+        return count % 2 == 1 ? "\(number). \(game.moves[ply - 1])" : "\(number)... \(game.moves[ply - 1])"
     }
 
     /// Back and forward through the moments, with where you are among them.
@@ -709,7 +713,7 @@ struct RewindView: View {
                 .background(Circle().fill(theme.trainingAccent.opacity(0.12)))
                 .overlay { Circle().strokeBorder(theme.trainingAccent.opacity(0.35), lineWidth: 0.75) }
                 .frame(width: 44, height: 38)
-                .contentShape(Rectangle())
+                .contentShape(TapRoom(y: 3))
         }
         .buttonStyle(.plain)
         .foregroundStyle(Color.primary.opacity(disabled ? 0.3 : 0.85))
@@ -971,6 +975,7 @@ private struct ExplorerCard: View {
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .fill(lit ? RewindPalette.goldInk(on: theme).opacity(0.16) : Color.primary.opacity(0.05))
             }
+            .contentShape(TapRoom(y: 6))
         }
         .buttonStyle(.plain)
     }

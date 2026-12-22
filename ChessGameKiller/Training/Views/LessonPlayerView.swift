@@ -159,8 +159,9 @@ struct LessonPlayerView: View {
                         .padding(.horizontal, 14)
                         .frame(height: 36)
                         .glassPane(Capsule())
-                        // The glass takes no touches, so the whole pill is named as the target.
-                        .contentShape(Capsule())
+                        // The glass takes no touches, so the whole pill, and a little room over
+                        // and under it, is named as the target.
+                        .contentShape(TapRoom(y: 4))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Skip the lesson")

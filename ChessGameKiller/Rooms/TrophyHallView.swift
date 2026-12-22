@@ -153,7 +153,7 @@ struct TrophyHallView: View {
                 .foregroundStyle(place == 0 ? CastleStyle.gold : CastleStyle.ink2)
                 .frame(width: 32)
             VStack(alignment: .leading, spacing: 2) {
-                Text("Beat \(win.opponent)")
+                Text("Beat \(win.opponent.midSentence)")
                     .font(.app(.body, weight: .semibold))
                     .foregroundStyle(CastleStyle.ink)
                     .lineLimit(1)

@@ -119,10 +119,8 @@ private struct GuideRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
-            Image(systemName: symbol)
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(accent)
-                .frame(width: 30)
+            // The rules' own medallion, so both groups' words start on one line down the page.
+            RuleMedallion(symbol: symbol, accent: accent)
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
                     .font(.display(.headline, weight: .semibold))

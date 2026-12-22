@@ -209,7 +209,7 @@ struct TrainingHubView: View {
     private func status(of door: TrainDoor) -> String {
         switch door {
         case .puzzles:
-            return "Rating \(puzzles.progress.rating)"
+            return "Rating \(puzzles.progress.rating.formatted())"
         case .lessons:
             let total = store.library?.lessons.count ?? 0
             return "\(store.lessonsDoneCount) of \(total) watched"

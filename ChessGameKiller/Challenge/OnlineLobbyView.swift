@@ -126,7 +126,9 @@ struct OnlineLobbyView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(lobby.hasLoaded ? "Nobody is waiting right now" : "Looking for players…")
                     .font(theme.challengeFont(15, .semibold))
-                Text("Find a game and you're first in line. Anyone who opens Play online sees you and can take you on.")
+                Text(lobby.isSearching
+                     ? "You're first in line. Anyone who opens Play online sees you and can take you on."
+                     : "Find a game and you're first in line. Anyone who opens Play online sees you and can take you on.")
                     .font(theme.challengeFont(13))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

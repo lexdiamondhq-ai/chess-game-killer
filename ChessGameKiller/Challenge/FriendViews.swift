@@ -175,7 +175,7 @@ struct FriendInviteBanner: View {
                     .padding(.horizontal, 16)
                     .frame(height: 34)
                     .background { MainPillFill(gilded: theme.screenTone != nil, plain: theme.challengeAccent) }
-                    .contentShape(Capsule())
+                    .contentShape(TapRoom(y: 5))
             }
             .buttonStyle(ChallengePressStyle())
             Button(action: close) {
@@ -183,6 +183,7 @@ struct FriendInviteBanner: View {
                     .font(.system(size: 13, weight: .bold))
                     .foregroundStyle(.secondary)
                     .frame(width: 28, height: 28)
+                    .contentShape(TapRoom(x: 8, y: 8))
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Not now")

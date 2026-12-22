@@ -1111,7 +1111,8 @@ struct ContentView: View {
     private var ribbonRow: some View {
         HStack(spacing: 8) {
             // The moves on their own glass, like the players' lines above them.
-            MoveRibbon(moves: match.game.moves, theme: theme)
+            MoveRibbon(moves: match.game.moves, theme: theme, isOver: match.isOver,
+                       pliesBefore: TrainingChess.pliesBefore(match.startPosition.fen))
                 .padding(.horizontal, 14)
                 .frame(maxHeight: .infinity)
                 .glassPane(Capsule())
@@ -1243,7 +1244,7 @@ struct ContentView: View {
             }
             Button("Keep playing", role: .cancel) {}
         }
-        .confirmationDialog("Offer \(match.opponentName) a draw?", isPresented: $confirmingDraw, titleVisibility: .visible) {
+        .confirmationDialog("Offer \(match.opponentName.midSentence) a draw?", isPresented: $confirmingDraw, titleVisibility: .visible) {
             Button("Offer a draw") {
                 withAnimation(.snappy) { _ = match.offerDraw() }
             }

@@ -77,6 +77,13 @@ struct ExecutivePlate: View {
     /// A deep, quiet emerald rather than a signal green: brighter on dark looks, deeper on light.
     private var green: Color { theme.isDark ? Color(hex: 0x5CCB94) : Color(hex: 0x1C7A4E) }
 
+    /// The dock's status: green while the game is on (Alex, 2026-11-07). The result is not a
+    /// "go": a win is gold, a loss or a draw plain ink.
+    private var dockInk: Color {
+        if match.isOver { return match.winner == color ? theme.accentInk(on: theme.isDark ? .dark : .light) : Color.secondary }
+        return isActive ? green : green.opacity(0.6)
+    }
+
     private var dockLine: some View {
         HStack(spacing: 0) {
             if let clock = match.clock {
@@ -302,7 +309,7 @@ struct ExecutivePlate: View {
                           // Who he is, "Thinking…" and the result stay at footnote size, under his
                           // name; only his taunt, remarks and captures take `lineScale`.
                           : .app(.footnote, weight: isActive ? .medium : .regular))
-                    .foregroundStyle(inDock ? (isActive ? green : green.opacity(0.6))
+                    .foregroundStyle(inDock ? dockInk
                                      : (isActive ? Color.primary.opacity(0.86) : Color.secondary))
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
@@ -598,7 +605,9 @@ struct ExecutiveMatchTitle: View {
     private var headline: String {
         if match.isOver { return "Game over" }
         let moves = match.game.moves.count
-        return moves == 0 ? "New game" : "Move \(moves / 2 + 1)"
+        // A game set up from a position counts on from there, and has a move number at once.
+        if moves == 0, !match.isFromSetUp { return "New game" }
+        return "Move \((TrainingChess.pliesBefore(match.startPosition.fen) + moves) / 2 + 1)"
     }
 }
 

@@ -80,7 +80,7 @@ enum DailyReminders {
         var options: [(title: String, body: String)] = []
         if let captive = facts.captive {
             options.append(("\(captive.rival) still holds \(captive.name)",
-                            "Win one game against \(captive.rival) to bring \(captive.name) home."))
+                            "Win one game against \(captive.rival.midSentence) to bring \(captive.name) home."))
         }
         if streakThen > 0 {
             options.append(("Day \(streakThen + 1) is one move away",

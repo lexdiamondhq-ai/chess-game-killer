@@ -193,7 +193,7 @@ struct CalculationView: View {
                         settingsRow.padding(.horizontal, 16)
                         if let runner, runner.puzzle != nil {
                             Text(runner.lineText)
-                                .font(.system(.title3, design: .monospaced).weight(.semibold))
+                                .font(.app(.title3, weight: .semibold))
                                 .multilineTextAlignment(.center)
                                 .padding(.horizontal, 16)
                                 .frame(maxWidth: .infinity)

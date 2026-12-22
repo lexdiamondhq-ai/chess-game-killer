@@ -171,7 +171,7 @@ struct NewGameSheet: View {
                 .animation(.snappy, value: draftLevel)
                 .padding(.top, 6)
                 .trainingFootBack(theme, fade: 34)
-                .confirmationDialog("Leave your game against \(forfeits ?? "your rival")?",
+                .confirmationDialog("Leave your game against \(forfeits?.midSentence ?? "your rival")?",
                                     isPresented: $confirmingForfeit, titleVisibility: .visible) {
                     Button("Resign and play \(draftRival.name.lowercasedFirstWord)", role: .destructive) { play() }
                     Button("Keep playing", role: .cancel) {}
@@ -870,6 +870,7 @@ private struct NoHelpRow: View {
         }
         .padding(.leading, 12)
         .padding(.trailing, 14)
+        .padding(.vertical, 9)
         .frame(minHeight: 60)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("new-game-no-help")
@@ -906,6 +907,8 @@ private struct HintsRow: View {
         }
         .padding(.leading, 12)
         .padding(.trailing, 14)
+        // The line on a second row keeps its air from the row's edges.
+        .padding(.vertical, 9)
         .frame(minHeight: 60)
         .contentShape(Rectangle())
         .onTapGesture { withAnimation(.snappy) { isOn.toggle() } }

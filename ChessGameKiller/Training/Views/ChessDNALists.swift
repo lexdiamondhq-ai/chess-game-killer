@@ -159,7 +159,7 @@ struct DNAPillStyle: ButtonStyle {
                 }
             }
             .opacity(configuration.isPressed ? 0.7 : 1)
-            .contentShape(Capsule())
+            .contentShape(TapRoom(x: 4, y: 7))
     }
 }
 
@@ -249,7 +249,7 @@ struct DNAWeakSpotList: View {
                             .font(.display(.callout, weight: .semibold))
                             .foregroundStyle(.primary)
                             .lineLimit(2)
-                        Text(spot.proof)
+                        Text(proof(spot))
                             .font(.app(.caption))
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -265,13 +265,20 @@ struct DNAWeakSpotList: View {
         }
     }
 
+    /// How often it happened, and how many of those positions wait to be practiced: "Missed 7
+    /// times. 2 ready to practice." On the button the number read as a level ("Practice 2").
+    private func proof(_ spot: CoachReport.Leak) -> String {
+        let own = waiting(spot)
+        return own > 0 ? "\(spot.proof) \(own) ready to practice." : spot.proof
+    }
+
     /// Their own positions when some wait. With none: puzzles or Leo's drills of that kind,
     /// or the Endgames or Calculation room when that is where the work is.
     @ViewBuilder
     private func action(_ spot: CoachReport.Leak) -> some View {
         let own = waiting(spot)
         if own > 0 {
-            Button("Practice \(own)") { practice(spot) }
+            Button("Practice") { practice(spot) }
                 .buttonStyle(DNAPillStyle(theme: theme))
                 .accessibilityLabel("Practice \(spot.headline.lowercased())")
                 .accessibilityHint(own == 1 ? "Starts with 1 position from your games"

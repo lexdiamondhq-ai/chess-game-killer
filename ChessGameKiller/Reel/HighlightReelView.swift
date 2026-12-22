@@ -111,7 +111,7 @@ struct ReelFrame: View {
                         .foregroundStyle(theme.screenIsDark ? theme.ink(for: reel.playerColor) : Color.primary.opacity(0.8))
                         .lineLimit(1)
                 }
-                Text("Move \((moment.ply + 1) / 2)")
+                Text("Move \(TrainingChess.moveNumber(moment.fenBefore))")
                     .font(.app(size: 15, weight: .semibold).monospacedDigit())
                     .foregroundStyle(.secondary)
             }

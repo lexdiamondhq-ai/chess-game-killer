@@ -442,35 +442,45 @@ private struct LookChip: View {
     }
 }
 
-/// A rule: its icon inside a gold-rimmed medallion, a short title and the one-line why.
-struct HouseRuleRow: View {
-    let rule: HouseRule
+/// The gold-rimmed medallion a rule or a gesture wears its icon in.
+struct RuleMedallion: View {
+    let symbol: String
     let accent: Color
 
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         let dark = scheme == .dark
+        ZStack {
+            Circle()
+                .fill(RadialGradient(
+                    colors: [
+                        accent.opacity(dark ? 0.22 : 0.14),
+                        dark ? Color(hex: 0x16171C) : Color.white
+                    ],
+                    center: UnitPoint(x: 0.35, y: 0.3),
+                    startRadius: 0,
+                    endRadius: 22
+                ))
+            Circle()
+                .strokeBorder(accent.opacity(dark ? 0.45 : 0.50), lineWidth: 0.9)
+            Image(systemName: symbol)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(accent)
+        }
+        .frame(width: 36, height: 36)
+        .accessibilityHidden(true)
+    }
+}
+
+/// A rule: its icon inside a gold-rimmed medallion, a short title and the one-line why.
+struct HouseRuleRow: View {
+    let rule: HouseRule
+    let accent: Color
+
+    var body: some View {
         HStack(alignment: .top, spacing: 14) {
-            ZStack {
-                Circle()
-                    .fill(RadialGradient(
-                        colors: [
-                            accent.opacity(dark ? 0.22 : 0.14),
-                            dark ? Color(hex: 0x16171C) : Color.white
-                        ],
-                        center: UnitPoint(x: 0.35, y: 0.3),
-                        startRadius: 0,
-                        endRadius: 22
-                    ))
-                Circle()
-                    .strokeBorder(accent.opacity(dark ? 0.45 : 0.50), lineWidth: 0.9)
-                Image(systemName: rule.symbol)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(accent)
-            }
-            .frame(width: 36, height: 36)
-            .accessibilityHidden(true)
+            RuleMedallion(symbol: rule.symbol, accent: accent)
             VStack(alignment: .leading, spacing: 3) {
                 Text(rule.title)
                     .font(.display(.headline, weight: .semibold))

@@ -481,7 +481,7 @@ struct ArmyView: View {
         let gold = ArmyRank.pageGold(theme)
         let captor = store.captor(of: slot)
         var line = "\(record.rank.title) · \(slot.title) · \(record.wins == 1 ? "1 win" : "\(record.wins) wins")"
-        if let captor { line += " · held by \(captor.rival.name)" }
+        if let captor { line += " · held by \(captor.rival.name.midSentence)" }
         return Button { selected = slot } label: {
             HStack(spacing: 12) {
                 ArmyNoirBoard.cutout(piece, size: 44, heirloom: store.heirloom(for: slot))
@@ -748,9 +748,9 @@ struct PieceDetailView: View {
                 HStack(spacing: 10) {
                     RivalSigil(rival: captor.rival, size: 30, glows: theme.glows)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("Held by \(captor.rival.name)")
+                        Text("Held by \(captor.rival.name.midSentence)")
                             .font(.app(.subheadline, weight: .semibold))
-                        Text("Lost while on the line. It earns nothing until you beat \(captor.rival.name) and win it back.")
+                        Text("Lost while on the line. It earns nothing until you beat \(captor.rival.name.midSentence) and win it back.")
                             .font(.app(.caption))
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)

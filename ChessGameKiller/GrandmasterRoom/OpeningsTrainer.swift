@@ -372,7 +372,7 @@ private struct OpeningFamilyView: View {
                         .font(.app(.subheadline, weight: .semibold))
                     Text("\(line.eco) · " + Notation.numbered(Notation.sanLine(of: line.moves, fen: Position.standard.fen,
                                                                                  limit: 8), blackFirst: false))
-                        .font(.app(.caption).monospaced())
+                        .font(.app(.caption))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }

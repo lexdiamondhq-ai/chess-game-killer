@@ -60,6 +60,8 @@ struct DrillView: View {
                         .id(runner.message)
                         .transition(.opacity)
                 }
+                // As tall as the portrait at least, so one line sits level with its middle.
+                .frame(minHeight: 40)
             }
             .accessibilityElement(children: .combine)
             if showsTalk {

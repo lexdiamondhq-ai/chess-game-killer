@@ -149,8 +149,10 @@ struct SessionView: View {
 
             ProgressDots(count: runner.items.count, index: runner.index, outcomes: runner.outcomes, theme: theme)
 
-            Text("+\(runner.reward.xp)")
+            Text("+\(runner.reward.xp) XP")
                 .font(.app(.subheadline, weight: .bold).monospacedDigit())
+                .lineLimit(1)
+                .fixedSize()
                 .foregroundStyle(theme.trainingAccent)
                 .contentTransition(.numericText(value: Double(runner.reward.xp)))
                 .animation(.snappy, value: runner.reward.xp)

@@ -331,6 +331,16 @@ enum StoneInk {
     var color: Color { Color.ink(light: hex.light, dark: hex.dark) }
 }
 
+/// Room for a finger around a small control, for `contentShape`: the control keeps its size and
+/// its place on the page, and takes touches `x` points further out at each side and `y` above
+/// and under. A fingertip needs about 44 points.
+struct TapRoom: Shape {
+    var x: CGFloat = 0
+    var y: CGFloat = 0
+
+    func path(in rect: CGRect) -> Path { Path(rect.insetBy(dx: -x, dy: -y)) }
+}
+
 extension Text {
     /// A card's eyebrow: a few carved capitals over its headline ("NEXT UP", "RATED"), in the
     /// same hand as a group's label, so a card and the group above it read as one family.

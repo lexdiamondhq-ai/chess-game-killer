@@ -193,7 +193,7 @@ struct ChallengeGameView: View {
     /// button was taken off on Alex's ask, 2026-12-05: their move still replays when you open the game.)
     private var moveStrip: some View {
         HStack(spacing: 8) {
-            MoveRibbon(moves: game.ribbon, theme: theme)
+            MoveRibbon(moves: game.ribbon, theme: theme, isOver: game.phase == .over)
                 .padding(.horizontal, 14)
                 .frame(maxHeight: .infinity)
                 .background { FriendPorcelainSurface(shape: Capsule()) }
@@ -499,7 +499,7 @@ struct ChallengeGameView: View {
     /// Slender floating frosted-porcelain bottom dock with delicate thin-stroke icons.
     private var dock: some View {
         HStack(spacing: 4) {
-            FriendDockButton(title: drawTitle, symbol: "line.3.horizontal", isOn: game.drawOfferedByMe, theme: theme) {
+            FriendDockButton(title: drawTitle, symbol: "equal", isOn: game.drawOfferedByMe, theme: theme) {
                 Task {
                     if game.drawOfferedToMe { await game.acceptDraw() } else { await game.offerDraw() }
                 }
@@ -1083,9 +1083,13 @@ struct FriendPlate: View {
         }
     }
 
-    /// The rating in a game paired online: "1250", or "1200?" while it is still settling.
+    /// The rating in a game paired online: "1250", or "1200?" while it is still settling. Once
+    /// the game is over and counted it is the new one, as on the result's line: with the old
+    /// one here, the screen gave you two ratings at once.
     private var rating: String? {
-        game.state?.ratings?[seat].label
+        guard let side = game.state?.ratings?[seat] else { return nil }
+        guard game.phase == .over, let after = side.after else { return side.label }
+        return "\(after)\(side.provisional ? "?" : "")"
     }
 
     private var name: String {

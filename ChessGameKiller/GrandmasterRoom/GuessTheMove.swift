@@ -36,7 +36,11 @@ final class GuessRunner {
 
     var maxPoints: Int { guesses * 10 }
     var percent: Int { maxPoints == 0 ? 0 : Int((Double(points) / Double(maxPoints) * 100).rounded()) }
-    var movesLeft: Int { game.moves.count - index }
+    /// The hero's moves still to guess. The other side's moves play by themselves.
+    var movesLeft: Int {
+        let first = hero == .white ? 0 : 1
+        return (index..<max(index, game.moves.count)).filter { $0 % 2 == first }.count
+    }
     /// The best score kept from earlier tries at this game, before this one.
     let previousBest: Int?
 
@@ -224,10 +228,13 @@ struct GuessTheMoveView: View {
                     VStack(spacing: 12) {
                         if let runner {
                             HStack {
-                                Label(runner.guesses == 0 ? "—" : "\(runner.points) / \(runner.maxPoints)", systemImage: "star.fill")
+                                Label(runner.guesses == 0 ? "No guesses yet" : "\(runner.points) / \(runner.maxPoints)",
+                                      systemImage: "star.fill")
                                 Spacer()
-                                Text(runner.guesses == 0 ? "—" : "\(runner.percent)%")
-                                Spacer()
+                                if runner.guesses > 0 {
+                                    Text("\(runner.percent)%")
+                                    Spacer()
+                                }
                                 Text(runner.movesLeft == 1 ? "1 move left" : "\(runner.movesLeft) moves left")
                                     .foregroundStyle(.secondary)
                             }
@@ -352,7 +359,9 @@ struct RoomMessage: View {
             Text(text)
                 .font(.app(.subheadline, weight: .medium))
                 .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                // As tall as the portrait at least: one line sits level with its middle, and a
+                // longer one starts at its top.
+                .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
                 .id(text)
                 .transition(.opacity)
         }

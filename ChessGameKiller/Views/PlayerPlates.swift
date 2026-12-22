@@ -114,6 +114,11 @@ struct ClockLabel: View {
 struct MoveRibbon: View {
     let moves: [String]
     let theme: BoardTheme
+    /// The game has ended. With no moves played there is nothing left to begin.
+    var isOver = false
+    /// Half moves already counted before this game's first one: 0 from the usual start, more in
+    /// a game set up from a position (`TrainingChess.pliesBefore`).
+    var pliesBefore = 0
 
     @State private var lineWidth: CGFloat = 0
 
@@ -122,7 +127,7 @@ struct MoveRibbon: View {
     var body: some View {
         GeometryReader { geo in
             if moves.isEmpty {
-                Text("Tap a piece to see where it can go")
+                Text(isOver ? "No moves played" : "Tap a piece to see where it can go")
                     .font(.app(.footnote))
                     .foregroundStyle(.tertiary)
                     .lineLimit(1)
@@ -163,7 +168,17 @@ struct MoveRibbon: View {
         }
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(moves.isEmpty ? "No moves yet. Tap a piece to see where it can go." : "Moves: \(moves.joined(separator: " "))")
+        .accessibilityLabel(!moves.isEmpty ? "Moves: \(moves.joined(separator: " "))"
+                            : isOver ? "No moves played"
+                            : "No moves yet. Tap a piece to see where it can go.")
+    }
+
+    /// The number written before a move: "12." before White's, "12..." before Black's when it
+    /// is the first one here, and nothing before the rest.
+    private func number(before index: Int) -> String? {
+        let ply = pliesBefore + index
+        if ply % 2 == 0 { return "\(ply / 2 + 1)." }
+        return index == 0 ? "\(ply / 2 + 1)..." : nil
     }
 
     private var line: some View {
@@ -171,8 +186,8 @@ struct MoveRibbon: View {
             ForEach(Array(moves.enumerated()), id: \.offset) { index, san in
                 let isLast = index == moves.count - 1
                 HStack(spacing: 3) {
-                    if index % 2 == 0 {
-                        Text("\(index / 2 + 1).")
+                    if let number = number(before: index) {
+                        Text(number)
                             .foregroundStyle(.tertiary)
                     }
                     Text(san)

@@ -151,7 +151,7 @@ struct ChallengeBarIcon: View {
                 )
             }
             .shadow(color: Color.black.opacity(dark ? 0.25 : 0.06), radius: 6, y: 2)
-            .contentShape(Circle())
+            .contentShape(TapRoom(x: 4, y: 4))
     }
 }
 

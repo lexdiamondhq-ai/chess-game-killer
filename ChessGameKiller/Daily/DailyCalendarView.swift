@@ -200,7 +200,7 @@ struct DailyCalendarView: View {
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(accent.opacity(open ? 0.8 : 0.2))
                 .frame(width: 32, height: 44)
-                .contentShape(Rectangle())
+                .contentShape(TapRoom(x: 6))
         }
         .buttonStyle(.plain)
         .disabled(!open)

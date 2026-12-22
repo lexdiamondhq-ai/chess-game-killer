@@ -55,7 +55,7 @@ struct Heirloom: Equatable {
             var why: [String] = []
             if record.escapes > 0 { why.append(record.escapes == 1 ? "won back once" : "won back \(record.escapes) times") }
             if !record.revenge.isEmpty {
-                let rivals = record.revenge.sorted().compactMap { MatchController.Level(rawValue: $0)?.rival.name }
+                let rivals = record.revenge.sorted().compactMap { MatchController.Level(rawValue: $0)?.rival.name.midSentence }
                 why.append("revenge on \(rivals.joined(separator: ", "))")
             }
             lines.append("\(seams == 1 ? "A gold seam" : "\(seams) gold seams"): \(why.joined(separator: "; ")).")

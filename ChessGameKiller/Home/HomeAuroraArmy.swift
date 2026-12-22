@@ -119,7 +119,6 @@ struct HomeAuroraArmy: View {
         } else {
             parts.append("\(record.xp) XP")
         }
-        let rankWords: String = parts.joined(separator: " · ").uppercased()
         return VStack(alignment: .leading, spacing: 3) {
             Text(record.name ?? slot.title)
                 .font(.custom(Self.nameFont, size: named ? 19 : 16))
@@ -128,17 +127,26 @@ struct HomeAuroraArmy: View {
                 .lineLimit(2)
                 .minimumScaleFactor(0.75)
                 .fixedSize(horizontal: false, vertical: true)
-            Text(rankWords)
-                .font(.system(size: 10, weight: .semibold))
-                .tracking(0.5)
-                .foregroundStyle(palette.ink2)
-                // Two lines in Rooms' narrower card before it would cut off (a long quest
-                // button, "Play the Berserker", leaves little room).
-                .lineLimit(2)
-                .minimumScaleFactor(0.85)
-                .fixedSize(horizontal: false, vertical: true)
+            // One line where it fits. In Rooms' narrower card (a long quest button, "Play the
+            // Berserker", leaves little room) the rank and the XP take a line each, so the dot
+            // between them is never left hanging at a line's end.
+            ViewThatFits(in: .horizontal) {
+                rankLine(parts.joined(separator: " · "))
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(parts, id: \.self) { rankLine($0) }
+                }
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func rankLine(_ words: String) -> some View {
+        Text(words.uppercased())
+            .font(.system(size: 10, weight: .semibold))
+            .tracking(0.5)
+            .foregroundStyle(palette.ink2)
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
     }
 
     // MARK: The quest

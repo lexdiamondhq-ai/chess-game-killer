@@ -137,7 +137,7 @@ struct HomeJewel: View {
         }
     }
 
-    private var title: String { upNext.inProgress ? "Resume" : "Play \(upNext.rival.name)" }
+    private var title: String { upNext.inProgress ? "Resume" : "Play \(upNext.rival.name.midSentence)" }
     private var shortTitle: String { upNext.inProgress ? "Resume" : "Play" }
 
     private var side: String {

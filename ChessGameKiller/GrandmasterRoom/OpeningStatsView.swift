@@ -132,7 +132,9 @@ private struct OpeningStatsRow: View {
         HStack(spacing: 10) {
             HStack(spacing: 4) {
                 Text(san)
-                    .font(.system(.subheadline, design: .monospaced).weight(.semibold))
+                    .font(.app(.subheadline, weight: .semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
                 if isLine {
                     Circle()
                         .fill(theme.trainingAccent)
