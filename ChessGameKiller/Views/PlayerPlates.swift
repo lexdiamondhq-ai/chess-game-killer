@@ -77,6 +77,8 @@ struct ClockLabel: View {
     let owner: String
     let theme: BoardTheme
     var size: CGFloat = 14
+    /// What is lit behind the time while it runs.
+    var lamp = AnyShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
 
     private var isRunning: Bool { clock.running == color }
 
@@ -96,8 +98,7 @@ struct ClockLabel: View {
                 .padding(.vertical, 1)
                 .background {
                     if isRunning {
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .fill(Color.primary.opacity(theme.isDark ? 0.1 : 0.06))
+                        lamp.fill(Color.primary.opacity(theme.isDark ? 0.1 : 0.06))
                     }
                 }
                 // Inside the timeline, so VoiceOver reads the time as it stands now.
