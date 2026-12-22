@@ -44,6 +44,9 @@ struct RivalDangerMeter: View {
                     .font(.app(size: 9, weight: .bold))
                     .tracking(1.2)
                     .foregroundStyle(dark ? Color.white.opacity(0.6) : Color.secondary)
+                    // Always whole: squeezed in a full row it broke into "DANG" and "ER".
+                    .lineLimit(1)
+                    .fixedSize()
                     .padding(.trailing, 2)
             }
             ForEach(0..<5, id: \.self) { index in
