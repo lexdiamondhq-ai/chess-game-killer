@@ -99,7 +99,7 @@ private struct DeepReviewWaiting: View {
             }
             Text("\(coach.subjectCapitalized) reads every move before \(coach.subject) says a word.")
                 .font(.app(.subheadline))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .onAppear {
@@ -151,7 +151,7 @@ struct DeepReviewCard: View {
                     .font(.app(.caption2, weight: .semibold))
                     .tracking(1.2)
                     .textCase(.uppercase)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                 Text(chapter)
                     .font(.app(.headline))
                     .lineLimit(1)
@@ -238,7 +238,7 @@ struct DeepReviewCard: View {
             } else {
                 Text("\(player.index + 1) of \(player.partCount)")
                     .font(.app(.subheadline, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
             }
         }
     }
@@ -253,7 +253,7 @@ struct DeepReviewCard: View {
         VStack(alignment: .leading, spacing: 14) {
             Text(why)
                 .font(.app(.body))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
                 .fixedSize(horizontal: false, vertical: true)
             Button {
                 player.start()

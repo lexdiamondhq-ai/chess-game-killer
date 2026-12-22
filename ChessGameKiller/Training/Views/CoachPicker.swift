@@ -25,7 +25,7 @@ struct CoachPicker: View {
                     let on: Bool = choice.coach == coach
                     Text(coach.blurb)
                         .font(.app(.caption))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .opacity(on ? 1 : 0)
@@ -90,7 +90,7 @@ private struct CoachCard: View {
                     Text(voiceNote)
                 }
                 .font(.app(.caption2, weight: .medium))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
                 .animation(Motion.change, value: isSpeaking)
             }
             .frame(maxWidth: .infinity)

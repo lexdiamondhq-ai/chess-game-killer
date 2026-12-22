@@ -186,7 +186,7 @@ struct SettingsSheet: View {
                 if theme.sculptedLook == nil {
                     Text("\(theme.name) plays flat. Pick a 3D board, like Gilded, to choose its pieces.")
                         .font(.app(.footnote))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                         .padding(.horizontal, 4)
                 }
             }
@@ -379,7 +379,7 @@ struct SettingsSheet: View {
                             Spacer(minLength: 0)
                             Text(Self.version)
                                 .font(.app(.subheadline).monospacedDigit())
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.quiet)
                             Image(systemName: "chevron.right")
                                 .font(.app(.footnote, weight: .semibold))
                                 .foregroundStyle(.tertiary)
@@ -793,13 +793,13 @@ private struct ThemeCard: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(option.name)
                         .font(.display(.headline, weight: .semibold))
-                        .foregroundStyle(locked ? Color.secondary : Color.primary)
+                        .foregroundStyle(locked ? Color.quiet : Color.primary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                     if let earnedBy {
                         Text("Beat \(earnedBy)")
                             .font(.app(.caption))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.quiet)
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
                     }
@@ -880,7 +880,7 @@ private struct ToggleRow: View {
                     if let subtitle {
                         Text(subtitle)
                             .font(.app(.caption))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.quiet)
                     }
                 }
             }
@@ -924,7 +924,7 @@ private struct PortraitSettingsRow: View {
                         .foregroundStyle(.primary)
                     Text(line)
                         .font(.app(.caption))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 Image(systemName: "chevron.forward")
@@ -959,7 +959,7 @@ private struct PickerRow<Choice: View>: View {
                 if let subtitle {
                     Text(subtitle)
                         .font(.app(.caption))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -991,7 +991,7 @@ private struct LinkRowLabel: View {
                 if let subtitle {
                     Text(subtitle)
                         .font(.app(.caption))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                 }
             }
             Spacer(minLength: 0)
@@ -1129,7 +1129,7 @@ struct LicensesView: View {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Beauty of Chess is built on open source, and is open source itself under the GPL because it ships with Stockfish.")
                     .font(.app(.footnote))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .padding(.bottom, 4)
                 ForEach(Self.credits) { credit in
                     VStack(alignment: .leading, spacing: 4) {
@@ -1146,7 +1146,7 @@ struct LicensesView: View {
                         }
                         Text(credit.detail)
                             .font(.app(.subheadline))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.quiet)
                             .fixedSize(horizontal: false, vertical: true)
                         Link(destination: credit.url) {
                             Label(linkTitle(credit), systemImage: "arrow.up.right")

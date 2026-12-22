@@ -158,7 +158,7 @@ struct CoordinatesView: View {
                 TimelineView(.periodic(from: .now, by: 0.1)) { context in
                     let left = round.timeLeft(at: context.date)
                     Label("\(Int(left.rounded(.up)))", systemImage: "timer")
-                        .foregroundStyle(left <= 5 ? TrainingColor.red.color(on: theme) : Color.secondary)
+                        .foregroundStyle(left <= 5 ? TrainingColor.red.color(on: theme) : Color.quiet)
                         .accessibilityLabel("\(Int(left.rounded(.up))) seconds left")
                 }
                 Spacer()
@@ -215,7 +215,7 @@ struct CoordinatesView: View {
             HStack(spacing: 8) {
                 Text(round.score == 1 ? "square in 30 seconds" : "squares in 30 seconds")
                     .font(.app(.subheadline))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                 if drill.newBest {
                     TrainingChip(text: "New best", symbol: "star.fill", color: theme.trainingAccent)
                 }
@@ -223,7 +223,7 @@ struct CoordinatesView: View {
             if round.misses > 0, let accuracy = round.accuracy {
                 Text("\(accuracy)% of your taps were right")
                     .font(.app(.footnote))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
             }
         }
         .accessibilityElement(children: .combine)
@@ -236,7 +236,7 @@ struct CoordinatesView: View {
                 .accessibilityHidden(true)
             Text("\(sideName) at the bottom")
                 .font(.app(.footnote, weight: .medium))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
         }
         .accessibilityElement(children: .combine)
     }
@@ -277,7 +277,7 @@ struct CoordinatesView: View {
                         .lineLimit(1)
                     Text(record)
                         .font(.app(.caption).monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                         .lineLimit(1)
                 }
                 Spacer(minLength: 0)

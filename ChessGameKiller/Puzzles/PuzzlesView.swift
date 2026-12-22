@@ -98,7 +98,7 @@ struct PuzzlesView: View {
                         VStack(spacing: 12) {
                             Text("No puzzles in this theme at your level yet.")
                                 .font(.app(.subheadline))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.quiet)
                                 .multilineTextAlignment(.center)
                             Button("Pick another theme") { sheet = .themes }
                                 .buttonStyle(TrainingButtonStyle(theme: theme, prominent: false))
@@ -214,7 +214,7 @@ struct PuzzlesView: View {
                     .contentTransition(.numericText(value: Double(store.progress.rating)))
                 Text("rating")
                     .font(.app(.caption2))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
             }
             .accessibilityElement(children: .combine)
             .accessibilityLabel("Puzzle rating \(store.progress.rating)")
@@ -248,7 +248,7 @@ struct PuzzlesView: View {
                 }
                 Text("Theme")
                     .font(.app(.caption))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                 Image(systemName: "chevron.right")
                     .font(.app(.caption, weight: .bold))
                     .foregroundStyle(.tertiary)
@@ -283,10 +283,10 @@ struct PuzzlesView: View {
                     }
                     Text("Puzzle \(puzzle.rating)")
                         .font(.app(.caption, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                     Text(puzzle.themeNames.prefix(3).joined(separator: " · "))
                         .font(.app(.caption))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                         .lineLimit(1)
                     Spacer(minLength: 0)
                 }
@@ -506,12 +506,12 @@ private struct RushCard: View {
                     .font(.display(.title, weight: .medium))
                 Text("Three minutes. The puzzles start easy and get harder with every one you solve. Three mistakes and you're out.")
                     .font(.app(.subheadline))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .multilineTextAlignment(.center)
             }
             Text("Best: \(best)")
                 .font(.app(.headline).monospacedDigit())
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
             Button(action: onStart) {
                 Text(last?.isOver == true ? "Play again" : "Start")
             }
@@ -593,7 +593,7 @@ private struct ThemePicker: View {
                     if let count = counts[option.id] {
                         Text("\(count) puzzles")
                             .font(.app(.caption2).monospacedDigit())
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.quiet)
                     }
                 }
                 Spacer(minLength: 0)

@@ -144,7 +144,7 @@ struct DrillView: View {
                 HStack(spacing: 10) {
                     Text("Moves: \(runner.movesMade) of \(runner.moveLimit)")
                         .font(.app(.subheadline, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                         .lineLimit(1)
                         .layoutPriority(1)
                         .contentTransition(.numericText())

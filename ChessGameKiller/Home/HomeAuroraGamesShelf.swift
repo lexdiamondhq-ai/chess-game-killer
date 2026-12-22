@@ -414,7 +414,7 @@ struct HomeAuroraPedestal: View {
     /// The name, the move and the clock, and whose turn it is in carved capitals.
     private var words: some View {
         let status: Color = {
-            if waiting { return palette.ink3 }
+            if waiting { return palette.dark ? palette.ink3 : palette.ink2 }
             return game.isYourMove ? palette.goldInk : palette.goldInk.opacity(0.8)
         }()
         return VStack(spacing: 0) {

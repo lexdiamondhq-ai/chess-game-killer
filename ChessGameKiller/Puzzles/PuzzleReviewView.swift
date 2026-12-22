@@ -97,7 +97,7 @@ struct PuzzleReviewView: View {
                 Spacer(minLength: 0)
                 Text(puzzle.themeNames.prefix(2).joined(separator: " · "))
                     .font(.app(.caption))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .lineLimit(1)
             }
             .padding(.horizontal, 20)
@@ -185,7 +185,7 @@ private struct ReviewProgressCard: View {
                 Spacer(minLength: 8)
                 Text(left == 0 ? "Last one" : "\(left) left")
                     .font(.app(.subheadline).monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
             }
             PuzzleRunTrack(results: results, total: total, theme: theme)
         }
@@ -233,7 +233,7 @@ private struct ReviewCaughtUpView: View {
                     if reviewed > 0 {
                         Text("\(reviewed) reviewed · \(clean) clean")
                             .font(.app(.subheadline).monospacedDigit())
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.quiet)
                     }
                 }
                 .multilineTextAlignment(.center)
@@ -271,7 +271,7 @@ private struct ReviewCaughtUpView: View {
                 .font(.app(.title3, weight: .bold).monospacedDigit())
             Text(label)
                 .font(.app(.caption))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
         }
         .lineLimit(1)
         .minimumScaleFactor(0.7)

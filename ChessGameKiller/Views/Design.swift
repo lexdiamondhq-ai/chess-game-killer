@@ -278,7 +278,7 @@ struct SectionLabel: View {
             if let note {
                 Text(note)
                     .font(.app(.caption, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .lineLimit(1)
             }
         }
@@ -291,6 +291,11 @@ extension Color {
     static let quietInk = Color.primary.opacity(0.62)
     /// A footnote: one step quieter, and still easy to read (the system's tertiary is not).
     static let faintInk = Color.primary.opacity(0.55)
+    /// `.quiet` where a plain color is needed: the grey of the app's small words.
+    static let quiet = Color(UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor.secondaryLabel.resolvedColor(with: traits) : UIColor(white: 0, alpha: 0.62)
+    })
 
     /// A color with a value for a light room and one for a dark room, for a palette that has
     /// no theme in hand. It follows the screen it is drawn on.
@@ -301,6 +306,27 @@ extension Color {
                            blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
         })
     }
+}
+
+/// The app's small grey words: a row's second line, a count, a caption. On Middle and Light the
+/// system's own grey is too pale to read with ease (about 3 to 1 on the stone, 3.4 on white), so
+/// there they are the page's ink at 62%, 5 to 1 or better, and the title above still stands out
+/// (Alex's pick A, "A touch darker", 2026-12-22). On Dark they stay the system's grey. `.faint` is
+/// one step quieter, for a hint or a move's number. Icons, dots and lines keep `.secondary`.
+struct QuietWords: ShapeStyle {
+    var faint = false
+
+    func resolve(in environment: EnvironmentValues) -> AnyShapeStyle {
+        guard environment.colorScheme == .light else {
+            return faint ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.secondary)
+        }
+        return AnyShapeStyle(faint ? Color.faintInk : Color.quietInk)
+    }
+}
+
+extension ShapeStyle where Self == QuietWords {
+    static var quiet: QuietWords { QuietWords() }
+    static var faint: QuietWords { QuietWords(faint: true) }
 }
 
 /// The colors that mean something (right, wrong, careful, a hint), cut from the same stones as

@@ -174,7 +174,7 @@ struct ChallengeTopBar<Trailing: View>: View {
                 if let detail {
                     Text(detail)
                         .font(theme.challengeFont(11, .medium))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                         .lineLimit(1)
                         .transition(.opacity)
                 }
@@ -310,7 +310,7 @@ struct FairPlayCard: View {
                     .font(theme.challengeFont(15, .semibold))
                 Text(Self.text)
                     .font(theme.challengeFont(13))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
@@ -449,7 +449,7 @@ struct ChallengeSidePicker: View {
                     .frame(height: 40)
                 Text(name(choice))
                     .font(theme.challengeFont(13, .semibold))
-                    .foregroundStyle(isOn ? Color.primary : Color.secondary)
+                    .foregroundStyle(isOn ? Color.primary : Color.quiet)
             }
             .frame(maxWidth: .infinity, minHeight: 86)
             .background {

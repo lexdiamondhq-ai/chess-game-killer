@@ -53,7 +53,7 @@ struct ChallengeJoinView: View {
                 KnightWait(size: 44)
                 Text("Opening the challenge…")
                     .font(theme.challengeFont(15))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
             }
             .frame(maxWidth: .infinity, minHeight: 420)
         case .ready(let state):
@@ -76,7 +76,7 @@ struct ChallengeJoinView: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Text("\(ChallengeInviteText.clockWords(state.clock, days: state.days)) · You play \(mySeat.name)")
                     .font(theme.challengeFont(16, .medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .multilineTextAlignment(.center)
             }
             .padding(.top, 18)
@@ -115,7 +115,7 @@ struct ChallengeJoinView: View {
                 .fixedSize(horizontal: false, vertical: true)
             Text(detail)
                 .font(theme.challengeFont(15))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }

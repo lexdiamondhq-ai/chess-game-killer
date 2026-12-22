@@ -139,7 +139,7 @@ struct RewindGamesView: View {
     private func stat(_ value: Int, _ label: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 5) {
             Text("\(value)").font(.app(.title, weight: .semibold).monospacedDigit())
-            Text(label).font(.app(.subheadline)).foregroundStyle(.secondary)
+            Text(label).font(.app(.subheadline)).foregroundStyle(.quiet)
         }
     }
 }
@@ -155,7 +155,7 @@ private struct GameCard: View {
         switch game.result {
         case .win: return RewindPalette.goldInk(on: theme)
         case .loss: return RewindPalette.coral
-        case .draw, .unfinished: return .secondary
+        case .draw, .unfinished: return .quiet
         }
     }
 
@@ -187,7 +187,7 @@ private struct GameCard: View {
                         }
                         Text("\(game.movesLabel) · \(game.date.formatted(.relative(presentation: .named)))")
                             .font(.app(.caption))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.quiet)
                             .lineLimit(1)
                             .minimumScaleFactor(0.85)
                     }
@@ -198,7 +198,7 @@ private struct GameCard: View {
                     Circle().fill(footColor).frame(width: 7, height: 7)
                     Text(footText)
                         .font(.app(.caption, weight: .semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                     Spacer()
                     HStack(spacing: 2) {
                         Text("Rewind")

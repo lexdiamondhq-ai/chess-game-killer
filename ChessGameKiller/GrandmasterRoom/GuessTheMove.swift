@@ -236,7 +236,7 @@ struct GuessTheMoveView: View {
                                     Spacer()
                                 }
                                 Text(runner.movesLeft == 1 ? "1 move left" : "\(runner.movesLeft) moves left")
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(.quiet)
                             }
                             .font(.app(.subheadline, weight: .semibold).monospacedDigit())
                             .padding(.horizontal, 20)
@@ -255,11 +255,11 @@ struct GuessTheMoveView: View {
                                     if let best = runner.previousBest {
                                         Text(runner.percent > best ? "A new best. Your last best was \(best)%." : "Your best here is \(best)%.")
                                             .font(.app(.subheadline, weight: .medium))
-                                            .foregroundStyle(.secondary)
+                                            .foregroundStyle(.quiet)
                                     }
                                     Text(game.blurb)
                                         .font(.app(.footnote))
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(.quiet)
                                         .multilineTextAlignment(.center)
                                 }
                                 .padding(.horizontal, 24)
@@ -335,7 +335,7 @@ struct RoomHeader: View {
                 if let subtitle {
                     Text(subtitle)
                         .font(.app(.caption))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                         .lineLimit(1)
                 }
             }

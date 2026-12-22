@@ -187,7 +187,7 @@ struct OpeningsView: View {
             } else if matches.isEmpty {
                 Text("No opening matches \u{201C}\(query)\u{201D}.")
                     .font(.app(.subheadline))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .frame(maxWidth: .infinity)
                     .padding(.top, 30)
             } else {
@@ -234,7 +234,7 @@ struct OpeningsView: View {
                 if count > 0 {
                     Text(count == 1 ? "1 line" : "\(count) lines")
                         .font(.app(.footnote, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                 }
             }
             Text(count == 0 ? "Start your repertoire"
@@ -245,7 +245,7 @@ struct OpeningsView: View {
                  : due.isEmpty ? "Every line is fresh. The next one comes back \(nextDue)."
                  : "Play each line from memory. A clean run sends it further out; a slip brings it back tomorrow.")
                 .font(.app(.subheadline))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
                 .fixedSize(horizontal: false, vertical: true)
             if !due.isEmpty {
                 Button {
@@ -316,7 +316,7 @@ private struct OpeningFamilyRow: View {
                     .foregroundStyle(.primary)
                 Text(caption)
                     .font(.app(.caption))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -377,7 +377,7 @@ private struct OpeningFamilyView: View {
                     Text("\(line.eco) · " + Notation.numbered(Notation.sanLine(of: line.moves, fen: Position.standard.fen,
                                                                                  limit: 8), blackFirst: false))
                         .font(.app(.caption))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                         .lineLimit(1)
                 }
             }
@@ -509,7 +509,7 @@ private struct RepertoireList: View {
                         .font(.app(.subheadline, weight: .semibold))
                     Text("\(entry.color == .white ? "White" : "Black") · next \(entry.due.formatted(.relative(presentation: .named)))")
                         .font(.app(.caption))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                 }
                 .swipeActions {
                     Button(role: .destructive) { repertoire.remove(entry) } label: { Label("Remove", systemImage: "trash") }

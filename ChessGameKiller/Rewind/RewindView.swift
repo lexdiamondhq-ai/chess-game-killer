@@ -226,7 +226,7 @@ struct RewindView: View {
                         .font(.app(.caption2, weight: .semibold))
                         .tracking(1.2)
                         .textCase(.uppercase)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                     Text(positionTitle)
@@ -286,7 +286,7 @@ struct RewindView: View {
                 }
                 .font(.app(.caption2, weight: .semibold))
                 .textCase(.uppercase)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
                 Text(explorer.ownMoveAt == nil ? "What could have been" : "Your line")
                     .font(.app(.headline))
                     .foregroundStyle(.primary)
@@ -628,12 +628,12 @@ struct RewindView: View {
                  : game.isPlayersOwn ? "A clean game: nothing here needs rewriting."
                  : "Drag along the line to move through the game.")
                 .font(.app(.body))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
                 .fixedSize(horizontal: false, vertical: true)
             if let accuracy = game.accuracy {
                 Text("Accuracy \(accuracy)%  ·  \(game.result.title)")
                     .font(.app(.subheadline, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .padding(.top, 4)
             }
         }
@@ -661,7 +661,7 @@ struct RewindView: View {
             .disabled(previous == nil)
             Spacer()
             Text(moments.isEmpty ? "No moments" : index.map { "\($0 + 1) of \(moments.count) moments" } ?? "\(moments.count) moments")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
             Spacer()
             Button {
                 if let next { jump(to: next) }
@@ -906,7 +906,7 @@ private struct SecondChanceSheet: View {
                                     .font(.app(.caption2, weight: .semibold))
                                     .tracking(1.2)
                                     .textCase(.uppercase)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(.quiet)
                                 Text(chance.moment.numbered)
                                     .font(.app(.headline))
                             }
@@ -973,7 +973,7 @@ private struct ExplorerCard: View {
                     if explorer.ownMoveAt == nil {
                         Text("Tap a piece on the board to try a move of your own.")
                             .font(.app(.footnote))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.quiet)
                             .padding(.top, 12)
                     }
                 }
@@ -1026,7 +1026,7 @@ private struct ExplorerCard: View {
             .lineLimit(1)
             .padding(.horizontal, 10)
             .frame(minHeight: 32)
-            .foregroundStyle(lit ? RewindPalette.goldInk(on: theme) : Color.secondary)
+            .foregroundStyle(lit ? RewindPalette.goldInk(on: theme) : Color.quiet)
             .background {
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .fill(lit ? RewindPalette.goldInk(on: theme).opacity(0.16) : Color.primary.opacity(0.05))
@@ -1050,9 +1050,9 @@ private struct ExplorerCard: View {
                 }
             }
             .font(.app(.subheadline))
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.quiet)
         } else if explorer.isThinking {
-            Text("Stockfish is looking…").font(.app(.subheadline)).foregroundStyle(.secondary)
+            Text("Stockfish is looking…").font(.app(.subheadline)).foregroundStyle(.quiet)
         }
     }
 
@@ -1063,7 +1063,7 @@ private struct ExplorerCard: View {
                 .font(.app(.caption2, weight: .semibold))
                 .tracking(1.2)
                 .textCase(.uppercase)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
             ForEach(explorer.branches) { branch in
                 Button {
                     onTouch()
@@ -1075,12 +1075,12 @@ private struct ExplorerCard: View {
                             .frame(minWidth: 54, alignment: .leading)
                         Text(branch.note)
                             .font(.app(.subheadline))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.quiet)
                         Spacer(minLength: 4)
                         if level.showsNumbers {
                             Text(branch.evaluation.label)
                                 .font(.app(.caption, weight: .semibold).monospacedDigit())
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.quiet)
                         }
                         Image(systemName: "arrow.turn.down.right")
                             .font(.app(.caption, weight: .semibold))

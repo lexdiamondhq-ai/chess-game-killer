@@ -62,7 +62,7 @@ struct PieceSetPicker: View {
                     .foregroundStyle(.primary)
                 Text(selection.blurb)
                     .font(.app(.footnote))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }

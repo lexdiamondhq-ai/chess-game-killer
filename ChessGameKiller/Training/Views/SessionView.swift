@@ -346,7 +346,7 @@ struct SessionSummary: View {
                             .font(.app(size: 38, weight: .bold).monospacedDigit())
                         Text("solved")
                             .font(.app(.subheadline))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.quiet)
                     }
                 }
                 .padding(.top, 28)
@@ -434,7 +434,7 @@ struct SessionSummary: View {
                 .font(.app(.title3, weight: .bold).monospacedDigit())
             Text(unit)
                 .font(.app(.caption))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 14)
@@ -454,7 +454,7 @@ struct SessionSummary: View {
                         if let next = store.nextRank {
                             Text("\(next.xp - store.progress.xp) XP to \(next.title)")
                                 .font(.app(.caption))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.quiet)
                         }
                     }
                     ProgressView(value: shown ? store.rankProgress : 0)
@@ -477,7 +477,7 @@ struct SessionSummary: View {
                 .foregroundStyle(gold)
             Text(promotionLine ?? "A new rank. Well earned.")
                 .font(.app(.subheadline))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
                 .multilineTextAlignment(.center)
         }
         .padding(20)

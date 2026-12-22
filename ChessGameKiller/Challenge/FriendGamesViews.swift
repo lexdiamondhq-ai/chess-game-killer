@@ -135,7 +135,7 @@ struct FriendGameRow: View {
                         .lineLimit(1)
                     Text(game.statusLine)
                         .font(.app(size: 13, weight: game.isYourMove ? .semibold : .medium))
-                        .foregroundStyle(game.isYourMove ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                        .foregroundStyle(game.isYourMove ? AnyShapeStyle(.tint) : AnyShapeStyle(.quiet))
                         .lineLimit(1)
                         .minimumScaleFactor(0.85)
                 }
@@ -197,7 +197,7 @@ struct FriendGameRow: View {
             } else {
                 Text(initial)
                     .font(.app(size: 16, weight: .semibold))
-                    .foregroundStyle(game.isOver ? Color.secondary : Color.primary)
+                    .foregroundStyle(game.isOver ? Color.quiet : Color.primary)
             }
         }
         .frame(width: 38, height: 38)

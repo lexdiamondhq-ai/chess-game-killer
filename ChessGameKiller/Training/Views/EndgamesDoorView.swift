@@ -76,7 +76,7 @@ struct EndgamesDoorView: View {
                 Spacer()
                 Text("\(progress.doneCount) of \(progress.total)")
                     .font(.app(.footnote, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
             }
             if let next {
                 VStack(alignment: .leading, spacing: 4) {
@@ -87,7 +87,7 @@ struct EndgamesDoorView: View {
                         .foregroundStyle(theme.trainingAccent)
                     Text(next.idea)
                         .font(.app(.subheadline))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                         .lineLimit(3)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 2)
@@ -95,7 +95,7 @@ struct EndgamesDoorView: View {
             } else {
                 Text("You've learned every endgame here. They come back for review now and then, so they stay sharp.")
                     .font(.app(.subheadline))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .fixedSize(horizontal: false, vertical: true)
             }
             ProgressView(value: Double(progress.doneCount), total: Double(max(progress.total, 1)))
@@ -135,7 +135,7 @@ struct EndgamesDoorView: View {
                     .foregroundStyle(.primary)
                 Text(study.goalText)
                     .font(.app(.caption))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

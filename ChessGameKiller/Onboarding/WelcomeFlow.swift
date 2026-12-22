@@ -126,7 +126,7 @@ struct WelcomeFlow: View {
                     .contentShape(Rectangle())
             }
         }
-        .foregroundStyle(.secondary)
+        .foregroundStyle(.quiet)
         .frame(height: 44)
     }
 
@@ -164,7 +164,7 @@ struct WelcomeFlow: View {
             if last, canStartGame, !filmComesNext {
                 Button("Look around first") { done(play: false) }
                     .font(.app(.subheadline, weight: .semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .padding(.vertical, 6)
             }
         }
@@ -288,7 +288,7 @@ struct WelcomeFlow: View {
             }
             Text("All of this is in Settings under How it works.")
                 .font(.app(.footnote))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
         }
     }
 }
@@ -345,7 +345,7 @@ private struct WelcomeRow: View {
                     .font(.display(.title3, weight: .semibold))
                 Text(text)
                     .font(.app(.subheadline))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -371,7 +371,7 @@ private struct ExperienceCard: View {
                         .foregroundStyle(.primary)
                     Text(level.detail)
                         .font(.app(.caption))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
@@ -490,7 +490,7 @@ struct HouseRuleRow: View {
                     .font(.display(.headline, weight: .semibold))
                 Text(rule.text)
                     .font(.app(.subheadline))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

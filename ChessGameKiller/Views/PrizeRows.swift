@@ -25,7 +25,7 @@ struct RatingPrizeRow: View {
 
     var body: some View {
         // Gold for a rating that rose; one that fell or stood still is told plainly.
-        let tint: Color = change.rose ? accent : Color.secondary
+        let tint: Color = change.rose ? accent : Color.quiet
         HStack(spacing: 12) {
             Image(systemName: symbol)
                 .font(.app(.subheadline, weight: .bold))
@@ -50,7 +50,7 @@ struct RatingPrizeRow: View {
                 if let note = change.note {
                     Text(note)
                         .font(.app(.caption))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                 }
             }
             Spacer(minLength: 0)
@@ -126,7 +126,7 @@ struct CoinPrizeRow: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Text(coin.note)
                     .font(.app(.caption).monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
             }
             Spacer(minLength: 0)
             Text("New")
@@ -177,7 +177,7 @@ struct MarkPrizeRow: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Text(won.note)
                     .font(.app(.caption).monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
             }
             Spacer(minLength: 0)
             Text("New")

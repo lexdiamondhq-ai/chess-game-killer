@@ -64,7 +64,7 @@ struct UsernamePicker: View {
                     .font(.display(size: 26, weight: .medium))
                 Text("Friends find you by it and send you challenges. Letters, numbers, _ and . only.")
                     .font(theme.challengeFont(15))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: 8) {
@@ -160,7 +160,7 @@ struct FriendInviteBanner: View {
                     .lineLimit(1)
                 Text(Self.subline(note.detail))
                     .font(theme.challengeFont(13))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -268,7 +268,7 @@ struct GameAlertBanner: View {
                         if !note.detail.isEmpty {
                             Text(note.detail)
                                 .font(theme.challengeFont(13))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.quiet)
                                 .lineLimit(1)
                         }
                     }

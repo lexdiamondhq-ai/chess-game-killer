@@ -415,7 +415,7 @@ private struct TalkPanelVerdicts: View {
     }
 
     private var summaryColor: Color {
-        check.rightCount == check.judgedCount ? TalkPanelPalette.good : Color.secondary
+        check.rightCount == check.judgedCount ? TalkPanelPalette.good : Color.quiet
     }
 
     private var rows: some View {
@@ -552,7 +552,7 @@ private struct TalkPanelMoveRow: View {
             Text("YOUR MOVE")
                 .font(.app(.caption2, weight: .semibold))
                 .tracking(1.2)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(title)
                     .font(theme.talkFont(.title, .bold))
@@ -564,7 +564,7 @@ private struct TalkPanelMoveRow: View {
             if !move.note.isEmpty {
                 Text(move.note)
                     .font(theme.talkFont(.subheadline))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if let tip {
@@ -607,7 +607,7 @@ private struct TalkPanelClaimRow: View {
                 if let detail {
                     Text(detail)
                         .font(theme.talkFont(.subheadline))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -649,7 +649,7 @@ private struct TalkPanelMissedRow: View {
                 if !missed.note.isEmpty {
                     Text(missed.note)
                         .font(theme.talkFont(.subheadline))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -816,7 +816,7 @@ private struct TalkPanelTrafficLight: View {
             Text("TRAFFIC LIGHT")
                 .font(.app(.caption2, weight: .semibold))
                 .tracking(1.2)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
                 .accessibilityAddTraits(.isHeader)
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 8) {
@@ -846,7 +846,7 @@ private struct TalkPanelTrafficLight: View {
             TalkPanelLamp(mark: mark, order: order)
             Text(title)
                 .font(theme.talkFont(.subheadline, .semibold))
-                .foregroundStyle(lit ? HierarchicalShapeStyle.primary : HierarchicalShapeStyle.tertiary)
+                .foregroundStyle(lit ? AnyShapeStyle(.primary) : AnyShapeStyle(.faint))
                 .lineLimit(1)
                 .fixedSize()
         }

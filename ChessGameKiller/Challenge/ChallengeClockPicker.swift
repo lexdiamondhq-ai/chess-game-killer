@@ -56,7 +56,7 @@ struct ChallengeClockPicker: View {
             }
             Text(detail(clock, days))
                 .font(theme.challengeFont(12))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
         }
         .animation(.snappy(duration: 0.3), value: clock == nil)
     }
@@ -69,7 +69,7 @@ struct ChallengeClockPicker: View {
                     Text(group.name.uppercased())
                         .font(theme.challengeFont(11, .semibold))
                         .tracking(1.2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                         .accessibilityAddTraits(.isHeader)
                     HStack(spacing: 6) {
                         ForEach(group.clocks, id: \.self) { option in

@@ -100,7 +100,7 @@ struct AnalyzeSheet: View {
                 VStack(spacing: 12) {
                     Text("Snap a real board, pick a screenshot or set one up. I'll find the best moves, and you can play them out.")
                         .font(.app(.subheadline))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.bottom, 8)
 
@@ -411,7 +411,7 @@ private struct StartCard: View {
                 .background(theme.homeMetalAccent.opacity(0.15), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.app(.headline))
-                Text(detail).font(.app(.subheadline)).foregroundStyle(.secondary)
+                Text(detail).font(.app(.subheadline)).foregroundStyle(.quiet)
             }
             Spacer()
             if isLoading {
@@ -548,7 +548,7 @@ struct BoardEditorView: View {
                 if let note = session.readingNote {
                     Text(note)
                         .font(.app(.subheadline))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -890,7 +890,7 @@ struct AnalysisView: View {
         } else {
             Text("\(sideName) to move")
                 .font(.app(.caption, weight: .semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
         }
     }
 
@@ -911,7 +911,7 @@ struct AnalysisView: View {
                 Text(name)
             }
             .font(.app(.footnote, weight: .semibold))
-            .foregroundStyle(isOn ? Color.primary : Color.secondary)
+            .foregroundStyle(isOn ? Color.primary : Color.quiet)
             .lineLimit(1)
             .padding(.horizontal, 10)
             .frame(maxHeight: .infinity)
@@ -1052,7 +1052,7 @@ struct AnalysisView: View {
                             .font(.app(.subheadline, weight: .semibold))
                         Text("As \(sideName) vs \(rival)\(clockNote)")
                             .font(.app(.caption))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.quiet)
                     }
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.right")
@@ -1079,7 +1079,7 @@ struct AnalysisView: View {
         Button { showingHelp = true } label: {
             Label("How Analyze works", systemImage: "questionmark.circle")
                 .font(.app(.footnote, weight: .semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
         }
         .buttonStyle(.plain)
         .frame(maxWidth: .infinity)
@@ -1238,7 +1238,7 @@ struct AnalysisView: View {
                  ? "Tap a piece to move it and see the best answer, or tap Play the line to watch the best moves play out."
                  : "Go back to try another move.")
                 .font(.app(.footnote))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
                 .frame(maxWidth: .infinity, alignment: .leading)
         } else {
             ScrollViewReader { reader in
@@ -1261,10 +1261,11 @@ struct AnalysisView: View {
     }
 
     private func moveChip(_ text: String, on: Bool, ahead: Bool, id: Int, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        let waiting: Color = theme.screenIsDark ? Color.secondary.opacity(0.7) : Color.faintInk
+        return Button(action: action) {
             Text(text)
                 .font(.app(.subheadline, weight: on ? .semibold : .regular).monospacedDigit())
-                .foregroundStyle(on ? accent : (ahead ? Color.secondary.opacity(0.7) : Color.primary))
+                .foregroundStyle(on ? accent : (ahead ? waiting : Color.primary))
                 .padding(.horizontal, 10)
                 .frame(minHeight: 34)
                 .background {
@@ -1296,7 +1297,7 @@ struct AnalysisView: View {
                                 ArrowSample(color: index == 0 ? theme.bestArrow : theme.secondArrow, dashed: index != 0)
                                 Text(index == 0 ? "Best" : "Next best")
                                     .font(.app(.subheadline))
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(.quiet)
                                 if let move = text.move {
                                     Text(move)
                                         .font(.app(.headline))
@@ -1304,11 +1305,11 @@ struct AnalysisView: View {
                                 Spacer()
                                 Text(text.score)
                                     .font(.app(.subheadline, weight: .semibold).monospacedDigit())
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(.quiet)
                             }
                             Text(text.line)
                                 .font(.app(.footnote))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.quiet)
                                 .multilineTextAlignment(.leading)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -1333,7 +1334,7 @@ struct AnalysisView: View {
                     }
                 }
                 .font(.app(.footnote))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1383,7 +1384,7 @@ private struct PhotoSourceRow: View {
                 if let doubts {
                     Text(doubts)
                         .font(.app(.footnote))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }

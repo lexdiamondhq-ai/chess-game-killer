@@ -43,7 +43,7 @@ struct RivalDangerMeter: View {
                 Text("DANGER")
                     .font(.app(size: 9, weight: .bold))
                     .tracking(1.2)
-                    .foregroundStyle(dark ? Color.white.opacity(0.6) : Color.secondary)
+                    .foregroundStyle(dark ? Color.white.opacity(0.6) : Color.quiet)
                     // Always whole: squeezed in a full row it broke into "DANG" and "ER".
                     .lineLimit(1)
                     .fixedSize()

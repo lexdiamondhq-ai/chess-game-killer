@@ -49,13 +49,13 @@ struct OpeningStatsPanel: View {
                 }
                 Text(footnote(entry))
                     .font(.app(.caption2))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 Text(stats.isEmpty ? "Game statistics come with the next content update."
                      : "Too few \(book == .masters ? "master games" : "games at this level") reached this position to count.")
                     .font(.app(.footnote))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -180,7 +180,7 @@ private struct OpeningStatsRow: View {
                 .frame(height: 8)
             Text("\(score)%")
                 .font(.app(.caption2).monospacedDigit())
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .frame(width: OpeningStatsColumns.scoreWidth, alignment: .trailing)

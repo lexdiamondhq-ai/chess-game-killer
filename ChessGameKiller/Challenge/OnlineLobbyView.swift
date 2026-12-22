@@ -131,7 +131,7 @@ struct OnlineLobbyView: View {
                      ? "You're first in line. Anyone who opens Play online sees you and can take you on."
                      : "Find a game and you're first in line. Anyone who opens Play online sees you and can take you on.")
                     .font(theme.challengeFont(13))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
@@ -160,7 +160,7 @@ struct OnlineLobbyView: View {
                 if waitingDays != nil {
                     Text("You can close this. When someone takes you on, the game shows up on Home.")
                         .font(theme.challengeFont(12.5))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -224,11 +224,11 @@ struct OnlinePlayerRow: View {
                         .lineLimit(1)
                     Text(player.ratingLabel)
                         .font(theme.challengeFont(13, .medium).monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                 }
                 Text("\(player.clockLine) · \(Self.waited(player.waitingFor))")
                     .font(theme.challengeFont(12.5).monospacedDigit())
-                    .foregroundStyle(sameClock ? AnyShapeStyle(theme.challengeAccent) : AnyShapeStyle(HierarchicalShapeStyle.secondary))
+                    .foregroundStyle(sameClock ? AnyShapeStyle(theme.challengeAccent) : AnyShapeStyle(.quiet))
                     .lineLimit(1)
             }
             Spacer(minLength: 8)
@@ -280,14 +280,14 @@ struct OnlineSearchingBar: View {
                 if offline {
                     Text("Still trying to reach the lobby…")
                         .font(theme.challengeFont(12.5))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                 } else {
                     TimelineView(.periodic(from: since, by: 1)) { context in
                         let seconds = max(0, Int(context.date.timeIntervalSince(since)))
                         Text(days == nil ? "You're in the lobby · \(seconds / 60):\(String(format: "%02d", seconds % 60))"
                                          : "Posted for a week · \(Self.posted(seconds))")
                             .font(theme.challengeFont(12.5).monospacedDigit())
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.quiet)
                     }
                 }
             }
@@ -337,7 +337,7 @@ struct OnlineDaysStepper: View {
                         .contentTransition(.numericText(value: Double(days)))
                     Text(days > 0 ? "per move" : "take all the time you like")
                         .font(theme.challengeFont(12.5))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                 }
                 Spacer(minLength: 8)
                 stepButton("plus", to: index + 1)
@@ -446,7 +446,7 @@ struct OnlineFairPlayCard: View {
                     .font(theme.challengeFont(15, .semibold))
                 Text(Self.text(clock: clock, days: days))
                     .font(theme.challengeFont(13))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
@@ -534,14 +534,14 @@ struct OnlineSeats: View {
                         .overlay { Circle().strokeBorder(theme.challengeAccent.opacity(0.3), lineWidth: 0.75) }
                     Text("?")
                         .font(theme.challengeFont(20, .semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                     OnlineSeekRing(color: theme.challengeAccent, still: reduceMotion)
                 }
             }
             .frame(width: Self.seat, height: Self.seat)
             Text(opponent.map { them in them.rating.map { "\(them.name) · \($0)" } ?? them.name } ?? (found ? "Found" : "Finding…"))
                 .font(theme.challengeFont(12, .semibold).monospacedDigit())
-                .foregroundStyle(found ? AnyShapeStyle(theme.challengeAccent) : AnyShapeStyle(HierarchicalShapeStyle.secondary))
+                .foregroundStyle(found ? AnyShapeStyle(theme.challengeAccent) : AnyShapeStyle(.quiet))
                 .lineLimit(1)
         }
     }

@@ -113,7 +113,7 @@ struct ReelFrame: View {
                 }
                 Text("Move \(TrainingChess.moveNumber(moment.fenBefore))")
                     .font(.app(size: 15, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
             }
             PositionBoard(draft: PositionDraft(fen: fen) ?? .empty, theme: theme,
                           flipped: reel.playerColor == .black, hints: arrow(for: moment, landed: landed))
@@ -134,7 +134,7 @@ struct ReelFrame: View {
             if highlight.kind == .blunder, let best = moment.best, landed {
                 Text("\(best) was the move.")
                     .font(.app(size: 16, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
             }
         }
         .opacity(fadeIn)
@@ -153,7 +153,7 @@ struct ReelFrame: View {
             // The card ends on Leo's line. The Piece of the Match lives on Home, in Your army.
             Text("Coached by \(Coach.current.name) · Beauty of Chess")
                 .font(.app(size: 14, weight: .medium))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
         }
         .opacity(min(1, progress * 4))
     }
@@ -183,7 +183,7 @@ struct ReelFrame: View {
                 .font(.app(size: 26, weight: .bold).monospacedDigit())
             Text(label)
                 .font(.app(size: 13, weight: .medium))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
         }
     }
 

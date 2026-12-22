@@ -113,7 +113,7 @@ struct DoorTile: View {
                 .minimumScaleFactor(0.8)
             Text(status)
                 .font(.app(.footnote))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
                 .padding(.top, 2)
@@ -145,7 +145,7 @@ struct TrainRow: View {
                 heading
                 Text(detail)
                     .font(.app(.subheadline))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -195,7 +195,7 @@ struct TrainRow: View {
     private func standing(_ value: String) -> some View {
         Text(value)
             .font(.app(.subheadline, weight: .semibold).monospacedDigit())
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.quiet)
             .lineLimit(1)
             .fixedSize()
     }
@@ -263,7 +263,7 @@ struct StreakPill: View {
                 .font(.app(.headline).monospacedDigit())
             Text(streak == 1 ? "day" : "days")
                 .font(.app(.footnote))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 7)

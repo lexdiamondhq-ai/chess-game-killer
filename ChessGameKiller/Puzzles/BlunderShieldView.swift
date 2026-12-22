@@ -118,7 +118,7 @@ struct BlunderShieldView: View {
                     KnightWait(size: 18)
                     Text("Setting a trap…")
                         .font(.app(.subheadline, weight: .semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                 }
                 .accessibilityElement(children: .combine)
                 Spacer()
@@ -291,7 +291,7 @@ private struct ShieldCard: View {
                     .minimumScaleFactor(0.6)
                 Text(option.words)
                     .font(.app(.caption))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
@@ -389,7 +389,7 @@ private struct ShieldRoundSummary: View {
                             .foregroundStyle(theme.trainingAccent)
                         Text("safe out of \(round.outcomes.count)")
                             .font(.app(.subheadline))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.quiet)
                         if session.newBest {
                             TrainingChip(text: "New best shield", symbol: "trophy.fill", color: theme.trainingAccent)
                         }
@@ -431,7 +431,7 @@ private struct ShieldRoundSummary: View {
                 .font(.app(.headline).monospacedDigit())
             Text(label)
                 .font(.app(.caption))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
         }

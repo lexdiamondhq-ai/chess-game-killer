@@ -661,7 +661,7 @@ private struct CoachPanel: View {
                     Text("\(rival) \(rival.agreeing("is", "are")) thinking").font(.app(.headline))
                     if gradeIsComing {
                         Text("Your grade comes right after \(rival.midSentence.possessive) reply.")
-                            .font(.app(.subheadline)).foregroundStyle(.secondary)
+                            .font(.app(.subheadline)).foregroundStyle(.quiet)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -673,7 +673,7 @@ private struct CoachPanel: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(Coach.current.name) is offline").font(.app(.headline))
                     Text("The engine didn't answer. Play on: grades and hints come back when it does.")
-                        .font(.app(.subheadline)).foregroundStyle(.secondary)
+                        .font(.app(.subheadline)).foregroundStyle(.quiet)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 4)
@@ -683,7 +683,7 @@ private struct CoachPanel: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(Coach.current.name)").font(.app(.headline))
                     Text("Your grade is on its way.")
-                        .font(.app(.subheadline)).foregroundStyle(.secondary)
+                        .font(.app(.subheadline)).foregroundStyle(.quiet)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 4)
@@ -691,7 +691,7 @@ private struct CoachPanel: View {
                 GradeBadge(grade: review.grade, glows: theme.glows, theme: theme)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(review.title).font(.app(.headline)).foregroundStyle(review.grade.color(on: theme))
-                    Text(review.detail).font(.app(.subheadline)).foregroundStyle(.secondary)
+                    Text(review.detail).font(.app(.subheadline)).foregroundStyle(.quiet)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 4)
@@ -722,7 +722,7 @@ private struct CoachPanel: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(Coach.current.name)").font(.app(.headline))
                     Text("Play a move and I'll tell you how it was.")
-                        .font(.app(.subheadline)).foregroundStyle(.secondary)
+                        .font(.app(.subheadline)).foregroundStyle(.quiet)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 4)
@@ -741,7 +741,7 @@ private struct CoachPanel: View {
     /// What the result means to the player: the accent when they won, plain when they lost,
     /// quiet for a draw. Never a side's own color: Black's is near-black on the dark looks.
     private var resultColor: Color {
-        guard let won = match.playerWon else { return .secondary }
+        guard let won = match.playerWon else { return .quiet }
         return won ? accent : .primary
     }
 
@@ -761,7 +761,7 @@ private struct CoachPanel: View {
                 scoreSide(.black)
             }
             (Text(result.title + ". ").foregroundStyle(resultColor)
-                + Text(result.detail).foregroundStyle(.secondary))
+                + Text(result.detail).foregroundStyle(.quiet))
                 .font(.system(size: 16, weight: .regular, design: .serif))
                 .italic()
                 .multilineTextAlignment(.center)
@@ -800,7 +800,7 @@ private struct CoachPanel: View {
             }
             Text(name)
                 .font(.app(.caption, weight: .semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
         }
@@ -982,7 +982,7 @@ private struct CoachPanel: View {
             GoldRule(accent: accent)
             HStack(spacing: 0) {
                 StatTile(title: "Accuracy", number: match.accuracy, suffix: "%",
-                         color: match.accuracy.map { MoveReview.Grade.forAccuracy($0).color(on: theme) } ?? .secondary)
+                         color: match.accuracy.map { MoveReview.Grade.forAccuracy($0).color(on: theme) } ?? .quiet)
                 StatDivider(accent: accent)
                 StatTile(title: "Best", number: match.gradeCounts[.best, default: 0] + match.gradeCounts[.checkmate, default: 0],
                          color: .primary)
@@ -1006,11 +1006,11 @@ private struct CoachPanel: View {
             if showBestMoves {
                 Text("\(Coach.current.name)'s picks")
                     .font(.app(.caption, weight: .semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                 if match.engineFailed {
                     Text("No picks right now. The engine is offline.")
                         .font(.app(.footnote, weight: .medium))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(minHeight: 36)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1019,7 +1019,7 @@ private struct CoachPanel: View {
                         KnightWait(size: 16)
                         Text(match.isComputerThinking ? "Waiting for \(rival.midSentence)…" : "Thinking…")
                             .font(.app(.footnote, weight: .medium))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.quiet)
                     }
                     .frame(minHeight: 36)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -1157,7 +1157,7 @@ private struct CoachPanel: View {
             Text("\(rival.name) will see you now.")
                 .font(.system(size: 14, weight: .regular, design: .serif))
                 .italic()
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
                 .frame(maxWidth: .infinity)
             Button {
                 collapse()
@@ -1435,11 +1435,11 @@ private struct HintRow: View {
                         .frame(minWidth: 46, alignment: .leading)
                     Text(rankName)
                         .font(.app(.footnote))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                     Spacer(minLength: 4)
                     Text(score)
                         .font(.app(.footnote, weight: .bold).monospacedDigit())
-                        .foregroundStyle(isBest ? theme.bestArrow : Color.secondary)
+                        .foregroundStyle(isBest ? theme.bestArrow : Color.quiet)
                 }
                 .padding(.leading, 12)
                 .frame(maxWidth: .infinity, minHeight: 38, alignment: .leading)
@@ -1572,7 +1572,7 @@ private struct StatTile: View {
             Text(title.uppercased())
                 .font(.app(.caption2, weight: .medium))
                 .tracking(0.8)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
         }

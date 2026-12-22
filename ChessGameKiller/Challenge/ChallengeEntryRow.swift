@@ -53,7 +53,7 @@ struct ChallengeEntryRow: View {
                     .foregroundStyle(.primary)
                     + Text("  ·  \(detail)")
                     .font(.app(.footnote))
-                    .foregroundStyle(.secondary))
+                    .foregroundStyle(.quiet))
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
                 Spacer(minLength: 0)

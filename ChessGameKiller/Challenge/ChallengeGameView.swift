@@ -265,7 +265,7 @@ struct ChallengeGameView: View {
                     KnightWait(size: 44)
                     Text("Opening the game…")
                         .font(theme.challengeFont(15))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                 }
                 .modifier(LateFadeIn())
             }
@@ -586,7 +586,7 @@ struct ChallengeGameView: View {
                     .accessibilityLabel("Code \(game.code.map(String.init).joined(separator: " "))")
                 Text(lobbyDetail)
                     .font(theme.challengeFont(13))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
             }
             HStack(spacing: 10) {
                 Menu {
@@ -649,7 +649,7 @@ struct ChallengeGameView: View {
         // Worked out first, so the view below stays quick to type-check.
         let offered = rematchOffered
         let lineWeight: Font.Weight = offered ? .semibold : .regular
-        let lineColor: Color = offered ? theme.friendGameAccent : .secondary
+        let lineColor: Color = offered ? theme.friendGameAccent : .quiet
         return VStack(spacing: 8) {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
@@ -824,7 +824,7 @@ struct ChallengeGameView: View {
                 .minimumScaleFactor(0.75)
         }
         .font(theme.challengeFont(15, .semibold))
-        .foregroundStyle(.secondary)
+        .foregroundStyle(.quiet)
         .padding(.horizontal, 14)
         .frame(maxWidth: .infinity, minHeight: 52)
         .challengeGlass(Capsule(style: .continuous))
@@ -1022,7 +1022,7 @@ struct FriendPlate: View {
                     if let rating {
                         Text(rating)
                             .font(theme.challengeFont(13, .medium).monospacedDigit())
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.quiet)
                             .accessibilityLabel("rated \(rating)")
                     }
                 }
@@ -1118,7 +1118,7 @@ struct FriendPlate: View {
         if game.phase == .waiting {
             Text(isMe ? "You play \(seat.name)" : "Not here yet")
                 .font(theme.challengeFont(12.5))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
         } else {
             HStack(spacing: 6) {
                 if showsCheck {
@@ -1143,7 +1143,7 @@ struct FriendPlate: View {
                     Text(statusText)
                         .font(theme.challengeFont(12.5, .medium))
                         .foregroundStyle(!isMe && game.phase == .playing && !game.isOnline(seat)
-                                         ? Color(hex: 0xA8473D) : Color.secondary)
+                                         ? Color(hex: 0xA8473D) : Color.quiet)
                         .lineLimit(1)
                         .minimumScaleFactor(0.85)
                         .layoutPriority(1)
@@ -1207,7 +1207,7 @@ private struct FriendCaptures: View {
                         if entry.count > 1 {
                             Text("\(entry.count)")
                                 .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.quiet)
                         }
                     }
                 }
@@ -1215,7 +1215,7 @@ private struct FriendCaptures: View {
             if lead > 0 {
                 Text("+\(lead)")
                     .font(.system(size: 12, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
             }
         }
     }
@@ -1557,7 +1557,7 @@ struct FriendChatSheet: View {
                     if game.chatLines.isEmpty {
                         Text("Say hi to \(game.opponentName). Only the two of you see these.")
                             .font(theme.challengeFont(14))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.quiet)
                             .multilineTextAlignment(.center)
                             .padding(.top, 30)
                             .padding(.horizontal, 30)

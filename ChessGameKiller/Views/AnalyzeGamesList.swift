@@ -18,14 +18,14 @@ struct AnalyzeGamesList: View {
                 if saved.isEmpty && recent.isEmpty {
                     Text("Your games show up here once you've played one. Tap ☆ Save at the end of a game, or in ••• while you play, to keep it at the top.")
                         .font(.app(.subheadline))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                         .padding(.top, 8)
                 } else {
                     sectionTitle("Saved", symbol: "star.fill")
                     if saved.isEmpty {
                         Text("Tap ☆ Save at the end of a game, or in ••• while you play, and it stays here for good.")
                             .font(.app(.footnote))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.quiet)
                             .padding(.bottom, 6)
                     }
                     ForEach(saved) { row($0) }
@@ -68,7 +68,7 @@ struct AnalyzeGamesList: View {
                             .lineLimit(1)
                         Text("\(game.result.title) · \(game.movesLabel) · \(game.date.formatted(.relative(presentation: .named)))")
                             .font(.app(.caption))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.quiet)
                             .lineLimit(1)
                             .minimumScaleFactor(0.85)
                     }

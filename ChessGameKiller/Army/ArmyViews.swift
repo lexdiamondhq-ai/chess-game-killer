@@ -183,7 +183,7 @@ struct ArmyNewsBanner: View {
                     if let rule = news.rule ?? (renames ? "Keep it, or tap to rename it." : nil) {
                         Text(rule)
                             .font(.app(.caption))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.quiet)
                             .multilineTextAlignment(.leading)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -233,7 +233,7 @@ struct PieceOfTheMatchCard: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Text("+\(hero.xp) XP · \(record.rank.title)")
                     .font(.app(.caption).monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
             }
             Spacer(minLength: 0)
         }
@@ -268,7 +268,7 @@ struct ArmyMoreRow: View {
                         .font(.app(.caption2, weight: .bold))
                 }
             }
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.quiet)
             .padding(.horizontal, 14)
             .padding(.vertical, 9)
             .contentShape(Rectangle())
@@ -340,7 +340,7 @@ struct ArmyView: View {
                             .homeRise(3)
                         Text("Games against the computer from the usual starting position count.")
                             .font(.app(.footnote))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.quiet)
                             .multilineTextAlignment(.center)
                             .homeRise(4)
                     }
@@ -589,7 +589,7 @@ struct ArmyView: View {
                     .font(.app(.subheadline, weight: .semibold).monospacedDigit())
                 Text("\(record.captures) taken")
                     .font(.app(.caption).monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
             }
         }
         .contentShape(Rectangle())
@@ -609,12 +609,12 @@ struct ArmyView: View {
                             .font(.display(.subheadline, weight: .semibold))
                         Text(rank.reward)
                             .font(.app(.caption))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.quiet)
                     }
                     Spacer(minLength: 0)
                     Text("\(rank.threshold) XP")
                         .font(.app(.caption, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                 }
             }
             DisclosureGroup("How XP works") {
@@ -627,7 +627,7 @@ struct ArmyView: View {
                     }
                 }
                 .font(.app(.footnote))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.top, 6)
             }
@@ -746,13 +746,13 @@ struct PieceDetailView: View {
                     Spacer()
                     Text("\(next.threshold - record.xp) to \(next.title)")
                         .font(.app(.caption).monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                 }
                 ProgressView(value: min(1, max(0, fraction)))
                     .tint(theme.screenTone == nil ? tint : theme.trainingFill)
                 Text(next.reward)
                     .font(.app(.caption))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
             }
             .padding(14)
             .trainingCard(theme, tint: record.rank == .legend ? tint : nil, cornerRadius: 16)
@@ -774,7 +774,7 @@ struct PieceDetailView: View {
                             .font(.app(.subheadline, weight: .semibold))
                         Text("Lost while on the line. It earns nothing until you beat \(captor.rival.name.midSentence) and win it back.")
                             .font(.app(.caption))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.quiet)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -793,7 +793,7 @@ struct PieceDetailView: View {
                 HStack(spacing: 6) {
                     Text("Trophies from")
                         .font(.app(.caption, weight: .semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                     ForEach(record.trophies.sorted(), id: \.self) { raw in
                         if let level = MatchController.Level(rawValue: raw) {
                             Label(level.rival.name, systemImage: "crown.fill")
@@ -809,7 +809,7 @@ struct PieceDetailView: View {
             if record.escapes > 0 {
                 Text("Won back \(ArmyNews.times(record.escapes)).")
                     .font(.app(.caption, weight: .semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -855,7 +855,7 @@ struct PieceDetailView: View {
                              ? "Took it \(ArmyNews.times(nemesis.times)). Revenge taken."
                              : "Has taken it \(ArmyNews.times(nemesis.times)). Win against \(rival.name.midSentence) and take something back for revenge.")
                             .font(.app(.caption))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.quiet)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -864,7 +864,7 @@ struct PieceDetailView: View {
                 HStack(spacing: 6) {
                     Text("Revenge on")
                         .font(.app(.caption, weight: .semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                     ForEach(record.revenge.sorted(), id: \.self) { raw in
                         if let level = MatchController.Level(rawValue: raw) {
                             Text(level.rival.name)
@@ -902,7 +902,7 @@ struct PieceDetailView: View {
                         .font(.app(.title3, weight: .bold).monospacedDigit())
                     Text(item.0)
                         .font(.app(.caption))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 12)

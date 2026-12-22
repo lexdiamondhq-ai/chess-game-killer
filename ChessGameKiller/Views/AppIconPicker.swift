@@ -77,7 +77,7 @@ struct AppIconPicker: View {
                 .shadow(color: Polish.cast(dark: scheme == .dark, strength: 1.75), radius: 5, y: 3)
             Text(choice.title)
                 .font(.app(.caption, weight: isOn ? .semibold : .regular))
-                .foregroundStyle(isOn ? .primary : .secondary)
+                .foregroundStyle(isOn ? Color.primary : Color.quiet)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
         }

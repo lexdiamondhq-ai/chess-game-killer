@@ -327,7 +327,7 @@ struct CalculationView: View {
             HStack {
                 Text("\(runner.solved) of \(runner.tried)")
                     .font(.app(.subheadline, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                 Button("Next") { withAnimation(.snappy) { runner.next() } }
                     .buttonStyle(TrainingButtonStyle(theme: theme))
             }

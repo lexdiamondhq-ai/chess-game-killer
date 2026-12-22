@@ -61,7 +61,7 @@ struct VineCard: View {
                     Spacer(minLength: 8)
                     Text(countLine)
                         .font(.app(.caption, weight: .medium))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                     Image(systemName: "chevron.right")
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(.tertiary)
@@ -78,7 +78,7 @@ struct VineCard: View {
                 } else {
                     Text("A new leaf grows each day you train.")
                         .font(.app(.subheadline))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                 }
             }
             .padding(.horizontal, 16)
@@ -182,7 +182,7 @@ struct LearningVinePage: View {
                     .accessibilityAddTraits(.isHeader)
                 Text(subtitle)
                     .font(.app(.subheadline))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                 VineStem(nodes: nodes, theme: theme)
                     .padding(.top, 10)
                 if vine.earlierDays > 0 {
@@ -387,11 +387,11 @@ struct VineStem: View {
         return VStack(alignment: right ? .leading : .trailing, spacing: 2) {
             Text(node.title)
                 .font(.app(node.kind == .bloom ? .headline : .subheadline, weight: .semibold))
-                .foregroundStyle(ahead ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
+                .foregroundStyle(ahead ? AnyShapeStyle(.quiet) : AnyShapeStyle(.primary))
                 .lineLimit(2)
             Text(node.detail)
                 .font(.app(.caption, weight: .medium))
-                .foregroundStyle(node.kind == .bloom || node.kind == .premiumBud ? AnyShapeStyle(VineGold.text(theme)) : AnyShapeStyle(.secondary))
+                .foregroundStyle(node.kind == .bloom || node.kind == .premiumBud ? AnyShapeStyle(VineGold.text(theme)) : AnyShapeStyle(.quiet))
                 .lineLimit(2)
         }
         .multilineTextAlignment(right ? .leading : .trailing)
@@ -556,7 +556,7 @@ struct PremiumGate: View {
             if isOn {
                 Text("Every bud on your vine is open: every lesson, every drill, your full Chess DNA and deep reviews.")
                     .font(.app(.subheadline))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
             } else {
                 HStack(alignment: .top, spacing: 14) {
                     column("YOURS FREE", lines: Self.freeLines, gold: false)
@@ -583,7 +583,7 @@ struct PremiumGate: View {
             Text(title)
                 .font(.app(.caption2, weight: .semibold))
                 .tracking(1.2)
-                .foregroundStyle(gold ? AnyShapeStyle(VineGold.text(theme)) : AnyShapeStyle(.secondary))
+                .foregroundStyle(gold ? AnyShapeStyle(VineGold.text(theme)) : AnyShapeStyle(.quiet))
             ForEach(lines, id: \.self) { line in
                 Text(line)
                     .font(.app(.caption))

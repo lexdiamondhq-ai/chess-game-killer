@@ -81,11 +81,11 @@ struct GuideView: View {
             HStack(spacing: 12) {
                 Image(systemName: symbol)
                     .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(disabled ? .secondary : accent)
+                    .foregroundStyle(disabled ? .quiet : accent)
                     .frame(width: 26)
                 Text(title)
                     .font(.app(.body, weight: .semibold))
-                    .foregroundStyle(disabled ? .secondary : .primary)
+                    .foregroundStyle(disabled ? Color.quiet : Color.primary)
                 Spacer(minLength: 0)
                 if !disabled {
                     Image(systemName: "chevron.forward")
@@ -126,7 +126,7 @@ private struct GuideRow: View {
                     .font(.display(.headline, weight: .semibold))
                 Text(text)
                     .font(.app(.subheadline))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

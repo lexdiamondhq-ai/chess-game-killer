@@ -231,7 +231,7 @@ struct DailyCalendarView: View {
             Text(label.uppercased())
                 .font(.app(.caption2))
                 .tracking(1.2)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
         }
         .lineLimit(1)
     }
@@ -339,7 +339,7 @@ struct DailyCalendarView: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Text(note(day))
                     .font(.app(.caption))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

@@ -220,7 +220,7 @@ struct PremiumOfferView: View {
             Link("Privacy", destination: PremiumStyle.privacy)
         }
         .font(.app(.footnote, weight: .semibold))
-        .foregroundStyle(.secondary)
+        .foregroundStyle(.quiet)
     }
 }
 
@@ -357,7 +357,7 @@ private struct PremiumBenefitRow: View {
                     .font(.display(.headline, weight: .semibold))
                 Text(benefit.detail)
                     .font(.app(.subheadline))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
@@ -463,7 +463,7 @@ private struct PremiumOwnedCard: View {
                 .foregroundStyle(accent)
             Text(text ?? "Thank you. Everything is open.")
                 .font(.app(.subheadline))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -588,7 +588,7 @@ struct PremiumSettingsCard: View {
                         .foregroundStyle(Color.primary)
                     Text(active ? "Everything is open. Tap to manage your plan." : "A coach that learns you, full Rewind, unlimited puzzles and every look.")
                         .font(.app(.footnote))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)

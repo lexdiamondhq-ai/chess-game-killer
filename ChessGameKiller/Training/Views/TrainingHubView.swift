@@ -390,7 +390,7 @@ struct TodayCard: View {
                         .minimumScaleFactor(0.8)
                     Text(reason)
                         .font(.app(.subheadline))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

@@ -261,17 +261,17 @@ struct UnitCard: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(unit.title)
                         .font(.display(.headline, weight: .semibold))
-                        .foregroundStyle(complete || isCurrent ? .primary : .secondary)
+                        .foregroundStyle(complete || isCurrent ? Color.primary : Color.quiet)
                     Text(unit.subtitle)
                         .font(.app(.caption))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 4)
                 if !complete, !lessons.isEmpty {
                     Text("\(done)/\(lessons.count)")
                         .font(.app(.caption, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                 }
                 Image(systemName: "chevron.down")
                     .font(.app(.caption2, weight: .bold))
@@ -295,7 +295,7 @@ struct UnitCard: View {
                             .font(.display(.headline, weight: .semibold))
                         Text(unit.subtitle)
                             .font(.app(.caption))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.quiet)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 4)
@@ -361,7 +361,7 @@ struct UnitCard: View {
                             .foregroundStyle(.primary)
                         Text(lesson.subtitle)
                             .font(.app(.caption))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.quiet)
                             .lineLimit(2)
                     }
                     Spacer(minLength: 4)
@@ -403,7 +403,7 @@ struct UnitCard: View {
                             .font(.display(.callout, weight: .semibold))
                         Text(lesson.subtitle)
                             .font(.app(.caption))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.quiet)
                             .lineLimit(2)
                     }
                     Spacer(minLength: 4)
@@ -436,7 +436,7 @@ struct UnitCard: View {
                     .font(.app(.subheadline, weight: .semibold))
                 Text(TrainingStore.levelName(level))
                     .font(.app(.caption))
-                    .foregroundStyle(level >= 2 ? color : Color.secondary)
+                    .foregroundStyle(level >= 2 ? color : Color.quiet)
             }
             Spacer(minLength: 4)
             if hasDrills {

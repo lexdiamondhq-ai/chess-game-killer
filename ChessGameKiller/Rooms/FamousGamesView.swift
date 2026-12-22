@@ -292,7 +292,7 @@ struct FamousGameTheater: View {
                             .padding(.horizontal, 16)
                         Text(player.index == 0 ? "Start" : "Move \((player.index + 1) / 2) of \((game.moves.count + 1) / 2)")
                             .font(.app(.caption).monospacedDigit())
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.quiet)
                         if let explore {
                             Button {
                                 player.pause()

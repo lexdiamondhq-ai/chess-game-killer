@@ -48,7 +48,7 @@ struct DNATypicalLegend: View {
             DNATypicalMark()
             Text("The typical player, from \(RealPlayers.players) real players")
                 .font(.app(.caption2))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
         }
         .accessibilityElement(children: .combine)
     }
@@ -82,7 +82,7 @@ struct DNAListTitle: View {
             if let note {
                 Text(note)
                     .font(.app(.caption))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .lineLimit(1)
             }
         }
@@ -123,7 +123,7 @@ struct DNAListRow<Trailing: View>: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Text(detail)
                     .font(.app(.footnote))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -251,7 +251,7 @@ struct DNAWeakSpotList: View {
                             .lineLimit(2)
                         Text(proof(spot))
                             .font(.app(.caption))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.quiet)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -332,7 +332,7 @@ struct DNAProofView: View {
             if shown.isEmpty {
                 Text("These games aren't kept anymore.")
                     .font(.app(.subheadline))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .padding(18)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .trainingCard(theme)
@@ -389,7 +389,7 @@ struct DNAProofView: View {
                     .lineLimit(1)
                 Text(Self.caption(place.game, ply: place.ply))
                     .font(.app(.caption))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

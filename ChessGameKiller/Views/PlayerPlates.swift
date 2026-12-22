@@ -54,7 +54,7 @@ private struct PlayerName: View {
         HStack(spacing: 5) {
             if !pictureAfter { picture }
             Text(ExecutivePlate.displayName(of: color, in: match, theme: theme))
-                .foregroundStyle(isActive ? Color.primary : Color.secondary)
+                .foregroundStyle(isActive ? Color.primary : Color.quiet)
             if pictureAfter { picture }
         }
     }
@@ -92,7 +92,7 @@ struct ClockLabel: View {
                 Text(remaining.clockLabel)
             }
                 .font(.app(size: size, weight: .semibold).monospacedDigit())
-                .foregroundStyle(urgent ? Color(hex: 0xFF4D6D) : (isRunning ? Color.primary : Color.secondary))
+                .foregroundStyle(urgent ? Color(hex: 0xFF4D6D) : (isRunning ? Color.primary : Color.quiet))
                 .lineLimit(1)
                 .padding(.horizontal, 6)
                 .padding(.vertical, 1)
@@ -130,7 +130,7 @@ struct MoveRibbon: View {
             if moves.isEmpty {
                 Text(isOver ? "No moves played" : "Tap a piece to see where it can go")
                     .font(.app(.footnote))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.faint)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
                     .frame(width: geo.size.width, height: geo.size.height, alignment: .leading)
@@ -189,11 +189,11 @@ struct MoveRibbon: View {
                 HStack(spacing: 3) {
                     if let number = number(before: index) {
                         Text(number)
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.faint)
                     }
                     Text(san)
                         .fontWeight(.semibold)
-                        .foregroundStyle(isLast ? Color.primary : Color.secondary)
+                        .foregroundStyle(isLast ? Color.primary : Color.quiet)
                         .overlay(alignment: .bottom) {
                             // The newest move is marked with a fine accent line.
                             if isLast {

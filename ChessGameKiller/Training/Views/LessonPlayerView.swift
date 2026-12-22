@@ -144,7 +144,7 @@ struct LessonPlayerView: View {
                     .minimumScaleFactor(0.85)
                 Text(lesson.subtitle)
                     .font(.app(.caption))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -409,7 +409,7 @@ struct LessonDoneCard: View {
                         .font(.display(.title2, weight: .semibold))
                     Text(lesson.title)
                         .font(.app(.subheadline))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                 }
                 HStack(spacing: 8) {
                     TrainingChip(text: "+\(reward.xp) XP", symbol: "sparkles", color: theme.trainingAccent)
@@ -439,7 +439,7 @@ struct LessonDoneCard: View {
                         CoachAvatar(theme: theme, size: 32)
                         Text(line)
                             .font(.app(.subheadline))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.quiet)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }

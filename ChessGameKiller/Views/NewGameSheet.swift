@@ -442,7 +442,7 @@ struct NewGameSheet: View {
             if let reason = stakeBlocked {
                 Text(reason)
                     .font(.app(.footnote))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .fixedSize(horizontal: false, vertical: true)
             } else if let army {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -456,7 +456,7 @@ struct NewGameSheet: View {
                 }
                 Text("Win: double XP and a trophy from \(draftLevel.rival.name.midSentence). Lose: \(draftLevel.rival.name) \(draftLevel.rival.name.agreeing("keeps", "keep")) the piece until you beat \(draftLevel.rival.name.midSentence) again.")
                     .font(.app(.footnote))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -495,7 +495,7 @@ struct NewGameSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Text(record.map { "\($0.rank.title) · \($0.xp) XP" } ?? "Just play")
                     .font(.app(.caption2))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
             }
@@ -601,7 +601,7 @@ struct NewGameSheet: View {
                     .frame(height: 46)
                 Text(sideName(choice))
                     .font(.app(.caption, weight: .bold))
-                    .foregroundStyle(isSelected ? color : Color.secondary)
+                    .foregroundStyle(isSelected ? color : Color.quiet)
             }
             .frame(maxWidth: .infinity)
             .frame(minHeight: 84)
@@ -687,7 +687,7 @@ private struct RivalCard: View {
             // most phones, and one line cut off the rating that opens him.
             Label(lockWords, systemImage: "lock.fill")
                 .font(.app(.caption, weight: .bold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
                 .lineLimit(2)
                 .minimumScaleFactor(0.8)
         } else if let holding {
@@ -712,7 +712,7 @@ private struct RivalCard: View {
                             gold: rival.ink(on: theme))
             Text(record?.words ?? "No games yet")
                 .font(.app(.caption, weight: .semibold).monospacedDigit())
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
                 .padding(.horizontal, 9)
@@ -755,7 +755,7 @@ private struct RivalCard: View {
                         .minimumScaleFactor(0.7)
                     (Text(rival.level.name).foregroundStyle(rival.ink(on: theme)) + Text(" · Elo \(rival.elo)"))
                         .font(.app(.subheadline, weight: .semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                 }
@@ -816,7 +816,7 @@ private struct MatchRowButton<Icon: View>: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(label.uppercased())
                         .font(.app(.caption2, weight: .semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                         .tracking(1.2)
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text(value)
@@ -826,7 +826,7 @@ private struct MatchRowButton<Icon: View>: View {
                         if let detail {
                             Text(detail)
                                 .font(.app(.footnote))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.quiet)
                                 .contentTransition(.opacity)
                         }
                     }
@@ -862,7 +862,7 @@ private struct NoHelpRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("HINTS")
                     .font(.app(.caption2, weight: .semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .tracking(1.2)
                 Text("The King allows no takebacks.")
                     .font(.app(.callout, weight: .bold))
@@ -871,7 +871,7 @@ private struct NoHelpRow: View {
                     .minimumScaleFactor(0.8)
                 Text("No Undo, no hints and no engine lines in this game.")
                     .font(.app(.caption))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .lineLimit(2)
             }
             Spacer(minLength: 0)
@@ -898,7 +898,7 @@ private struct HintsRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("HINTS")
                     .font(.app(.caption2, weight: .semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .tracking(1.2)
                 Text(isOn ? "\(Coach.current.name) shows your best move" : "Off. No hints or picks from \(Coach.current.name).")
                     .font(.app(.callout, weight: .bold))
@@ -948,7 +948,7 @@ private struct OptionRow: View {
                         .foregroundStyle(isOn ? Color.primary : Color.primary.opacity(0.85))
                     Text(detail)
                         .font(.app(.caption2))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                 }

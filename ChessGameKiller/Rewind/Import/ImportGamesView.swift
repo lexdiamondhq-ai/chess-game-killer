@@ -118,7 +118,7 @@ struct ImportGamesView: View {
             }
             Text(detail)
                 .font(.app(.subheadline))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
                 .fixedSize(horizontal: false, vertical: true)
             if let progress {
                 ProgressView(value: progress)
@@ -138,7 +138,7 @@ struct ImportGamesView: View {
                 .font(.display(.title3, weight: .semibold))
             Text(finishedDetail(added: added, mistakes: mistakes))
                 .font(.app(.subheadline))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(18)
