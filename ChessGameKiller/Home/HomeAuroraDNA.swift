@@ -27,7 +27,7 @@ struct HomeAuroraDNA: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
         let hasChips: Bool = dna.weapon != nil || dna.leak != nil
-        Button(action: { DNATapProbe.note("ACTION"); action() }) {
+        Button(action: action) {
             VStack(alignment: .leading, spacing: 0) {
                 DNACardSplit {
                     if let style = dna.style {
@@ -51,7 +51,6 @@ struct HomeAuroraDNA: View {
             .contentShape(shape)
         }
         .buttonStyle(HomeStagePress())
-        .onAppear { DNATapProbe.start() }
         .padding(.vertical, 5)
         .accessibilityElement(children: .combine)
         .accessibilityHint("Opens your Chess DNA")

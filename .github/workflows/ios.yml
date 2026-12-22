@@ -401,7 +401,6 @@ jobs:
           # A test that hung or took the test runner down is named by xcodebuild, not by a test line.
           grep -E "exceeded|timed out|crashed|Restarting after|Testing failed|encountered an error" taps.log | cut -c1-700 | head -20 || true
           grep -E "Executed" taps.log | tail -3 || true
-          for f in /tmp/dna-probe-*.log; do echo "PROBE-FILE $f"; sed "s/^/PROBE /" "$f"; done || true
           # How often a tap had to wait for the app's animations to settle (each wait is slow).
           echo "Waits for animations: $(grep -c "App animations complete notification not received" taps.log || true)"
       - name: Upload the tap log
