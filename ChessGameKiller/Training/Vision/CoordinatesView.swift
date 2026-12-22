@@ -24,16 +24,11 @@ struct CoordinatesView: View {
     }
 
     var body: some View {
-        page
+        felt
             .background { TrainingBackdrop(theme: theme) }
             .screenScheme(theme)
             .tint(theme.trainingAccent)
             .animation(.snappy(duration: 0.25), value: drill.phase)
-            .sensoryFeedback(.selection, trigger: drill.round.score) { old, new in hapticsOn && new > old }
-            .sensoryFeedback(.impact(weight: .heavy, intensity: 0.7), trigger: drill.round.misses) { old, new in
-                hapticsOn && new > old
-            }
-            .sensoryFeedback(.impact(weight: .light), trigger: drill.phase) { _, new in hapticsOn && new != .ready }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active {
                     drill.syncClock()
@@ -45,6 +40,19 @@ struct CoordinatesView: View {
     }
 
     // MARK: Pieces of the screen
+
+    /// The page with its ticks and thumps. Kept from the rest of the modifiers, and the closures'
+    /// types written out: in one chain Swift took a second to work the types out.
+    private var felt: some View {
+        page
+            .sensoryFeedback(.selection, trigger: drill.round.score) { (old: Int, new: Int) -> Bool in
+                hapticsOn && new > old
+            }
+            .sensoryFeedback(.impact(weight: .heavy, intensity: 0.7), trigger: drill.round.misses) { (old: Int, new: Int) -> Bool in
+                hapticsOn && new > old
+            }
+            .sensoryFeedback(.impact(weight: .light), trigger: drill.phase) { _, new in hapticsOn && new != .ready }
+    }
 
     /// The header, the coach's words, the board and the buttons.
     private var page: some View {

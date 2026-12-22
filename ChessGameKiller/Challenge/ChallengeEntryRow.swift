@@ -13,6 +13,9 @@ struct ChallengeEntryRow: View {
     var waiting: Int? = nil
     @Environment(\.dynamicTypeSize) private var typeSize
 
+    /// One line; more only with very big letters, where the words were cut ("by us…").
+    private var lines: Int { typeSize.isAccessibilitySize ? 3 : 1 }
+
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
         VStack(spacing: 0) {
@@ -56,7 +59,7 @@ struct ChallengeEntryRow: View {
                     .font(.app(.footnote))
                     .foregroundStyle(.quiet))
                     .multilineTextAlignment(.leading)
-                    .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
+                    .lineLimit(lines)
                     .minimumScaleFactor(0.85)
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right")
