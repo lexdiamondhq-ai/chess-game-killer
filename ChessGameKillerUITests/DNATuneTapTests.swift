@@ -15,21 +15,25 @@ final class DNATuneTapTests: TapTestCase {
         if burst { shoot("\(name)-screen") }
     }
 
+    private static let sample = ["-showcaseDNA", "YES"]
+    private static let still = ["-showcaseDNA", "YES", "-dnaStill", "YES"]
+
     func testBase() {
-        look("a-middle", ["-showcaseDNA", "YES"], burst: true)
-        look("a-light", ["-showcaseDNA", "YES", "-showcaseFull", "YES"], tone: "light")
-        look("a-dark", ["-showcaseDNA", "YES"], tone: "dark", burst: true)
+        look("a-middle", Self.sample, burst: true)
+        look("a-light", Self.still + ["-showcaseFull", "YES"], tone: "light")
+        look("a-dark", Self.still, tone: "dark")
     }
 
     func testNew() {
         look("a-new", [], burst: true)
-        look("b-env15", ["-showcaseDNA", "YES", "-dnaTune", "1.5,730,760,143,1"])
-        look("b-env30", ["-showcaseDNA", "YES", "-dnaTune", "3.0,730,760,143,1"])
+        look("b-env15", Self.still + ["-dnaTune", "1.5,730,760,143,1,1"])
+        look("b-env30", Self.still + ["-dnaTune", "3.0,730,760,143,1,1"])
     }
 
     func testLights() {
-        look("c-low", ["-showcaseDNA", "YES", "-dnaTune", "2.2,480,500,100,1"])
-        look("c-high", ["-showcaseDNA", "YES", "-dnaTune", "2.2,1050,1050,220,1"])
-        look("c-glow", ["-showcaseDNA", "YES", "-dnaTune", "2.2,730,760,143,0.55"])
+        look("b-base", Self.still)
+        look("c-low", Self.still + ["-dnaTune", "2.2,365,380,72,1,1"])
+        look("c-high", Self.still + ["-dnaTune", "2.2,1095,1140,215,1,1"])
+        look("c-notone", Self.still + ["-dnaTune", "2.2,730,760,143,1,0"])
     }
 }
