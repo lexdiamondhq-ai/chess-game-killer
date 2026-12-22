@@ -197,7 +197,7 @@ struct RewindView: View {
     // MARK: Header
 
     /// Both ends of the header are this wide, so the title stays centered.
-    private static let headerSide: CGFloat = 64
+    private static let headerSide: CGFloat = 72
 
     private var header: some View {
         HStack {
@@ -248,6 +248,8 @@ struct RewindView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
                     .frame(minHeight: 44)
+                    // Its end stands over the board's own edge, not against the side of the phone.
+                    .padding(.trailing, 8)
                     .tint(.primary)
                     .accessibilityLabel("Rematch \(game.opponentShown)")
                     .confirmationDialog("Leave your game against \((forfeits ?? game.opponentShown).midSentence)?",

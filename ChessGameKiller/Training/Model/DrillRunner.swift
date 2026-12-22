@@ -127,7 +127,8 @@ final class DrillRunner {
             options = []
             answerLabels = ("Yes", "No")
             moveLimit = 1
-            prompt = "From your game. You played \(played) here. Find a better move."
+            // The chip over these words already says "From your game".
+            prompt = "You played \(played) here. Find a better move."
         }
         guard let position = Position(fen: fen) else { return nil }
 
