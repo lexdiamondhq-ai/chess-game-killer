@@ -83,6 +83,29 @@ final class GrandmasterRoomTests: XCTestCase {
         XCTAssertEqual(runner.maxPoints, 0)
     }
 
+    /// "Moves left" is what is left to guess: the other side's moves play by themselves.
+    func testMovesLeftCountsOnlyTheHerosMoves() {
+        func left(_ result: String, _ moves: [String]) -> Int {
+            GuessRunner(game: ClassicGame(id: "t", white: "A", black: "B", event: "E", year: 2000, result: result,
+                                          blurb: "", moves: moves), engine: nil).movesLeft
+        }
+        XCTAssertEqual(left("1-0", ["e2e4", "e7e5", "g1f3"]), 2)
+        XCTAssertEqual(left("0-1", ["e2e4", "e7e5", "g1f3"]), 1)
+        XCTAssertEqual(left("0-1", ["e2e4", "e7e5", "g1f3", "b8c6"]), 2)
+        XCTAssertEqual(left("1-0", []), 0)
+    }
+
+    /// Moves are numbered from where a game began, not always from 1 with White to move.
+    func testHalfMovesCountedBeforeAPosition() {
+        XCTAssertEqual(TrainingChess.pliesBefore(Position.standard.fen), 0)
+        XCTAssertEqual(TrainingChess.pliesBefore("4k3/8/8/8/8/8/4P3/4K3 b - - 0 1"), 1)
+        XCTAssertEqual(TrainingChess.pliesBefore("4k3/8/8/8/8/8/4P3/4K3 w - - 0 12"), 22)
+        XCTAssertEqual(TrainingChess.pliesBefore("4k3/8/8/8/8/8/4P3/4K3 b - - 0 12"), 23)
+        // A position without its counters counts from the start.
+        XCTAssertEqual(TrainingChess.pliesBefore("4k3/8/8/8/8/8/4P3/4K3 w - -"), 0)
+        XCTAssertEqual(TrainingChess.pliesBefore(""), 0)
+    }
+
     // MARK: Master games and opening statistics
 
     func testOpeningStatsParseAndLookUp() throws {
