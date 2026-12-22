@@ -24,6 +24,30 @@ struct CoordinatesView: View {
     }
 
     var body: some View {
+        page
+            .background { TrainingBackdrop(theme: theme) }
+            .screenScheme(theme)
+            .tint(theme.trainingAccent)
+            .animation(.snappy(duration: 0.25), value: drill.phase)
+            .sensoryFeedback(.selection, trigger: drill.round.score) { old, new in hapticsOn && new > old }
+            .sensoryFeedback(.impact(weight: .heavy, intensity: 0.7), trigger: drill.round.misses) { old, new in
+                hapticsOn && new > old
+            }
+            .sensoryFeedback(.impact(weight: .light), trigger: drill.phase) { _, new in hapticsOn && new != .ready }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active {
+                    drill.syncClock()
+                } else {
+                    drill.pauseForBackground()
+                }
+            }
+            .onDisappear { drill.stop() }
+    }
+
+    // MARK: Pieces of the screen
+
+    /// The header, the coach's words, the board and the buttons.
+    private var page: some View {
         GeometryReader { geo in
             // After a round the board gives some of its height to Leo's note, which sits above it,
             // so the note is read whole and not cut at the buttons.
@@ -55,26 +79,7 @@ struct CoordinatesView: View {
             }
             .frame(width: geo.size.width, height: geo.size.height)
         }
-        .background { TrainingBackdrop(theme: theme) }
-        .screenScheme(theme)
-        .tint(theme.trainingAccent)
-        .animation(.snappy(duration: 0.25), value: drill.phase)
-        .sensoryFeedback(.selection, trigger: drill.round.score) { old, new in hapticsOn && new > old }
-        .sensoryFeedback(.impact(weight: .heavy, intensity: 0.7), trigger: drill.round.misses) { old, new in
-            hapticsOn && new > old
-        }
-        .sensoryFeedback(.impact(weight: .light), trigger: drill.phase) { _, new in hapticsOn && new != .ready }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active {
-                drill.syncClock()
-            } else {
-                drill.pauseForBackground()
-            }
-        }
-        .onDisappear { drill.stop() }
     }
-
-    // MARK: Pieces of the screen
 
     /// The board as everywhere else in the app: the real 3D board's stone, tilted or flat from
     /// above, with the 3D | Flat switch under it, when the look has one and 3D pieces are on;

@@ -554,8 +554,9 @@ struct ContentView: View {
         }
     }
 
-    /// The game screen, watching the match for the coach and the clock.
-    private var observed: some View {
+    /// The screens in the player's look, with what they read and what reaches them from outside.
+    /// Apart from `observed` below: as one chain the two took the compiler over a second.
+    private var dressed: some View {
         screens
             // Switching between Neon and the executive look updates font design without destroying view identity.
             // Only Neon sets a design: .default here is not "leave it", it turns every font below it
@@ -584,6 +585,11 @@ struct ContentView: View {
             .modifier(KeepsGame(match: match))
             // A rival's theme plays while his game is on this screen, and follows the fight.
             .modifier(FollowsTheFight(match: match, atBoard: !showingHome))
+    }
+
+    /// The game screen, watching the match for the coach and the clock.
+    private var observed: some View {
+        dressed
             .onChange(of: match.reelLog.count) { _, _ in
                 // The last grades can land just after the game ends.
                 if match.isOver { recordGame() }
