@@ -302,14 +302,15 @@ final class OnlineGame {
                                           creator: state.creator)
     }
 
-    /// "Rapid · 10+0 · 34 moves", and in a rated game first the new rating: "Rating 1220 (+20) · Blitz · 5+0 · 12 moves".
+    /// "Rapid · 10+0 · 34 moves", and in a rated game the new rating on a line of its own above it:
+    /// "Rating 1220 (+20)", then "Blitz · 5+0 · 12 moves". On one line it broke after a dot.
     var resultDetail: String {
         guard let state else { return "" }
         let detail = FriendResultWords.detail(state)
         guard let rating = state.ratings?[seat], let after = rating.after, let change = rating.change else { return detail }
         let sign: String = change >= 0 ? "+" : "−"
         let magnitude: Int = abs(change)
-        return "Rating \(after) (\(sign)\(magnitude)) · \(detail)"
+        return "Rating \(after) (\(sign)\(magnitude))\n\(detail)"
     }
 
     /// A game paired online with someone from the lobby, not a friend's link.

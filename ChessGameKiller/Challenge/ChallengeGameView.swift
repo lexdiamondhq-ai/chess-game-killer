@@ -180,8 +180,13 @@ struct ChallengeGameView: View {
                 .frame(width: width, height: boardHeight)
             bottomPlate
                 .frame(height: Self.plateHeight)
+            // While you wait, the card with your code stands here and there are no moves yet: the
+            // row's corners stuck out behind the card.
             moveStrip
                 .frame(height: Self.ribbonHeight)
+                .opacity(game.phase == .waiting ? 0 : 1)
+                .allowsHitTesting(game.phase != .waiting)
+                .accessibilityHidden(game.phase == .waiting)
             Spacer(minLength: 0)
         }
         .frame(maxWidth: Self.maxBoardSide)
@@ -627,7 +632,8 @@ struct ChallengeGameView: View {
         .padding(18)
         .challengeGlass(RoundedRectangle(cornerRadius: 28, style: .continuous))
         .frame(maxWidth: 520)
-        .padding(.horizontal, 16)
+        // As wide as the plates: on a small phone the card stands over yours and covers it cleanly.
+        .padding(.horizontal, 14)
         .padding(.bottom, 6)
         .sensoryFeedback(.success, trigger: copied) { _, new in hapticsOn && new }
     }
@@ -1167,6 +1173,12 @@ private struct FriendCaptures: View {
     let by: Piece.Color
 
     private static let size: CGFloat = 19
+    /// A 3D piece: how large it is drawn, and the room it takes along the line.
+    private static let drawn: CGFloat = 25
+    private static let width: CGFloat = 12
+
+    /// How far each piece of a kind stands over the one before it.
+    private var overlap: CGFloat { theme.spritePieces ? 5 : Self.size * 0.5 }
 
     var body: some View {
         let taken = game.captured(by: by)
@@ -1184,7 +1196,7 @@ private struct FriendCaptures: View {
         HStack(spacing: stacked ? 4 : 3) {
             ForEach(taken) { entry in
                 if stacked {
-                    HStack(spacing: -Self.size * 0.5) {
+                    HStack(spacing: -overlap) {
                         ForEach(0..<entry.count, id: \.self) { _ in
                             image(of: entry.kind)
                         }
@@ -1208,14 +1220,24 @@ private struct FriendCaptures: View {
         }
     }
 
+    /// A 3D piece's picture is mostly air: fitted whole, a pawn stood six points tall on the plate.
+    /// `PieceImage` fits the piece itself, so it stands about twice as tall in the same line.
+    @ViewBuilder
     private func image(of kind: Piece.Kind) -> some View {
-        Image(theme.imageName(for: Piece(kind, color: by.opposite, square: .a1)))
-            .resizable()
-            .interpolation(.high)
-            .scaledToFit()
-            .frame(width: Self.size, height: Self.size)
-            .shadow(color: (!theme.glows && by.opposite == .white) ? Color.black.opacity(0.32) : .clear,
-                    radius: 0.8, y: 0.5)
+        let piece = Piece(kind, color: by.opposite, square: .a1)
+        if theme.spritePieces {
+            PieceImage(piece: piece, theme: theme, size: Self.drawn)
+                .frame(width: Self.width, height: Self.size)
+                .shadow(color: by.opposite == .white ? Color.black.opacity(0.32) : .clear, radius: 0.8, y: 0.5)
+        } else {
+            Image(theme.imageName(for: piece))
+                .resizable()
+                .interpolation(.high)
+                .scaledToFit()
+                .frame(width: Self.size, height: Self.size)
+                .shadow(color: (!theme.glows && by.opposite == .white) ? Color.black.opacity(0.32) : .clear,
+                        radius: 0.8, y: 0.5)
+        }
     }
 }
 
