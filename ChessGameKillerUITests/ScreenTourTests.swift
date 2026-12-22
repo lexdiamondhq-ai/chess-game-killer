@@ -258,7 +258,7 @@ class ScreenTour: TapTestCase {
     }
 
     func test13GameLandscapeAndKing() {
-        begin(game + sample + ["-showcaseRival", "king", "-showcaseClock", "5+0"])
+        begin(game + sample + ["-showcaseRival", "masters", "-showcaseClock", "5+0"])
         wait(3); shoot("game-king")
         XCUIDevice.shared.orientation = .landscapeLeft
         wait(5); shoot("game-king-landscape")
@@ -455,7 +455,7 @@ class ScreenTour: TapTestCase {
 
     /// The bigger board in each rival's film, held sideways.
     func test31Sideways() {
-        for rival in ["apprentice", "cub", "hunter", "berserker", "lionheart", "king"] {
+        for rival in ["apprentice", "cub", "hunter", "berserker", "lionheart", "masters"] {
             begin(game + sample + ["-showcaseRival", rival, "-showcaseClock", "5+0"])
             wait(2)
             XCUIDevice.shared.orientation = .landscapeLeft
@@ -466,7 +466,7 @@ class ScreenTour: TapTestCase {
     }
 
     func test32SidewaysFlat() {
-        for rival in ["cub", "king"] {
+        for rival in ["cub", "masters"] {
             begin(game + sample + ["-showcaseRival", rival, "-showcaseClock", "5+0", "-boardTilt", "flat"])
             wait(2)
             XCUIDevice.shared.orientation = .landscapeLeft
