@@ -193,9 +193,45 @@ struct SheetTitleBar: ViewModifier {
     }
 }
 
+/// A row pinned right under a sheet's title, as part of its bar: on iOS 26 one frosted edge
+/// covers both, and before it the row takes the bar's material once the page runs under it.
+struct SheetBarRow<Row: View>: ViewModifier {
+    let runsUnder: Bool
+    @ViewBuilder let row: Row
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            content.safeAreaBar(edge: .top, spacing: 0) { row }
+        } else {
+            pinned(content)
+        }
+        #else
+        pinned(content)
+        #endif
+    }
+
+    private func pinned(_ content: Content) -> some View {
+        content.safeAreaInset(edge: .top, spacing: 0) {
+            row.background {
+                Rectangle()
+                    .fill(.thinMaterial)
+                    .opacity(runsUnder ? 1 : 0)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+}
+
 extension View {
     /// See ``SheetTitleBar``. Goes on the sheet's scroll view.
     func sheetTitleBar() -> some View { modifier(SheetTitleBar()) }
+
+    /// See ``SheetBarRow``. Goes on the same scroll view, after `sheetTitleBar`.
+    func sheetBarRow<Row: View>(runsUnder: Bool, @ViewBuilder row: () -> Row) -> some View {
+        modifier(SheetBarRow(runsUnder: runsUnder, row: row))
+    }
 
     /// The same, with the sheet's title drawn in the display face. On these two sheets the bar
     /// showed the title in the system's plain face, unlike Learn and Your games, so the title

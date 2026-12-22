@@ -61,266 +61,52 @@ struct SettingsSheet: View {
     @State private var isDeleting = false
     /// What Delete my account answered: done, or why not.
     @State private var deleteNote: String?
+    @Environment(\.openURL) private var openURL
+    /// Nothing on this phone takes mail: Write to us shows the address to copy.
+    @State private var hasNoMail = false
+
+    // The jump buttons under the title (Alex's pick A, 2026-12-22: "Same page, same order. Tap a
+    // name and you are there").
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The parts whose title has come up to the title bar.
+    @State private var reached: Set<SettingsPart> = []
+    @State private var atEnd = false
+    /// The page has started to run under the title bar.
+    @State private var runsUnder = false
+    /// The part just asked for by its button, until the page has ridden there.
+    @State private var asked: SettingsPart?
+    /// VoiceOver goes along, to the title of the part.
+    @AccessibilityFocusState private var heard: SettingsPart?
+
+    private var here: SettingsPart { asked ?? .onScreen(reached: reached, atEnd: atEnd) }
 
     private var theme: BoardTheme { .named(themeID) }
     private var accent: Color { theme.trainingAccent }
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
-                    preview
-
-                    PremiumSettingsCard(theme: theme) { premiumSheet = .general }
-
-                    // Your portrait lives here now, not in the You panel, which had too much in it
-                    // (Alex, 2026-12-13).
-                    section("Portrait") {
-                        SettingsGroup(theme: theme) {
-                            PortraitSettingsRow(theme: theme)
-                        }
-                    }
-
-                    // Light or dark lives here, not on the Today screen (Alex, 2026-11-07). The app
-                    // icon sat with it; it has its own section lower down now (Alex, 2026-11-09).
-                    section("Appearance") {
-                        SettingsGroup(theme: theme) {
-                            PickerRow(title: "Light or dark", subtitle: homeTone.blurb, symbol: "circle.lefthalf.filled", theme: theme) {
-                                Picker("Light or dark", selection: $homeTone) {
-                                    ForEach(HomeToneMode.allCases) { mode in
-                                        Text(mode.title).tag(mode)
-                                    }
-                                }
-                            }
-                            rule
-                            // Home's light follows the day (Alex picked it, 2026-11-29).
-                            ToggleRow(title: "Sky keeps time", subtitle: "Home's soft light follows your day: warm at dawn, gold at noon, rose at dusk, deep blue with a few stars at night. Off keeps the evening light.",
-                                      symbol: "sun.horizon", isOn: $livingSky, theme: theme)
-                        }
-                    }
-
-                    // The sets made for the tilted board, in tiles like the app icons (Alex,
-                    // 2026-11-09), under Light or dark and above the boards (Alex, 2026-11-10), so
-                    // the preview at the top is in sight as it changes into the one picked. On a
-                    // look that plays flat the tiles stay in place, dimmed, so picking a board
-                    // never moves the boards under the finger.
-                    section("Pieces") {
-                        SettingsGroup(theme: theme) {
-                            PieceSetPicker(selection: $pieceSet, board: theme.sculptedLook ?? .gilded, accent: theme.trainingFill)
-                        }
-                        .opacity(theme.sculptedLook == nil ? 0.4 : 1)
-                        .disabled(theme.sculptedLook == nil)
-                        if theme.sculptedLook == nil {
-                            Text("\(theme.name) plays flat. Pick a 3D board, like Gilded, to choose its pieces.")
-                                .font(.app(.footnote))
-                                .foregroundStyle(.secondary)
-                                .padding(.horizontal, 4)
-                        }
-                    }
-
-                    section("Board") {
-                        // The rival boards (Spark to Singularity) are no longer offered here
-                        // (Alex, 2026-11-08: "Remove the rival options").
-                        themeGrid(Self.looks)
-                        SettingsGroup(theme: theme) {
-                            // The "3D pieces" switch is gone (Alex, 2026-11-09: retire the old flat
-                            // board). A look with a 3D board always plays on it, Tilted or Flat;
-                            // SculptedSetting.settle() puts anyone who turned it off back.
-                            if theme.sculptedLook != nil {
-                                PickerRow(title: "Board view", subtitle: tilt.blurb, symbol: "cube.fill", theme: theme) {
-                                    Picker("Board view", selection: $tilt) {
-                                        ForEach(BoardTilt.allCases) { choice in
-                                            Text(choice.title).tag(choice)
-                                        }
-                                    }
-                                }
-                                rule
-                            }
-                            ToggleRow(title: "Coordinates", subtitle: "The letters and numbers along the board's edge. Off hides them.",
-                                      symbol: "textformat.abc", isOn: $coordinatesOn, theme: theme)
-                            rule
-                            ToggleRow(title: "Piece history", subtitle: "Your pieces wear what they've been through: gold seams, a promoted pawn's collar, notches, patina.",
-                                      symbol: "seal.fill", isOn: $heirloomOn, theme: theme)
-                            rule
-                            ToggleRow(title: "Confirm moves", subtitle: "In online, friend and daily games (not Blitz or Bullet) your move waits on the board with a gold Play bar: tap ✓ to play it, ✕ to take it back. Off plays it the moment you tap.",
-                                      symbol: "checkmark.circle.fill", isOn: $confirmMovesOn, theme: theme)
-                            // The switches for the earlier homes are gone (Alex, 2026-11-08): the
-                            // app has one home. HomeLayouts.settle() puts anyone who turned them off back.
-                        }
-                    }
-
-                    section("Coach") {
-                        CoachPicker(theme: theme)
-                            .padding(.bottom, 4)
-                        SettingsGroup(theme: theme) {
-                            ToggleRow(title: "Move hints", subtitle: "Spotlights the coach's best move and says it under the board. Off for a fair game.",
-                                      symbol: "sparkles", isOn: $showBestMoves, theme: theme)
-                            rule
-                            ToggleRow(title: "Runner-up in the coach", subtitle: "The coach panel lists a second choice too. The board only ever lights the best.",
-                                      symbol: "lightbulb.fill", isOn: $showSecondBest, theme: theme)
-                                .disabled(!showBestMoves)
-                            rule
-                            ToggleRow(title: "Move grades", subtitle: "Rates each move you play, from Best to Blunder.",
-                                      symbol: "star.fill", isOn: $showVerdicts, theme: theme)
-                            rule
-                            PickerRow(title: "Game review", subtitle: (ReviewLevel(rawValue: reviewLevel) ?? .club).blurb,
-                                      symbol: "backward.circle.fill", theme: theme) {
-                                Picker("Game review", selection: $reviewLevel) {
-                                    ForEach(ReviewLevel.allCases) { level in
-                                        Text(level.title).tag(level.rawValue)
-                                    }
-                                }
-                            }
-                            // The coach's voice, with the coach (Alex, 2026-11-08), not under Sound & feel.
-                            rule
-                            ToggleRow(title: "Coach's voice", subtitle: "\(Coach.current.name) reads lessons and highlight reels aloud. Captions always show.",
-                                      symbol: "waveform", isOn: Binding(get: { !voiceMuted }, set: { voiceMuted = !$0 }), theme: theme)
-                            rule
-                            ToggleRow(title: "Speak on silent", subtitle: "Lessons, reels and Talk It Through play out loud even with the ring switch on silent. Off, the coach goes quiet with it, like the game's sounds.",
-                                      symbol: "bell.slash.fill", isOn: $speaksOnSilent, theme: theme)
-                                .disabled(voiceMuted)
-                            rule
-                            ToggleRow(title: "Voice reactions", subtitle: reactionsSubtitle,
-                                      symbol: "bubble.left.and.text.bubble.right.fill", isOn: $reactionsOn, theme: theme)
-                                .disabled(voiceMuted)
-                        }
-                    }
-
-                    // Moved down from Appearance, under Voice reactions (Alex, 2026-11-09).
-                    section("App icon") {
-                        SettingsGroup(theme: theme) {
-                            AppIconPicker(accent: theme.trainingFill)
-                        }
-                    }
-
-                    section("Sound & feel") {
-                        SettingsGroup(theme: theme) {
-                            ToggleRow(title: "Sound effects", symbol: "speaker.wave.2.fill", isOn: $soundOn, theme: theme)
-                            rule
-                            ToggleRow(title: "Haptics", symbol: "iphone.radiowaves.left.and.right", isOn: $hapticsOn, theme: theme)
-                            rule
-                            if homeMusic.available {
-                                ToggleRow(title: "Home music", symbol: "music.note", isOn: Binding(
-                                    get: { homeMusic.on },
-                                    set: { on in if on != homeMusic.on { homeMusic.toggle() } }
-                                ), theme: theme)
-                                rule
-                            }
-                            ToggleRow(title: "Rival themes", subtitle: "Each rival's score, quietly, under every game against it.",
-                                      symbol: "music.quarternote.3", isOn: Binding(
-                                get: { rivalTheme.on },
-                                set: { on in if on != rivalTheme.on { rivalTheme.toggle() } }
-                            ), theme: theme)
-                            rule
-                            ToggleRow(title: "Daily reminder", subtitle: "At most one a day, around when you usually play, and only if the day isn't done yet.",
-                                      symbol: "flame.fill", isOn: $remindersOn, theme: theme)
-                                .onChange(of: remindersOn) { _, on in
-                                    // Turned on: ask iOS once, then the app plans them when Settings closes.
-                                    if on { Task { _ = await DailyReminders.requestPermission() } }
-                                }
-                            rule
-                            ToggleRow(title: "Rival banter", subtitle: "Rivals talk to you during the game.",
-                                      symbol: "bubble.left.fill", isOn: $banterOn, theme: theme)
-                        }
-                    }
-
-                    section("About") {
-                        SettingsGroup(theme: theme) {
-                            // Every gesture and every rule that costs something, in plain words.
-                            NavigationLink {
-                                GuideView(theme: theme) {
-                                    Welcome.reset()
-                                    dismiss()
-                                }
-                            } label: {
-                                LinkRowLabel(title: "How it works", symbol: "questionmark.circle.fill", theme: theme)
-                            }
-                            .buttonStyle(.plain)
-                            rule
-                            Link(destination: PremiumStyle.privacy) {
-                                LinkRowLabel(title: "Privacy policy", symbol: "hand.raised.fill", theme: theme)
-                            }
-                            .buttonStyle(.plain)
-                            rule
-                            Link(destination: PremiumStyle.terms) {
-                                LinkRowLabel(title: "Terms of use", symbol: "doc.text.fill", theme: theme)
-                            }
-                            .buttonStyle(.plain)
-                            rule
-                            // Delete my account (App Store guideline 5.1.1(v)): the username, friends,
-                            // rating and alerts kept on the game server, deleted from inside the app.
-                            if let challenges {
-                                Button {
-                                    confirmingDelete = true
-                                } label: {
-                                    LinkRowLabel(title: isDeleting ? "Deleting…" : "Delete my account",
-                                                 symbol: "person.crop.circle.badge.minus", theme: theme)
-                                }
-                                .buttonStyle(.plain)
-                                .disabled(isDeleting)
-                                .confirmationDialog("Delete your account?", isPresented: $confirmingDelete, titleVisibility: .visible) {
-                                    Button("Delete my account", role: .destructive) {
-                                        isDeleting = true
-                                        Task {
-                                            let problem = await challenges.friends.deleteAccount()
-                                            isDeleting = false
-                                            deleteNote = problem ?? Self.deletedNote
-                                        }
-                                    }
-                                    Button("Cancel", role: .cancel) {}
-                                } message: {
-                                    Text("Your @username, friends, online rating, challenges and game alerts are deleted from our server for good. Online games you already played keep the name you used until they expire, 30 days after they end. Your progress on this phone and your Premium plan stay.")
-                                }
-                                .alert("Delete my account", isPresented: Binding(get: { deleteNote != nil },
-                                                                                 set: { shown in if !shown { deleteNote = nil } })) {
-                                    Button("OK", role: .cancel) {}
-                                } message: {
-                                    Text(deleteNote ?? "")
-                                }
-                                rule
-                            }
-                            // The licenses must stay in the app (Stockfish and the cburnett pieces are GPL,
-                            // ChessKit is MIT), but not as a row of their own: tapping Version opens them
-                            // (Alex picked B, 2026-11-24). The GPL's offer of the source lives at the foot
-                            // of that page, not as a Settings row (Alex picked A, 2026-12-15).
-                            NavigationLink {
-                                LicensesView(theme: theme)
-                            } label: {
-                                HStack(spacing: 12) {
-                                    IconTile(symbol: "info.circle.fill", theme: theme)
-                                    Text("Version")
-                                        .font(.app(.body, weight: .semibold))
-                                        .foregroundStyle(Color.primary)
-                                    Spacer(minLength: 0)
-                                    Text(Self.version)
-                                        .font(.app(.subheadline).monospacedDigit())
-                                        .foregroundStyle(.secondary)
-                                    Image(systemName: "chevron.right")
-                                        .font(.app(.footnote, weight: .semibold))
-                                        .foregroundStyle(.tertiary)
-                                }
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 12)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityElement(children: .combine)
-                            .accessibilityHint("Opens the open-source licenses")
-                        }
-                    }
+            ScrollViewReader { page in
+                ScrollView {
+                    parts
+                        // The top of the page: Look leads here.
+                        .id(SettingsPart.look)
+                        .onGeometryChange(for: Bool.self) { $0.frame(in: .named(Self.pageSpace)).minY < -1 } action: { runsUnder = $0 }
+                        .onGeometryChange(for: Bool.self) { proxy in
+                            (proxy.bounds(of: .named(Self.pageSpace))?.maxY ?? 0) > proxy.size.height - 8
+                        } action: { atEnd = $0 }
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 12)
-                .padding(.bottom, 24)
-                .animation(.easeInOut(duration: 0.35), value: themeID)
-            }
-            .navigationTitle("Settings")
-            .navigationBarTitleDisplayMode(.inline)
-            .sheetTitleBar("Settings")
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                        .fontWeight(.semibold)
+                .coordinateSpace(.named(Self.pageSpace))
+                .navigationTitle("Settings")
+                .navigationBarTitleDisplayMode(.inline)
+                .sheetTitleBar("Settings")
+                .sheetBarRow(runsUnder: runsUnder) {
+                    SettingsJumps(here: here, theme: theme) { jump(to: $0, on: page) }
+                }
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { dismiss() }
+                            .fontWeight(.semibold)
+                    }
                 }
             }
         }
@@ -333,6 +119,285 @@ struct SettingsSheet: View {
         }
         .tint(accent)
         .screenScheme(theme)
+    }
+
+    // MARK: The page
+
+    private static let pageSpace = "settings"
+
+    /// Takes the page to a part. Its button turns gold at once and stays so on the way, or the
+    /// gold would run through every button in between.
+    private func jump(to part: SettingsPart, on page: ScrollViewProxy) {
+        asked = part
+        withAnimation(reduceMotion ? nil : .snappy(duration: 0.45)) { page.scrollTo(part, anchor: .top) }
+        Task {
+            try? await Task.sleep(for: .seconds(0.8))
+            guard asked == part else { return }
+            asked = nil
+            heard = part
+        }
+    }
+
+    /// Every setting, from top to bottom. The jump buttons under the title follow this order
+    /// (`SettingsPart`).
+    private var parts: some View {
+        VStack(alignment: .leading, spacing: 22) {
+            preview
+
+            PremiumSettingsCard(theme: theme) { premiumSheet = .general }
+
+            // Your portrait lives here now, not in the You panel, which had too much in it
+            // (Alex, 2026-12-13).
+            section("Portrait") {
+                SettingsGroup(theme: theme) {
+                    PortraitSettingsRow(theme: theme)
+                }
+            }
+
+            // Light or dark lives here, not on the Today screen (Alex, 2026-11-07). The app
+            // icon sat with it; it has its own section lower down now (Alex, 2026-11-09).
+            section("Appearance") {
+                SettingsGroup(theme: theme) {
+                    PickerRow(title: "Light or dark", subtitle: homeTone.blurb, symbol: "circle.lefthalf.filled", theme: theme) {
+                        Picker("Light or dark", selection: $homeTone) {
+                            ForEach(HomeToneMode.allCases) { mode in
+                                Text(mode.title).tag(mode)
+                            }
+                        }
+                    }
+                    rule
+                    // Home's light follows the day (Alex picked it, 2026-11-29).
+                    ToggleRow(title: "Sky keeps time", subtitle: "Home's soft light follows your day: warm at dawn, gold at noon, rose at dusk, deep blue with a few stars at night. Off keeps the evening light.",
+                              symbol: "sun.horizon", isOn: $livingSky, theme: theme)
+                }
+            }
+
+            // The sets made for the tilted board, in tiles like the app icons (Alex,
+            // 2026-11-09), under Light or dark and above the boards (Alex, 2026-11-10), so
+            // the preview at the top is in sight as it changes into the one picked. On a
+            // look that plays flat the tiles stay in place, dimmed, so picking a board
+            // never moves the boards under the finger.
+            section("Pieces", part: .pieces) {
+                SettingsGroup(theme: theme) {
+                    PieceSetPicker(selection: $pieceSet, board: theme.sculptedLook ?? .gilded, accent: theme.trainingFill)
+                }
+                .opacity(theme.sculptedLook == nil ? 0.4 : 1)
+                .disabled(theme.sculptedLook == nil)
+                if theme.sculptedLook == nil {
+                    Text("\(theme.name) plays flat. Pick a 3D board, like Gilded, to choose its pieces.")
+                        .font(.app(.footnote))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 4)
+                }
+            }
+
+            section("Board", part: .board) {
+                // The rival boards (Spark to Singularity) are no longer offered here
+                // (Alex, 2026-11-08: "Remove the rival options").
+                themeGrid(Self.looks)
+                SettingsGroup(theme: theme) {
+                    // The "3D pieces" switch is gone (Alex, 2026-11-09: retire the old flat
+                    // board). A look with a 3D board always plays on it, Tilted or Flat;
+                    // SculptedSetting.settle() puts anyone who turned it off back.
+                    if theme.sculptedLook != nil {
+                        PickerRow(title: "Board view", subtitle: tilt.blurb, symbol: "cube.fill", theme: theme) {
+                            Picker("Board view", selection: $tilt) {
+                                ForEach(BoardTilt.allCases) { choice in
+                                    Text(choice.title).tag(choice)
+                                }
+                            }
+                        }
+                        rule
+                    }
+                    ToggleRow(title: "Coordinates", subtitle: "The letters and numbers along the board's edge. Off hides them.",
+                              symbol: "textformat.abc", isOn: $coordinatesOn, theme: theme)
+                    rule
+                    ToggleRow(title: "Piece history", subtitle: "Your pieces wear what they've been through: gold seams, a promoted pawn's collar, notches, patina.",
+                              symbol: "seal.fill", isOn: $heirloomOn, theme: theme)
+                    rule
+                    ToggleRow(title: "Confirm moves", subtitle: "In online, friend and daily games (not Blitz or Bullet) your move waits on the board with a gold Play bar: tap ✓ to play it, ✕ to take it back. Off plays it the moment you tap.",
+                              symbol: "checkmark.circle.fill", isOn: $confirmMovesOn, theme: theme)
+                    // The switches for the earlier homes are gone (Alex, 2026-11-08): the
+                    // app has one home. HomeLayouts.settle() puts anyone who turned them off back.
+                }
+            }
+
+            section("Coach", part: .coach) {
+                CoachPicker(theme: theme)
+                    .padding(.bottom, 4)
+                SettingsGroup(theme: theme) {
+                    ToggleRow(title: "Move hints", subtitle: "Spotlights the coach's best move and says it under the board. Off for a fair game.",
+                              symbol: "sparkles", isOn: $showBestMoves, theme: theme)
+                    rule
+                    ToggleRow(title: "Runner-up in the coach", subtitle: "The coach panel lists a second choice too. The board only ever lights the best.",
+                              symbol: "lightbulb.fill", isOn: $showSecondBest, theme: theme)
+                        .disabled(!showBestMoves)
+                    rule
+                    ToggleRow(title: "Move grades", subtitle: "Rates each move you play, from Best to Blunder.",
+                              symbol: "star.fill", isOn: $showVerdicts, theme: theme)
+                    rule
+                    PickerRow(title: "Game review", subtitle: (ReviewLevel(rawValue: reviewLevel) ?? .club).blurb,
+                              symbol: "backward.circle.fill", theme: theme) {
+                        Picker("Game review", selection: $reviewLevel) {
+                            ForEach(ReviewLevel.allCases) { level in
+                                Text(level.title).tag(level.rawValue)
+                            }
+                        }
+                    }
+                    // The coach's voice, with the coach (Alex, 2026-11-08), not under Sound & feel.
+                    rule
+                    ToggleRow(title: "Coach's voice", subtitle: "\(Coach.current.name) reads lessons and highlight reels aloud. Captions always show.",
+                              symbol: "waveform", isOn: Binding(get: { !voiceMuted }, set: { voiceMuted = !$0 }), theme: theme)
+                    rule
+                    ToggleRow(title: "Speak on silent", subtitle: "Lessons, reels and Talk It Through play out loud even with the ring switch on silent. Off, the coach goes quiet with it, like the game's sounds.",
+                              symbol: "bell.slash.fill", isOn: $speaksOnSilent, theme: theme)
+                        .disabled(voiceMuted)
+                    rule
+                    ToggleRow(title: "Voice reactions", subtitle: reactionsSubtitle,
+                              symbol: "bubble.left.and.text.bubble.right.fill", isOn: $reactionsOn, theme: theme)
+                        .disabled(voiceMuted)
+                }
+            }
+
+            // Moved down from Appearance, under Voice reactions (Alex, 2026-11-09).
+            section("App icon", part: .icon) {
+                SettingsGroup(theme: theme) {
+                    AppIconPicker(accent: theme.trainingFill)
+                }
+            }
+
+            section("Sound & feel", part: .sound) {
+                SettingsGroup(theme: theme) {
+                    ToggleRow(title: "Sound effects", symbol: "speaker.wave.2.fill", isOn: $soundOn, theme: theme)
+                    rule
+                    ToggleRow(title: "Haptics", symbol: "iphone.radiowaves.left.and.right", isOn: $hapticsOn, theme: theme)
+                    rule
+                    if homeMusic.available {
+                        ToggleRow(title: "Home music", symbol: "music.note", isOn: Binding(
+                            get: { homeMusic.on },
+                            set: { on in if on != homeMusic.on { homeMusic.toggle() } }
+                        ), theme: theme)
+                        rule
+                    }
+                    ToggleRow(title: "Rival themes", subtitle: "Each rival's score, quietly, under every game against it.",
+                              symbol: "music.quarternote.3", isOn: Binding(
+                        get: { rivalTheme.on },
+                        set: { on in if on != rivalTheme.on { rivalTheme.toggle() } }
+                    ), theme: theme)
+                    rule
+                    ToggleRow(title: "Daily reminder", subtitle: "At most one a day, around when you usually play, and only if the day isn't done yet.",
+                              symbol: "flame.fill", isOn: $remindersOn, theme: theme)
+                        .onChange(of: remindersOn) { _, on in
+                            // Turned on: ask iOS once, then the app plans them when Settings closes.
+                            if on { Task { _ = await DailyReminders.requestPermission() } }
+                        }
+                    rule
+                    ToggleRow(title: "Rival banter", subtitle: "Rivals talk to you during the game.",
+                              symbol: "bubble.left.fill", isOn: $banterOn, theme: theme)
+                }
+            }
+
+            section("About", part: .about) {
+                SettingsGroup(theme: theme) {
+                    // Every gesture and every rule that costs something, in plain words.
+                    NavigationLink {
+                        GuideView(theme: theme) {
+                            Welcome.reset()
+                            dismiss()
+                        }
+                    } label: {
+                        LinkRowLabel(title: "How it works", symbol: "questionmark.circle.fill", theme: theme)
+                    }
+                    .buttonStyle(.plain)
+                    rule
+                    // Our address was only in the help of the Analyze page (Alex's pick, 2026-12-22).
+                    Button(action: writeToUs) {
+                        LinkRowLabel(title: "Write to us", subtitle: Self.address, symbol: "envelope.fill", theme: theme)
+                    }
+                    .buttonStyle(.plain)
+                    .alert("Write to us", isPresented: $hasNoMail) {
+                        Button("Copy the address") { UIPasteboard.general.string = Self.address }
+                        Button("Close", role: .cancel) {}
+                    } message: {
+                        Text("This phone has no mail app set up. You can write to \(Self.address) from anywhere.")
+                    }
+                    rule
+                    Link(destination: PremiumStyle.privacy) {
+                        LinkRowLabel(title: "Privacy policy", symbol: "hand.raised.fill", theme: theme)
+                    }
+                    .buttonStyle(.plain)
+                    rule
+                    Link(destination: PremiumStyle.terms) {
+                        LinkRowLabel(title: "Terms of use", symbol: "doc.text.fill", theme: theme)
+                    }
+                    .buttonStyle(.plain)
+                    rule
+                    // Delete my account (App Store guideline 5.1.1(v)): the username, friends,
+                    // rating and alerts kept on the game server, deleted from inside the app.
+                    if let challenges {
+                        Button {
+                            confirmingDelete = true
+                        } label: {
+                            LinkRowLabel(title: isDeleting ? "Deleting…" : "Delete my account",
+                                         symbol: "person.crop.circle.badge.minus", theme: theme)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(isDeleting)
+                        .confirmationDialog("Delete your account?", isPresented: $confirmingDelete, titleVisibility: .visible) {
+                            Button("Delete my account", role: .destructive) {
+                                isDeleting = true
+                                Task {
+                                    let problem = await challenges.friends.deleteAccount()
+                                    isDeleting = false
+                                    deleteNote = problem ?? Self.deletedNote
+                                }
+                            }
+                            Button("Cancel", role: .cancel) {}
+                        } message: {
+                            Text("Your @username, friends, online rating, challenges and game alerts are deleted from our server for good. Online games you already played keep the name you used until they expire, 30 days after they end. Your progress on this phone and your Premium plan stay.")
+                        }
+                        .alert("Delete my account", isPresented: Binding(get: { deleteNote != nil },
+                                                                         set: { shown in if !shown { deleteNote = nil } })) {
+                            Button("OK", role: .cancel) {}
+                        } message: {
+                            Text(deleteNote ?? "")
+                        }
+                        rule
+                    }
+                    // The licenses must stay in the app (Stockfish and the cburnett pieces are GPL,
+                    // ChessKit is MIT), but not as a row of their own: tapping Version opens them
+                    // (Alex picked B, 2026-11-24). The GPL's offer of the source lives at the foot
+                    // of that page, not as a Settings row (Alex picked A, 2026-12-15).
+                    NavigationLink {
+                        LicensesView(theme: theme)
+                    } label: {
+                        HStack(spacing: 12) {
+                            IconTile(symbol: "info.circle.fill", theme: theme)
+                            Text("Version")
+                                .font(.app(.body, weight: .semibold))
+                                .foregroundStyle(Color.primary)
+                            Spacer(minLength: 0)
+                            Text(Self.version)
+                                .font(.app(.subheadline).monospacedDigit())
+                                .foregroundStyle(.secondary)
+                            Image(systemName: "chevron.right")
+                                .font(.app(.footnote, weight: .semibold))
+                                .foregroundStyle(.tertiary)
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 12)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityHint("Opens the open-source licenses")
+                }
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 12)
+        .padding(.bottom, 24)
+        .animation(.easeInOut(duration: 0.35), value: themeID)
     }
 
     private static let deletedNote = "Your account is deleted. If you play online again, you start fresh as a new player."
@@ -419,12 +484,128 @@ struct SettingsSheet: View {
         }
     }
 
+    /// A section with a jump button of its own.
+    private func section<Content: View>(_ title: String, part: SettingsPart, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionLabel(text: title)
+                .padding(.horizontal, 2)
+                .accessibilityFocused($heard, equals: part)
+            content()
+        }
+        // Said once as it goes by, not at every step of a scroll.
+        .onGeometryChange(for: Bool.self) { $0.frame(in: .named(Self.pageSpace)).minY < SettingsPart.line } action: { up in
+            if up { reached.insert(part) } else { reached.remove(part) }
+        }
+        // A jump leaves a little air over the title.
+        .padding(.top, 14)
+        .id(part)
+        .padding(.top, -14)
+    }
+
+    /// Where a person writes to us: the address on the website's support page.
+    static let address = "beautyofchessapp@gmail.com"
+
+    /// A new mail to us with the version in its subject, the first thing we would ask.
+    static var mail: URL? {
+        var mail = URLComponents()
+        mail.scheme = "mailto"
+        mail.path = address
+        mail.queryItems = [URLQueryItem(name: "subject", value: "Beauty of Chess \(version)")]
+        return mail.url
+    }
+
+    private func writeToUs() {
+        guard let mail = Self.mail else { return }
+        openURL(mail) { opened in hasNoMail = !opened }
+    }
+
     /// "0.1.0 (1)" from the bundle.
     static var version: String {
         let info = Bundle.main.infoDictionary
         let short = info?["CFBundleShortVersionString"] as? String ?? "0"
         let build = info?["CFBundleVersion"] as? String ?? "0"
         return "\(short) (\(build))"
+    }
+}
+
+// MARK: - The jump buttons
+
+/// The parts of Settings that have a button under the title, in the page's own order. Look is
+/// the top of the page: the board, Premium, your portrait, light or dark.
+enum SettingsPart: String, CaseIterable {
+    case look, pieces, board, coach, icon, sound, about
+
+    /// One short word, so the row reads at a glance.
+    var title: String { rawValue.capitalized }
+
+    /// How far under the title bar a part's title may be when the part counts as the one in
+    /// sight. Less than the shortest part is tall, or a jump there would light the next button.
+    static let line: CGFloat = 110
+
+    /// The part in sight: the last whose title has come up to the bar. The last part of all is
+    /// too short to get there, so it has its turn when the page can go no further.
+    static func onScreen(reached: Set<SettingsPart>, atEnd: Bool) -> SettingsPart {
+        if atEnd { return .about }
+        return allCases.last { reached.contains($0) } ?? .look
+    }
+}
+
+/// The row of buttons under Settings' title, one for each part of the page. The gold one says
+/// where you are, and the row slides along to keep it in sight.
+private struct SettingsJumps: View {
+    let here: SettingsPart
+    let theme: BoardTheme
+    let jump: (SettingsPart) -> Void
+
+    var body: some View {
+        ScrollViewReader { row in
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    // Known by their words: the parts themselves are the ids of the page's
+                    // sections, and a jump must find those and not a button.
+                    ForEach(SettingsPart.allCases, id: \.title) { part in
+                        button(part)
+                    }
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 4)
+                .padding(.bottom, 8)
+            }
+            .scrollIndicators(.hidden)
+            // The gold's glow falls below the row.
+            .scrollClipDisabled()
+            .onChange(of: here) { _, part in
+                withAnimation(.snappy(duration: 0.3)) { row.scrollTo(part.title, anchor: .center) }
+            }
+        }
+        .animation(.snappy(duration: 0.25), value: here)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Parts of Settings")
+    }
+
+    private func button(_ part: SettingsPart) -> some View {
+        let isOn: Bool = part == here
+        let gilded: Bool = theme.screenTone != nil
+        return Button { jump(part) } label: {
+            Text(part.title)
+                .font(.app(.subheadline, weight: .semibold))
+                .foregroundStyle(isOn ? Polish.pillInk(gilded: gilded) : AnyShapeStyle(Color.primary))
+                .lineLimit(1)
+                .padding(.horizontal, 14)
+                .frame(minHeight: 34)
+                .background {
+                    if isOn {
+                        MainPillFill(gilded: gilded, plain: theme.trainingAccent)
+                    } else {
+                        GlassSurface(shape: Capsule())
+                    }
+                }
+                .contentShape(TapRoom(x: 4, y: 5))
+        }
+        .buttonStyle(HomeStagePress())
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+        .accessibilityHint("Goes to that part of the page")
     }
 }
 
@@ -793,25 +974,33 @@ private struct PickerRow<Choice: View>: View {
     }
 }
 
-/// A row that leads somewhere: icon tile, title, chevron.
+/// A row that leads somewhere: icon tile, title, chevron, and an optional line under the title.
 private struct LinkRowLabel: View {
     let title: String
+    var subtitle: String?
     let symbol: String
     let theme: BoardTheme
 
     var body: some View {
         HStack(spacing: 12) {
             IconTile(symbol: symbol, theme: theme)
-            Text(title)
-                .font(.app(.body, weight: .semibold))
-                .foregroundStyle(Color.primary)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.app(.body, weight: .semibold))
+                    .foregroundStyle(Color.primary)
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.app(.caption))
+                        .foregroundStyle(.secondary)
+                }
+            }
             Spacer(minLength: 0)
             Image(systemName: "chevron.right")
                 .font(.app(.footnote, weight: .semibold))
                 .foregroundStyle(.tertiary)
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 12)
+        .padding(.vertical, subtitle == nil ? 12 : 10)
         .contentShape(Rectangle())
     }
 }
