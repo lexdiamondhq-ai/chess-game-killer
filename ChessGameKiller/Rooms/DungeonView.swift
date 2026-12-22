@@ -96,45 +96,48 @@ struct DungeonView: View {
     @State private var refresh = 0
     /// How many times the cell had been held before this visit.
     @State private var heldBefore = 0
-    /// The cell just escaped, its lock still drawn shut for a beat so it is seen to open.
+    /// The cell just escaped, its door still drawn shut for a beat so it is seen to open.
     @State private var opening: EndgameStudy.ID?
     /// Counts the escapes seen, for the buzz and the lock's bounce.
     @State private var escapes = 0
     @State private var escapeTask: Task<Void, Never>?
     @AppStorage("haptics") private var hapticsOn = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The player's XP, handed on to the cell: an escape is training.
     @Environment(TrainingStore.self) private var training: TrainingStore?
 
     var body: some View {
         let cells = DungeonCells.all()
-        ScrollView {
-            VStack(spacing: 14) {
-                Text("You start in a losing spot. Save the game to escape. A new cell opens each day.")
-                    .font(.app(.subheadline, weight: .medium))
-                    .foregroundStyle(CastleStyle.ink2)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 4)
-                if let cell = DungeonCells.today(cells: cells) {
-                    todayCard(cell, number: (cells.firstIndex(of: cell) ?? 0) + 1)
+        ScrollViewReader { page in
+            ScrollView {
+                VStack(spacing: 14) {
+                    Text("You start in a losing spot. Save the game to escape. A new cell opens each day.")
+                        .font(.app(.subheadline, weight: .medium))
+                        .foregroundStyle(CastleStyle.ink2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 4)
+                    if let cell = DungeonCells.today(cells: cells) {
+                        todayCard(cell, number: (cells.firstIndex(of: cell) ?? 0) + 1)
+                    }
+                    CastleSectionTitle(text: "The cells")
+                    doors(cells)
                 }
-                CastleSectionTitle(text: "The cells")
-                cellRow(cells)
+                .id(refresh)
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .padding(.bottom, 32)
             }
-            .id(refresh)
-            .padding(.horizontal, 16)
-            .padding(.top, 8)
-            .padding(.bottom, 32)
+            .scrollIndicators(.hidden)
+            .fullScreenCover(item: $playing, onDismiss: { noteEscape(on: page) }) { study in
+                // Alone: holding the cell ends on Done, back here where the door opens, not on
+                // the next study of Learn's endgame course.
+                EndgameView(study: study, theme: theme, alone: true)
+                    .screenScheme(theme)
+                    .environment(EndgameProgress.shared)
+                    .environment(training)
+            }
         }
-        .scrollIndicators(.hidden)
         .sensoryFeedback(.success, trigger: escapes) { _, _ in hapticsOn }
-        .fullScreenCover(item: $playing, onDismiss: noteEscape) { study in
-            // Alone: holding the cell ends on Done, back here where the lock opens, not on the
-            // next study of Learn's endgame course.
-            EndgameView(study: study, theme: theme, alone: true)
-                .screenScheme(theme)
-                .environment(EndgameProgress.shared)
-                .environment(training)
-        }
         .onDisappear {
             escapeTask?.cancel()
             escapeTask = nil
@@ -171,12 +174,7 @@ struct DungeonView: View {
                         .font(.app(.footnote, weight: .semibold))
                         .foregroundStyle(CastleStyle.gold)
                 }
-                Button {
-                    heldBefore = EndgameProgress.shared.records[cell.id]?.completions ?? 0
-                    entered = cell
-                    enteredOn = .now
-                    playing = cell
-                } label: {
+                Button { enter(cell) } label: {
                     Text(escaped ? "Play it again" : "Enter the cell")
                         .font(.app(.headline))
                         .foregroundStyle(escaped ? CastleStyle.ink : Polish.onMetal)
@@ -202,33 +200,22 @@ struct DungeonView: View {
         }
     }
 
-    /// One lock for every cell, open once escaped.
-    private func cellRow(_ cells: [EndgameStudy]) -> some View {
+    private func enter(_ cell: EndgameStudy) {
+        heldBefore = EndgameProgress.shared.records[cell.id]?.completions ?? 0
+        entered = cell
+        enteredOn = .now
+        playing = cell
+    }
+
+    /// A door for every cell, open once escaped.
+    private func doors(_ cells: [EndgameStudy]) -> some View {
         var escaped = DungeonCells.escapedStudies()
         if let opening { escaped.remove(opening) }
-        return CastleCard(padding: 14) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 0) {
-                    ForEach(cells) { cell in
-                        Image(systemName: escaped.contains(cell.id) ? "lock.open.fill" : "lock.fill")
-                            .contentTransition(.symbolEffect(.replace))
-                            .font(.system(size: 17, weight: .semibold))
-                            .foregroundStyle(escaped.contains(cell.id) ? CastleStyle.gold : CastleStyle.ink2.opacity(0.6))
-                            .frame(maxWidth: .infinity)
-                    }
-                }
-                .accessibilityElement()
-                .accessibilityLabel("\(escaped.count) of \(cells.count) cells escaped")
-                Text("\(cells.filter { escaped.contains($0.id) }.count) of \(cells.count) cells escaped")
-                    .font(.app(.footnote, weight: .semibold))
-                    .foregroundStyle(CastleStyle.ink2)
-                    .accessibilityHidden(true)
-            }
-        }
+        return DungeonDoors(cells: cells, today: DungeonCells.today(cells: cells), escaped: escaped, enter: enter)
     }
 
     /// Back from the cell: held today, it's an escape.
-    private func noteEscape() {
+    private func noteEscape(on page: ScrollViewProxy) {
         guard let cell = entered ?? DungeonCells.today() else { return }
         let day: Date = enteredOn ?? .now
         entered = nil
@@ -241,14 +228,15 @@ struct DungeonView: View {
             refresh += 1
             return
         }
-        // The door opens: the lock stays shut for a beat, then swings open with a buzz and
-        // the chime, so the escape is seen rather than found already done.
+        // The door stays shut for a beat, then swings open with a buzz and the chime, so the
+        // escape is seen rather than found already done. On a small phone the page goes to it.
         opening = cell.id
+        withAnimation(reduceMotion ? nil : .snappy(duration: 0.4)) { page.scrollTo(cell.id) }
         escapeTask?.cancel()
         escapeTask = Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(450))
             guard !Task.isCancelled else { return }
-            withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) { opening = nil }
+            withAnimation(reduceMotion ? nil : .spring(response: 0.7, dampingFraction: 0.72)) { opening = nil }
             escapes += 1
             SoundPlayer.shared.play(.win)
         }

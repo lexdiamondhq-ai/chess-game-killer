@@ -79,6 +79,12 @@ final class CastleRoomTests: XCTestCase {
 
     // MARK: The Dungeon
 
+    /// The doors are numbered as a castle would: I to IX, one for each cell.
+    func testTheDoorsAreNumberedInRoman() {
+        XCTAssertEqual((1...9).map { DungeonDoor.roman($0) }, ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX"])
+        XCTAssertEqual(DungeonDoor.roman(14), "XIV")
+    }
+
     /// The cells are the draws to hold, and the day picks one; the next day the next one.
     func testTheDayPicksTheCell() {
         let content = GrandmasterContent.shared
