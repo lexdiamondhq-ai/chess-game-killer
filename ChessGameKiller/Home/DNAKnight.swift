@@ -70,7 +70,7 @@ final class DNAKnightScene {
 
     init(_ strands: DNAStrands, assets: SculptedAssets = .shared) {
         self.strands = strands
-        let climbs: Bool = Self.mayMove && !(UIAccessibility.isReduceMotionEnabled || Self.holds)
+        let climbs: Bool = Self.mayMove && !UIAccessibility.isReduceMotionEnabled
         grown = climbs ? min(Self.seen, strands.grown) : strands.grown
         goal = grown
         scene.isPaused = true
@@ -138,7 +138,7 @@ final class DNAKnightScene {
     /// It moves only while the card is in sight and motion is welcome.
     func setMoving(_ moving: Bool) {
         wantsMoving = moving
-        let on: Bool = moving && !(UIAccessibility.isReduceMotionEnabled || Self.holds) && view.window != nil
+        let on: Bool = moving && !UIAccessibility.isReduceMotionEnabled && view.window != nil
         if scene.isPaused == on { scene.isPaused = !on }
     }
 
@@ -151,7 +151,7 @@ final class DNAKnightScene {
         goal = next
         helix.removeAction(forKey: "climb")
         let from: Float = grown
-        guard next > from, !(UIAccessibility.isReduceMotionEnabled || Self.holds) else {
+        guard next > from, !UIAccessibility.isReduceMotionEnabled else {
             grow(to: next)
             pose(turn: Self.rest)
             return
@@ -268,23 +268,15 @@ final class DNAKnightScene {
         scene.fogEndDistance = CGFloat(distance + 1.55)
     }
 
-    // TEMP-TUNE: numbers from the launch arguments, to look at several settings in one run.
-    static let holds = UserDefaults.standard.bool(forKey: "dnaStill")
-    static let tune: [CGFloat] = {
-        let words = UserDefaults.standard.string(forKey: "dnaTune") ?? ""
-        let list = words.split(separator: ",").compactMap { Double($0) }.map { CGFloat($0) }
-        return list.count == 6 ? list : [2.2, 730, 760, 143, 1, 1]
-    }()
-
     /// The gilded set's own studio with its key from the upper left and its cool rim, and a warm
     /// light from the front that keeps his black from going flat on the black card.
     private func buildLights(_ assets: SculptedAssets) {
         scene.lightingEnvironment.contents = assets.environment(.gilded)
-        scene.lightingEnvironment.intensity = Self.tune[0]
+        scene.lightingEnvironment.intensity = 2.2
         let lights: [(CGFloat, UIColor, SIMD3<Float>)] = [
-            (Self.tune[1], UIColor(red: 1, green: 0.977, blue: 0.945, alpha: 1), SIMD3(-6, 9, 5)),
-            (Self.tune[2], UIColor(red: 0.906, green: 0.94, blue: 1, alpha: 1), SIMD3(7, 4, -6)),
-            (Self.tune[3], UIColor(red: 1, green: 0.915, blue: 0.767, alpha: 1), SIMD3(3, 1, 8)),
+            (730, UIColor(red: 1, green: 0.977, blue: 0.945, alpha: 1), SIMD3(-6, 9, 5)),
+            (760, UIColor(red: 0.906, green: 0.94, blue: 1, alpha: 1), SIMD3(7, 4, -6)),
+            (143, UIColor(red: 1, green: 0.915, blue: 0.767, alpha: 1), SIMD3(3, 1, 8)),
         ]
         for (intensity, color, position) in lights {
             let lamp = SCNLight()
@@ -447,7 +439,6 @@ final class DNAKnightScene {
         let material = SculptedAssets.pbr(UIColor(red: color.0, green: color.1, blue: color.2, alpha: 1), roughness: roughness,
                                           metalness: metalness, coat: coat, coatRoughness: coatRoughness)
         material.emission.contents = UIColor(red: glow.0, green: glow.1, blue: glow.2, alpha: 1)
-        material.emission.intensity = tune[4]
         return toned(material)
     }
 
@@ -455,7 +446,6 @@ final class DNAKnightScene {
     /// PBR Neutral): it lifts the haze off the darks, so black lacquer stays black on the black card
     /// and the ruby stays deep, and it eases the brightest gold where it would clip to white.
     private static func toned(_ material: SCNMaterial) -> SCNMaterial {
-        guard tune[5] > 0 else { return material }
         var shading = material.shaderModifiers ?? [:]
         shading[.fragment] = """
             float3 toneLit = _output.color.rgb;

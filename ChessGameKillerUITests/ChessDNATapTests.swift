@@ -84,7 +84,8 @@ final class ChessDNATapTests: TapTestCase {
             Thread.sleep(forTimeInterval: 4)
             shoot("home-dna-card", of: card)
         }
-        tap(buttons("home.chessDNA"), "The Chess DNA card on Home")
+        // On the knight himself: his 3D view must pass the touch on to the card.
+        tap(buttons("home.chessDNA"), "The Chess DNA card on Home", at: CGVector(dx: 0.75, dy: 0.35))
         expectPage("Chess DNA", after: "Tapping the Chess DNA card on Home")
         tapBackOnChessDNA()
         expectHomeAfterBack()
