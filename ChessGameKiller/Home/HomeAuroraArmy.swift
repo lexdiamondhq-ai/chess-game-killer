@@ -7,7 +7,7 @@ import SwiftUI
 /// name carved in Cinzel (gold once it is a Legend) and its rank; at the end, the gold button for
 /// the army's job today (free a held piece, or help one to its next rank). Nothing glows (Alex,
 /// 2026-11-11). A tap anywhere else opens the army, where the quest's words, the bars and all
-/// sixteen pieces are.
+/// sixteen pieces are. Before the army has played, one of each piece stands there instead.
 struct HomeAuroraArmy: View {
     let army: ArmyStore
     let color: Piece.Color
@@ -58,20 +58,17 @@ struct HomeAuroraArmy: View {
 
     private func content(champion: ArmySlot?, quest: ArmyQuest?) -> some View {
         let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
-        return HStack(alignment: .center, spacing: 12) {
+        return Group {
             if let champion {
-                figure(champion)
-                words(champion)
+                HStack(alignment: .center, spacing: 12) {
+                    figure(champion)
+                    words(champion)
+                    if let quest {
+                        questButton(quest)
+                    }
+                }
             } else {
-                Text("Sixteen pieces, each remembers its games. Play a rival and they start earning names.")
-                    .font(.system(size: 13))
-                    .foregroundStyle(palette.ink2)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.vertical, 6)
-            }
-            if let quest {
-                questButton(quest)
+                muster(quest)
             }
         }
         .padding(.horizontal, 14)
@@ -80,6 +77,51 @@ struct HomeAuroraArmy: View {
         .clipShape(shape)
         .auroraCard(shape, palette: palette)
         .contentShape(shape)
+    }
+
+    // MARK: Before the first game
+
+    static let freshTitle = "Sixteen pieces, each with a memory"
+    static let freshLine = "Play a rival and they start earning names."
+
+    /// A fresh army: one of each piece in line on a soft gold floor, from the pawn up to the
+    /// king, over what they are (Alex's pick A, 2026-12-22; it was one grey sentence).
+    private func muster(_ quest: ArmyQuest?) -> some View {
+        let kinds: [Piece.Kind] = [.pawn, .rook, .knight, .bishop, .queen, .king]
+        let floor = LinearGradient(colors: [palette.gold.opacity(0), palette.gold.opacity(0.34), palette.gold.opacity(0)],
+                                   startPoint: .leading, endPoint: .trailing)
+        return VStack(alignment: .leading, spacing: 11) {
+            HStack(spacing: 0) {
+                ForEach(kinds, id: \.self) { kind in
+                    PieceImage(piece: Piece(kind, color: color, square: .e1), theme: pieceTheme, size: 55)
+                        .frame(maxWidth: .infinity)
+                }
+            }
+            .background(alignment: .bottom) {
+                Ellipse().fill(floor).frame(height: 9).padding(.bottom, 1)
+            }
+            HStack(alignment: .center, spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(Self.freshTitle)
+                        .font(.display(size: 17, weight: .semibold))
+                        .foregroundStyle(palette.ink)
+                    Text(quest?.line(army) ?? Self.freshLine)
+                        .font(.system(size: 13))
+                        .foregroundStyle(palette.ink2)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if let quest {
+                    questButton(quest)
+                } else {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(palette.ink2)
+                }
+            }
+        }
+        .padding(.top, 2)
+        .padding(.bottom, 4)
     }
 
     // MARK: The champion
@@ -185,6 +227,9 @@ struct HomeAuroraArmy: View {
             let record = army.record(for: champion)
             parts.append("Champion \(army.displayName(of: champion)), \(record.rank.title)")
             parts.append(contentsOf: army.deeds(of: champion))
+        } else if quest == nil {
+            parts.append(Self.freshTitle)
+            parts.append(Self.freshLine)
         }
         if let quest { parts.append(quest.line(army)) }
         return parts.joined(separator: ". ")
