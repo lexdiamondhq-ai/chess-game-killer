@@ -352,8 +352,15 @@ jobs:
           key: nnue-1111cefa1111-37f18f62d772
       - name: Generate Xcode project
         run: |
-          brew install xcodegen
-          xcodegen
+          # TEMPORARY for the screen tour: Homebrew builds it from source on an Intel Mac (10 minutes).
+          if [ "$(uname -m)" = "x86_64" ]; then
+            curl -sSL -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+            unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+            "$RUNNER_TEMP/xcodegen/bin/xcodegen"
+          else
+            brew install xcodegen
+            xcodegen
+          fi
       - name: Pick an iPhone simulator
         id: sim
         env:
