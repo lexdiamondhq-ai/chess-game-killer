@@ -760,7 +760,7 @@ struct PieceDetailView: View {
                     Button {
                         play(captor)
                     } label: {
-                        Label("Win it back", systemImage: "arrow.right")
+                        Label("Rescue \(record.name ?? "it")", systemImage: "arrow.right")
                             .labelStyle(.titleAndIcon)
                             .frame(maxWidth: .infinity)
                     }

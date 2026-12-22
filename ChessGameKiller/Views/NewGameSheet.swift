@@ -697,21 +697,29 @@ private struct RivalCard: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
         } else {
-            // Your three crowns against him, your record, and how dangerous he is.
-            HStack(spacing: 10) {
-                RivalMarkCrowns(earned: marks, size: 13, dim: rival.ink(on: theme).opacity(0.28),
-                                gold: rival.ink(on: theme))
-                Text(record?.words ?? "No games yet")
-                    .font(.app(.caption, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 4)
-                    .background(Capsule().fill(rival.ink(on: theme).opacity(0.1)))
-                Spacer(minLength: 0)
-                RivalDangerMeter(rival: rival, dark: theme.screenIsDark, label: false)
+            // The red bars say "Danger" beside them, unless a long record needs the room.
+            ViewThatFits(in: .horizontal) {
+                standing(dangerNamed: true)
+                standing(dangerNamed: false)
             }
+        }
+    }
+
+    /// Your three crowns against him, your record, and how dangerous he is.
+    private func standing(dangerNamed: Bool) -> some View {
+        HStack(spacing: 10) {
+            RivalMarkCrowns(earned: marks, size: 13, dim: rival.ink(on: theme).opacity(0.28),
+                            gold: rival.ink(on: theme))
+            Text(record?.words ?? "No games yet")
+                .font(.app(.caption, weight: .semibold).monospacedDigit())
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 4)
+                .background(Capsule().fill(rival.ink(on: theme).opacity(0.1)))
+            Spacer(minLength: 0)
+            RivalDangerMeter(rival: rival, dark: theme.screenIsDark, label: dangerNamed)
         }
     }
 

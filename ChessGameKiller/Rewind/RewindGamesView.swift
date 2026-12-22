@@ -110,7 +110,7 @@ struct RewindGamesView: View {
                 .foregroundStyle(RewindPalette.goldInk(on: theme))
             HStack(alignment: .firstTextBaseline, spacing: 22) {
                 stat(fixed, "rewritten")
-                stat(left, "left")
+                stat(left, "to rewrite")
                 Spacer()
                 if let next {
                     Button {

@@ -424,6 +424,9 @@ struct OpeningLineView: View {
                     RoomMessage(text: runner.message, tone: runner.tone, theme: theme)
                         .padding(.horizontal, 16)
                 }
+                // One gold button, the next thing to do: add the line, then test yourself on it.
+                // "Added" kept the gold, so a button with nothing left to do was the brightest.
+                let added: Bool = repertoire.contains(line, side: side)
                 HStack(spacing: 10) {
                     Button {
                         restart(learn: true)
@@ -437,15 +440,14 @@ struct OpeningLineView: View {
                     } label: {
                         Label("Test me", systemImage: "brain.head.profile")
                     }
-                    .buttonStyle(TrainingButtonStyle(theme: theme, prominent: false))
+                    .buttonStyle(TrainingButtonStyle(theme: theme, prominent: added))
                     Button {
                         repertoire.add(line, side: side)
                     } label: {
-                        Label(repertoire.contains(line, side: side) ? "Added" : "Add",
-                              systemImage: repertoire.contains(line, side: side) ? "checkmark" : "plus")
+                        Label(added ? "Added" : "Add", systemImage: added ? "checkmark" : "plus")
                     }
-                    .buttonStyle(TrainingButtonStyle(theme: theme))
-                    .disabled(repertoire.contains(line, side: side))
+                    .buttonStyle(TrainingButtonStyle(theme: theme, prominent: !added))
+                    .disabled(added)
                 }
                 .padding(.horizontal, 16)
                 // While testing, the most played move would give the answer away.

@@ -65,7 +65,7 @@ final class ArmyQuestTests: XCTestCase {
         XCTAssertEqual(quest.slot, .queensBishop)
         XCTAssertEqual(quest.rival, .casual, "The rescue is against the rival holding it, not the one up next")
         XCTAssertEqual(quest.line(army), "\(MatchController.Level.casual.rival.name) holds Sable, your queenside bishop.")
-        XCTAssertEqual(quest.button(army), "Win to free Sable")
+        XCTAssertEqual(quest.button(army), "Rescue Sable")
     }
 
     func testOtherwiseThePieceNearestItsNextRank() throws {
