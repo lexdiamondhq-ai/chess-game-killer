@@ -102,6 +102,36 @@ final class HomeDNACardTests: XCTestCase {
         XCTAssertGreaterThan(try count(DNAStrands(), orange), try count(plain, orange) + 60)
     }
 
+    /// The card itself shows him. The first version asked for his picture from a view that was not
+    /// there yet, so everything above passed and the place where he stands stayed empty.
+    func testTheCardShowsHim() throws {
+        try XCTSkipUnless(SculptedAssets.shared.isLoaded)
+        let sample = TrainSample(settled: true)
+        let read = ChessDNA.make(games: sample.vault.games, puzzleStats: sample.puzzles.themeStats,
+                                 puzzlesPlayed: sample.puzzles.progress.played)
+        for (name, dna) in [("a named style", read.dressed(as: .builder)), ("five games in", read.dressed(as: nil, games: 5))] {
+            let card = HomeAuroraDNA(dna: dna, palette: HomeAuroraPalette(mode: .middle), action: {})
+                .frame(width: 370)
+            let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+            let window = UIWindow(windowScene: scene)
+            window.frame = CGRect(x: 0, y: 0, width: 402, height: 480)
+            window.rootViewController = UIHostingController(rootView: card)
+            window.makeKeyAndVisible()
+            RunLoop.main.run(until: Date().addingTimeInterval(1.5))
+            window.layoutIfNeeded()
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            let image = UIGraphicsImageRenderer(bounds: window.bounds, format: format).image { _ in
+                window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+            }
+            window.isHidden = true
+            // Nothing on the card is as red as the ruby strand, not even the Leak box. Whole, the
+            // strand covers some 2,000 of these points.
+            let ruby: Int = try Self.pixels(of: image).filter { $0.r > 110 && $0.r > 2 * $0.g + 20 && $0.r > $0.b + 50 }.count
+            XCTAssertGreaterThan(ruby, 300, "\(name): no ruby strand round the knight")
+        }
+    }
+
     /// He turns only while he can be seen, and the strands wait to climb until they can be seen
     /// well: the bar over the page's foot hides its last strip.
     func testHeKnowsWhenHeIsInSight() {

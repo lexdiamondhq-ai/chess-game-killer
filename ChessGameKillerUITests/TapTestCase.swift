@@ -416,19 +416,23 @@ class TapTestCase: XCTestCase {
         print("TAPNOTE \(title): \(screen())")
     }
 
-    /// The screen as the simulator shows it, or one element on it larger, printed into the log as a
-    /// JPEG on one "TAPSHOT name data" line: the taps job's last step turns each into a picture that
-    /// can be read from the log, as the unit tests' own pictures are.
-    func shoot(_ name: String, of element: XCUIElement? = nil) {
+    /// The screen as the simulator shows it, or one element on it, drawn this many pixels wide.
+    func picture(of element: XCUIElement? = nil, width: CGFloat) -> UIImage {
         let shot = (element?.screenshot() ?? XCUIScreen.main.screenshot()).image
-        let width: CGFloat = element == nil ? 640 : 1_000
         let size = CGSize(width: width, height: (shot.size.height * width / max(shot.size.width, 1)).rounded())
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
-        let small = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+        return UIGraphicsImageRenderer(size: size, format: format).image { _ in
             shot.draw(in: CGRect(origin: .zero, size: size))
         }
-        guard let data = small.jpegData(compressionQuality: 0.7) else { return }
+    }
+
+    /// Prints the screen, or one element on it larger, into the log as a JPEG on one "TAPSHOT name
+    /// data" line: the taps job's last step turns each into a picture that can be read from the log,
+    /// as the unit tests' own pictures are.
+    func shoot(_ name: String, of element: XCUIElement? = nil) {
+        let shot = picture(of: element, width: element == nil ? 640 : 1_000)
+        guard let data = shot.jpegData(compressionQuality: 0.7) else { return }
         print("TAPSHOT \(name) \(data.base64EncodedString())")
     }
 

@@ -506,8 +506,10 @@ struct DNAKnight: View {
     var body: some View {
         GeometryReader { geo in
             let size: CGSize = geo.size
-            picture
-                .frame(width: size.width, height: size.height)
+            // The clear ground is always there. The picture at first is not, and a task on a view
+            // that isn't there never runs.
+            Color.clear
+                .overlay { picture }
                 .task(id: Drawing(strands: strands, width: size.width, height: size.height, scale: displayScale)) {
                     await prepare(size)
                 }

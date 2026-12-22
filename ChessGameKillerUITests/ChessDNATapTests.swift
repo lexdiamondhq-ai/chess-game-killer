@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 /// The Chess DNA page for a Premium player with eleven finished games (`-showcaseDNA YES`):
@@ -73,16 +74,37 @@ final class ChessDNATapTests: TapTestCase {
         if bar("Chess DNA").exists { fail("Back from Chess DNA stayed on Chess DNA") }
     }
 
+    /// How much of the card is as red as the ruby strand, in pixels of a picture of it 400 wide.
+    /// Whole, the strand covers some 2,000. Without it there are none.
+    private func ruby(on card: XCUIElement) -> Int {
+        guard let copy = picture(of: card, width: 400).cgImage else { return 0 }
+        let width: Int = copy.width, height: Int = copy.height
+        var bytes = [UInt8](repeating: 0, count: width * height * 4)
+        bytes.withUnsafeMutableBytes { memory in
+            let context = CGContext(data: memory.baseAddress, width: width, height: height, bitsPerComponent: 8,
+                                    bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            context?.draw(copy, in: CGRect(x: 0, y: 0, width: width, height: height))
+        }
+        return stride(from: 0, to: bytes.count, by: 4).filter { at in
+            let red = Int(bytes[at]), green = Int(bytes[at + 1]), blue = Int(bytes[at + 2])
+            return red > 110 && red > 2 * green + 20 && red > blue + 50
+        }.count
+    }
+
     /// The Home's own Chess DNA card opens Chess DNA, and Back comes home.
     func testBackFromHomesChessDNACardGoesHome() {
         launch(Self.premium + ["-showcaseDNA", "YES"])
         expectTouchable(buttons("Learn"), "The app did not open on Home")
         // The strands round the knight turn only in the running app (the unit tests' pictures hold
-        // still), so the log gets the card as a player sees it, once they have climbed.
+        // still). So wait for him here, let them climb, and put the card in the log as a player sees it.
         let card = buttons("home.chessDNA").firstMatch
         if park(card, { $0.maxY }, at: app.frame.height * 0.86, slack: 30) {
-            Thread.sleep(forTimeInterval: 4)
+            let deadline = Date().addingTimeInterval(Self.patience)
+            while ruby(on: card) < 300, Date() < deadline { Thread.sleep(forTimeInterval: 0.5) }
+            Thread.sleep(forTimeInterval: 2.5)
             shoot("home-dna-card", of: card)
+            if ruby(on: card) < 300 { fail("No DNA strands round the knight on Home's Chess DNA card") }
         }
         // On the knight himself: his 3D view must pass the touch on to the card.
         tap(buttons("home.chessDNA"), "The Chess DNA card on Home", at: CGVector(dx: 0.75, dy: 0.35))
