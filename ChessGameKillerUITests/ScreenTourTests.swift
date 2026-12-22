@@ -450,6 +450,67 @@ class ScreenTour: TapTestCase {
             wait(1); shoot("welcome-\(page + 1)")
         }
     }
+
+    // MARK: The seven designs of 2026-12-22
+
+    /// The bigger board in each rival's film, held sideways.
+    func test31Sideways() {
+        for rival in ["apprentice", "cub", "hunter", "berserker", "lionheart", "king"] {
+            begin(game + sample + ["-showcaseRival", rival, "-showcaseClock", "5+0"])
+            wait(2)
+            XCUIDevice.shared.orientation = .landscapeLeft
+            wait(6); shoot("side-\(rival)")
+            XCUIDevice.shared.orientation = .portrait
+            wait(1)
+        }
+    }
+
+    func test32SidewaysFlat() {
+        for rival in ["cub", "king"] {
+            begin(game + sample + ["-showcaseRival", rival, "-showcaseClock", "5+0", "-boardTilt", "flat"])
+            wait(2)
+            XCUIDevice.shared.orientation = .landscapeLeft
+            wait(6); shoot("side-\(rival)-flat")
+            XCUIDevice.shared.orientation = .portrait
+            wait(1)
+        }
+    }
+
+    /// Before the first game: the army's card in Rooms, and the Trophy Hall's empty frames.
+    func test33EmptyCorners() {
+        begin(Self.free)
+        if step(buttons("Rooms")) {
+            wait(1); shoot("new-rooms")
+            if step(buttons("Trophy Hall")) { wait(1); pages("new-trophies", 3) }
+        }
+    }
+
+    /// The nine doors, and a tap on today's.
+    func test34DungeonDoors() {
+        begin(sample)
+        guard step(buttons("Rooms")), step(buttons(endingWith: "Dungeon")) else { return }
+        wait(1); pages("doors", 2)
+        toTop()
+        let doors = anythings("0 of 9 cells escaped").firstMatch
+        guard doors.exists else { print("TAPNOTE TOUR no doors"); return }
+        // Three to a row, so the third door is at the end of the first.
+        for spot in 0..<9 {
+            let x = (CGFloat(spot % 3) + 0.5) / 3, y = (CGFloat(spot / 3) + 0.5) / 3
+            doors.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)).tap()
+            wait(2)
+            if !doors.exists || !doors.isHittable { print("TAPNOTE TOUR door \(spot + 1) opened"); wait(2); shoot("doors-cell"); return }
+        }
+        print("TAPNOTE TOUR no door opened")
+    }
+
+    func test35SettingsJumps() {
+        begin(sample + Self.premium + ["-showcaseOpen", "settings"])
+        wait(1); shoot("jump-look")
+        for part in ["Coach", "Sound", "About"] {
+            if step(buttons(part)) { wait(1); shoot("jump-\(part.lowercased())") }
+        }
+        if step(buttons(startingWith: "Write to us"), scrolls: true) { shoot("write-to-us") }
+    }
 }
 
 final class TourDark: ScreenTour {}
