@@ -56,6 +56,10 @@ on:
         description: Run only these tap tests and no other job, like "LearnTapTests/testTheVineOpens ChessDNATapTests" (spaces between)
         type: string
         default: ""
+      mac:
+        description: The Mac the taps run on
+        type: string
+        default: "macos-15"
       device:
         description: The phone the taps run on
         type: string
@@ -337,7 +341,7 @@ jobs:
     # The Mac with the Xcode the phone's build is made with and the newest iOS a runner offers:
     # as near the phone as a runner gets. (No runner has the phone's own iOS.) The dead vine
     # showed the same on macos-15, which is a quarter quicker, should the minutes matter more.
-    runs-on: macos-15
+    runs-on: ${{ inputs.mac || 'macos-15' }}
     timeout-minutes: 200
     steps:
       - uses: actions/checkout@v4
