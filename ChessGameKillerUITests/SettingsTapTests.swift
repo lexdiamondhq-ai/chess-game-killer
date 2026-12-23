@@ -35,16 +35,24 @@ final class SettingsTapTests: TapTestCase {
 
     /// Taps a jump button, then fails unless it is the lit one and its part's title rests in the
     /// top of the screen, at most this far down.
+    /// A slow test Mac can take a touch back before the finger lifts: once in 24 tries the app
+    /// heard "touch cancelled", so the button never heard a tap (2026-12-23). So while the button
+    /// has not lit up, it is touched once or twice more. One that really does nothing still fails.
     private func jump(to part: String, title: String, within height: CGFloat = 0.35,
                       file: StaticString = #filePath, line: UInt = #line) {
         tap(buttons(part), "The \(part) button", scrolls: false, file: file, line: line)
-        let deadline = Date().addingTimeInterval(Self.patience)
         var seen = Look()
-        repeat {
-            seen = look(for: title)
-            if seen.lit == part, seen.title > 0, seen.title < height { return }
-            Thread.sleep(forTimeInterval: 0.4)
-        } while Date() < deadline
+        for touchesLeft in [2, 1, 0] {
+            let deadline = Date().addingTimeInterval(touchesLeft > 0 ? 8 : Self.patience)
+            repeat {
+                seen = look(for: title)
+                if seen.lit == part, seen.title > 0, seen.title < height { return }
+                Thread.sleep(forTimeInterval: 0.4)
+            } while Date() < deadline
+            guard touchesLeft > 0, seen.lit != part, let again = touchable(buttons(part)) else { continue }
+            print("TAPNOTE The \(part) button was not lit after a tap (\(seen.lit) was), so it is touched again")
+            again.tap()
+        }
         fail("Tapping \(part) did not bring \(title) up: \(seen.lit) is lit, the title is at \(seen.title) of the screen",
              file: file, line: line)
     }
