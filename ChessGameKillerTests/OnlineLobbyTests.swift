@@ -218,22 +218,22 @@ final class OnlineLobbyTests: XCTestCase {
         await lobby.find(clock: nil, days: 1, name: "Alex")
         center.dismiss()
 
-        var state = FriendGameState.sample(code: "D4ILY1", moves: ["e2e4"], clock: nil, creator: .white,
+        var state = FriendGameState.sample(code: "DAY5G2", moves: ["e2e4"], clock: nil, creator: .white,
                                            white: "Sam", black: "Alex")
         state.days = 1
         state.deadline = Date.now.timeIntervalSince1970 * 1000 + 86_400_000
         api.games[state.code] = state
         api.checkReplies = [LobbyReply(match: LobbyMatch(code: state.code, seat: .black, token: "token-black"))]
-        center.open(code: "D4ILY1")
+        center.open(code: "DAY5G2")
         let clock = ContinuousClock()
         let deadline = clock.now + .seconds(5)
         while shownGame(center) == nil, clock.now < deadline {
             try? await Task.sleep(for: .milliseconds(20))
         }
         let game = try XCTUnwrap(shownGame(center), "the board should be up")
-        XCTAssertEqual(game.code, "D4ILY1")
+        XCTAssertEqual(game.code, "DAY5G2")
         XCTAssertEqual(game.seat, .black)
-        XCTAssertEqual(center.store.game(code: "D4ILY1")?.token, "token-black")
+        XCTAssertEqual(center.store.game(code: "DAY5G2")?.token, "token-black")
         XCTAssertNil(PendingDailySeek.load(defaults))
         center.dismiss()
     }

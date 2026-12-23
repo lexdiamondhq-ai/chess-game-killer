@@ -892,11 +892,9 @@ final class OnlineGame {
                 pending = nil
                 if let game = error.game { apply(game) } else { await refresh() }
                 let stillOnBoard = boardMoves.indices.contains(move.ply) && boardMoves[move.ply] == move.uci
-                if !isActive {
+                if !isActive, error.isRetryable {
                     // The tries ran out with the screen closed. Said only while the game goes on without the move.
-                    if phase == .playing, error.isRetryable, state?.moves.dropFirst(move.ply).first != move.uci {
-                        onMoveLost?(record, move.san)
-                    }
+                    if phase == .playing, state?.moves.dropFirst(move.ply).first != move.uci { onMoveLost?(record, move.san) }
                 } else if !stillOnBoard, error.code != "game_over" {
                     say(error.message, symbol: "arrow.uturn.backward.circle", warning: true)
                 }
