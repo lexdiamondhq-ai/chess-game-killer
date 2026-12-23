@@ -112,6 +112,31 @@ final class FairPlayTests: XCTestCase {
         XCTAssertFalse(match.playedHint)
     }
 
+    /// Only the best move is lit on the board. The coach's second choice is never shown there, so a
+    /// player who finds it alone was not helped.
+    func testTheUnlitSecondChoiceIsNotHelp() async throws {
+        let match = MatchController(engine: FakeEngine(), sounds: nil)
+        match.startTapping()
+        await waitUntil("hints appear") { match.hints.count == 2 }
+        let second = try XCTUnwrap(match.hints.first { $0.rank == 1 && $0.uci.count == 4 })
+        tapMove(match, second.uci)
+        XCTAssertEqual(match.game.plyCount, 1)
+        XCTAssertFalse(match.playedHint, "nothing on the board showed that move")
+    }
+
+    /// Hints on, look, hints off, play it: the move was still the coach's.
+    func testAHintPutAwayBeforeTheMoveIsStillHelp() async throws {
+        let match = MatchController(engine: FakeEngine(), sounds: nil)
+        match.startTapping()
+        await waitUntil("hints appear") { !match.hints.isEmpty }
+        let hint = try XCTUnwrap(match.hints.first { $0.rank == 0 })
+        match.showBestMoves = false
+        XCTAssertTrue(match.hints.isEmpty)
+        tapMove(match, hint.uci)
+        XCTAssertEqual(match.game.plyCount, 1)
+        XCTAssertTrue(match.playedHint)
+    }
+
     func testLettingTheCoachPlayIsHelp() async throws {
         let match = MatchController(engine: FakeEngine(), sounds: nil)
         match.startTapping()

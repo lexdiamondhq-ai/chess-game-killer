@@ -1470,6 +1470,11 @@ final class SculptedBoardScene {
         ]), forKey: "pose")
     }
 
+    /// The squares whose piece can't be fully seen, for tests.
+    var hiddenPieceSquares: [Square] {
+        nodes.values.filter { $0.root.opacity < 0.99 }.map(\.piece.square)
+    }
+
     /// Raises the selected piece or sets it back down.
     private func settle(_ node: PieceNode, lifted: Bool) {
         let from = node.model.simdPosition.y

@@ -41,6 +41,19 @@ final class ProgressFileTests: XCTestCase {
         XCTAssertNil(ProgressFile.read(ThinkProgress.self, at: nil))
     }
 
+    /// Until the phone's first unlock after a restart no file opens, and iOS can start the app
+    /// then (for a Live Activity). The files are fine: they stay where they are.
+    func testAFileThatIsOnlyLockedStaysWhereItIs() throws {
+        let url = folder.appendingPathComponent("army.json")
+        try JSONEncoder().encode(ArmyStore.Army()).write(to: url)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: url.path)
+        XCTAssertNil(ProgressFile.read(ArmyStore.Army.self, at: url))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: url.path), "a file that is only locked was moved away")
+        XCTAssertTrue(ProgressFile.asides(for: url).isEmpty)
+        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        XCTAssertNotNil(ProgressFile.read(ArmyStore.Army.self, at: url), "unlocked, it reads again")
+    }
+
     func testAnUnreadableFileIsSetAsideAndNeverWrittenOver() throws {
         let url = try file("think-progress.json", "this is not json")
         let store = ThinkStore(progress: ThinkStore.load(from: url) ?? ThinkProgress(), fileURL: url)
