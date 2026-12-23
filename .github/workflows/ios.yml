@@ -552,3 +552,54 @@ jobs:
           grep -E "Executed" build.log | tail -3 || true
           awk '/Test Case .* started/ { last = $0 } /Restarting after/ { print "RUNNING AT THE CRASH: " last }' build.log | head -20 || true
           exit $status
+
+  audit-picks:
+    if: contains(inputs.audit, 'picks')
+    runs-on: ${{ inputs.mac }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.at || github.sha }}
+      - uses: actions/cache@v4
+        with:
+          path: .nnue-cache
+          key: nnue-1111cefa1111-37f18f62d772
+      - name: Put the choices in, and make the project
+        run: |
+          scripts/audit-temp/picks.sh
+          curl -sSLf https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip -o /tmp/xcodegen.zip && unzip -q /tmp/xcodegen.zip -d /tmp/xg \
+            && /tmp/xg/xcodegen/bin/xcodegen || { brew install xcodegen; xcodegen; }
+      - name: Build and test with the choices in
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          [ -n "$XCODE" ] && sudo xcode-select -s "$XCODE"
+          DEVICES=$(xcrun simctl list devices available -j \
+            | jq -c '[.devices | to_entries[] | select(.key | contains("iOS")) | .key as $rt | .value[] | select(.name | startswith("iPhone")) | {udid, name, rt: $rt}] | sort_by(.rt) | reverse')
+          UDID=$(echo "$DEVICES" | jq -r '([.[] | select(.name == "iPhone 17 Pro")] + .)[0].udid')
+          ONLY=""; for t in ${{ inputs.unit }}; do ONLY="$ONLY -only-testing:ChessGameKillerTests/$t"; done
+          mkdir -p snapshots
+          status=0
+          TEST_RUNNER_SNAPSHOT_DIR="$PWD/snapshots" TEST_RUNNER_SNAPSHOT_TONE="dark" xcodebuild test \
+            -project ChessGameKiller.xcodeproj -scheme ChessGameKiller \
+            -destination "id=$UDID" $ONLY CODE_SIGNING_ALLOWED=NO -IDEBuildingContinueBuildingAfterErrors=YES > build.log 2>&1 || status=$?
+          grep -E "error:|Test Case .* failed|\*\* |Restarting after|Assertion failed|Fatal error|TIMING " build.log | cut -c1-400 | head -200 || true
+          grep -E "Executed" build.log | tail -3 || true
+          exit $status
+      - name: The engine alone, as a real iPhone gets it
+        if: always()
+        run: |
+          cd Packages/chesskit-engine
+          xcodebuild build -scheme ChessKitEngine -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO -derivedDataPath /tmp/dd > /tmp/arm.log 2>&1 && echo "ENGINE FOR ARM64 BUILT" || echo "ENGINE FOR ARM64 FAILED"
+          grep -E "error:|\*\* " /tmp/arm.log | sort -u | head -20 || true
+          O=$(find /tmp/dd -name "misc.o" -path "*arm64*" | head -1); echo "$O"; lipo -info "$O"; strings "$O" | grep -E "NEON|POPCNT|64bit|DEBUG" | head || true
+      - name: The pictures
+        if: always()
+        run: |
+          for f in snapshots/picks-*.png; do
+            [ -e "$f" ] || continue
+            sips -s format jpeg -s formatOptions 75 -Z 1300 "$f" --out /tmp/small.jpg >/dev/null
+            echo "BEGIN-SCREEN $(basename "$f")"
+            base64 -i /tmp/small.jpg | fold -w 3000
+            echo "END-SCREEN"
+          done

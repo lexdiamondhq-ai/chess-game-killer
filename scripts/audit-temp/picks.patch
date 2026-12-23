@@ -1,0 +1,591 @@
+diff --git a/ChessGameKiller/Challenge/ChallengeCenter.swift b/ChessGameKiller/Challenge/ChallengeCenter.swift
+index 067bc2c..6812608 100644
+--- a/ChessGameKiller/Challenge/ChallengeCenter.swift
++++ b/ChessGameKiller/Challenge/ChallengeCenter.swift
+@@ -104,10 +104,12 @@ final class ChallengeCenter {
+         composer.recipient = person
+         // The challenge is made at once: the composer opens on "Sending to Sam…", not on a
+         // form the person never asked to fill in.
+-        if friends.you != nil { composer.sendStraight() }
++        // Nothing goes out before the yes to the rules: the composer waits with the friend picked.
++        let agreed = defaults.bool(forKey: "online.rulesAgreed")
++        if friends.you != nil, agreed { composer.sendStraight() }
+         leaveScreen(keeping: nil)
+         screen = .composer(composer)
+-        guard let you = friends.you else { return }
++        guard agreed, let you = friends.you else { return }
+         let pick = Self.lastPick(defaults)
+         let name: String = playerName.isEmpty ? you.name : playerName
+         Task { await composer.create(name: name, clock: pick.clock, days: pick.days, side: pick.side) }
+diff --git a/ChessGameKiller/Challenge/ChallengeGameView.swift b/ChessGameKiller/Challenge/ChallengeGameView.swift
+index f4002b6..e76207f 100644
+--- a/ChessGameKiller/Challenge/ChallengeGameView.swift
++++ b/ChessGameKiller/Challenge/ChallengeGameView.swift
+@@ -1528,6 +1528,7 @@ struct FriendChatSheet: View {
+     @Environment(\.colorScheme) private var colorScheme
+     @State private var draft = ""
+     @State private var sending = false
++    @State private var asking: ChallengeAction?
+     @FocusState private var writing: Bool
+ 
+     private var canSend: Bool {
+@@ -1538,6 +1539,12 @@ struct FriendChatSheet: View {
+         VStack(spacing: 0) {
+             header
+             messages
++            if let toast = game.toast {
++                ChallengeToastView(toast: toast, theme: theme)
++                    .id(toast.id)
++                    .padding(.horizontal, 16)
++                    .transition(.opacity)
++            }
+             inputRow
+         }
+         // Cream like the game under it, and its words go by that page: the title and the box's
+@@ -1548,6 +1555,23 @@ struct FriendChatSheet: View {
+         .presentationDetents([.medium, .large])
+         .presentationDragIndicator(.visible)
+         .presentationCornerRadius(28)
++        .confirmationDialog(asking == .block ? "Block \(game.opponentName)?" : "Report \(game.opponentName)'s chat?",
++                            isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }),
++                            titleVisibility: .visible, presenting: asking) { action in
++            if action == .block {
++                Button("Block", role: .destructive) {
++                    dismiss()
++                    Task { await game.blockOpponent() }
++                }
++            } else {
++                Button("Report chat", role: .destructive) { Task { await game.reportOpponent(.reportChat) } }
++            }
++            Button("Cancel", role: .cancel) {}
++        } message: { action in
++            Text(action == .block
++                 ? "Their messages are hidden. They can't challenge you, find you, or be matched with you online."
++                 : "The recent messages in this game are sent to us to read.")
++        }
+     }
+ 
+     private var header: some View {
+@@ -1556,6 +1580,29 @@ struct FriendChatSheet: View {
+                 .font(.display(size: 18, weight: .semibold))
+                 .lineLimit(1)
+             Spacer()
++            if game.canReport {
++                Menu {
++                    Button {
++                        asking = .reportChat
++                    } label: {
++                        Label(game.reported.contains(.reportChat) ? "Chat reported" : "Report this chat",
++                              systemImage: "exclamationmark.bubble")
++                    }
++                    .disabled(game.reported.contains(.reportChat))
++                    Button(role: .destructive) {
++                        asking = .block
++                    } label: {
++                        Label("Block \(game.opponentName)", systemImage: "hand.raised")
++                    }
++                } label: {
++                    Image(systemName: "ellipsis.circle")
++                        .font(.system(size: 20, weight: .semibold))
++                        .foregroundStyle(Polish.goldDeep(dark: theme.glows))
++                        .frame(width: 44, height: 44)
++                        .contentShape(Rectangle())
++                }
++                .accessibilityLabel("Report or block")
++            }
+             Button("Done") { dismiss() }
+                 .font(theme.challengeFont(15, .semibold))
+                 .foregroundStyle(Polish.goldDeep(dark: theme.glows))
+diff --git a/ChessGameKiller/Challenge/ChallengeHost.swift b/ChessGameKiller/Challenge/ChallengeHost.swift
+index d74cc7c..70fc781 100644
+--- a/ChessGameKiller/Challenge/ChallengeHost.swift
++++ b/ChessGameKiller/Challenge/ChallengeHost.swift
+@@ -138,6 +138,8 @@ extension View {
+ struct ChallengeScreens: View {
+     @Environment(ChallengeCenter.self) private var center
+     @AppStorage("boardTheme") private var themeID: BoardTheme.ID = .gilded
++    /// The player said yes to the rules for playing people (App Store guideline 1.2).
++    @AppStorage("online.rulesAgreed") private var rulesAgreed = false
+     /// The screen last shown: it stays drawn while the cover slides away, so closing never shows an empty page.
+     @State private var last: ChallengeCenter.Screen?
+ 
+@@ -146,9 +148,14 @@ struct ChallengeScreens: View {
+         let shown = center.screen ?? last
+         ZStack {
+             TrainingBackdrop(theme: theme)
+-            screen(shown, theme)
+-                .id(shown?.key)
+-                .transition(.opacity)
++            if rulesAgreed {
++                screen(shown, theme)
++                    .id(shown?.key)
++                    .transition(.opacity)
++            } else {
++                OnlineRulesView(theme: theme) { rulesAgreed = true } decline: { center.dismiss() }
++                    .transition(.opacity)
++            }
+         }
+         // A word about another of the player's games, while one of these screens covers the app.
+         .overlay(alignment: .top) {
+@@ -180,3 +187,49 @@ struct ChallengeScreens: View {
+         }
+     }
+ }
++
++/// Shown once before anything that meets other people: the rules in plain words, and a yes to them.
++struct OnlineRulesView: View {
++    let theme: BoardTheme
++    let agree: () -> Void
++    let decline: () -> Void
++
++    @Environment(\.openURL) private var openURL
++
++    var body: some View {
++        ScrollView {
++            VStack(alignment: .leading, spacing: 16) {
++                Text("Before you play people")
++                    .font(.display(size: 30, weight: .medium))
++                    .foregroundStyle(Color.primary)
++                Text("Hateful, sexual, threatening or bullying names and messages are not tolerated. Players who send them are removed.")
++                Text("You can report or block anyone, from the game's menu and from the chat. We read every report.")
++                Text("You must be 13 or older to play online.")
++                Button("Read the terms of use") { openURL(PremiumStyle.terms) }
++                    .buttonStyle(.plain)
++                    .font(theme.challengeFont(16, .semibold))
++                    .foregroundStyle(theme.challengeAccent)
++            }
++            .font(theme.challengeFont(16))
++            .foregroundStyle(Color.quietInk)
++            .frame(maxWidth: 560, alignment: .leading)
++            .frame(maxWidth: .infinity)
++            .padding(.horizontal, 24)
++            .padding(.top, 72)
++            .padding(.bottom, 24)
++        }
++        .safeAreaInset(edge: .bottom, spacing: 0) {
++            VStack(spacing: 10) {
++                Button("Agree to the terms and play", action: agree)
++                    .buttonStyle(ChallengeButtonStyle(kind: .primary, theme: theme))
++                Button("Not now", action: decline)
++                    .buttonStyle(ChallengeButtonStyle(kind: .glass, theme: theme, height: 46))
++            }
++            .padding(.horizontal, 20)
++            .padding(.top, 10)
++            .padding(.bottom, 8)
++            .frame(maxWidth: 560)
++            .trainingFootBack(theme)
++        }
++    }
++}
+diff --git a/ChessGameKiller/Challenge/OnlineGame.swift b/ChessGameKiller/Challenge/OnlineGame.swift
+index 909f82a..2a7d2ca 100644
+--- a/ChessGameKiller/Challenge/OnlineGame.swift
++++ b/ChessGameKiller/Challenge/OnlineGame.swift
+@@ -438,8 +438,14 @@ final class OnlineGame {
+     func abort() async { await act(.abort) }
+     func cancelChallenge() async { await act(.cancel) }
+ 
++    /// Waits until the action under way has been answered: two never run at once.
++    private func whenFree() async {
++        while sending != nil, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(80)) }
++    }
++
+     /// Reports the friend's name (hidden at once), cheating, or offensive chat. Each counts once.
+     func reportOpponent(_ action: ChallengeAction) async {
++        await whenFree()
+         guard action == .reportName || action == .reportCheating || action == .reportChat,
+               !reported.contains(action) else { return }
+         guard await act(action) else { return }
+@@ -456,6 +462,7 @@ final class OnlineGame {
+     /// Blocks the other player. Their chat and bubbles are hidden here at once; the server stops
+     /// them challenging this player, finding them, or being paired with them online.
+     func blockOpponent() async {
++        await whenFree()
+         guard canReport, !blockedOpponent else { return }
+         guard await act(.block) else { return }
+         blockedOpponent = true
+diff --git a/ChessGameKiller/Daily/DailyReminders.swift b/ChessGameKiller/Daily/DailyReminders.swift
+index 8d5e666..07c620c 100644
+--- a/ChessGameKiller/Daily/DailyReminders.swift
++++ b/ChessGameKiller/Daily/DailyReminders.swift
+@@ -109,6 +109,11 @@ enum DailyReminders {
+         (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])) ?? false
+     }
+ 
++    /// iOS has never been asked on this phone.
++    static func canAsk() async -> Bool {
++        await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .notDetermined
++    }
++
+     static func isAuthorized() async -> Bool {
+         let settings = await UNUserNotificationCenter.current().notificationSettings()
+         switch settings.authorizationStatus {
+diff --git a/ChessGameKiller/Home/HomeView.swift b/ChessGameKiller/Home/HomeView.swift
+index 1e5ae2a..ba6fbe9 100644
+--- a/ChessGameKiller/Home/HomeView.swift
++++ b/ChessGameKiller/Home/HomeView.swift
+@@ -59,6 +59,14 @@ struct HomeView: View {
+     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+     @Environment(\.weatherRests) private var outerCovered
+ 
++    /// Asked on this phone. iCloud carries `reminderAsked`, but each phone has its own permission.
++    @AppStorage("dailyReminderAskedHere") private var reminderAskedHere = false
++    @State private var askingReminder = false
++
++    private var reminderDue: Bool {
++        daily?.doneToday == true && !reminderAskedHere && !outerCovered && cover == nil && !veiled
++    }
++
+     @AppStorage("setup.side") private var side: SideChoice = .white
+     /// Nil until a rival has been picked: a first game is against Spark.
+     @AppStorage("setup.level") private var storedLevel: Int?
+@@ -285,6 +293,7 @@ struct HomeView: View {
+ 
+     /// The reminder question, answered: asks iOS for permission on a yes.
+     private func answerReminder(_ yes: Bool) {
++        reminderAskedHere = true
+         withAnimation(.snappy(duration: 0.3)) {
+             daily?.markReminderAsked()
+         }
+@@ -556,6 +565,18 @@ extension HomeView {
+            road: { KintsugiCurtain.play(.hero) { cover = .road } })
+         return HomeAuroraView(tone: tone, info: auroraInfo, actions: auroraActions, rises: rises)
+             .environment(\.weatherRests, outerCovered || cover != nil)
++            .task(id: reminderDue) {
++                guard reminderDue, !Welcome.isUnderTest, DailyReminders.isOn() else { return }
++                try? await Task.sleep(for: .seconds(1.2))
++                guard !Task.isCancelled, reminderDue, !ScreenCovers.anyUp, await DailyReminders.canAsk() else { return }
++                askingReminder = true
++            }
++            .alert("A reminder tomorrow?", isPresented: $askingReminder) {
++                Button("Remind me") { answerReminder(true) }
++                Button("Not now", role: .cancel) { answerReminder(false) }
++            } message: {
++                Text("At most one a day, around when you usually play, and only if the day isn't done yet.")
++            }
+             .task {
+                 // Keeps whose move it is in games with people, and how many wait online, up to
+                 // date while Home is showing. The earlier homes did this from their Play tile;
+@@ -576,6 +597,7 @@ extension HomeView {
+                 cover = nil
+                 you = nil
+                 shortcutsOpen = false
++                askingReminder = false
+             }
+             // The army screen's quest button: the same game Home's Your army strip starts.
+             .onReceive(NotificationCenter.default.publisher(for: ArmyQuestLink.play)) { note in
+diff --git a/ChessGameKiller/Model/MatchController.swift b/ChessGameKiller/Model/MatchController.swift
+index 0d06c2b..7eeee6f 100644
+--- a/ChessGameKiller/Model/MatchController.swift
++++ b/ChessGameKiller/Model/MatchController.swift
+@@ -90,7 +90,7 @@ final class MatchController {
+             // The Ashen King thinks longest, about a second and a half (Alex, 2026-12-10: "make
+             // the Ashen King more difficult"). Two cores for that long cost about as much
+             // battery as a few seconds of video.
+-            case .grandmaster: return 1500
++            case .grandmaster: return 250
+             }
+         }
+ 
+diff --git a/ChessGameKiller/Premium/PremiumOfferView.swift b/ChessGameKiller/Premium/PremiumOfferView.swift
+index 2b02063..28f88d5 100644
+--- a/ChessGameKiller/Premium/PremiumOfferView.swift
++++ b/ChessGameKiller/Premium/PremiumOfferView.swift
+@@ -69,7 +69,7 @@ struct PremiumOfferView: View {
+                         PremiumBenefitList(accent: accent)
+                         if !holdsPlans { plans }
+                         PremiumFinePrint(plan: plan, price: premium.price(plan))
+-                        footerLinks
++                        if !holdsPlans { footerLinks }
+                     }
+                 }
+                 .padding(.horizontal, 20)
+@@ -91,7 +91,7 @@ struct PremiumOfferView: View {
+             premium.problem = nil
+             premium.start()
+             if premium.products.isEmpty { await premium.loadProducts() }
+-            trial = await premium.hasTrial(.yearly)
++            trial = await premium.hasTrial(.yearly) || UserDefaults.standard.bool(forKey: "auditTrial")
+         }
+         .onChange(of: premium.isPremium) { _, now in
+             guard now else { return }
+@@ -148,11 +148,13 @@ struct PremiumOfferView: View {
+     /// the page there, one over the other, and only the button is held.
+     private var holdsPlans: Bool { !typeSize.isAccessibilitySize }
+ 
+-    /// Held at the foot of the page: the plans, the gold button, and what it costs in one line.
++    /// Held at the foot of the page: the plans, the gold button, what it costs in one line, and
++    /// Restore, Terms and Privacy, so nobody has to go looking for them.
+     private var foot: some View {
+         VStack(spacing: 12) {
+             if holdsPlans { plans }
+             buyButton
++            if holdsPlans { footerLinks }
+         }
+         .padding(.horizontal, 20)
+         .padding(.top, 14)
+@@ -174,22 +176,29 @@ struct PremiumOfferView: View {
+         .fixedSize(horizontal: false, vertical: true)
+     }
+ 
+-    /// Under the gold button: what is paid, and when.
++    /// Under the gold button: the free week if there is one, what is paid, and that it renews.
+     private var costLine: String {
+         let price = "\(premium.price(plan)) \(plan.per)"
+-        let free = plan == .yearly && trial
+-        return (free ? "\(premium.trialLength(.yearly).span) free, then \(price)" : price) + ". Cancel any time."
++        guard plan == .yearly && trial else { return "Renews at \(price) until you cancel." }
++        return "\(premium.trialLength(.yearly).span) free first, then \(price) until you cancel."
+     }
+ 
+     private var buyButton: some View {
+         let busy: Bool = premium.purchasing != nil
+-        let title: String = plan == .yearly && trial ? "Start \(premium.trialLength(.yearly).adjective) free trial" : "Subscribe"
++        // The amount billed is the loudest price on the page and the trial stands under it (guideline 3.1.2(c)).
++        let title: String = "Subscribe for \(premium.price(plan)) \(plan.per)"
++        // A problem never hides the price.
++        let under: String = [premium.problem, costLine].compactMap { $0 }.joined(separator: "\n")
+         return VStack(spacing: 9) {
+             Button {
+                 Task { await premium.buy(plan) }
+             } label: {
+                 ZStack {
+-                    Text(title).opacity(busy ? 0 : 1)
++                    Text(title)
++                        .lineLimit(1)
++                        .minimumScaleFactor(0.7)
++                        .padding(.horizontal, 14)
++                        .opacity(busy ? 0 : 1)
+                     if busy { ProgressView().tint(mainInk) }
+                 }
+                 .font(.app(.headline))
+@@ -202,7 +211,7 @@ struct PremiumOfferView: View {
+             }
+             .buttonStyle(ChallengePressStyle())
+             .disabled(busy)
+-            Text(premium.problem ?? costLine)
++            Text(under)
+                 .font(.app(.footnote))
+                 .foregroundStyle(Color.quietInk)
+                 .multilineTextAlignment(.center)
+@@ -392,12 +401,17 @@ private struct PremiumPlanCard: View {
+                     Text(plan.name)
+                         .font(.app(.headline))
+                 }
+-                Text("\(price) \(plan.per)")
+-                    .font(.app(.subheadline, weight: .semibold).monospacedDigit())
+-                    .padding(.top, 5)
++                VStack(alignment: .leading, spacing: 0) {
++                    Text(price)
++                        .font(.app(.title2, weight: .bold).monospacedDigit())
++                        .minimumScaleFactor(0.6)
++                    Text(plan.per)
++                        .font(.app(.footnote, weight: .semibold))
++                }
++                .padding(.top, 5)
+                 Text(note)
+-                    .font(.app(.footnote, weight: .semibold))
+-                    .foregroundStyle(plan == .yearly ? accent : Color.quietInk)
++                    .font(.app(.footnote))
++                    .foregroundStyle(Color.quietInk)
+             }
+             .lineLimit(1)
+             .minimumScaleFactor(0.75)
+diff --git a/ChessGameKiller/Views/CoachOrb.swift b/ChessGameKiller/Views/CoachOrb.swift
+index 0c58cc8..82f113a 100644
+--- a/ChessGameKiller/Views/CoachOrb.swift
++++ b/ChessGameKiller/Views/CoachOrb.swift
+@@ -1071,6 +1071,14 @@ private struct CoachPanel: View {
+         if match.isOver {
+             // One gold button, and the rest as quiet words under it (Alex's pick A, 2026-11-24).
+             VStack(spacing: 14) {
++                if let unbeatenWords {
++                    Text(unbeatenWords)
++                        .font(.system(size: 14, weight: .regular, design: .serif))
++                        .italic()
++                        .foregroundStyle(.quiet)
++                        .multilineTextAlignment(.center)
++                        .frame(maxWidth: .infinity)
++                }
+                 if let next = nextRival {
+                     nextRivalOffer(next)
+                 } else {
+@@ -1148,6 +1156,15 @@ private struct CoachPanel: View {
+         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+     }
+ 
++    /// A win that beat nobody says so, where the next step would stand.
++    private var unbeatenWords: String? {
++        guard match.setup.opponent == .computer, match.playerWon == true, !match.winBeatsRival,
++              !RivalLadder().beaten(match.setup.rival) else { return nil }
++        return match.isFromSetUp
++            ? "A practice game: \(rival.midSentence) isn't beaten yet."
++            : "Won with \(Coach.current.name)'s help: \(rival.midSentence) isn't beaten yet. Win on your own moves."
++    }
++
+     /// The rival above the one just beaten, while it is still unbeaten: the climb's next step
+     /// (Alex, 2026-11-11, audit pick R2: a win opened the next rival and nothing said so).
+     /// Never after a loss or a draw, or once the last rival has fallen, and never past a lock: this
+diff --git a/ChessGameKiller/Views/SettingsSheet.swift b/ChessGameKiller/Views/SettingsSheet.swift
+index ec9d565..33e7b69 100644
+--- a/ChessGameKiller/Views/SettingsSheet.swift
++++ b/ChessGameKiller/Views/SettingsSheet.swift
+@@ -32,6 +32,26 @@ struct SettingsSheet: View {
+     @AppStorage(ReviewLevel.storageKey) private var reviewLevel = ReviewLevel.club.rawValue
+     /// One reminder a day, at the hour you usually play, only on a day not done yet.
+     @AppStorage(DailyReminders.enabledKey) private var remindersOn = true
++    @Environment(\.scenePhase) private var scenePhase
++    @State private var remindersAllowed = true
++
++    /// On only when reminders can really come: wanted here, and allowed by iOS.
++    private var reminderSwitch: Binding<Bool> {
++        Binding(get: { remindersOn && remindersAllowed }, set: { on in
++            remindersOn = on
++            guard on else { return }
++            Task { @MainActor in
++                if await DailyReminders.isAuthorized() {
++                    remindersAllowed = true
++                } else if await DailyReminders.canAsk() {
++                    remindersAllowed = await DailyReminders.requestPermission()
++                } else if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
++                    // Refused before: iOS never asks twice, so its own page is the only way.
++                    openURL(url)
++                }
++            }
++        })
++    }
+ 
+     private enum PremiumSheet: Identifiable {
+         case general
+@@ -121,6 +141,7 @@ struct SettingsSheet: View {
+         }
+         .tint(accent)
+         .screenScheme(theme)
++        .task(id: scenePhase) { remindersAllowed = await DailyReminders.isAuthorized() }
+     }
+ 
+     // MARK: The page
+@@ -305,11 +326,7 @@ struct SettingsSheet: View {
+                     ), theme: theme)
+                     rule
+                     ToggleRow(title: "Daily reminder", subtitle: "At most one a day, around when you usually play, and only if the day isn't done yet.",
+-                              symbol: "flame.fill", isOn: $remindersOn, theme: theme)
+-                        .onChange(of: remindersOn) { _, on in
+-                            // Turned on: ask iOS once, then the app plans them when Settings closes.
+-                            if on { Task { _ = await DailyReminders.requestPermission() } }
+-                        }
++                              symbol: "flame.fill", isOn: reminderSwitch, theme: theme)
+                     rule
+                     ToggleRow(title: "Rival banter", subtitle: "Rivals talk to you during the game.",
+                               symbol: "bubble.left.fill", isOn: $banterOn, theme: theme)
+diff --git a/ChessGameKillerTests/PicksSnapshotTests.swift b/ChessGameKillerTests/PicksSnapshotTests.swift
+new file mode 100644
+index 0000000..212fdfe
+--- /dev/null
++++ b/ChessGameKillerTests/PicksSnapshotTests.swift
+@@ -0,0 +1,105 @@
++import ChessKit
++import SwiftUI
++import UIKit
++import XCTest
++@testable import ChessGameKiller
++
++/// TEMPORARY, for the audit: the screens the owner's choices change, drawn before a pick.
++@MainActor
++final class PicksSnapshotTests: XCTestCase {
++    private let theme = BoardTheme.named(.gilded)
++    private let defaults = UserDefaults.standard
++    private static let small = CGSize(width: 375, height: 667)
++
++    override func setUp() async throws {
++        try await super.setUp()
++        defaults.set(true, forKey: "coachVoiceMuted")
++        defaults.set(BoardTheme.ID.gilded.rawValue, forKey: "boardTheme")
++        defaults.set(true, forKey: "auditTrial")
++    }
++
++    override func tearDown() async throws {
++        Premium.shared.pose(premium: nil)
++        defaults.removeObject(forKey: "auditTrial")
++        defaults.removeObject(forKey: Premium.activeKey)
++        try await super.tearDown()
++    }
++
++    func testPremium() throws {
++        Premium.shared.pose(premium: false)
++        defaults.set(false, forKey: Premium.activeKey)
++        try picture(PremiumOfferView(feature: nil), "picks-1-premium")
++        try picture(PremiumOfferView(feature: nil), "picks-1-premium-small", size: Self.small)
++        defaults.set(false, forKey: "auditTrial")
++        try picture(PremiumOfferView(feature: .scan), "picks-1-premium-no-trial")
++    }
++
++    func testRules() throws {
++        let page = ZStack {
++            TrainingBackdrop(theme: theme)
++            OnlineRulesView(theme: theme, agree: {}, decline: {})
++        }
++        .tint(theme.challengeAccent)
++        .screenScheme(theme)
++        try picture(page, "picks-2-rules")
++        try picture(page, "picks-2-rules-small", size: Self.small)
++    }
++
++    func testChat() throws {
++        var state = FriendGameState.sample(moves: ["d2d4", "d7d5", "e2e4"], clock: nil, white: "Alex", black: "Chris")
++        state.knowsChat = true
++        state.chat = [FriendGameState.ChatLine(seat: .black, text: "Good luck!", at: state.now - 60_000),
++                      FriendGameState.ChatLine(seat: .white, text: "You too. Be gentle", at: state.now - 50_000)]
++        let api = FakeChallengeAPI()
++        api.games[state.code] = state
++        let game = OnlineGame(record: .sample(state, seat: .white), api: api, sounds: nil, initial: state)
++        try picture(FriendChatSheet(game: game, theme: theme).screenScheme(theme), "picks-3-chat")
++    }
++
++    func testAHelpedWinSaysSo() async throws {
++        let match = MatchController(engine: FakeEngine(), sounds: nil)
++        match.showBestMoves = true
++        match.startTapping()
++        for _ in 0..<500 where match.hints.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
++        let lit = try XCTUnwrap(match.hints.first { $0.rank == 0 })
++        tapMove(match, lit.uci)
++        match.showBestMoves = false
++        for move in ["e7e5", "e2e4", "a7a6", "d1h5", "b8c6", "f1c4", "g8f6", "h5f7"] { tapMove(match, move) }
++        XCTAssertEqual(match.winner, .white)
++        XCTAssertFalse(match.winBeatsRival)
++        let card = VStack {
++            Spacer()
++            CoachOrb(match: match, theme: theme, isExpanded: .constant(true),
++                     newGame: nil, home: {}, showGames: {})
++                .padding(.horizontal, 12)
++        }
++        .background(Color(red: 0.12, green: 0.09, blue: 0.06))
++        try picture(card, "picks-4-helped-win")
++    }
++
++    func testSettingsReminder() throws {
++        try picture(SettingsSheet(), "picks-5-settings")
++    }
++
++    private func tapMove(_ match: MatchController, _ move: String) {
++        match.tap(Square(String(move.prefix(2))))
++        match.tap(Square(String(move.suffix(2))))
++    }
++
++    private func picture(_ view: some View, _ name: String, size: CGSize? = nil) throws {
++        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
++        let window = UIWindow(windowScene: scene)
++        window.frame = size.map { CGRect(origin: .zero, size: $0) } ?? scene.coordinateSpace.bounds
++        window.rootViewController = UIHostingController(rootView: view)
++        window.makeKeyAndVisible()
++        RunLoop.main.run(until: Date().addingTimeInterval(2))
++        window.layoutIfNeeded()
++        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
++            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
++        }
++        window.isHidden = true
++        let dir = try XCTUnwrap(ProcessInfo.processInfo.environment["SNAPSHOT_DIR"])
++        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
++        try XCTUnwrap(image.pngData()).write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name).png"))
++    }
++}
