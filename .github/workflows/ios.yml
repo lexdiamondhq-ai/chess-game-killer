@@ -511,12 +511,14 @@ jobs:
             | jq -c '[.devices | to_entries[] | select(.key | contains("iOS")) | .key as $rt | .value[] | select(.name | startswith("iPhone")) | {udid, name, rt: $rt}] | sort_by(.rt) | reverse')
           UDID=$(echo "$DEVICES" | jq -r '([.[] | select(.name == "iPhone 17 Pro")] + .)[0].udid')
           ONLY=""; for t in ${{ inputs.unit }}; do ONLY="$ONLY -only-testing:ChessGameKillerTests/$t"; done
+          [ "${{ inputs.unit }}" = "all" ] && ONLY="-only-testing:ChessGameKillerTests"
           mkdir -p snapshots
           status=0
           TEST_RUNNER_SNAPSHOT_DIR="$PWD/snapshots" TEST_RUNNER_SNAPSHOT_TONE="dark" xcodebuild test \
             -project ChessGameKiller.xcodeproj -scheme ChessGameKiller \
             -destination "id=$UDID" $ONLY CODE_SIGNING_ALLOWED=NO > build.log 2>&1 || status=$?
-          grep -E "error:|Test Case .* (passed|failed)|\*\* |Restarting after|Assertion failed|Fatal error|\] AUDIT " build.log | cut -c1-400 | head -200 || true
+          SHOW="passed|failed"; [ "${{ inputs.unit }}" = "all" ] && SHOW="failed"
+          grep -E "error:|Test Case .* ($SHOW)|\*\* |Restarting after|Assertion failed|Fatal error|\] AUDIT " build.log | cut -c1-400 | head -260 || true
           grep -E "Executed" build.log | tail -3 || true
           awk '/Test Case .* started/ { last = $0 } /Restarting after/ { print "RUNNING AT THE CRASH: " last }' build.log | head -20 || true
           exit $status
