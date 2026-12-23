@@ -1,4 +1,3 @@
-import UIKit
 import XCTest
 
 /// Board scan, See ahead (Calculation) and Coordinates on the real board: the same stone board
@@ -69,22 +68,6 @@ final class StoneBoardTapTests: TapTestCase {
     }
 
     // MARK: Helpers
-
-    /// The screen as the simulator shows it, printed into the log as a small JPEG on one
-    /// "TAPSHOT name data" line: the taps job's last step turns each into a picture that can be
-    /// read from the log, as the tests' own pictures are.
-    private func shoot(_ name: String) {
-        let shot = XCUIScreen.main.screenshot().image
-        let width: CGFloat = 640
-        let size = CGSize(width: width, height: (shot.size.height * width / max(shot.size.width, 1)).rounded())
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        let small = UIGraphicsImageRenderer(size: size, format: format).image { _ in
-            shot.draw(in: CGRect(origin: .zero, size: size))
-        }
-        guard let data = small.jpegData(compressionQuality: 0.7) else { return }
-        print("TAPSHOT \(name) \(data.base64EncodedString())")
-    }
 
     /// One of the Calculation door's rooms, opened by its row.
     private func openRoom(_ room: String) {

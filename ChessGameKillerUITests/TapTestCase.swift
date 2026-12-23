@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 /// Real taps on the real app, on the simulator.
@@ -413,6 +414,26 @@ class TapTestCase: XCTestCase {
     /// how a new test learns the words on a screen it can't see.
     func note(_ title: String) {
         print("TAPNOTE \(title): \(screen())")
+    }
+
+    /// The screen as the simulator shows it, or one element on it, drawn this many pixels wide.
+    func picture(of element: XCUIElement? = nil, width: CGFloat) -> UIImage {
+        let shot = (element?.screenshot() ?? XCUIScreen.main.screenshot()).image
+        let size = CGSize(width: width, height: (shot.size.height * width / max(shot.size.width, 1)).rounded())
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            shot.draw(in: CGRect(origin: .zero, size: size))
+        }
+    }
+
+    /// Prints the screen, or one element on it larger, into the log as a JPEG on one "TAPSHOT name
+    /// data" line: the taps job's last step turns each into a picture that can be read from the log,
+    /// as the unit tests' own pictures are.
+    func shoot(_ name: String, of element: XCUIElement? = nil) {
+        let shot = picture(of: element, width: element == nil ? 640 : 1_000)
+        guard let data = shot.jpegData(compressionQuality: 0.7) else { return }
+        print("TAPSHOT \(name) \(data.base64EncodedString())")
     }
 
     /// The bars, then the newest buttons and texts in the tree, from one snapshot. The Home stays

@@ -92,13 +92,13 @@ final class HomeFeelTests: XCTestCase {
         XCTAssertEqual(stops.count, 4)
         XCTAssertEqual(stops[0].strength, 0)
         XCTAssertEqual(stops[0].location, 0)
-        // Nearly solid at the top of the bar, 72 points above the safe edge: 24 points down a
-        // 130 point fade (96 above the safe edge, 34 below it).
+        // Nearly solid at the top of the bar, 72 points above the safe edge: 12 points down a
+        // 118 point fade (84 above the safe edge, 34 below it).
         XCTAssertEqual(stops[1].strength, 0.94)
-        XCTAssertEqual(stops[1].location, 24.0 / 130, accuracy: 0.0001)
+        XCTAssertEqual(stops[1].location, 12.0 / 118, accuracy: 0.0001)
         // Solid at the safe edge, and on through the home-indicator strip.
         XCTAssertEqual(stops[2].strength, 1)
-        XCTAssertEqual(stops[2].location, 96.0 / 130, accuracy: 0.0001)
+        XCTAssertEqual(stops[2].location, 84.0 / 118, accuracy: 0.0001)
         XCTAssertEqual(stops[3].strength, 1)
         XCTAssertEqual(stops[3].location, 1)
         for (earlier, later) in zip(stops, stops.dropFirst()) {
@@ -108,7 +108,7 @@ final class HomeFeelTests: XCTestCase {
 
     func testAPhoneWithNoStripBelowKeepsTheSameShape() {
         let stops = HomeBottomFade.stops(below: 0)
-        XCTAssertEqual(stops[1].location, 0.25, accuracy: 0.0001)
+        XCTAssertEqual(stops[1].location, 12.0 / 84, accuracy: 0.0001)
         XCTAssertEqual(stops[2].location, 1)
     }
 
@@ -116,9 +116,9 @@ final class HomeFeelTests: XCTestCase {
         // Alex, 2026-12-19: a small even gap between the last card and the bar, not 120 points.
         XCTAssertEqual(HomeBottomFade.pageEnd, 86)
         XCTAssertEqual(HomeBottomFade.pageEnd - HomeBottomFade.barReach, 14)
-        // The fade begins only inside the card's lower padding, below Weapon and Leak.
-        XCTAssertGreaterThan(HomeBottomFade.height, HomeBottomFade.pageEnd)
-        XCTAssertLessThan(HomeBottomFade.height - HomeBottomFade.pageEnd, 16)
+        // The fade begins in that gap, so it never hazes the black Chess DNA card's gold edge.
+        XCTAssertLessThan(HomeBottomFade.height, HomeBottomFade.pageEnd)
+        XCTAssertGreaterThan(HomeBottomFade.height, HomeBottomFade.barReach)
     }
 
     func testTheBoardKeepsItsHeightWhenResumeIsAlreadyClear() {
