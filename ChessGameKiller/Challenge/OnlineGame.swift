@@ -110,6 +110,8 @@ final class OnlineGame {
     @ObservationIgnored private let api: ChallengeAPI
     @ObservationIgnored private let sounds: SoundPlaying?
     @ObservationIgnored private let seen: UserDefaults?
+    /// Where the system says that the app left, came back or was pictured.
+    @ObservationIgnored private let signals: NotificationCenter
     /// The moves the board shows, in engine notation: the server's, then the player's pending one.
     @ObservationIgnored private(set) var boardMoves: [String] = []
     /// How many of `boardMoves` the board started from, when it was set up from a position.
@@ -162,7 +164,7 @@ final class OnlineGame {
     @ObservationIgnored private var chatBubbledUpTo: Double = 0
 
     deinit {
-        for observer in observers { NotificationCenter.default.removeObserver(observer) }
+        for observer in observers { signals.removeObserver(observer) }
         if let live {
             Task { @MainActor in
                 live.onMessage = nil
@@ -194,12 +196,15 @@ final class OnlineGame {
 
     /// `seen` keeps which moves the player has seen, so a friend's move made while they were away
     /// plays out when the game opens. Without it the board just opens where the game stands.
+    /// A test that plays the system hands over `signals` of its own: said to everybody, "the app went
+    /// to the background" also stops SwiftUI from drawing.
     init(record: FriendGame, api: ChallengeAPI, sounds: SoundPlaying?, seen: UserDefaults? = nil,
-         initial: FriendGameState? = nil) {
+         initial: FriendGameState? = nil, signals: NotificationCenter = .default) {
         self.record = record
         self.api = api
         self.sounds = sounds
         self.seen = seen
+        self.signals = signals
         match = MatchController(engine: nil, sounds: sounds)
         // Without `seen` (tests) nothing is read from or kept on the phone.
         if let seen { blockedOpponent = BlockedGames.contains(record.code, seen) }
@@ -377,7 +382,7 @@ final class OnlineGame {
     func deactivate() {
         guard isActive else { return }
         isActive = false
-        for observer in observers { NotificationCenter.default.removeObserver(observer) }
+        for observer in observers { signals.removeObserver(observer) }
         observers = []
         // A move on its way isn't called back: `leave` lets it arrive first.
         if phase == .playing { leave() }
@@ -1329,7 +1334,6 @@ final class OnlineGame {
     }
 
     private func observe() {
-        let center = NotificationCenter.default
         let events: [(Notification.Name, AppEvent)] = [
             (UIApplication.didEnterBackgroundNotification, .background),
             (UIApplication.willEnterForegroundNotification, .foreground),
@@ -1337,7 +1341,7 @@ final class OnlineGame {
             (UIScreen.capturedDidChangeNotification, .capture),
         ]
         for (name, event) in events {
-            let observer = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+            let observer = signals.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
                     self?.handle(event)
                 }

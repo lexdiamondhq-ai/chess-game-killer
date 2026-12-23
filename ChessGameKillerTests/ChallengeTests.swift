@@ -688,9 +688,12 @@ final class ChallengeTests: XCTestCase {
         let api = FakeChallengeAPI()
         let waiting = FriendGameState.sample(status: .waiting)
         api.games[waiting.code] = waiting
-        let game = OnlineGame(record: .sample(waiting, seat: .white), api: api, sounds: nil, initial: waiting)
+        // Only this game is told. Said to the whole app, it leaves every later test's drawings empty.
+        let signals = NotificationCenter()
+        let game = OnlineGame(record: .sample(waiting, seat: .white), api: api, sounds: nil, initial: waiting,
+                              signals: signals)
         game.activate()
-        NotificationCenter.default.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+        signals.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
         // Closed in the same breath: this test's own app is still in front, which reads as a quick return.
         game.deactivate()
         await waitUntil("the server hears the player left") { api.actions.contains { $0.action == .away } }
