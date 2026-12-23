@@ -39,12 +39,36 @@ final class SettingsTapTests: TapTestCase {
                       file: StaticString = #filePath, line: UInt = #line) {
         tap(buttons(part), "The \(part) button", scrolls: false, file: file, line: line)
         let deadline = Date().addingTimeInterval(Self.patience)
+        var seen = Look()
         repeat {
-            let heading = texts(title).firstMatch
-            if touchable(buttons(part))?.isSelected == true, heading.exists,
-               heading.frame.midY > 0, heading.frame.midY < app.frame.height * height { return }
+            seen = look(for: title)
+            if seen.lit == part, seen.title > 0, seen.title < height { return }
             Thread.sleep(forTimeInterval: 0.4)
         } while Date() < deadline
-        fail("Tapping \(part) did not bring \(title) up", file: file, line: line)
+        fail("Tapping \(part) did not bring \(title) up: \(seen.lit) is lit, the title is at \(seen.title) of the screen",
+             file: file, line: line)
     }
+
+    /// Which jump button is lit, and how far down the screen a part's title is (0 to 1, more when
+    /// it is below the screen).
+    private struct Look {
+        var lit = "none"
+        var title: CGFloat = -1
+    }
+
+    /// Read from one picture of the screen's tree: asked one by one, each of these questions
+    /// takes a slow Mac seconds.
+    private func look(for title: String) -> Look {
+        var look = Look()
+        guard let screen = try? app.snapshot(), screen.frame.height > 0 else { return look }
+        func walk(_ node: XCUIElementSnapshot) {
+            if node.elementType == .button, node.isSelected, Self.parts.contains(node.label) { look.lit = node.label }
+            if node.elementType == .staticText, node.label == title { look.title = node.frame.midY / screen.frame.height }
+            node.children.forEach(walk)
+        }
+        walk(screen)
+        return look
+    }
+
+    private static let parts = ["Look", "Pieces", "Board", "Coach", "Icon", "Sound", "About"]
 }

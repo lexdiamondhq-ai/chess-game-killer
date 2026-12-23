@@ -78,9 +78,6 @@ struct SettingsSheet: View {
     @State private var asked: SettingsPart?
     /// VoiceOver goes along, to the title of the part.
     @AccessibilityFocusState private var heard: SettingsPart?
-    #if DEBUG
-    @State private var probeFlip = false
-    #endif
 
     private var here: SettingsPart { asked ?? .onScreen(reached: reached, atEnd: atEnd) }
 
@@ -98,14 +95,9 @@ struct SettingsSheet: View {
                         .onGeometryChange(for: Bool.self) { proxy in
                             (proxy.bounds(of: .named(Self.pageSpace))?.maxY ?? 0) > proxy.size.height - 8
                         } action: { atEnd = $0 }
-                        #if DEBUG
-                        .onGeometryChange(for: Int.self) { Int($0.frame(in: .named(Self.pageSpace)).minY / 200) * 200 } action: { JumpProbe.log("y \($0)") }
-                        #endif
                 }
                 .coordinateSpace(.named(Self.pageSpace))
-                #if DEBUG
-                .modifier(JumpProbeGlide { jump(to: .sound, on: page) })
-                #endif
+                .onFinger { asked = nil }
                 .navigationTitle("Settings")
                 .navigationBarTitleDisplayMode(.inline)
                 .sheetTitleBar("Settings")
@@ -129,13 +121,6 @@ struct SettingsSheet: View {
         }
         .tint(accent)
         .screenScheme(theme)
-        #if DEBUG
-        .background(JumpProbeLanding())
-        .onAppear {
-            JumpProbe.log("appear")
-            JumpProbe.watchMain()
-        }
-        #endif
     }
 
     // MARK: The page
@@ -146,37 +131,31 @@ struct SettingsSheet: View {
     /// gold would run through every button in between.
     private func jump(to part: SettingsPart, on page: ScrollViewProxy) {
         asked = part
-        #if DEBUG
-        JumpProbe.log("jump \(part.rawValue)")
-        if UserDefaults.standard.bool(forKey: "probeStall") {
-            Task {
-                try? await Task.sleep(for: .seconds(0.12))
-                probeFlip.toggle()
-                JumpProbe.hang()
-            }
-        }
-        #endif
-        withAnimation(reduceMotion ? nil : .snappy(duration: 0.45)) { page.scrollTo(part, anchor: .top) }
+        ride(to: part, on: page)
         Task {
             try? await Task.sleep(for: .seconds(0.8))
-            #if DEBUG
-            JumpProbe.log("0.8 later: reached \(reached.map(\.rawValue).sorted().joined(separator: ",")) end \(atEnd)")
-            #endif
-            guard asked == part else { return }
-            #if DEBUG
-            if UserDefaults.standard.bool(forKey: "probeFix") {
-                for _ in 0..<2 where SettingsPart.onScreen(reached: reached, atEnd: atEnd) != part {
-                    JumpProbe.log("not there: once more")
-                    withAnimation(reduceMotion ? nil : .snappy(duration: 0.45)) { page.scrollTo(part, anchor: .top) }
-                    try? await Task.sleep(for: .seconds(0.8))
-                    guard asked == part else { return }
-                }
+            // A page that still glides from a flick can shake the ride off (seen in one of twelve
+            // on the simulator), so it goes again until it is there.
+            for _ in 0..<Self.moreRides where asked == part && SettingsPart.onScreen(reached: reached, atEnd: atEnd) != part {
+                ride(to: part, on: page)
+                try? await Task.sleep(for: .seconds(0.8))
             }
-            #endif
+            guard asked == part else { return }
             asked = nil
             heard = part
         }
     }
+
+    private func ride(to part: SettingsPart, on page: ScrollViewProxy) {
+        withAnimation(reduceMotion ? nil : .snappy(duration: 0.45)) { page.scrollTo(part, anchor: .top) }
+    }
+
+    /// None before iOS 18: it can't tell when a finger has taken the page somewhere else since
+    /// (`onFinger`), and a second ride would pull the page away from under it.
+    private static let moreRides: Int = {
+        if #available(iOS 18.0, *) { return 2 }
+        return 0
+    }()
 
     /// Every setting, from top to bottom. The jump buttons under the title follow this order
     /// (`SettingsPart`).
@@ -460,7 +439,7 @@ struct SettingsSheet: View {
             .overlay {
                 GeometryReader { geo in
                     let width = geo.size.width
-                    BoardPreview(theme: theme, showBest: showBestMoves != probeFlip, size: width / aspect,
+                    BoardPreview(theme: theme, showBest: showBestMoves, size: width / aspect,
                                  threeD: threeD, pieceSet: pieceSet)
                         .frame(width: width, height: width / aspect)
                         .frame(width: width, height: geo.size.height, alignment: .bottom)
@@ -567,6 +546,20 @@ struct SettingsSheet: View {
         let short = info?["CFBundleShortVersionString"] as? String ?? "0"
         let build = info?["CFBundleVersion"] as? String ?? "0"
         return "\(short) (\(build))"
+    }
+}
+
+private extension View {
+    /// Says when a finger moves the page. Goes on the scroll view; silent before iOS 18.
+    @ViewBuilder
+    func onFinger(_ action: @escaping () -> Void) -> some View {
+        if #available(iOS 18.0, *) {
+            onScrollPhaseChange { _, phase in
+                if phase == .interacting { action() }
+            }
+        } else {
+            self
+        }
     }
 }
 
