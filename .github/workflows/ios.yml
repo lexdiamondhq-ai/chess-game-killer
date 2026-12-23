@@ -56,10 +56,30 @@ on:
         description: Run only these tap tests and no other job, like "LearnTapTests/testTheVineOpens ChessDNATapTests" (spaces between)
         type: string
         default: ""
+      audit:
+        description: "TEMPORARY, for the audit: engine, lichess, unit (spaces between), and no other job"
+        type: string
+        default: ""
+      unit:
+        description: "TEMPORARY, for the audit: only these unit tests (spaces between)"
+        type: string
+        default: ""
+      part:
+        description: "TEMPORARY: any word, so two runs of one tone don't wait for each other"
+        type: string
+        default: ""
+      mac:
+        description: "TEMPORARY: the Mac the audit's jobs run on"
+        type: string
+        default: "macos-15"
+      at:
+        description: "TEMPORARY: the commit the audit's unit tests are built from"
+        type: string
+        default: ""
 
 concurrency:
   # A run by hand in another tone waits for nothing and replaces nothing.
-  group: ios-${{ github.ref }}-${{ inputs.tone || 'light' }}
+  group: ios-${{ github.ref }}-${{ inputs.tone || 'light' }}-${{ inputs.part }}
   # A newer push to a pull request replaces the run still going; runs on main always finish.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
@@ -68,7 +88,7 @@ jobs:
     # Alex builds on the newest Xcode, whose type checker gives up sooner on long
     # SwiftUI expressions. This build flags any expression slower than 150 ms.
     # It runs on main and by hand, not on every pull request push.
-    if: github.event_name != 'pull_request' && !inputs.only
+    if: github.event_name != 'pull_request' && !inputs.only && !inputs.audit
     runs-on: macos-26
     timeout-minutes: 45
     steps:
@@ -112,7 +132,7 @@ jobs:
   build-and-test:
     # Pull requests and by hand. Adding a label other than "screenshots" starts no run.
     if: >-
-      (github.event_name == 'workflow_dispatch' && !inputs.only) ||
+      (github.event_name == 'workflow_dispatch' && !inputs.only && !inputs.audit) ||
       (github.event_name == 'pull_request' &&
        (github.event.action != 'labeled' || github.event.label.name == 'screenshots'))
     runs-on: macos-15
@@ -324,7 +344,7 @@ jobs:
     # of their own, so a pull request waits no longer for them, and their log ends with their
     # own results. On pull requests, and by hand when asked (taps, or only for a few by name).
     if: >-
-      (github.event_name == 'workflow_dispatch' && (inputs.taps || inputs.only != '')) ||
+      (github.event_name == 'workflow_dispatch' && !inputs.audit && (inputs.taps || inputs.only != '')) ||
       (github.event_name == 'pull_request' && github.event.action != 'labeled')
     # The Mac with the Xcode the phone's build is made with and the newest iOS a runner offers:
     # as near the phone as a runner gets. (No runner has the phone's own iOS.) The dead vine
@@ -447,3 +467,139 @@ jobs:
             base64 -w 3000 /tmp/small.jpg
             echo "END-SCREEN"
           done < mine.txt
+
+  # TEMPORARY, for the audit of 2026-12-23. Taken out again before anything is merged.
+  audit-engine:
+    if: contains(inputs.audit, 'engine')
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: .nnue-cache
+          key: nnue-1111cefa1111-37f18f62d772
+      - run: scripts/audit-temp/engine.sh
+
+  audit-speed:
+    if: contains(inputs.audit, 'speed')
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: .nnue-cache
+          key: nnue-1111cefa1111-37f18f62d772
+      - run: scripts/audit-temp/speed.sh
+
+  audit-flags:
+    if: contains(inputs.audit, 'engine')
+    runs-on: ${{ inputs.mac }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/audit-temp/flags.sh
+
+  audit-lichess:
+    if: contains(inputs.audit, 'lichess')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          F="rnbqkbnr%2Fpppppppp%2F8%2F8%2F8%2F8%2FPPPPPPPP%2FRNBQKBNR%20w%20KQkq%20-%200%201"
+          for u in "https://explorer.lichess.ovh/lichess?variant=standard&fen=$F&speeds=blitz,rapid,classical&ratings=1600" \
+                   "https://explorer.lichess.ovh/masters?fen=$F" \
+                   "https://explorer.lichess.org/masters?fen=$F" \
+                   "https://lichess.org/api/cloud-eval?fen=$F" \
+                   "https://tablebase.lichess.ovh/standard?fen=4k3%2F8%2F8%2F8%2F8%2F8%2F4P3%2F4K3%20w%20-%20-%200%201"; do
+            curl -s -m 20 -A "chess-opening-check/1.0" -o out -w "ANSWER %{http_code} " "$u" || true; echo "$u"
+            head -c 240 out; echo; sleep 2
+          done
+
+  audit-unit:
+    if: contains(inputs.audit, 'unit')
+    runs-on: ${{ inputs.mac }}
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.at || github.sha }}
+      - uses: actions/cache@v4
+        with:
+          path: .nnue-cache
+          key: nnue-1111cefa1111-37f18f62d772
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen
+      - name: Build and run the named unit tests
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          [ -n "$XCODE" ] && sudo xcode-select -s "$XCODE"
+          DEVICES=$(xcrun simctl list devices available -j \
+            | jq -c '[.devices | to_entries[] | select(.key | contains("iOS")) | .key as $rt | .value[] | select(.name | startswith("iPhone")) | {udid, name, rt: $rt}] | sort_by(.rt) | reverse')
+          UDID=$(echo "$DEVICES" | jq -r '([.[] | select(.name == "iPhone 17 Pro")] + .)[0].udid')
+          ONLY=""; for t in ${{ inputs.unit }}; do ONLY="$ONLY -only-testing:ChessGameKillerTests/$t"; done
+          [ "${{ inputs.unit }}" = "all" ] && ONLY="-only-testing:ChessGameKillerTests"
+          mkdir -p snapshots
+          status=0
+          TEST_RUNNER_SNAPSHOT_DIR="$PWD/snapshots" TEST_RUNNER_SNAPSHOT_TONE="dark" xcodebuild test \
+            -project ChessGameKiller.xcodeproj -scheme ChessGameKiller \
+            -destination "id=$UDID" $ONLY CODE_SIGNING_ALLOWED=NO -IDEBuildingContinueBuildingAfterErrors=YES > build.log 2>&1 || status=$?
+          SHOW="passed|failed"; [ "${{ inputs.unit }}" = "all" ] && SHOW="failed"
+          grep -E "error:|Test Case .* ($SHOW)|\*\* |Restarting after|Assertion failed|Fatal error|\] AUDIT " build.log | cut -c1-400 | head -260 || true
+          grep -E "Executed" build.log | tail -3 || true
+          awk '/Test Case .* started/ { last = $0 } /Restarting after/ { print "RUNNING AT THE CRASH: " last }' build.log | head -20 || true
+          exit $status
+
+  audit-picks:
+    if: contains(inputs.audit, 'picks')
+    runs-on: ${{ inputs.mac }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.at || github.sha }}
+      - uses: actions/cache@v4
+        with:
+          path: .nnue-cache
+          key: nnue-1111cefa1111-37f18f62d772
+      - name: Put the choices in, and make the project
+        run: |
+          case "${{ inputs.part }}" in today*) git apply scripts/audit-temp/today.patch ;; *) scripts/audit-temp/picks.sh ;; esac
+          curl -sSLf https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip -o /tmp/xcodegen.zip && unzip -q /tmp/xcodegen.zip -d /tmp/xg \
+            && /tmp/xg/xcodegen/bin/xcodegen || { brew install xcodegen; xcodegen; }
+      - name: Build and test with the choices in
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          [ -n "$XCODE" ] && sudo xcode-select -s "$XCODE"
+          DEVICES=$(xcrun simctl list devices available -j \
+            | jq -c '[.devices | to_entries[] | select(.key | contains("iOS")) | .key as $rt | .value[] | select(.name | startswith("iPhone")) | {udid, name, rt: $rt}] | sort_by(.rt) | reverse')
+          UDID=$(echo "$DEVICES" | jq -r '([.[] | select(.name == "iPhone 17 Pro")] + .)[0].udid')
+          ONLY=""; for t in ${{ inputs.unit }}; do ONLY="$ONLY -only-testing:ChessGameKillerTests/$t"; done
+          mkdir -p snapshots
+          status=0
+          TEST_RUNNER_SNAPSHOT_DIR="$PWD/snapshots" TEST_RUNNER_SNAPSHOT_TONE="dark" xcodebuild test \
+            -project ChessGameKiller.xcodeproj -scheme ChessGameKiller \
+            -destination "id=$UDID" $ONLY CODE_SIGNING_ALLOWED=NO -IDEBuildingContinueBuildingAfterErrors=YES > build.log 2>&1 || status=$?
+          grep -E "error:|Test Case .* failed|\*\* |Restarting after|Assertion failed|Fatal error|TIMING " build.log | cut -c1-400 | head -200 || true
+          grep -E "Executed" build.log | tail -3 || true
+          exit $status
+      - name: The engine alone, as a real iPhone gets it
+        if: always()
+        run: |
+          cd Packages/chesskit-engine || exit 0
+          xcodebuild build -scheme ChessKitEngine -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO -derivedDataPath /tmp/dd > /tmp/arm.log 2>&1 && echo "ENGINE FOR ARM64 BUILT" || echo "ENGINE FOR ARM64 FAILED"
+          grep -E "error:|\*\* " /tmp/arm.log | sort -u | head -20 || true
+          O=$(find /tmp/dd -name "misc.o" -path "*arm64*" | head -1); echo "$O"; lipo -info "$O"; strings "$O" | grep -E "NEON|POPCNT|64bit|DEBUG" | head || true
+      - name: The pictures
+        if: always()
+        run: |
+          for f in snapshots/picks-*.png; do
+            [ -e "$f" ] || continue
+            sips -s format jpeg -s formatOptions 75 -Z 1300 "$f" --out /tmp/small.jpg >/dev/null
+            echo "BEGIN-SCREEN $(basename "$f")"
+            base64 -i /tmp/small.jpg | fold -w 3000
+            echo "END-SCREEN"
+          done
