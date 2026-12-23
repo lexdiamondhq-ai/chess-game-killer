@@ -208,10 +208,14 @@ final class FamousGamePlayer {
         // long enough to read before that line takes their place.
         let opensWithStory = index == 0 && FamousGameStory.line(for: game, at: 0) != nil
         task = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: opensWithStory ? FamousGamePlayer.storyPause : .milliseconds(700))
+            try? await Task.sleep(for: Spoken.pace(opensWithStory ? FamousGamePlayer.storyPause : .milliseconds(700),
+                                                   after: self?.story ?? ""))
             while let self, !Task.isCancelled, !self.finished {
                 let told = self.stepForward(sound: true)
-                try? await Task.sleep(for: told ? FamousGamePlayer.storyPause : FamousGamePlayer.pace)
+                // VoiceOver says the move, and then the story it brought.
+                try? await Task.sleep(for: told
+                    ? Spoken.pace(FamousGamePlayer.storyPause, after: self.story) + Spoken.pace(.zero)
+                    : Spoken.pace(FamousGamePlayer.pace))
             }
             guard !Task.isCancelled else { return }
             self?.playing = false

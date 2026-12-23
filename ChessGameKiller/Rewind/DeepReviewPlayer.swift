@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import UIKit
 
 /// Plays one game's deep review: asks the coach's server for it (or takes the one kept with the
 /// game), then reads it part by part while the screen moves the board to each part's move.
@@ -86,7 +87,21 @@ final class DeepReviewPlayer {
             return
         }
         let events = transport.review(request)
+        // Leaving the app must not cut the voices off, they are asked for only once: iOS grants a
+        // little time for them to arrive.
+        let app = UIApplication.shared
+        var background: UIBackgroundTaskIdentifier = .invalid
+        let giveBack: @MainActor () -> Void = {
+            guard background != .invalid else { return }
+            let id = background
+            background = .invalid
+            app.endBackgroundTask(id)
+        }
+        background = app.beginBackgroundTask(withName: "Deep review") {
+            MainActor.assumeIsolated { giveBack() }
+        }
         loading = Task { [weak self] in
+            defer { giveBack() }
             do {
                 for try await event in events {
                     guard let self, !Task.isCancelled else { return }

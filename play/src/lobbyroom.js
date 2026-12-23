@@ -27,6 +27,9 @@ function refuse(error, message) {
 
 const GONE = "That player isn't waiting any more. Pick someone else, or find a game.";
 
+/** The page of a daily seek checks in every 2 s while it is open: quiet for longer than this, and it is closed. */
+const LEFT_MS = 8000;
+
 function seekId() {
   return newToken().slice(0, 12);
 }
@@ -251,7 +254,7 @@ export class Lobby extends DurableObject {
 
   /** A daily seek's player has usually closed the app: their phone hears the game exists, and a tap opens it. */
   #tellSeeker(seek, name, now) {
-    if (!lobby.isDaily(seek) || !this.env.DIRECTORY || now - seek.seenAt < lobby.SEEK_STALE_MS) return;
+    if (!lobby.isDaily(seek) || !this.env.DIRECTORY || now - seek.seenAt < LEFT_MS) return;
     this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName("directory"))
       .notify({ playerHash: seek.playerHash, alert: push.acceptedAlert({ name, seat: seek.match.seat }), kind: "accepted", code: seek.match.code })
       .catch((error) => console.error("phone alert failed:", error && error.message));

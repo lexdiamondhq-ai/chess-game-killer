@@ -66,6 +66,10 @@ MIN_VERSION = ""
 # the app's week and the server's start on different days); an address 100 talks and 40 reviews a day.
 # To change one: DEVICE_DAILY_TALK, DEVICE_DAILY_REVIEW, FREE_WEEKLY_TALK, FREE_WEEKLY_REVIEW,
 # IP_DAILY_TALK, IP_DAILY_REVIEW.
+# While APP_CHECK only logs, a phone that passes the check must not be worse off than one that
+# doesn't, so its own day is as long as its address's. Take both lines out with "enforce".
+DEVICE_DAILY_TALK = "100"
+DEVICE_DAILY_REVIEW = "40"
 
 # At most 12 talks a minute from one address, so a leaked URL can't run up the bill.
 [[ratelimits]]

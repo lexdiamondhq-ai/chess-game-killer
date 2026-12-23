@@ -1223,7 +1223,7 @@ final class MatchController {
         hints = showBestMoves && setup.level.allowsHelp ? Array(cachedHints.prefix(showSecondBest ? 2 : 1)) : []
         guard !hints.isEmpty, hasStarted, !isOver else { return }
         sawHints = true
-        // Only the best move is lit on the board (`glowingHint`).
+        // Only the best move is lit on the board (`bestHint`).
         if let lit = hints.first(where: { $0.rank == 0 }) { noteShown(lit) }
     }
 

@@ -61,7 +61,7 @@ struct TrafficLightScan: Equatable {
         }
 
         if lines.isEmpty {
-            lines.append("No threats right now. Nothing of yours can be won.")
+            lines.append("No threats that I can see. Nothing of yours can simply be taken.")
         }
         return lines
     }

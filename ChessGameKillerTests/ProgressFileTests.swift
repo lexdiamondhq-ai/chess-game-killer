@@ -41,19 +41,22 @@ final class ProgressFileTests: XCTestCase {
         XCTAssertNil(ProgressFile.read(ThinkProgress.self, at: nil))
     }
 
-    /// Until the phone's first unlock after a restart no file opens, and iOS can start the app
-    /// then (for a Live Activity). The files are fine: they stay where they are.
-    func testAFileThatIsOnlyLockedStaysWhereItIs() throws {
-        let url = folder.appendingPathComponent("army.json")
+    /// Bad permissions on an unlocked phone: the file is kept aside, and the app still starts. Only
+    /// a phone nobody has unlocked since it restarted may keep the app shut, and a test can't lock one.
+    func testAFileThatWontOpenIsKeptAsideAndNeverShutsThePlayerOut() throws {
+        let files = FileManager.default
+        let url = folder.appendingPathComponent("army.json"), check = folder.appendingPathComponent("unlock-check")
         try JSONEncoder().encode(ArmyStore.Army()).write(to: url)
-        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: url.path)
+        try files.setAttributes([.posixPermissions: 0o000], ofItemAtPath: url.path)
         XCTAssertNil(ProgressFile.read(ArmyStore.Army.self, at: url))
-        XCTAssertTrue(FileManager.default.fileExists(atPath: url.path), "a file that is only locked was moved away")
-        XCTAssertTrue(ProgressFile.asides(for: url).isEmpty)
-        XCTAssertTrue(ProgressFile.phoneNeverUnlocked(url))
-        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
-        XCTAssertNotNil(ProgressFile.read(ArmyStore.Army.self, at: url), "unlocked, it reads again")
-        XCTAssertFalse(ProgressFile.phoneNeverUnlocked(url))
+        XCTAssertEqual(ProgressFile.asides(for: url).count, 1)
+        XCTAssertFalse(ProgressFile.phoneNeverUnlocked(in: folder))
+        try files.setAttributes([.posixPermissions: 0o000], ofItemAtPath: check.path)
+        XCTAssertFalse(ProgressFile.phoneNeverUnlocked(in: folder), "made anew")
+        try files.removeItem(at: check)
+        try files.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder.path)
+        defer { try? files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path) }
+        XCTAssertFalse(ProgressFile.phoneNeverUnlocked(in: folder), "the folder is the trouble, not the lock")
     }
 
     func testAnUnreadableFileIsSetAsideAndNeverWrittenOver() throws {

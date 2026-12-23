@@ -596,6 +596,7 @@ struct HomeAuroraView: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: ScreenCovers.closeAll)) { _ in
+            armyAfterFilm = false
             watchingArmyFilm = false
         }
         .animation(.snappy(duration: 0.3), value: !HomeAuroraGamesShelf.shown(info.games).isEmpty)

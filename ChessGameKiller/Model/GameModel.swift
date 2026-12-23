@@ -47,6 +47,18 @@ struct PlayedMove: Equatable {
 
     /// A pawn reached the last rank and became a piece ("e7e8q").
     var isPromotion: Bool { uci.count == 5 }
+
+    /// The piece that moved: a promotion's is the pawn.
+    var mover: Piece.Kind? {
+        Notation.squares(of: uci).flatMap { Position(fen: fenBefore)?.piece(at: $0.from)?.kind }
+    }
+
+    /// The piece that stood where this one landed. Nil after a quiet move, and after en passant,
+    /// whose pawn stood beside that square.
+    var taken: Piece.Kind? {
+        guard isCapture else { return nil }
+        return Notation.squares(of: uci).flatMap { Position(fen: fenBefore)?.piece(at: $0.to)?.kind }
+    }
 }
 
 /// One game of chess. The rules come from ChessKit; this adds selection,

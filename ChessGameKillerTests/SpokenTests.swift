@@ -38,8 +38,32 @@ final class SpokenTests: XCTestCase {
         try await settle()
         XCTAssertTrue(game.playEngineMove("d8d5"))
         try await settle()
-        XCTAssertEqual(heard, [Line(words: "Black: Pawn to d5", atOnce: true),
-                               Line(words: "Black: Queen takes the pawn on d5", atOnce: true)])
+        XCTAssertEqual(heard, [Line(words: "Black: Pawn to d5", atOnce: false),
+                               Line(words: "Black: Queen takes the pawn on d5", atOnce: false)],
+                       "after the coach's words, which come before the move")
+    }
+
+    /// "Show me", a third miss: the learner's side plays by itself too.
+    func testAShownAnswerIsSaidOnBothSides() async throws {
+        let game = GameModel()
+        try show(TrainerBoard(game: game, theme: .named(.gilded), side: 320, onPromote: { _ in }, saysBothSides: true))
+        XCTAssertTrue(game.playEngineMove("e2e4"))
+        try await settle()
+        XCTAssertEqual(heard.map(\.words), ["White: Pawn to e4"])
+    }
+
+    func testAMissedDrillShowsItsAnswer() async throws {
+        let json = """
+        {"id": "t-1", "skill": "back-rank", "type": "move", "rating": 500, "fen": "6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1", "solution": ["a1a8"], "mate": 1}
+        """
+        let drill = try JSONDecoder().decode(Drill.self, from: Data(json.utf8))
+        let runner = try XCTUnwrap(DrillRunner(item: SessionItem(content: .drill(drill), role: .focus), library: nil,
+                                               engine: nil, playsSounds: false))
+        runner.begin()
+        for _ in 0..<40 where runner.phase != .solving { try await Task.sleep(for: .milliseconds(50)) }
+        XCTAssertFalse(runner.showsAnswer)
+        runner.reveal()
+        XCTAssertTrue(runner.showsAnswer)
     }
 
     func testAWatchedGameSaysBothSidesAndALessonSaysNone() async throws {

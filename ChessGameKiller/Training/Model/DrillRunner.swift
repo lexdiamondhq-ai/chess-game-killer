@@ -36,6 +36,8 @@ final class DrillRunner {
     private(set) var marks: [SquareMark] = []
     private(set) var labels: [SquareLabel] = []
     private(set) var usedHint = false
+    /// The answer is being shown: both sides' moves are news to someone who can't see the board.
+    private(set) var showsAnswer = false
     /// The learner talked it through with Leo. Like a hint, it makes a solve one with help.
     private(set) var talkedThrough = false
     private(set) var mistakes = 0
@@ -461,8 +463,9 @@ final class DrillRunner {
             }
         } else if others.contains(uci) {
             solved(note: "That works too!")
-        } else if case .mistake = item.content, engine != nil {
-            // Games have more than one good move. Ask the engine before saying no.
+        } else if case .mistake(let mistake) = item.content, uci != mistake.played, engine != nil {
+            // Games have more than one good move. Ask the engine before saying no. The move the
+            // card calls the mistake is not one of them, however little it costs in a won game.
             phase = .waiting
             game.humanColors = []
             tone = .coach
@@ -546,6 +549,7 @@ final class DrillRunner {
 
     /// Plays the rest of the answer with arrows, as a missed drill.
     private func showLine() {
+        showsAnswer = true
         let rest = solution.indices.contains(index) ? Array(solution[index...]) : []
         let remaining = hurried ? Array(rest.prefix(1)) : rest
         phase = .waiting

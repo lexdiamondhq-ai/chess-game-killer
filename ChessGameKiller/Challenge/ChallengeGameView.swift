@@ -100,19 +100,15 @@ struct ChallengeGameView: View {
     }
 
     /// VoiceOver hears the other player's move as it lands, and how the game ended: "Maria played
-    /// knight to f3", "Maria resigned. You win". Against a rival the plate says the same
-    /// (`ExecutivePlate`); a friend game has no plate, so the screen says it. A move and an
-    /// ending that arrive together are one announcement, so neither cuts the other off.
+    /// knight to f3", "Maria resigned. You win". Against a rival `ContentView` says the same. A move
+    /// and an ending that arrive together are one announcement, so neither cuts the other off.
     private func announceToVoiceOver() {
         let model = game.match.game
         let ply = model.plyCount
         var move: String?
         if ply > spokenPly, game.phase != .loading, game.phase != .waiting,
-           let played = model.lastPlayed, played.color == game.opponentSeat.color,
-           let squares = Notation.squares(of: played.uci) {
-            let mover: Piece.Kind? = played.uci.count == 5 ? .pawn : model.piece(at: squares.to)?.kind
-            let taken: Piece.Kind? = played.isCapture ? model.captureEvents.last?.piece.kind : nil
-            move = OpponentMoveWords.move(by: game.opponentName, san: played.san, mover: mover, taken: taken)
+           let played = model.lastPlayed, played.color == game.opponentSeat.color {
+            move = OpponentMoveWords.move(by: game.opponentName, san: played.san, mover: played.mover, taken: played.taken)
         }
         spokenPly = ply
         var result: String?
@@ -229,13 +225,10 @@ struct ChallengeGameView: View {
             .animation(.snappy(duration: 0.25), value: game.held)
     }
 
-    /// The waiting move in words, as the other player's moves are said.
+    /// The waiting move in words, as the other player's moves are said. It already stands on the board.
     private func words(of held: OnlineGame.PendingMove) -> String {
-        let model = game.match.game
-        let to = Notation.squares(of: held.uci)?.to
-        let mover: Piece.Kind? = held.uci.count == 5 ? .pawn : to.flatMap { model.piece(at: $0)?.kind }
-        let taken: Piece.Kind? = model.lastPlayed?.isCapture == true ? model.captureEvents.last?.piece.kind : nil
-        return HintWords.phrase(san: held.san, mover: mover, taken: taken, spoken: true)
+        guard let played = game.match.game.lastPlayed, played.uci == held.uci else { return held.san }
+        return HintWords.phrase(for: played)
     }
 
     private var loading: some View {

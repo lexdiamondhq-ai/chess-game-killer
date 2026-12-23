@@ -30,6 +30,7 @@ final class CastlingRightsTests: XCTestCase {
     }
 
     /// The other rook walks to the empty corner: White still may never castle there.
+    @MainActor
     func testARookThatComesToTheCornerLaterBringsNoRightBack() throws {
         let game = try XCTUnwrap(GameImportBuilder.replay(Self.game + ["Rh3", "Be4", "Rh1"]))
         let last = try XCTUnwrap(game.positions.last)

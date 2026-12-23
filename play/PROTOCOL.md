@@ -101,8 +101,8 @@ Every REST reply carries `{ "game": GameState }`, and the WebSocket sends `{ "ty
   updates it; leaving it out keeps it), seeks and taking a seek. Anything else is `null`, and the other side shows an
   initial.
 - `status`: `"waiting"` (only the creator is seated), `"active"` (both seated, not over), `"over"`.
-- `white` / `black`: `seated` once someone holds that seat; `online` while that seat has an open WebSocket and is
-  not away; `away` is the time the current absence began, or `null`.
+- `white` / `black`: `seated` once someone holds that seat; `online` while that seat has a WebSocket that opened or
+  sent `ping` in the last 45 s, and is not away; `away` is the time the current absence began, or `null`.
 - `moves`: every move so far in UCI (`e7e8q` for a promotion). `san`: the same moves in standard notation.
 - `fen`: the current position. `turn`: the side to move.
 - `clocks`: `null` with no clock. Otherwise each side's remaining time in ms *as of `since`* for the running side,
@@ -279,10 +279,10 @@ A player's phone gets five alerts (`src/push.js` has the words), each carrying `
 so a tap opens that game:
 
 - `challenge`: a friend sent you a game by your @username.
-- `accepted`: your friend sat down in the game you made.
+- `accepted`: your friend sat down in the game you made, or someone took on your daily seek while its page was closed.
 - `rematch`: both asked for a rematch; sent to the side that asked first, if they aren't looking at the old game.
   Its `code` is the new game's (see `rematchOf`).
-- `move`: it's your move. Only when you aren't looking at the game (no open WebSocket, or away).
+- `move`: it's your move. Only when you aren't looking at the game (not `online`, see GameState).
 - `last_call`: a daily game's move is due in 6 hours, once per move.
 
 A game only knows whom to alert when the app sends its private `player` key (only its hash is kept) when it
@@ -306,6 +306,8 @@ JSON text); each carries `{ "kind", "code" }` as data so a tap opens that game.
   actions a minute. Over a limit: `rate_limited` 429 with `Retry-After`. Reads (`GET /api/games/{code}`, `GET /api/lobby`,
   `POST /api/lobby/me`) share 600 a minute per address: clients poll a game every 3 s when their WebSocket can't
   connect and the lobby every 2 s while waiting, so the limit stays far above a household of phones.
+- Daily seeks that find nobody waiting: 20 a day (UTC) per address, then `daily_full` 409. At most 200 players wait for a
+  game now and 200 more for a daily game.
 - At most 8 WebSockets per game, and 3 per seat: a seat's 4th socket closes that seat's oldest with close code
   4001 (don't reconnect on 4001: the game is open somewhere newer). When 8 are open, a player's socket takes the
   oldest spectator's place (closed with 4002) and a new spectator is refused (429).

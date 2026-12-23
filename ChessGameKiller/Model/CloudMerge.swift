@@ -280,7 +280,12 @@ enum CloudMerge {
                 if lateStart <= earlyIndex + 1 {
                     // The later run began no later than the day after the earlier one ended.
                     let forgiven = rests.filter { $0 > earlyIndex && $0 < lateIndex }.count
-                    merged.current = max(late.current, early.current + (lateIndex - earlyIndex) - forgiven)
+                    let sum = early.current + (lateIndex - earlyIndex) - forgiven
+                    // Only the last rest day is kept, and rest days are six days apart or more. A
+                    // later count that is short of the sum by no more than the others that fit in
+                    // between is the same run, further on.
+                    let unseen = rests.filter { $0 > earlyIndex && $0 < lateIndex }.max().map { ($0 - earlyIndex - 1) / 6 } ?? 0
+                    merged.current = late.current >= sum - unseen ? late.current : sum
                     merged.restDay = [early.restDay, late.restDay].compactMap { $0 }.max()
                 } else if lateStart == earlyIndex + 2, rests.allSatisfy({ lateStart - $0 >= 7 }) {
                     // One day missed between them, and the week's rest day was free.

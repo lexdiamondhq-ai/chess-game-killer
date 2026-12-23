@@ -18,8 +18,9 @@ struct DeepReviewAPI: DeepReviewTransport {
     /// The whole review, from sending to the last line. Past it the stream ends with "timeout".
     let timeout: Duration
 
-    /// Claude takes about fifteen seconds to write a review and may take forty-five; then the voice.
-    init(baseURL: URL, session: URLSession = .shared, timeout: Duration = .seconds(100)) {
+    /// Claude takes about fifteen seconds to write a review and may take forty-five; then the voice,
+    /// fourteen parts at most, four at a time and each with a second try.
+    init(baseURL: URL, session: URLSession = .shared, timeout: Duration = .seconds(130)) {
         self.baseURL = baseURL
         self.session = session
         self.timeout = timeout

@@ -757,6 +757,9 @@ final class OnlineGame {
         } else if before.away == nil, them.away != nil, previous.status == .over, new.status == .over {
             // After the game: a rematch asked of someone who has gone would wait for good.
             say("\(opponentName) has left", symbol: "figure.walk.departure")
+        } else if before.away != nil, them.away == nil, previous.status == .over, new.status == .over {
+            // They only looked at another app.
+            say("\(opponentName) is back", symbol: "figure.walk.arrival")
         } else if previous.drawOffer == seat, new.drawOffer == nil, new.status == .active,
                   new.moves.count == previous.moves.count {
             say("\(opponentName) declined the draw", symbol: "equal.circle")
@@ -867,6 +870,8 @@ final class OnlineGame {
     /// Sends a move, trying again while the connection is down. A refusal puts the board back as the server has it.
     private func send(_ move: PendingMove) async {
         var attempt = 0
+        /// The tries that failed since the screen closed.
+        var closedTries = 0
         while !Task.isCancelled {
             do {
                 let new = try await api.move(code, uci: move.uci, ply: move.ply, token: record.token)
@@ -878,8 +883,9 @@ final class OnlineGame {
             } catch let error as ChallengeError {
                 // A newer state already settled it.
                 guard pending == move else { return }
-                if error.isRetryable, phase == .playing, isActive || attempt < Self.triesOffScreen {
+                if error.isRetryable, phase == .playing, isActive || closedTries < Self.triesOffScreen {
                     attempt += 1
+                    closedTries = isActive ? 0 : closedTries + 1
                     try? await Task.sleep(for: .seconds(min(Double(attempt), 4)))
                     continue
                 }
@@ -887,8 +893,10 @@ final class OnlineGame {
                 if let game = error.game { apply(game) } else { await refresh() }
                 let stillOnBoard = boardMoves.indices.contains(move.ply) && boardMoves[move.ply] == move.uci
                 if !isActive {
-                    // The tries ran out with the screen closed. Said only if the server really doesn't have the move.
-                    if error.isRetryable, state?.moves.dropFirst(move.ply).first != move.uci { onMoveLost?(record, move.san) }
+                    // The tries ran out with the screen closed. Said only while the game goes on without the move.
+                    if phase == .playing, error.isRetryable, state?.moves.dropFirst(move.ply).first != move.uci {
+                        onMoveLost?(record, move.san)
+                    }
                 } else if !stillOnBoard, error.code != "game_over" {
                     say(error.message, symbol: "arrow.uturn.backward.circle", warning: true)
                 }
@@ -1376,7 +1384,8 @@ final class OnlineGame {
             app.endBackgroundTask(id)
         }
         backgroundTask = app.beginBackgroundTask(withName: "Friend game away") {
-            Task { @MainActor in finishBackground() }
+            // Ended before this returns: iOS closes an app whose time ran out with a task still open.
+            MainActor.assumeIsolated { finishBackground() }
         }
         let code = record.code
         let token = record.token

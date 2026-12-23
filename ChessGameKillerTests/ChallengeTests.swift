@@ -1712,7 +1712,7 @@ final class ChallengeTests: XCTestCase {
         await waitUntil("first failed send attempt ran") { api.moves.count >= 1 }
         XCTAssertNotNil(game.pending)
 
-        // Deactivate clears the retry task; clearing failure and activating must re-dispatch `pending`.
+        // Put away, the move goes on being sent for a moment. Back on screen, it is still sent, and once.
         game.deactivate()
         api.failure = nil
         var after = initial

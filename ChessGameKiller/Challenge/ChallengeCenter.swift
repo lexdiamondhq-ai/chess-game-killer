@@ -52,6 +52,9 @@ final class ChallengeCenter {
     @ObservationIgnored var holdsStill = false
     /// A link opened during a timed game: it opens once that game is closed.
     @ObservationIgnored private(set) var heldCode: String?
+    /// A game just closed whose move is still on its way. Opened again, it is this same game: a new one
+    /// would show the move taken back while this one still sends it. It keeps itself alive while it sends.
+    @ObservationIgnored private weak var closing: OnlineGame?
 
     /// The list is fetched again at most this often, unless asked.
     static let refreshInterval: TimeInterval = 15
@@ -160,6 +163,7 @@ final class ChallengeCenter {
     /// Opens one of the player's friend games.
     func play(_ record: FriendGame, initial: FriendGameState? = nil) {
         if case .game(let game)? = screen, game.code == record.code { return }
+        if let closing, closing.code == record.code, closing.pending != nil { return show(closing) }
         show(makeGame(record, initial: initial))
     }
 
@@ -187,8 +191,8 @@ final class ChallengeCenter {
             self?.keep(record, state)
         }
         game.onMoveLost = { [weak self] record, san in
-            self?.announce(GameAlertNote(code: record.code, title: "\(san) wasn't sent",
-                                         detail: "There was no connection. Tap to play it again.",
+            self?.announce(GameAlertNote(code: record.code, title: "\(san) may not have been sent",
+                                         detail: "No connection in your game with \(record.opponentName ?? "your friend"). Tap to look.",
                                          symbol: "wifi.exclamationmark"))
         }
         if let initial { game.apply(initial) }
@@ -229,6 +233,7 @@ final class ChallengeCenter {
     private func leaveScreen(keeping kept: OnlineGame?) {
         switch screen {
         case .game(let game)? where game !== kept:
+            if game.pending != nil { closing = game }
             game.deactivate()
         case .composer(let composer)?:
             if let waiting = composer.game, waiting !== kept { waiting.deactivate() }

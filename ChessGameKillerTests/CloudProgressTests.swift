@@ -122,6 +122,17 @@ final class CloudProgressTests: XCTestCase {
         }
     }
 
+    /// An old phone opened a month later: the run went on elsewhere, with three rest days in it, of
+    /// which only the last is still known. The count the newer phone kept is the right one.
+    func testRestDaysNobodyRemembersAreNotCountedEither() {
+        let old = Streak(current: 100, best: 100, lastDay: "2026-08-01")
+        let new = Streak(current: 127, best: 127, lastDay: "2026-08-31", restDay: "2026-08-27")
+        for merged in [CloudMerge.streak(old, new), CloudMerge.streak(new, old)] {
+            XCTAssertEqual(merged.current, 127)
+            XCTAssertEqual(merged.best, 127)
+        }
+    }
+
     func testOneMissedDayBetweenTwoPhonesIsTheRestDay() {
         let old = Streak(current: 40, best: 40, lastDay: "2026-12-16")
         let new = Streak(current: 1, best: 1, lastDay: "2026-12-18")

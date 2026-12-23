@@ -183,11 +183,14 @@ function countDaily(lobby, from, now) {
  * a player waits once for a game now and once for a daily game.
  */
 export function addSeek(lobby, { id, tokenHash, playerHash, name, portrait = null, rating, games, clock, days = null, look, from = null }, now) {
-  dropSeeks(lobby, playerHash, Boolean(days));
+  const daily = Boolean(days);
   // Only players still waiting fill the lobby, and daily ones never take a place from a game right now.
-  const waiting = openSeeks(lobby, now).filter((seek) => isDaily(seek) === Boolean(days)).length;
+  const waiting = openSeeks(lobby, now).filter((seek) => isDaily(seek) === daily && seek.playerHash !== playerHash).length;
   if (waiting >= MAX_SEEKS) return { ok: false, error: "rate_limited", message: "The lobby is full right now. Try again in a minute." };
-  if (days && from && !countDaily(lobby, from, now)) return { ok: false, error: "rate_limited", message: "That's a lot of daily games from one place. Try again tomorrow." };
+  // A code of its own: the app has its own words for `rate_limited`, "Wait a moment and try again", and that isn't so here.
+  if (days && from && !countDaily(lobby, from, now)) return { ok: false, error: "daily_full", message: "That's a lot of daily games from one network today. Try again tomorrow, or pick a player who is waiting." };
+  // Only now: a player who is refused keeps the search they already had.
+  dropSeeks(lobby, playerHash, daily);
   const extra = Object.keys(lobby.seeks).length + 1 - MAX_RECORDS;
   if (extra > 0) {
     const taken = Object.values(lobby.seeks).filter((seek) => seek.match).sort((a, b) => a.match.at - b.match.at);

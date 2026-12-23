@@ -114,12 +114,6 @@ struct BoardGeometry {
         return cheapest < Self.value(piece.kind)
     }
 
-    func hangingPieces(of color: Piece.Color) -> [Square] {
-        pieces.filter { $0.value.color == color && isHanging($0.key) }
-            .sorted { Self.value($0.value.kind) > Self.value($1.value.kind) }
-            .map(\.key)
-    }
-
     /// What the other side wins, in points, by starting to trade on `square`: each side takes
     /// with its cheapest piece and stops when going on would cost it. 0 when the trade is even
     /// or bad for them.
@@ -137,7 +131,9 @@ struct BoardGeometry {
         let next = applying(from: from, to: square)
         // A king can't take what is still guarded.
         if taker.kind == .king, next.isDefended(square, by: side.opposite) { return 0 }
-        return max(0, Self.value(target.kind) - next.gain(on: square, by: side.opposite))
+        // A pawn that takes on the last rank is a queen from then on: that is won as well.
+        let made = Self.value(next.pieces[square]?.kind ?? taker.kind) - Self.value(taker.kind)
+        return max(0, Self.value(target.kind) + made - next.gain(on: square, by: side.opposite))
     }
 
     /// The pieces of `color` the other side can win right away, the dearest first.

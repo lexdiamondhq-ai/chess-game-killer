@@ -2,7 +2,7 @@ import ChessKit
 import Foundation
 
 /// What VoiceOver hears when the other player moves in a friend, online or daily game:
-/// "Maria played knight to f3", "Maria played queen takes the rook, check", "Maria castled
+/// "Maria played knight to f3", "Maria played queen takes the rook on a8, check", "Maria castled
 /// kingside". The move's words are the coach's (`HintWords`), as against a rival.
 enum OpponentMoveWords {
     /// The move alone, after the player's name.

@@ -46,7 +46,7 @@ struct HintHalo: ViewModifier {
 /// The coach's move in plain words: "Knight takes the queen", "Pawn to e4, check",
 /// "Castle kingside".
 enum HintWords {
-    /// `spoken` when nothing on screen shows the square: "Knight from b to d7", "Queen takes the rook on a8".
+    /// `spoken` when nothing on screen shows the square: "Knight from the B file to d7", "Queen takes the rook on a8".
     static func phrase(san: String, mover: Piece.Kind?, taken: Piece.Kind?, spoken: Bool = false) -> String {
         var ending = ""
         if san.hasSuffix("#") {
@@ -63,7 +63,7 @@ enum HintWords {
         if san.contains("x") {
             // En passant takes a pawn that isn't on the square the pawn lands on.
             words = "\(name) takes the \(taken.map(Self.name) ?? "pawn")"
-            if spoken, let square { words += " on \(square)" }
+            if spoken, let square { words += taken == nil ? " in passing, to \(square)" : " on \(square)" }
         } else {
             words = square.map { "\(name) to \($0)" } ?? name
         }
@@ -77,6 +77,11 @@ enum HintWords {
         phrase(san: hint.san, mover: game.piece(at: hint.from)?.kind, taken: game.piece(at: hint.to)?.kind)
     }
 
+    /// A move just played, for someone who can't see the board.
+    static func phrase(for played: PlayedMove) -> String {
+        phrase(san: played.san, mover: played.mover, taken: played.taken, spoken: true)
+    }
+
     static func name(_ kind: Piece.Kind) -> String {
         switch kind {
         case .pawn: return "pawn"
@@ -88,12 +93,14 @@ enum HintWords {
         }
     }
 
-    /// Where the piece comes from, when its notation has to say: " from b" in "Nbd7", " from h4"
-    /// in "Qh4e1", " from e" in "exd5". On the board you see which one moved; by ear you don't.
+    /// Where the piece comes from, when its notation has to say: " from the B file" in "Nbd7",
+    /// " from rank 1" in "R1a3", " from h4" in "Qh4e1", " from the E file" in "exd5". On the board
+    /// you see which one moved; by ear you don't.
     private static func origin(in san: String) -> String {
         let move = Array(san.prefix { $0 != "=" && $0 != "+" && $0 != "#" })
         let from = move.dropLast(2).filter { $0 != "x" && !$0.isUppercase }
-        return from.isEmpty ? "" : " from \(String(from))"
+        guard from.count == 1, let one = from.first else { return from.isEmpty ? "" : " from \(String(from))" }
+        return one.isNumber ? " from rank \(one)" : " from the \(one.uppercased()) file"
     }
 
     /// The landing square in standard notation, like "e4" in "Nxe4+".

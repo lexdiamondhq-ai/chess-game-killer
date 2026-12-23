@@ -101,7 +101,8 @@ struct LessonPlayerView: View {
                     labels: player.labels,
                     onTap: player.phase == .task ? { (square: Square) in player.tap(square) } : nil,
                     onPromote: { kind in player.promote(to: kind) },
-                    saysReplies: false
+                    // What Leo shows, he tells. The reply to the learner's own move he doesn't.
+                    saysReplies: player.phase == .task
                 )
                 .padding(.top, 4)
                 ScrollView {
@@ -249,6 +250,8 @@ struct LessonPlayerView: View {
         .trainingCard(theme, tint: tint)
         .animation(.easeInOut(duration: 0.25), value: player.caption)
         .accessibilityElement(children: .contain)
+        // Muted, Leo's words are only on the screen.
+        .onChange(of: player.caption, initial: true) { _, line in if muted { Spoken.next(line) } }
     }
 
     private func choiceButton(_ option: ChoiceOption, index: Int, player: LessonPlayer) -> some View {

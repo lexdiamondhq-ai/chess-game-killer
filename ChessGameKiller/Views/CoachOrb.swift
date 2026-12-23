@@ -1125,6 +1125,10 @@ private struct CoachPanel: View {
                     }
                     Button("Keep playing", role: .cancel) {}
                 }
+                // A friend's link clears the way to their game: this question goes too.
+                .onReceive(NotificationCenter.default.publisher(for: ScreenCovers.closeAll)) { _ in
+                    confirmingResign = false
+                }
             } else if match.isOver {
                 // Before the first move the slot stays empty: Your games lives on Home now
                 // (Alex's pick 10A, screen review 2026-11-19).

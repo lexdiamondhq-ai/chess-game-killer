@@ -25,4 +25,9 @@ enum Spoken {
         line.accessibilitySpeechAnnouncementPriority = .low
         AccessibilityNotification.Announcement(line).post()
     }
+
+    /// The wait before the next move plays by itself. With VoiceOver on, long enough for `words` to be said.
+    static func pace(_ usual: Duration, after words: String = "White: Knight takes the pawn on e5") -> Duration {
+        UIAccessibility.isVoiceOverRunning ? max(usual, CoachVoice.readingTime(words)) : usual
+    }
 }

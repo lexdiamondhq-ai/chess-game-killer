@@ -156,6 +156,7 @@ final class RivalsTests: XCTestCase {
         let unknown = await book.position(fen: "8/8/8/8/8/8/8/K6k w - - 0 1", source: .lichess(ratings: [1600]))
         XCTAssertNil(unknown)
         XCTAssertEqual(live.asked.count, 1, "and only for the King")
+        XCTAssertTrue(MatchController.live().crowdBook is BundledCrowdBook, "the app itself plays from it")
     }
 
     func testSavedNamesFindTheirRivals() {

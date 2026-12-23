@@ -44,6 +44,9 @@ MIN_VERSION = ""
 # app's own cap); a free phone 6 a week (twice the app's 3, since the app's week and the server's
 # start on different days); an address 60 a day. To change one: DEVICE_DAILY_SCAN,
 # FREE_WEEKLY_SCAN, IP_DAILY_SCAN.
+# While APP_CHECK only logs, a phone that passes the check must not be worse off than one that
+# doesn't, so its own day is as long as its address's. Take this line out with "enforce".
+DEVICE_DAILY_SCAN = "60"
 
 # At most 10 scans a minute from one address, so a leaked URL can't run up the bill.
 [[ratelimits]]

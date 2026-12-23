@@ -190,6 +190,18 @@ test("too many requests from one address are turned away", async () => {
   assert.ok(called("limit").every((call) => call[2] === "203.0.113.7"));
 });
 
+test("a phone's whole IPv6 block counts as one address", async () => {
+  const { env, called } = fakeEnv();
+  const from = async (address) => {
+    await send(env, "POST", "/api/games", { body: {}, headers: { "cf-connecting-ip": address } });
+    return called("limit").at(-1)[2];
+  };
+  assert.equal(await from("2001:db8:1:2::5"), "2001:db8:1:2::/64");
+  assert.equal(await from("2001:0DB8:0001:0002:aaaa:bbbb:cccc:dddd"), "2001:db8:1:2::/64");
+  assert.equal(await from("2001:db8:1:3::5"), "2001:db8:1:3::/64", "the neighbor's");
+  assert.equal(await from("2001:db8::5"), "2001:db8:0:0::/64");
+});
+
 test("a rematch also counts as a new game", async () => {
   const { env, called } = fakeEnv({ limits: { create: false } });
   const asked = await send(env, "POST", "/api/games/7KQ2XM/action", { body: { type: "rematch" }, headers: bearer });

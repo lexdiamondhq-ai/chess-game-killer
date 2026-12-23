@@ -23,13 +23,31 @@ final class OpponentMoveWordsTests: XCTestCase {
     /// By ear, the square of a capture and which of two pieces moved are the only news of the move.
     func testTwoPiecesThatCouldGoThereAreToldApart() {
         XCTAssertEqual(OpponentMoveWords.move(by: "Sam", san: "Nbd7", mover: .knight, taken: nil),
-                       "Sam played knight from b to d7")
+                       "Sam played knight from the B file to d7")
         XCTAssertEqual(OpponentMoveWords.move(by: "Sam", san: "exd5", mover: .pawn, taken: .pawn),
-                       "Sam played pawn from e takes the pawn on d5")
+                       "Sam played pawn from the E file takes the pawn on d5")
         XCTAssertEqual(OpponentMoveWords.move(by: "Sam", san: "Qh4e1+", mover: .queen, taken: nil),
                        "Sam played queen from h4 to e1, check")
+        XCTAssertEqual(OpponentMoveWords.move(by: "Sam", san: "R1a3", mover: .rook, taken: nil),
+                       "Sam played rook from rank 1 to a3")
         XCTAssertEqual(HintWords.phrase(san: "Nbd7", mover: .knight, taken: nil), "Knight to d7",
                        "the hint on screen stays short: its squares are lit")
+    }
+
+    /// The words are asked for again long after the capture's own event is gone, while a move waits
+    /// for its yes: what was taken is read from the position before it.
+    @MainActor
+    func testAMoveJustPlayedKnowsWhatItTook() throws {
+        func words(after moves: [String]) throws -> String {
+            let game = GameModel()
+            for uci in moves { XCTAssertTrue(game.playEngineMove(uci), uci) }
+            return HintWords.phrase(for: try XCTUnwrap(game.lastPlayed))
+        }
+        XCTAssertEqual(try words(after: ["e2e4", "d7d5", "e4d5", "d8d5", "b1c3", "d5g2"]), "Queen takes the pawn on g2")
+        XCTAssertEqual(try words(after: ["e2e4", "a7a6", "e4e5", "d7d5", "e5d6"]),
+                       "Pawn from the E file takes the pawn in passing, to d6")
+        XCTAssertEqual(try words(after: ["h2h4", "g7g5", "h4g5", "h7h6", "g5h6", "a7a6", "h6h7", "b7b6", "h7g8q"]),
+                       "Pawn from the H file takes the knight on g8, becomes a queen")
     }
 
     func testCastlingReadsAsASentence() {

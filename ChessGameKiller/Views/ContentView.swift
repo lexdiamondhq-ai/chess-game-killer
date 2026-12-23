@@ -730,11 +730,7 @@ struct ContentView: View {
     /// VoiceOver hears the rival's move wherever their line stands, with the coach open or the board
     /// turned too: "The Hunter: Knight takes the pawn on e4, check".
     private func sayRivalMove(_ played: PlayedMove) {
-        guard let squares = Notation.squares(of: played.uci) else { return }
-        let mover: Piece.Kind? = played.isPromotion ? .pawn : match.game.piece(at: squares.to)?.kind
-        let taken: Piece.Kind? = played.isCapture ? match.game.captureEvents.last?.piece.kind : nil
-        let words = HintWords.phrase(san: played.san, mover: mover, taken: taken, spoken: true)
-        Spoken.now("\(match.setup.rival.name): \(words)")
+        Spoken.now("\(match.setup.rival.name): \(HintWords.phrase(for: played))")
     }
 
     // MARK: The daily habit

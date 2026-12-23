@@ -257,7 +257,10 @@ test("one address can't leave more than its share of daily searches", () => {
   const lobby = emptyLobby();
   const daily = (id, from, at = T0) => addSeek(lobby, { id, tokenHash: `t-${id}`, playerHash: id, name: id, rating: 1200, games: 0, clock: null, days: 1, look: null, from }, at);
   for (let i = 0; i < DAILY_PER_ADDRESS; i += 1) assert.equal(daily(`s${i}`, "one").ok, true);
-  assert.equal(daily("more", "one").error, "rate_limited");
+  assert.equal(daily("more", "one").error, "daily_full");
   assert.equal(daily("other", "two").ok, true);
+  // Refused, a player keeps the search they already had.
+  assert.equal(daily("s0", "one").error, "daily_full");
+  assert.ok(lobby.seeks.s0);
   assert.equal(daily("tomorrow", "one", T0 + 24 * 60 * 60 * 1000).ok, true);
 });
