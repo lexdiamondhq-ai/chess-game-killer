@@ -68,6 +68,14 @@ on:
         description: "TEMPORARY: any word, so two runs of one tone don't wait for each other"
         type: string
         default: ""
+      mac:
+        description: "TEMPORARY: the Mac the audit's jobs run on"
+        type: string
+        default: "macos-15"
+      at:
+        description: "TEMPORARY: the commit the audit's unit tests are built from"
+        type: string
+        default: ""
 
 concurrency:
   # A run by hand in another tone waits for nothing and replaces nothing.
@@ -463,7 +471,7 @@ jobs:
   # TEMPORARY, for the audit of 2026-12-23. Taken out again before anything is merged.
   audit-engine:
     if: contains(inputs.audit, 'engine')
-    runs-on: macos-15
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -472,6 +480,14 @@ jobs:
           path: .nnue-cache
           key: nnue-1111cefa1111-37f18f62d772
       - run: scripts/audit-temp/engine.sh
+
+  audit-flags:
+    if: contains(inputs.audit, 'engine')
+    runs-on: ${{ inputs.mac }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/audit-temp/flags.sh
 
   audit-lichess:
     if: contains(inputs.audit, 'lichess')
@@ -491,10 +507,12 @@ jobs:
 
   audit-unit:
     if: contains(inputs.audit, 'unit')
-    runs-on: macos-15
+    runs-on: ${{ inputs.mac }}
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.at || github.sha }}
       - uses: actions/cache@v4
         with:
           path: .nnue-cache
