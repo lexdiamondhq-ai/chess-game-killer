@@ -224,14 +224,14 @@ final class BroadcastTests: XCTestCase {
     }
 
     func testTheForestsBoardStaysBetweenTheHeads() {
-        for size in [CGSize(width: 874, height: 402), CGSize(width: 956, height: 440), CGSize(width: 667, height: 375)] {
+        for size in Self.phones {
             let layout = BroadcastLayout(size: size, hall: .cub)
             for aspect in [CGFloat(1.01), 1.3] {
                 let board = layout.boardFrame(aspect: aspect)
-                XCTAssertEqual(board.midX, size.width / 2, accuracy: 0.5)
-                XCTAssertLessThanOrEqual(board.width, 490 * layout.scale + 0.5, "Clear of the Cub's fox hood")
-                XCTAssertLessThanOrEqual(board.maxY, layout.y(aspect < 1.1 ? 520 : 440) + 0.5, "Above the pieces on the stump")
-                XCTAssertGreaterThan(board.width / 9, 18, "Squares a finger can find")
+                XCTAssertEqual(board.midX, layout.sceneFrame.minX + 905 * layout.scale, accuracy: 0.5, "In the gap between the heads")
+                XCTAssertLessThanOrEqual(board.width, 637 * layout.scale + 0.5)
+                XCTAssertLessThanOrEqual(board.maxY, layout.y(aspect < 1.1 ? 660 : 550) + 0.5, "Above the pieces on the stump")
+                XCTAssertGreaterThan(board.width / 9, 23, "Squares a finger can find")
             }
         }
     }
@@ -316,13 +316,13 @@ final class BroadcastTests: XCTestCase {
                     last[figure] = clip
                 }
             }
-            for size in [CGSize(width: 874, height: 402), CGSize(width: 956, height: 440), CGSize(width: 667, height: 375)] {
+            for size in Self.phones {
                 let layout = BroadcastLayout(size: size, hall: hall)
                 for aspect in [CGFloat(1.01), 1.3] {
                     let board = layout.boardFrame(aspect: aspect)
-                    XCTAssertEqual(board.midX, size.width / 2, accuracy: 0.5)
-                    XCTAssertLessThanOrEqual(board.width, 490 * layout.scale + 0.5, "Clear of the two heads")
-                    XCTAssertGreaterThan(board.width / 9, 18, "Squares a finger can find")
+                    XCTAssertEqual(board.midX, layout.sceneFrame.minX + 905 * layout.scale, accuracy: 0.5, "In the gap between the heads")
+                    XCTAssertLessThanOrEqual(board.width, 637 * layout.scale + 0.5)
+                    XCTAssertGreaterThan(board.width / 9, 23, "Squares a finger can find")
                 }
             }
         }
@@ -330,8 +330,53 @@ final class BroadcastTests: XCTestCase {
 
     // MARK: The layout
 
+    /// An iPhone 17 Pro, a Pro Max and an iPhone SE on their sides.
+    private static let phones = [CGSize(width: 874, height: 402), CGSize(width: 956, height: 440), CGSize(width: 667, height: 375)]
+
+    /// The two faces in each scene's still, in the film's pixels.
+    private static let faces: [BroadcastHall: (knight: CGRect, rival: CGRect)] = [
+        .ashenKing: (CGRect(x: 400, y: 395, width: 116, height: 160), CGRect(x: 1345, y: 300, width: 135, height: 150)),
+        .cub: (CGRect(x: 390, y: 300, width: 137, height: 205), CGRect(x: 1238, y: 480, width: 102, height: 95)),
+        .apprentice: (CGRect(x: 390, y: 300, width: 137, height: 215), CGRect(x: 1262, y: 465, width: 83, height: 95)),
+        .hunter: (CGRect(x: 390, y: 300, width: 137, height: 210), CGRect(x: 1250, y: 490, width: 80, height: 85)),
+        .berserker: (CGRect(x: 390, y: 300, width: 137, height: 210), CGRect(x: 1238, y: 505, width: 92, height: 85)),
+        .lionheart: (CGRect(x: 390, y: 300, width: 137, height: 210), CGRect(x: 1232, y: 280, width: 108, height: 160))
+    ]
+
+    /// The board is a third bigger than it was (Alex, 2026-12-22), and in every scene, standing
+    /// or flat, its squares still reach neither face.
+    func testTheBiggerBoardLeavesBothFacesInSight() throws {
+        for hall in BroadcastHall.allCases {
+            let faces = try XCTUnwrap(Self.faces[hall])
+            for size in Self.phones {
+                let layout = BroadcastLayout(size: size, hall: hall)
+                for framing in [SculptedCamera.Framing.standing, .seated] {
+                    let board = layout.boardFrame(aspect: framing.aspect)
+                    let camera = SculptedCamera.fitted(aspect: Float(framing.aspect), flipped: false, framing: framing)
+                    for (face, side) in [(faces.knight, Float(-4)), (faces.rival, Float(4))] {
+                        // The board's edge on that side, leaning in toward the far rank.
+                        let near: CGPoint = camera.screenPoint(SIMD3<Float>(side, 0, 4), in: board.size)
+                        let far: CGPoint = camera.screenPoint(SIMD3<Float>(side, 0, -4), in: board.size)
+                        for sceneY in stride(from: face.minY, through: face.maxY, by: 5) {
+                            let y: CGFloat = layout.y(sceneY) - board.minY
+                            guard y >= far.y, y <= near.y else { continue }
+                            let along: CGFloat = (y - far.y) / max(near.y - far.y, 1)
+                            let edge: CGFloat = board.minX + far.x + (near.x - far.x) * along
+                            let sceneX: CGFloat = (edge - layout.sceneFrame.minX) / layout.scale
+                            if side < 0 {
+                                XCTAssertGreaterThan(sceneX, face.maxX, "\(hall), \(framing): the knight's face")
+                            } else {
+                                XCTAssertLessThan(sceneX, face.minX, "\(hall), \(framing): the rival's face")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     func testThePictureFillsASidewaysPhoneAndKeepsItsSides() {
-        for size in [CGSize(width: 874, height: 402), CGSize(width: 956, height: 440), CGSize(width: 667, height: 375)] {
+        for size in Self.phones {
             let layout = BroadcastLayout(size: size)
             let scene = layout.sceneFrame
             XCTAssertEqual(scene.width / scene.height, 16.0 / 9.0, accuracy: 0.001)
@@ -343,17 +388,17 @@ final class BroadcastTests: XCTestCase {
     }
 
     func testTheBoardSitsBetweenTheTwoHeadsAboveTheTable() {
-        for size in [CGSize(width: 874, height: 402), CGSize(width: 956, height: 440), CGSize(width: 667, height: 375)] {
+        for size in Self.phones {
             let layout = BroadcastLayout(size: size)
             for aspect in [CGFloat(1.01), 1.3] {
                 let board = layout.boardFrame(aspect: aspect)
                 XCTAssertEqual(board.midX, size.width / 2, accuracy: 0.5)
-                XCTAssertGreaterThanOrEqual(board.minY, 8)
+                XCTAssertGreaterThanOrEqual(board.minY, aspect < 1.1 ? 8 : 4)
                 XCTAssertEqual(board.width / board.height, aspect, accuracy: 0.01)
-                // Clear of the challenger's head and the King's hand, and of the pieces on the table.
-                XCTAssertLessThanOrEqual(board.width, 640 * layout.scale + 0.5)
-                XCTAssertLessThanOrEqual(board.maxY, layout.y(575) + 0.5)
-                XCTAssertGreaterThan(board.width / 9, 20, "Squares a finger can find, even on the smallest phone")
+                // Above the pieces on the table.
+                XCTAssertLessThanOrEqual(board.width, 813 * layout.scale + 0.5)
+                XCTAssertLessThanOrEqual(board.maxY, layout.y(aspect < 1.1 ? 733 : 690) + 0.5)
+                XCTAssertGreaterThan(board.width / 9, 26, "Squares a finger can find, even on the smallest phone")
             }
         }
     }

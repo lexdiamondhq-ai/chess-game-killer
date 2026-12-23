@@ -118,7 +118,7 @@ struct GamesDoorView: View {
             let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
             Text("Nothing stands out yet. A few more games will show it.")
                 .font(.app(.subheadline))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 15)
                 .padding(.vertical, 12)
@@ -146,7 +146,7 @@ struct GamesDoorView: View {
             }
             Text("Practice starts with your own positions from your games, then puzzles of the same kind.")
                 .font(.app(.footnote))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 4)
         }
@@ -198,7 +198,7 @@ struct GamesDoorView: View {
                  ? "Play any rival. I'll look at every move you make and show you where your points go, and how to win them back."
                  : "I've read \(gamesRead == 1 ? "one game" : "\(gamesRead) games") so far. After a few longer ones I can tell you what's really costing you.")
                 .font(.app(.subheadline))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(18)
@@ -263,6 +263,7 @@ struct GamesDoorView: View {
 struct RecentGameRow: View {
     let game: SavedGame
     let theme: BoardTheme
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var rival: Rival? { Rival.of(saved: game) }
 
@@ -276,18 +277,18 @@ struct RecentGameRow: View {
                         .foregroundStyle(.primary)
                     Text(game.result.title)
                         .font(.app(.caption, weight: .bold))
-                        .foregroundStyle(game.result == .win ? theme.trainingAccent : Color.secondary)
+                        .foregroundStyle(game.result == .win ? theme.trainingAccent : Color.quiet)
                 }
                 Text(detail)
                     .font(.app(.caption))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .foregroundStyle(.quiet)
+                    .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if game.leftToRewrite > 0 {
                 Text("\(game.leftToRewrite) to fix")
                     .font(.app(.caption, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .fixedSize()
             }
             Image(systemName: "chevron.right")
@@ -338,7 +339,7 @@ struct CoachReportCard: View {
                 Spacer()
                 Text(report.gamesRead == 1 ? "Your last game" : "Your last \(report.gamesRead) games")
                     .font(.app(.footnote))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
             }
             VStack(spacing: 12) {
                 ForEach(report.scores) { score in
@@ -351,7 +352,7 @@ struct CoachReportCard: View {
                 // Too few games to say where the player sits: the bars wait, and say for what.
                 Text("\(Coach.current.name) puts you next to real players after \(CoachReport.gamesToCompare) games. \(report.gamesLeftToCompare) to go.")
                     .font(.app(.caption2))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -378,7 +379,7 @@ struct CoachReportCard: View {
                 Spacer(minLength: 8)
                 Text(score.verdict)
                     .font(.app(.caption, weight: stands ? .bold : .medium))
-                    .foregroundStyle(stands ? AnyShapeStyle(tint) : AnyShapeStyle(.secondary))
+                    .foregroundStyle(stands ? AnyShapeStyle(tint) : AnyShapeStyle(.quiet))
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
             }

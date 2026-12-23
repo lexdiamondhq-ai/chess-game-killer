@@ -87,6 +87,7 @@ struct CastleRoomScreen: View {
                     content
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 }
+                .overlay { HeaderVeil(header: Self.headerHeight) { CastleBackdrop(room: room) } }
                 .transition(.opacity)
             }
         }
@@ -150,6 +151,9 @@ struct CastleRoomScreen: View {
         .padding(.bottom, 4)
     }
 
+    /// The header with its margins, as tall as they add up to above.
+    private static let headerHeight: CGFloat = 6 + 52 + 4
+
     @ViewBuilder
     private var content: some View {
         switch room {
@@ -184,6 +188,33 @@ struct CastleBackdrop: View {
             }
             .ignoresSafeArea()
             .accessibilityHidden(true)
+    }
+}
+
+/// The page's own back again, just under a header that stays put: what scrolls away fades into it
+/// there instead of ending in a straight cut. It is gone before the page's first words, so a page
+/// at rest looks the same with it. For the castle's rooms and the army.
+struct HeaderVeil<Backdrop: View>: View {
+    /// How far under the clock the header ends.
+    let header: CGFloat
+    @ViewBuilder let backdrop: Backdrop
+
+    var body: some View {
+        GeometryReader { geo in
+            let top: CGFloat = geo.safeAreaInsets.top + header
+            backdrop
+                .mask {
+                    VStack(spacing: 0) {
+                        Color.clear.frame(height: top)
+                        LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                            .frame(height: 12)
+                        Color.clear
+                    }
+                    .ignoresSafeArea()
+                }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 

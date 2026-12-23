@@ -98,7 +98,7 @@ struct LevelCheckView: View {
                             .font(.display(.title2, weight: .semibold))
                         Text("A quick check so \(Coach.current.name) starts you in the right place, and you skip what you already know.")
                             .font(.app(.subheadline))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.quiet)
                             .multilineTextAlignment(.center)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -221,7 +221,7 @@ struct LevelCheckView: View {
                     VStack(spacing: 12) {
                         Text("Your level")
                             .font(.app(.subheadline, weight: .semibold))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.quiet)
                         Text("\(runner.rating)")
                             .font(.app(.largeTitle, weight: .bold).monospacedDigit())
                             .foregroundStyle(theme.trainingAccent)
@@ -231,7 +231,7 @@ struct LevelCheckView: View {
                             .padding(.top, 4)
                         Text(band.advice)
                             .font(.app(.subheadline))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.quiet)
                             .multilineTextAlignment(.center)
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(.top, 4)
@@ -240,9 +240,9 @@ struct LevelCheckView: View {
                     .frame(maxWidth: .infinity)
                     .trainingCard(theme)
                     .accessibilityElement(children: .combine)
-                    Text("You solved \(runner.solved) of \(runner.estimator.answers.count). Puzzle ratings run from about 400 to 2900.")
+                    Text("You solved \(runner.solved) of \(runner.estimator.answers.count). Puzzle ratings run from about 400 to 2,900.")
                         .font(.app(.footnote))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 8)
@@ -308,7 +308,7 @@ private struct LevelBandScale: View {
                 Text(LevelBand.expert.name)
             }
             .font(.app(.caption2))
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.quiet)
         }
         .frame(maxWidth: 280)
         .task { await climb() }

@@ -43,7 +43,10 @@ struct RivalDangerMeter: View {
                 Text("DANGER")
                     .font(.app(size: 9, weight: .bold))
                     .tracking(1.2)
-                    .foregroundStyle(dark ? Color.white.opacity(0.6) : Color.secondary)
+                    .foregroundStyle(dark ? Color.white.opacity(0.6) : Color.quiet)
+                    // Always whole: squeezed in a full row it broke into "DANG" and "ER".
+                    .lineLimit(1)
+                    .fixedSize()
                     .padding(.trailing, 2)
             }
             ForEach(0..<5, id: \.self) { index in
@@ -68,7 +71,7 @@ struct RivalWaxSeal: View {
                                      center: UnitPoint(x: 0.35, y: 0.3), startRadius: 0, endRadius: size * 0.6))
             Circle().strokeBorder(Color(hex: 0xA8302B), lineWidth: size * 0.075).padding(size * 0.08)
             Text("WON")
-                .font(.carved(size * 0.24))
+                .font(.carved(fixed: size * 0.24))
                 .foregroundStyle(Color(hex: 0xF7D9B0))
         }
         .frame(width: size, height: size)
@@ -95,13 +98,17 @@ struct GateShine: View {
             let t = timeline.date.timeIntervalSinceReferenceDate
             let phase = paused ? 0.45 : (t.truncatingRemainder(dividingBy: Self.every)) / 1.6
             GeometryReader { geo in
+                let band = geo.size.width * 0.35
+                let left = -geo.size.width * 0.4 + CGFloat(min(phase, 1.2)) * geo.size.width * 1.4
+                // Longer than the gate is tall: leaning, a band of the gate's own height showed its
+                // cut corners as a hard slanted edge across the words.
                 LinearGradient(stops: [.init(color: .clear, location: 0),
                                        .init(color: Color(hex: 0xF6DD9A).opacity(0.22), location: 0.5),
                                        .init(color: .clear, location: 1)],
                                startPoint: .leading, endPoint: .trailing)
-                    .frame(width: geo.size.width * 0.35)
+                    .frame(width: band, height: geo.size.height + band)
                     .rotationEffect(.degrees(18))
-                    .offset(x: -geo.size.width * 0.4 + CGFloat(min(phase, 1.2)) * geo.size.width * 1.4)
+                    .position(x: left + band / 2, y: geo.size.height / 2)
                     .opacity(phase <= 1.2 ? 1 : 0)
             }
         }
@@ -176,8 +183,11 @@ struct RivalRankMedal: View {
                                      center: UnitPoint(x: 0.35, y: 0.3), startRadius: 0, endRadius: size * 0.7))
             Circle().strokeBorder(Color(hex: 0xF3D99A), lineWidth: size * 0.05).padding(size * 0.04)
             VStack(spacing: 1) {
-                Text(numeral).font(.carved(size * 0.31))
-                Text(elo == Rival.unknownElo ? "?" : elo.replacingOccurrences(of: "~", with: "")).font(.carved(size * 0.12)).tracking(0.6)
+                Text(numeral).font(.carved(fixed: size * 0.31))
+                // 9 points on the New game card: at 7 the King's "?" read as a comma.
+                Text(elo == Rival.unknownElo ? "?" : elo.replacingOccurrences(of: "~", with: ""))
+                    .font(.carved(fixed: size * (elo == Rival.unknownElo ? 0.21 : 0.155)))
+                    .tracking(0.4)
             }
             .foregroundStyle(Color(hex: 0x3A2608))
         }

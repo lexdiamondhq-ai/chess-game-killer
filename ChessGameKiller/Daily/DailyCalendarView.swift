@@ -165,7 +165,7 @@ struct DailyCalendarView: View {
                 ? month.start.formatted(.dateTime.month(.wide))
                 : month.start.formatted(.dateTime.month(.wide).year())
             Text(heading.uppercased())
-                .font(.custom(HomeCarvingFont.plain, size: 21))
+                .font(.custom(HomeCarvingFont.plain, fixedSize: 21))
                 .tracking(5)
                 .foregroundStyle(accent)
                 .lineLimit(1)
@@ -200,7 +200,7 @@ struct DailyCalendarView: View {
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(accent.opacity(open ? 0.8 : 0.2))
                 .frame(width: 32, height: 44)
-                .contentShape(Rectangle())
+                .contentShape(TapRoom(x: 6))
         }
         .buttonStyle(.plain)
         .disabled(!open)
@@ -231,7 +231,7 @@ struct DailyCalendarView: View {
             Text(label.uppercased())
                 .font(.app(.caption2))
                 .tracking(1.2)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
         }
         .lineLimit(1)
     }
@@ -339,7 +339,7 @@ struct DailyCalendarView: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Text(note(day))
                     .font(.app(.caption))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

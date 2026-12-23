@@ -27,25 +27,25 @@ struct BroadcastLayout: Equatable {
     /// The screen's height for a height in the film.
     func y(_ sceneY: CGFloat) -> CGFloat { sceneFrame.minY + sceneY * scale }
 
-    /// The board floats in the sky between the two heads, above the far ruins: as large as
-    /// that gap allows. A flat board is narrower, so it may come a little lower.
+    /// The board floats between the two heads, down to the pieces on the table: a third bigger
+    /// than it was at first, so a finger finds its squares, and both faces stay in sight (Alex,
+    /// 2026-12-22). A flat board is all squares, so it is a little narrower and hangs lower.
     func boardFrame(aspect: CGFloat) -> CGRect {
-        let limits = hall.boardLimits(flat: aspect < 1.1)
-        let top = max(8, y(24))
-        let floor = y(limits.floor)
-        let widest = limits.widest * scale
-        let width = max(0, min((floor - top) * aspect, widest))
+        let flat = aspect < 1.1
+        let limits = hall.boardLimits(flat: flat)
+        // The standing board's picture keeps some air of its own above the far pieces.
+        let top = max(flat ? 8 : 4, y(24))
+        let width = max(0, min((y(limits.floor) - top) * aspect, limits.widest * scale))
         let height = width / max(aspect, 0.01)
-        return CGRect(x: (size.width - width) / 2, y: top, width: width, height: height)
+        return CGRect(x: sceneFrame.minX + limits.middle * scale - width / 2, y: top, width: width, height: height)
     }
 }
 
 /// The King's hall: the game against the Ashen King with the phone on its side (and, the same
 /// way, the Cub's forest: `BroadcastHall`). His films and
 /// your challenger's play behind the real board, which is played on as always and floats in the
-/// sky with no frame around it; the clocks sit
-/// under it and Tilted / Flat by your challenger. Turning the phone upright brings back the
-/// game screen with everything else.
+/// sky with no frame around it; each clock sits by its player's name, and 3D / Flat by your
+/// challenger. Turning the phone upright brings back the game screen with everything else.
 struct BroadcastView: View {
     let match: MatchController
     let theme: BoardTheme
@@ -72,9 +72,12 @@ struct BroadcastView: View {
                 BoardView(match: match, theme: theme, framing: tilt.framing, floating: true)
                     .frame(width: board.width, height: board.height)
                     .offset(x: board.minX, y: board.minY)
-                underBoard
-                    .frame(width: geo.size.width)
-                    .offset(y: board.maxY + 8)
+                if showsResult, match.isOver {
+                    result
+                        .frame(width: geo.size.width)
+                        .offset(x: board.midX - geo.size.width / 2, y: board.maxY + 8)
+                        .transition(.opacity)
+                }
                 corners(safe: geo.safeAreaInsets)
                     .frame(width: geo.size.width, height: geo.size.height)
             }
@@ -135,32 +138,7 @@ struct BroadcastView: View {
             .allowsHitTesting(false)
     }
 
-    /// Under the board: the two clocks, yours on the left, and at the end the result.
-    @ViewBuilder
-    private var underBoard: some View {
-        if showsResult, match.isOver {
-            result
-                .transition(.opacity)
-        } else if let clock = match.clock {
-            clocks(clock)
-        }
-    }
-
-    private func clocks(_ clock: ChessClock) -> some View {
-        let you = match.setup.playerColor
-        return HStack(spacing: 6) {
-            ClockLabel(clock: clock, color: you, owner: "Your clock", theme: theme, size: 13)
-            Rectangle()
-                .fill(Color.white.opacity(0.25))
-                .frame(width: 1, height: 12)
-            ClockLabel(clock: clock, color: you.opposite, owner: "\(match.setup.rival.name)'s clock", theme: theme, size: 13)
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .glassPane(Capsule())
-        .frame(maxWidth: .infinity)
-    }
-
+    /// The words under the board when the game is over.
     private var result: some View {
         VStack(spacing: 2) {
             Text(resultTitle)
@@ -182,22 +160,34 @@ struct BroadcastView: View {
         hall.result(playerWon: match.winner.map { match.game.humanColors.contains($0) })
     }
 
-    /// Lower left, by your challenger: Tilted / Flat and his name. Lower right: the King's.
+    /// Lower left, by your challenger: 3D / Flat, his name and your clock. Lower right: the
+    /// rival's clock and his name. The clocks were under the board, in the room it now takes.
     private func corners(safe: EdgeInsets) -> some View {
-        HStack(alignment: .bottom) {
-            VStack(alignment: .leading, spacing: 6) {
+        let you = match.setup.playerColor
+        return HStack(alignment: .bottom, spacing: 0) {
+            VStack(alignment: .leading, spacing: 5) {
                 BoardViewSwitch(theme: theme)
                     .frame(height: 32)
-                name("Wolf Knight")
+                HStack(spacing: 11) {
+                    name("Wolf Knight")
+                    clock(of: you, owner: "Your clock")
+                }
+                .frame(height: Self.nameRow)
             }
             Spacer(minLength: 0)
-            name(match.setup.rival.name)
+            HStack(spacing: 11) {
+                clock(of: you.opposite, owner: "\(match.setup.rival.name)'s clock")
+                name(match.setup.rival.name)
+            }
+            .frame(height: Self.nameRow)
         }
         .padding(.leading, max(safe.leading, 16) + 4)
         .padding(.trailing, max(safe.trailing, 16) + 4)
-        .padding(.bottom, 12)
+        .padding(.bottom, 8)
         .frame(maxHeight: .infinity, alignment: .bottom)
     }
+
+    private static let nameRow: CGFloat = 24
 
     private func name(_ text: String) -> some View {
         Text(text.uppercased())
@@ -206,5 +196,19 @@ struct BroadcastView: View {
             .foregroundStyle(.white.opacity(0.88))
             .shadow(color: .black.opacity(0.8), radius: 3, y: 1)
             .lineLimit(1)
+            .fixedSize()
+    }
+
+    /// A player's clock, in a glass of its own; the one that runs is lit. None in a game
+    /// without a clock.
+    @ViewBuilder
+    private func clock(of color: Piece.Color, owner: String) -> some View {
+        if let clock = match.clock {
+            ClockLabel(clock: clock, color: color, owner: owner, theme: theme, size: 14, lamp: AnyShape(Capsule()))
+                .fixedSize()
+                .padding(.horizontal, 3)
+                .padding(.vertical, 2)
+                .glassPane(Capsule())
+        }
     }
 }

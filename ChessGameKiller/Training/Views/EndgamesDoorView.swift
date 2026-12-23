@@ -6,6 +6,7 @@ struct EndgamesDoorView: View {
     let theme: BoardTheme
     @Environment(EndgameProgress.self) private var progress
     @Environment(TrainingStore.self) private var training: TrainingStore?
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var study: EndgameStudy?
     @State private var offer: PremiumFeature?
 
@@ -76,7 +77,7 @@ struct EndgamesDoorView: View {
                 Spacer()
                 Text("\(progress.doneCount) of \(progress.total)")
                     .font(.app(.footnote, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
             }
             if let next {
                 VStack(alignment: .leading, spacing: 4) {
@@ -87,15 +88,15 @@ struct EndgamesDoorView: View {
                         .foregroundStyle(theme.trainingAccent)
                     Text(next.idea)
                         .font(.app(.subheadline))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(3)
+                        .foregroundStyle(.quiet)
+                        .lineLimit(typeSize.isAccessibilitySize ? 8 : 3)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 2)
                 }
             } else {
                 Text("You've learned every endgame here. They come back for review now and then, so they stay sharp.")
                     .font(.app(.subheadline))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .fixedSize(horizontal: false, vertical: true)
             }
             ProgressView(value: Double(progress.doneCount), total: Double(max(progress.total, 1)))
@@ -135,7 +136,7 @@ struct EndgamesDoorView: View {
                     .foregroundStyle(.primary)
                 Text(study.goalText)
                     .font(.app(.caption))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

@@ -26,6 +26,10 @@ extension Font {
     static func carved(_ size: CGFloat, relativeTo style: Font.TextStyle = .caption) -> Font {
         .custom("Cinzel-Bold", size: size, relativeTo: style)
     }
+
+    /// The same letters at one size, whatever the phone's text size: on a coin or a seal, or in a
+    /// row whose other words don't grow either. Growing alone, they were cut or ran over a face.
+    static func carved(fixed size: CGFloat) -> Font { .custom("Cinzel-Bold", fixedSize: size) }
 }
 
 /// The system's own bars, dressed in the display face, so "Learn", "Settings" and every page
@@ -179,6 +183,9 @@ struct GildedSegments<Value: Hashable>: View {
         // As tall as the system's own two-way switch, so swapping one for the other moves nothing.
         .padding(2)
         .frame(height: 32)
+        // Its height is fixed, so its words stop growing where the 3D | Flat switch's do: past
+        // that "Puzzle Rush" was cut.
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .glassPane(Capsule())
         .accessibilityElement(children: .contain)
         .accessibilityLabel(title)
@@ -278,7 +285,7 @@ struct SectionLabel: View {
             if let note {
                 Text(note)
                     .font(.app(.caption, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .lineLimit(1)
             }
         }
@@ -291,6 +298,11 @@ extension Color {
     static let quietInk = Color.primary.opacity(0.62)
     /// A footnote: one step quieter, and still easy to read (the system's tertiary is not).
     static let faintInk = Color.primary.opacity(0.55)
+    /// `.quiet` where a plain color is needed: the grey of the app's small words.
+    static let quiet = Color(UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor.secondaryLabel.resolvedColor(with: traits) : UIColor(white: 0, alpha: 0.62)
+    })
 
     /// A color with a value for a light room and one for a dark room, for a palette that has
     /// no theme in hand. It follows the screen it is drawn on.
@@ -301,6 +313,27 @@ extension Color {
                            blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
         })
     }
+}
+
+/// The app's small grey words: a row's second line, a count, a caption. On Middle and Light the
+/// system's own grey is too pale to read with ease (about 3 to 1 on the stone, 3.4 on white), so
+/// there they are the page's ink at 62%, 5 to 1 or better, and the title above still stands out
+/// (Alex's pick A, "A touch darker", 2026-12-22). On Dark they stay the system's grey. `.faint` is
+/// one step quieter, for a hint or a move's number. Icons, dots and lines keep `.secondary`.
+struct QuietWords: ShapeStyle {
+    var faint = false
+
+    func resolve(in environment: EnvironmentValues) -> AnyShapeStyle {
+        guard environment.colorScheme == .light else {
+            return faint ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.secondary)
+        }
+        return AnyShapeStyle(faint ? Color.faintInk : Color.quietInk)
+    }
+}
+
+extension ShapeStyle where Self == QuietWords {
+    static var quiet: QuietWords { QuietWords() }
+    static var faint: QuietWords { QuietWords(faint: true) }
 }
 
 /// The colors that mean something (right, wrong, careful, a hint), cut from the same stones as
@@ -329,6 +362,16 @@ enum StoneInk {
 
     /// The same, following the screen it is drawn on.
     var color: Color { Color.ink(light: hex.light, dark: hex.dark) }
+}
+
+/// Room for a finger around a small control, for `contentShape`: the control keeps its size and
+/// its place on the page, and takes touches `x` points further out at each side and `y` above
+/// and under. A fingertip needs about 44 points.
+struct TapRoom: Shape {
+    var x: CGFloat = 0
+    var y: CGFloat = 0
+
+    func path(in rect: CGRect) -> Path { Path(rect.insetBy(dx: -x, dy: -y)) }
 }
 
 extension Text {

@@ -28,6 +28,7 @@ struct ChallengeJoinView: View {
             .animation(.snappy(duration: 0.3), value: invite.stage)
         }
         .scrollDismissesKeyboard(.interactively)
+        .overlay { ChallengeClockVeil(theme: theme) }
         .safeAreaInset(edge: .top, spacing: 0) {
             ChallengeTopBar(title: "Challenge", theme: theme, close: { center.dismiss() }) {
                 Color.clear
@@ -52,7 +53,7 @@ struct ChallengeJoinView: View {
                 KnightWait(size: 44)
                 Text("Opening the challenge…")
                     .font(theme.challengeFont(15))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
             }
             .frame(maxWidth: .infinity, minHeight: 420)
         case .ready(let state):
@@ -75,7 +76,7 @@ struct ChallengeJoinView: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Text("\(ChallengeInviteText.clockWords(state.clock, days: state.days)) · You play \(mySeat.name)")
                     .font(theme.challengeFont(16, .medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .multilineTextAlignment(.center)
             }
             .padding(.top, 18)
@@ -114,7 +115,7 @@ struct ChallengeJoinView: View {
                 .fixedSize(horizontal: false, vertical: true)
             Text(detail)
                 .font(theme.challengeFont(15))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -182,8 +183,7 @@ struct ChallengeJoinView: View {
         .padding(.top, 12)
         .padding(.bottom, 8)
         .frame(maxWidth: 560)
-        .frame(maxWidth: .infinity)
-        .background { ChallengeBarBackground() }
+        .trainingFootBack(theme)
         .animation(.snappy(duration: 0.25), value: invite.joinProblem)
     }
 }

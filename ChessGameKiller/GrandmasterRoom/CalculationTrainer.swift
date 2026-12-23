@@ -193,7 +193,7 @@ struct CalculationView: View {
                         settingsRow.padding(.horizontal, 16)
                         if let runner, runner.puzzle != nil {
                             Text(runner.lineText)
-                                .font(.system(.title3, design: .monospaced).weight(.semibold))
+                                .font(.app(.title3, weight: .semibold))
                                 .multilineTextAlignment(.center)
                                 .padding(.horizontal, 16)
                                 .frame(maxWidth: .infinity)
@@ -327,7 +327,7 @@ struct CalculationView: View {
             HStack {
                 Text("\(runner.solved) of \(runner.tried)")
                     .font(.app(.subheadline, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                 Button("Next") { withAnimation(.snappy) { runner.next() } }
                     .buttonStyle(TrainingButtonStyle(theme: theme))
             }

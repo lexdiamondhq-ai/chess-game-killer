@@ -87,6 +87,7 @@ enum FamousGameStory {
 struct FamousGamesView: View {
     let theme: BoardTheme
     @State private var watching: ClassicGame?
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var games: [ClassicGame] { GrandmasterContent.shared.games.sorted { $0.year < $1.year } }
 
@@ -104,7 +105,8 @@ struct FamousGamesView: View {
                             Button { watching = game } label: { row(game) }
                                 .buttonStyle(.plain)
                             if index < games.count - 1 {
-                                Rectangle().fill(CastleStyle.edge).frame(height: 0.5).padding(.leading, 70)
+                                Rectangle().fill(CastleStyle.edge).frame(height: 0.5)
+                                    .padding(.leading, typeSize.isAccessibilitySize ? 14 : 70)
                             }
                         }
                     }
@@ -121,28 +123,35 @@ struct FamousGamesView: View {
     }
 
     private func row(_ game: ClassicGame) -> some View {
-        HStack(spacing: 14) {
-            Text(game.year > 0 ? String(game.year) : "")
-                .font(.custom(CastleStyle.titleFont, size: 14, relativeTo: .subheadline))
-                .foregroundStyle(CastleStyle.gold)
-                .frame(width: 42, alignment: .leading)
-            VStack(alignment: .leading, spacing: 3) {
-                // Every name in one size, White over Black: the pair used to shrink (three sizes
-                // down the list) and still lose its end, and left to wrap by itself it broke
-                // in the middle of a name.
-                Text(verbatim: "\(game.white) –\n\(game.black)")
-                    .font(.app(.body, weight: .semibold))
-                    .foregroundStyle(CastleStyle.ink)
-                    .lineLimit(3)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityLabel(game.title)
-                Text(game.blurb)
-                    .font(.app(.caption))
-                    .foregroundStyle(CastleStyle.ink2)
-                    .lineLimit(3)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
+        // With very big letters the year goes over the names: in its column it broke ("185" over
+        // "1"), and it took the room the names need.
+        let big: Bool = typeSize.isAccessibilitySize
+        let lines: Int? = big ? nil : 3
+        let layout = big ? AnyLayout(VStackLayout(alignment: .leading, spacing: 3)) : AnyLayout(HStackLayout(spacing: 14))
+        return HStack(spacing: 14) {
+            layout {
+                Text(game.year > 0 ? String(game.year) : "")
+                    .font(.custom(CastleStyle.titleFont, size: 14, relativeTo: .subheadline))
+                    .foregroundStyle(CastleStyle.gold)
+                    .frame(width: big ? nil : 42, alignment: .leading)
+                VStack(alignment: .leading, spacing: 3) {
+                    // Every name in one size, White over Black: the pair used to shrink (three sizes
+                    // down the list) and still lose its end, and left to wrap by itself it broke
+                    // in the middle of a name.
+                    Text(verbatim: "\(game.white) –\n\(game.black)")
+                        .font(.app(.body, weight: .semibold))
+                        .foregroundStyle(CastleStyle.ink)
+                        .lineLimit(lines)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityLabel(game.title)
+                    Text(game.blurb)
+                        .font(.app(.caption))
+                        .foregroundStyle(CastleStyle.ink2)
+                        .lineLimit(lines)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             Spacer(minLength: 4)
             Image(systemName: "play.circle.fill")
@@ -292,7 +301,7 @@ struct FamousGameTheater: View {
                             .padding(.horizontal, 16)
                         Text(player.index == 0 ? "Start" : "Move \((player.index + 1) / 2) of \((game.moves.count + 1) / 2)")
                             .font(.app(.caption).monospacedDigit())
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.quiet)
                         if let explore {
                             Button {
                                 player.pause()

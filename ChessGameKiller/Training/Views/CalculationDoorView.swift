@@ -84,7 +84,7 @@ struct CalculationDoorView: View {
     private var guessRow: some View {
         TrainRow(symbol: "person.fill.questionmark", title: "Guess the Move",
                  detail: "Sit in a grandmaster's chair. Guess every move of a famous classic or a recent top game and get scored against the master.",
-                 value: roomsOpen ? "\(GrandmasterContent.shared.games.count + GrandmasterContent.shared.masterGames.count) games" : "Premium",
+                 value: roomsOpen ? "\((GrandmasterContent.shared.games.count + GrandmasterContent.shared.masterGames.count).formatted()) games" : "Premium",
                  theme: theme)
     }
 
@@ -139,7 +139,7 @@ struct GuessTheMoveList: View {
                 if shelf == .masters {
                     Text("\(content.masterGames.count) recent classical games between players rated 2500 and up, from top tournaments.")
                         .font(.app(.footnote))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                         .padding(.horizontal, 4)
                 }
             }
@@ -147,7 +147,7 @@ struct GuessTheMoveList: View {
             if games.isEmpty {
                 Text("No game matches \u{201C}\(query)\u{201D}.")
                     .font(.app(.subheadline))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .frame(maxWidth: .infinity)
                     .padding(.top, 30)
             } else {
@@ -208,19 +208,19 @@ private struct GuessGameRow: View {
                 if game.isMasterGame {
                     Text(game.playedAt)
                         .font(.app(.caption))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                         .lineLimit(1)
                 }
                 Text(detail)
                     .font(.app(.caption))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .lineLimit(1)
             }
             Spacer(minLength: 8)
             if let best = GuessRunner.best(for: game.id) {
                 Text("Best \(best)%")
                     .font(.app(.caption, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .fixedSize()
             }
             Image(systemName: "chevron.right")

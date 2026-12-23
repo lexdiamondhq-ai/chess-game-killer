@@ -180,8 +180,13 @@ struct ChallengeGameView: View {
                 .frame(width: width, height: boardHeight)
             bottomPlate
                 .frame(height: Self.plateHeight)
+            // While you wait, the card with your code stands here and there are no moves yet: the
+            // row's corners stuck out behind the card.
             moveStrip
                 .frame(height: Self.ribbonHeight)
+                .opacity(game.phase == .waiting ? 0 : 1)
+                .allowsHitTesting(game.phase != .waiting)
+                .accessibilityHidden(game.phase == .waiting)
             Spacer(minLength: 0)
         }
         .frame(maxWidth: Self.maxBoardSide)
@@ -193,7 +198,7 @@ struct ChallengeGameView: View {
     /// button was taken off on Alex's ask, 2026-12-05: their move still replays when you open the game.)
     private var moveStrip: some View {
         HStack(spacing: 8) {
-            MoveRibbon(moves: game.ribbon, theme: theme)
+            MoveRibbon(moves: game.ribbon, theme: theme, isOver: game.phase == .over)
                 .padding(.horizontal, 14)
                 .frame(maxHeight: .infinity)
                 .background { FriendPorcelainSurface(shape: Capsule()) }
@@ -260,7 +265,7 @@ struct ChallengeGameView: View {
                     KnightWait(size: 44)
                     Text("Opening the game…")
                         .font(theme.challengeFont(15))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                 }
                 .modifier(LateFadeIn())
             }
@@ -499,7 +504,7 @@ struct ChallengeGameView: View {
     /// Slender floating frosted-porcelain bottom dock with delicate thin-stroke icons.
     private var dock: some View {
         HStack(spacing: 4) {
-            FriendDockButton(title: drawTitle, symbol: "line.3.horizontal", isOn: game.drawOfferedByMe, theme: theme) {
+            FriendDockButton(title: drawTitle, symbol: "equal", isOn: game.drawOfferedByMe, theme: theme) {
                 Task {
                     if game.drawOfferedToMe { await game.acceptDraw() } else { await game.offerDraw() }
                 }
@@ -581,7 +586,7 @@ struct ChallengeGameView: View {
                     .accessibilityLabel("Code \(game.code.map(String.init).joined(separator: " "))")
                 Text(lobbyDetail)
                     .font(theme.challengeFont(13))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
             }
             HStack(spacing: 10) {
                 Menu {
@@ -627,7 +632,8 @@ struct ChallengeGameView: View {
         .padding(18)
         .challengeGlass(RoundedRectangle(cornerRadius: 28, style: .continuous))
         .frame(maxWidth: 520)
-        .padding(.horizontal, 16)
+        // As wide as the plates: on a small phone the card stands over yours and covers it cleanly.
+        .padding(.horizontal, 14)
         .padding(.bottom, 6)
         .sensoryFeedback(.success, trigger: copied) { _, new in hapticsOn && new }
     }
@@ -643,7 +649,7 @@ struct ChallengeGameView: View {
         // Worked out first, so the view below stays quick to type-check.
         let offered = rematchOffered
         let lineWeight: Font.Weight = offered ? .semibold : .regular
-        let lineColor: Color = offered ? theme.friendGameAccent : .secondary
+        let lineColor: Color = offered ? theme.friendGameAccent : .quiet
         return VStack(spacing: 8) {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
@@ -818,7 +824,7 @@ struct ChallengeGameView: View {
                 .minimumScaleFactor(0.75)
         }
         .font(theme.challengeFont(15, .semibold))
-        .foregroundStyle(.secondary)
+        .foregroundStyle(.quiet)
         .padding(.horizontal, 14)
         .frame(maxWidth: .infinity, minHeight: 52)
         .challengeGlass(Capsule(style: .continuous))
@@ -1016,7 +1022,7 @@ struct FriendPlate: View {
                     if let rating {
                         Text(rating)
                             .font(theme.challengeFont(13, .medium).monospacedDigit())
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.quiet)
                             .accessibilityLabel("rated \(rating)")
                     }
                 }
@@ -1083,9 +1089,13 @@ struct FriendPlate: View {
         }
     }
 
-    /// The rating in a game paired online: "1250", or "1200?" while it is still settling.
+    /// The rating in a game paired online: "1250", or "1200?" while it is still settling. Once
+    /// the game is over and counted it is the new one, as on the result's line: with the old
+    /// one here, the screen gave you two ratings at once.
     private var rating: String? {
-        game.state?.ratings?[seat].label
+        guard let side = game.state?.ratings?[seat] else { return nil }
+        guard game.phase == .over, let after = side.after else { return side.label }
+        return "\(after)\(side.provisional ? "?" : "")"
     }
 
     private var name: String {
@@ -1108,7 +1118,7 @@ struct FriendPlate: View {
         if game.phase == .waiting {
             Text(isMe ? "You play \(seat.name)" : "Not here yet")
                 .font(theme.challengeFont(12.5))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
         } else {
             HStack(spacing: 6) {
                 if showsCheck {
@@ -1133,7 +1143,7 @@ struct FriendPlate: View {
                     Text(statusText)
                         .font(theme.challengeFont(12.5, .medium))
                         .foregroundStyle(!isMe && game.phase == .playing && !game.isOnline(seat)
-                                         ? Color(hex: 0xA8473D) : Color.secondary)
+                                         ? Color(hex: 0xA8473D) : Color.quiet)
                         .lineLimit(1)
                         .minimumScaleFactor(0.85)
                         .layoutPriority(1)
@@ -1163,6 +1173,12 @@ private struct FriendCaptures: View {
     let by: Piece.Color
 
     private static let size: CGFloat = 19
+    /// A 3D piece: how large it is drawn, and the room it takes along the line.
+    private static let drawn: CGFloat = 25
+    private static let width: CGFloat = 12
+
+    /// How far each piece of a kind stands over the one before it.
+    private var overlap: CGFloat { theme.spritePieces ? 5 : Self.size * 0.5 }
 
     var body: some View {
         let taken = game.captured(by: by)
@@ -1180,7 +1196,7 @@ private struct FriendCaptures: View {
         HStack(spacing: stacked ? 4 : 3) {
             ForEach(taken) { entry in
                 if stacked {
-                    HStack(spacing: -Self.size * 0.5) {
+                    HStack(spacing: -overlap) {
                         ForEach(0..<entry.count, id: \.self) { _ in
                             image(of: entry.kind)
                         }
@@ -1191,7 +1207,7 @@ private struct FriendCaptures: View {
                         if entry.count > 1 {
                             Text("\(entry.count)")
                                 .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.quiet)
                         }
                     }
                 }
@@ -1199,19 +1215,29 @@ private struct FriendCaptures: View {
             if lead > 0 {
                 Text("+\(lead)")
                     .font(.system(size: 12, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
             }
         }
     }
 
+    /// A 3D piece's picture is mostly air: fitted whole, a pawn stood six points tall on the plate.
+    /// `PieceImage` fits the piece itself, so it stands about twice as tall in the same line.
+    @ViewBuilder
     private func image(of kind: Piece.Kind) -> some View {
-        Image(theme.imageName(for: Piece(kind, color: by.opposite, square: .a1)))
-            .resizable()
-            .interpolation(.high)
-            .scaledToFit()
-            .frame(width: Self.size, height: Self.size)
-            .shadow(color: (!theme.glows && by.opposite == .white) ? Color.black.opacity(0.32) : .clear,
-                    radius: 0.8, y: 0.5)
+        let piece = Piece(kind, color: by.opposite, square: .a1)
+        if theme.spritePieces {
+            PieceImage(piece: piece, theme: theme, size: Self.drawn)
+                .frame(width: Self.width, height: Self.size)
+                .shadow(color: by.opposite == .white ? Color.black.opacity(0.32) : .clear, radius: 0.8, y: 0.5)
+        } else {
+            Image(theme.imageName(for: piece))
+                .resizable()
+                .interpolation(.high)
+                .scaledToFit()
+                .frame(width: Self.size, height: Self.size)
+                .shadow(color: (!theme.glows && by.opposite == .white) ? Color.black.opacity(0.32) : .clear,
+                        radius: 0.8, y: 0.5)
+        }
     }
 }
 
@@ -1531,7 +1557,7 @@ struct FriendChatSheet: View {
                     if game.chatLines.isEmpty {
                         Text("Say hi to \(game.opponentName). Only the two of you see these.")
                             .font(theme.challengeFont(14))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.quiet)
                             .multilineTextAlignment(.center)
                             .padding(.top, 30)
                             .padding(.horizontal, 30)

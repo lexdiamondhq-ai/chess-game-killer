@@ -295,7 +295,7 @@ final class OnlineLobbyTests: XCTestCase {
         state.ratings?.white.after = 1180
         state.ratings?.white.change = -20
         let game = OnlineGame(record: FriendGame.sample(state, seat: .white), api: FakeChallengeAPI(), sounds: nil, initial: state)
-        XCTAssertTrue(game.resultDetail.hasPrefix("Rating 1180 (−20) · Blitz · 5+0"), game.resultDetail)
+        XCTAssertTrue(game.resultDetail.hasPrefix("Rating 1180 (−20)\nBlitz · 5+0"), game.resultDetail)
     }
 
     func testTheHomeCountComesFromTheLobby() async {

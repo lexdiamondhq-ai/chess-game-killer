@@ -15,6 +15,7 @@ struct DailyMoveView: View {
     @Environment(TrainingStore.self) private var training
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     /// The day the Move on screen was loaded for. The screen can be left open overnight: by
     /// morning that Move is yesterday's.
@@ -57,7 +58,7 @@ struct DailyMoveView: View {
                             } else if puzzle == nil {
                                 Text("Today's Move couldn't be loaded.")
                                     .font(.app(.subheadline))
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(.quiet)
                                     .padding(.top, 60)
                             }
                             if let outcome {
@@ -144,8 +145,8 @@ struct DailyMoveView: View {
                     .font(.display(.headline, weight: .semibold))
                 Text(dateline)
                     .font(.app(.caption))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .foregroundStyle(.quiet)
+                    .lineLimit(typeSize > .large ? 2 : 1)
                     .minimumScaleFactor(0.8)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -166,6 +167,8 @@ struct DailyMoveView: View {
 
             StreakPill(streak: daily.streak, theme: theme)
         }
+        // Past this the day was cut short between the round buttons.
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .padding(.horizontal, 16)
         .padding(.top, 8)
     }
@@ -191,7 +194,7 @@ struct DailyMoveView: View {
             } else {
                 Label("A past Move, for practice. It doesn't count toward the streak.", systemImage: "calendar")
                     .font(.app(.subheadline))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
             }
             HStack(spacing: 10) {
                 if practiceDay != nil {
@@ -226,15 +229,15 @@ struct DailyMoveView: View {
         if let tally {
             Label(tally.line, systemImage: "globe")
                 .font(.app(.subheadline))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
         } else if tallyFailed || stats == nil {
             Label("Everyone gets this same puzzle today.", systemImage: "globe")
                 .font(.app(.subheadline))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
         } else {
             Label("Checking how everyone else did…", systemImage: "globe")
                 .font(.app(.subheadline))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
         }
     }
 
@@ -263,7 +266,7 @@ struct DailyMoveView: View {
                 Text(next.toGo == 1 ? "Tomorrow earns a piece your \(next.days)\u{2011}day mark."
                      : "\(next.toGo) more days and a piece earns your \(next.days)\u{2011}day mark.")
                     .font(.app(.subheadline))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
             }
         }
     }
@@ -408,7 +411,7 @@ struct StreakCoins: View {
             .scaleEffect(isToday && flipped && !reduceMotion ? 1.08 : 1)
             Text("\(number)")
                 .font(.app(.caption2).monospacedDigit())
-                .foregroundStyle(isToday ? AnyShapeStyle(accent) : AnyShapeStyle(HierarchicalShapeStyle.secondary))
+                .foregroundStyle(isToday ? AnyShapeStyle(accent) : AnyShapeStyle(.quiet))
         }
     }
 
@@ -418,7 +421,7 @@ struct StreakCoins: View {
         if day == 7 {
             Image(systemName: "crown.fill")
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(lit ? ink : Color.secondary)
+                .foregroundStyle(lit ? ink : Color.quiet)
         } else if lit {
             Image(systemName: "checkmark")
                 .font(.system(size: 12, weight: .bold))

@@ -97,7 +97,7 @@ struct BoardViewSwitch: View {
 
     private func segmentInk(_ isOn: Bool) -> Color {
         if gilded { return isOn ? Color(hex: 0x2A1C08) : Color(hex: 0xD9C7A4) }
-        return isOn ? Color.primary : Color.secondary
+        return isOn ? Color.primary : Color.quiet
     }
 
     private func pick(_ choice: BoardTilt) {

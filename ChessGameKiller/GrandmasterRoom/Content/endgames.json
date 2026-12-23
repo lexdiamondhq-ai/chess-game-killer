@@ -112,7 +112,7 @@
   },
   {
    "id": "philidor",
-   "title": "Philidor defence",
+   "title": "Philidor defense",
    "group": "Rook endings",
    "level": 2,
    "fen": "4k3/8/r7/3KP3/8/8/8/7R b - - 0 1",
@@ -134,7 +134,7 @@
   },
   {
    "id": "short-side",
-   "title": "Short-side defence",
+   "title": "Short-side defense",
    "group": "Rook endings",
    "level": 3,
    "fen": "4k3/4r3/4P3/3K4/8/8/8/7R b - - 0 1",
@@ -178,7 +178,7 @@
   },
   {
    "id": "wrong-bishop",
-   "title": "Wrong-coloured bishop",
+   "title": "Wrong-colored bishop",
    "group": "Expert",
    "level": 2,
    "fen": "8/3k4/8/P1K5/3B4/8/8/8 b - - 0 1",
@@ -228,7 +228,7 @@
    "fen": "8/8/8/2k5/8/8/1b6/3RK3 b - - 0 1",
    "side": "black",
    "goal": "draw",
-   "idea": "Defend: keep your king in the corner that's the opposite colour of your bishop.",
+   "idea": "Defend: keep your king in the corner that's the opposite color of your bishop.",
    "tip": "Your bishop is on dark squares, so head for a light corner, a8 or h1, where it can block the checks."
   },
   {
@@ -239,7 +239,7 @@
    "fen": "8/8/8/4k3/8/8/8/2B1KN2 w - - 0 1",
    "side": "white",
    "goal": "win",
-   "idea": "Mate only comes in a corner your bishop covers. Use the W-manoeuvre with the knight.",
+   "idea": "Mate only comes in a corner your bishop covers. Use the W-maneuver with the knight.",
    "tip": "Your bishop is dark-squared, so the mate is on a1 or h8. Herd their king there with king and knight."
   }
  ]

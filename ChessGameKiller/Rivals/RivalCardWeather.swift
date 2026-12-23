@@ -132,9 +132,17 @@ private struct WeatherPainter {
             let x = w + 60 - travel
             let y = h * (0.25 + noise(i, 3) * 0.75) - life * h * 0.35 + sin(time * 0.6 + Double(i)) * 4
             let r = 14 + noise(i, 4) * 18 + life * 22
-            haze.opacity = (0.26 + noise(i, 5) * 0.18) * sin(Double.pi * life)
+            // Thinner on the left, where his name and words are: pale smoke behind pale words hid them.
+            let past = min(max((x / w - 0.3) / 0.5, 0), 1)
+            haze.opacity = (0.26 + noise(i, 5) * 0.18) * sin(Double.pi * life) * (0.4 + 0.6 * past)
             haze.fill(Path(ellipseIn: CGRect(x: x - r * 1.6, y: y - r, width: r * 3.2, height: r * 2)), with: .color(grey))
         }
+        // And a shade over it there, so every word stays easy to read as a wisp drifts by.
+        let shade = Gradient(stops: [.init(color: .black.opacity(0.5), location: 0),
+                                     .init(color: .black.opacity(0.42), location: 0.45),
+                                     .init(color: .black.opacity(0), location: 0.8)])
+        context.fill(Path(CGRect(x: 0, y: 0, width: w, height: h)),
+                     with: .linearGradient(shade, startPoint: .zero, endPoint: CGPoint(x: w, y: 0)))
     }
 
     // MARK: The Cub: autumn leaves in the birch woods, and his lantern.

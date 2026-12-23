@@ -35,6 +35,9 @@ struct RewindView: View {
     @AppStorage(ReviewLevel.storageKey) private var levelID = ReviewLevel.club.rawValue
     @AppStorage("sculpted3D") private var sculpted3D = true
     @AppStorage(BoardTilt.storageKey) private var tilt = BoardTilt.tilted
+    /// The card with a moment's headline and its whole explanation in view (three lines, as long as
+    /// they come), over its buttons and the row between the moments. It grows with the text size.
+    @ScaledMetric(relativeTo: .title2) private var cardRoom: CGFloat = 222
     private let engine: ChessEngine?
     private let opensLine: Bool
     @State private var chance: SecondChance?
@@ -90,22 +93,23 @@ struct RewindView: View {
         ZStack {
             TrainingBackdrop(theme: theme).ignoresSafeArea()
             GeometryReader { geo in
-                let side = min(geo.size.width - TrainingBoardView.sideRoom, geo.size.height * 0.46, 620)
+                let offersReview = DeepReviewRequest.offered(for: game)
+                let side = boardSide(in: geo.size, offersReview: offersReview)
                 VStack(spacing: 0) {
                     header
                     board(side: side)
-                        .padding(.top, 8)
+                        .padding(.top, 2)
                     Lifeline(game: game, ply: $ply, ghost: ghostBranch, dotFill: theme.screenIsDark ? Color(hex: 0x101114) : .white) { moment in
                         jump(to: moment)
                     }
-                    .frame(height: explorer == nil ? 78 : 56)
+                    .frame(height: explorer == nil ? 70 : 56)
                     .frame(maxWidth: 640)
-                    .padding(.top, 10)
+                    .padding(.top, stepsBesideSwitch ? 4 : 8)
                     .padding(.horizontal, 8)
-                    if explorer == nil, deep == nil {
+                    if stepsShown, !stepsBesideSwitch {
                         stepRow.padding(.top, 2)
                     }
-                    if deep == nil, explorer == nil, DeepReviewRequest.offered(for: game) {
+                    if stepsShown, offersReview {
                         DeepReviewRow(theme: theme, coach: keptCoach ?? Coach.current, kept: keptCoach != nil,
                                       open: Premium.shared.opens(.deepReview)) { openDeepReview() }
                             .frame(maxWidth: 640)
@@ -119,6 +123,9 @@ struct RewindView: View {
                         .padding(.top, 10)
                 }
                 .frame(width: geo.size.width)
+                // The page doesn't scroll, only the card's words do: past this size one line of
+                // them was all that fitted. What stands round the words stops growing sooner.
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             }
         }
         .screenScheme(theme)
@@ -190,7 +197,7 @@ struct RewindView: View {
     // MARK: Header
 
     /// Both ends of the header are this wide, so the title stays centered.
-    private static let headerSide: CGFloat = 64
+    private static let headerSide: CGFloat = 72
 
     private var header: some View {
         HStack {
@@ -222,7 +229,7 @@ struct RewindView: View {
                         .font(.app(.caption2, weight: .semibold))
                         .tracking(1.2)
                         .textCase(.uppercase)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                     Text(positionTitle)
@@ -241,11 +248,13 @@ struct RewindView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
                     .frame(minHeight: 44)
+                    // Its end stands over the board's own edge, not against the side of the phone.
+                    .padding(.trailing, 8)
                     .tint(.primary)
                     .accessibilityLabel("Rematch \(game.opponentShown)")
-                    .confirmationDialog("Leave your game against \(forfeits ?? game.opponentShown)?",
+                    .confirmationDialog("Leave your game against \((forfeits ?? game.opponentShown).midSentence)?",
                                         isPresented: $confirmingRematch, titleVisibility: .visible) {
-                        Button("Resign and play \(game.opponentShown)", role: .destructive) { onPlayAgain(game) }
+                        Button("Resign and play \(game.opponentShown.midSentence)", role: .destructive) { onPlayAgain(game) }
                         Button("Keep playing", role: .cancel) {}
                     } message: {
                         Text("It counts as a loss.")
@@ -255,12 +264,16 @@ struct RewindView: View {
             .frame(width: Self.headerSide, alignment: .trailing)
         }
         .padding(.horizontal, 8)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 
     private var positionTitle: String {
         if ply == 0 { return "The start" }
-        // The move being decided: before White's sixth move is "Move 6".
-        return "Move \(min(game.moveCount, ply / 2 + 1)) of \(game.moveCount)"
+        // The move being decided: before White's sixth move is "Move 6". A game set up from a
+        // position counts on from there.
+        let before = TrainingChess.pliesBefore(game.positions.first ?? "")
+        let last = (before + game.moves.count + 1) / 2
+        return "Move \(min(last, (before + ply) / 2 + 1)) of \(last)"
     }
 
     /// While a line is open the title picks how deep the review goes.
@@ -279,7 +292,7 @@ struct RewindView: View {
                 }
                 .font(.app(.caption2, weight: .semibold))
                 .textCase(.uppercase)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
                 Text(explorer.ownMoveAt == nil ? "What could have been" : "Your line")
                     .font(.app(.headline))
                     .foregroundStyle(.primary)
@@ -292,6 +305,20 @@ struct RewindView: View {
     }
 
     // MARK: Board
+
+    /// As wide as the screen and a little under half its height, but never so big that the card
+    /// under it can't say what happened. Seen flat from above, on a look without a 3D board and on
+    /// a small phone, a moment's title was squeezed out of sight. The size stays the same while a
+    /// line or the coach's review has the board, so nothing jumps.
+    private func boardSide(in room: CGSize, offersReview: Bool) -> CGFloat {
+        let widest = min(room.width - TrainingBoardView.sideRoom, room.height * 0.46, 620)
+        let tall = BoardView.playsIn3D(theme, setting: sculpted3D)
+            ? DrillBoard.height3D(side: DrillBoard.width3D(side: widest), framing: tilt.framing)
+            : widest + TrainingBoardView.headroom(theme: theme, side: widest, coordinates: true)
+        // The header, the line with the step buttons, the coach's row and the air between them.
+        let others: CGFloat = 174 + (offersReview ? DeepReviewRow.height + 10 : 0)
+        return widest * min(1, max(0.7, (room.height - others - cardRoom) / max(tall, 1)))
+    }
 
     /// The board as everywhere else in the app: the real 3D board, tilted with the pieces standing
     /// or flat from above, edge to edge with the Tilted / Flat switch under it, when the look has one
@@ -315,7 +342,12 @@ struct RewindView: View {
                 )
                 .overlay { promotionPicker }
                 .frame(width: width, height: DrillBoard.height3D(side: width, framing: framing))
-                HStack {
+                HStack(spacing: 0) {
+                    if stepsBesideSwitch {
+                        // The buttons are drawn smaller than they are tapped: pulled out so the
+                        // first one starts where the row does.
+                        stepRow.padding(.leading, -5)
+                    }
                     Spacer(minLength: 0)
                     BoardViewSwitch(theme: theme)
                 }
@@ -486,19 +518,16 @@ struct RewindView: View {
                     }
                 )
             } else {
-                ScrollView {
-                    Group {
-                        if let focused, let note {
-                            momentText(focused, note: note)
-                        } else {
-                            plainCard
-                        }
+                // All in view wherever it fits; a small phone or large text scrolls it.
+                ViewThatFits(in: .vertical) {
+                    cardWords(note)
+                    ScrollView {
+                        cardWords(note).padding(.bottom, 12)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.bottom, 12)
+                    .scrollBounceBehavior(.basedOnSize)
+                    .mask { FadingBottom() }
                 }
-                .scrollBounceBehavior(.basedOnSize)
-                .mask { FadingBottom() }
+                .frame(maxHeight: .infinity, alignment: .top)
                 if let focused, let note {
                     momentActions(focused, note: note)
                 }
@@ -516,27 +545,56 @@ struct RewindView: View {
         .animation(.snappy(duration: 0.25), value: deep == nil)
     }
 
+    @ViewBuilder
+    private func cardWords(_ note: RewindNote?) -> some View {
+        Group {
+            if let focused, let note {
+                momentText(focused, note: note)
+            } else {
+                plainCard
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// What happened, said once and in full (Alex's pick A, 2026-12-22): a mark in the moment's
+    /// color, one headline with its move at the end of the line, and the whole explanation. A tag
+    /// over the headline said the same thing first ("Missed fork", "There was a fork") and the
+    /// explanation under them was out of sight.
     private func momentText(_ moment: SavedMoment, note: RewindNote) -> some View {
         let rewritten = game.rewritten.contains(moment.ply)
         let color = RewindPalette.color(for: moment, rewritten: rewritten)
-        return VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Tag(text: rewritten ? "Rewritten" : note.tag, symbol: rewritten ? "checkmark" : nil, color: color)
-                Spacer()
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 9) {
+                if rewritten {
+                    Image(systemName: "checkmark")
+                        .font(.app(.callout, weight: .bold))
+                        .foregroundStyle(color)
+                } else {
+                    Circle().fill(color)
+                        .frame(width: 9, height: 9)
+                        // Level with the middle of the headline's small letters.
+                        .alignmentGuide(.firstTextBaseline) { $0[.bottom] + 1 }
+                }
+                Text(rewritten ? "You found it." : note.title)
+                    .font(.display(.title2, weight: .semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
                 Text(moment.numbered)
                     .font(.app(.subheadline, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.quietInk)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .dynamicTypeSize(...DynamicTypeSize.xxLarge)
             }
-            Text(rewritten ? "You found it." : note.title)
-                .font(.display(.title2, weight: .semibold))
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 10)
             Text(rewritten ? "This moment is rewritten. \(game.leftToRewrite == 0 ? "Every moment in this game is fixed." : "\(game.leftToRewrite) left in this game.")" : note.detail)
                 .font(.app(.body))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.primary.opacity(0.74))
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 6)
         }
+        .accessibilityElement(children: .combine)
+        // The mark's color, for whoever doesn't see it: what kind of moment this is.
+        .accessibilityValue(rewritten ? "Rewritten" : note.tag)
     }
 
     @ViewBuilder
@@ -563,7 +621,8 @@ struct RewindView: View {
                     }
                 }
             }
-            .padding(.top, 4)
+            .padding(.top, 10)
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         }
     }
 
@@ -577,12 +636,12 @@ struct RewindView: View {
                  : game.isPlayersOwn ? "A clean game: nothing here needs rewriting."
                  : "Drag along the line to move through the game.")
                 .font(.app(.body))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
                 .fixedSize(horizontal: false, vertical: true)
             if let accuracy = game.accuracy {
                 Text("Accuracy \(accuracy)%  ·  \(game.result.title)")
                     .font(.app(.subheadline, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .padding(.top, 4)
             }
         }
@@ -590,8 +649,9 @@ struct RewindView: View {
 
     private func moveName(_ ply: Int) -> String {
         guard ply > 0, ply <= game.moves.count else { return "" }
-        let number = (ply + 1) / 2
-        return ply % 2 == 1 ? "\(number). \(game.moves[ply - 1])" : "\(number)... \(game.moves[ply - 1])"
+        let count = TrainingChess.pliesBefore(game.positions.first ?? "") + ply
+        let number = (count + 1) / 2
+        return count % 2 == 1 ? "\(number). \(game.moves[ply - 1])" : "\(number)... \(game.moves[ply - 1])"
     }
 
     /// Back and forward through the moments, with where you are among them.
@@ -609,7 +669,7 @@ struct RewindView: View {
             .disabled(previous == nil)
             Spacer()
             Text(moments.isEmpty ? "No moments" : index.map { "\($0 + 1) of \(moments.count) moments" } ?? "\(moments.count) moments")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
             Spacer()
             Button {
                 if let next { jump(to: next) }
@@ -622,6 +682,9 @@ struct RewindView: View {
             .disabled(next == nil)
         }
         .font(.app(.subheadline, weight: .semibold))
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .tint(.primary)
     }
 
@@ -681,8 +744,16 @@ struct RewindView: View {
 
     // MARK: One move at a time
 
-    /// Back a move, play, forward a move, under the line: in a long game the line is too fine
-    /// to drag to one chosen move.
+    /// While a better line or the coach's review has the board, its own buttons move it.
+    private var stepsShown: Bool { explorer == nil && deep == nil }
+
+    /// Under the 3D board the step buttons share the row of the 3D | Flat switch. On a row of their
+    /// own they took the room of the card's words: on an iPhone 17 Pro a moment showed its tag and
+    /// its buttons, and what happened there was out of sight.
+    private var stepsBesideSwitch: Bool { stepsShown && BoardView.playsIn3D(theme, setting: sculpted3D) }
+
+    /// Back a move, play, forward a move: in a long game the line is too fine to drag to one
+    /// chosen move.
     private var stepRow: some View {
         HStack(spacing: 10) {
             stepButton("chevron.left", label: "Previous move", disabled: ply == 0) {
@@ -709,7 +780,7 @@ struct RewindView: View {
                 .background(Circle().fill(theme.trainingAccent.opacity(0.12)))
                 .overlay { Circle().strokeBorder(theme.trainingAccent.opacity(0.35), lineWidth: 0.75) }
                 .frame(width: 44, height: 38)
-                .contentShape(Rectangle())
+                .contentShape(TapRoom(y: 3))
         }
         .buttonStyle(.plain)
         .foregroundStyle(Color.primary.opacity(disabled ? 0.3 : 0.85))
@@ -846,7 +917,7 @@ private struct SecondChanceSheet: View {
                                     .font(.app(.caption2, weight: .semibold))
                                     .tracking(1.2)
                                     .textCase(.uppercase)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(.quiet)
                                 Text(chance.moment.numbered)
                                     .font(.app(.headline))
                             }
@@ -913,7 +984,7 @@ private struct ExplorerCard: View {
                     if explorer.ownMoveAt == nil {
                         Text("Tap a piece on the board to try a move of your own.")
                             .font(.app(.footnote))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.quiet)
                             .padding(.top, 12)
                     }
                 }
@@ -966,11 +1037,12 @@ private struct ExplorerCard: View {
             .lineLimit(1)
             .padding(.horizontal, 10)
             .frame(minHeight: 32)
-            .foregroundStyle(lit ? RewindPalette.goldInk(on: theme) : Color.secondary)
+            .foregroundStyle(lit ? RewindPalette.goldInk(on: theme) : Color.quiet)
             .background {
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .fill(lit ? RewindPalette.goldInk(on: theme).opacity(0.16) : Color.primary.opacity(0.05))
             }
+            .contentShape(TapRoom(y: 6))
         }
         .buttonStyle(.plain)
     }
@@ -989,9 +1061,9 @@ private struct ExplorerCard: View {
                 }
             }
             .font(.app(.subheadline))
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.quiet)
         } else if explorer.isThinking {
-            Text("Stockfish is looking…").font(.app(.subheadline)).foregroundStyle(.secondary)
+            Text("Stockfish is looking…").font(.app(.subheadline)).foregroundStyle(.quiet)
         }
     }
 
@@ -1002,7 +1074,7 @@ private struct ExplorerCard: View {
                 .font(.app(.caption2, weight: .semibold))
                 .tracking(1.2)
                 .textCase(.uppercase)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
             ForEach(explorer.branches) { branch in
                 Button {
                     onTouch()
@@ -1014,12 +1086,12 @@ private struct ExplorerCard: View {
                             .frame(minWidth: 54, alignment: .leading)
                         Text(branch.note)
                             .font(.app(.subheadline))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.quiet)
                         Spacer(minLength: 4)
                         if level.showsNumbers {
                             Text(branch.evaluation.label)
                                 .font(.app(.caption, weight: .semibold).monospacedDigit())
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.quiet)
                         }
                         Image(systemName: "arrow.turn.down.right")
                             .font(.app(.caption, weight: .semibold))
@@ -1067,6 +1139,9 @@ private struct ExplorerCard: View {
                     .foregroundStyle(RewindPalette.goldInk(on: theme))
             }
         }
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 
     private func roundButton(_ symbol: String, label: String, disabled: Bool, action: @escaping () -> Void) -> some View {
@@ -1099,30 +1174,6 @@ private struct FadingBottom: View {
     }
 }
 
-private struct Tag: View {
-    let text: String
-    var symbol: String?
-    let color: Color
-
-    @Environment(\.colorScheme) private var scheme
-
-    var body: some View {
-        HStack(spacing: 6) {
-            if let symbol {
-                Image(systemName: symbol).font(.app(.caption, weight: .bold))
-            } else {
-                Circle().fill(color).frame(width: 7, height: 7)
-            }
-            Text(text).font(.app(.subheadline, weight: .semibold))
-        }
-        .foregroundStyle(color)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
-        .background(Capsule().fill(color.opacity(scheme == .dark ? 0.17 : 0.10)))
-        .overlay { Capsule().strokeBorder(color.opacity(0.35), lineWidth: 0.75) }
-    }
-}
-
 private struct CardButton: View {
     let title: String
     let symbol: String
@@ -1133,6 +1184,8 @@ private struct CardButton: View {
     let action: () -> Void
 
     @Environment(\.colorScheme) private var scheme
+    /// As tall for every symbol, so the words under them stand on one line.
+    @ScaledMetric(relativeTo: .body) private var symbolRoom: CGFloat = 22
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
@@ -1142,6 +1195,7 @@ private struct CardButton: View {
         Button(action: action) {
             VStack(spacing: 5) {
                 Image(systemName: symbol).font(.app(.body, weight: .semibold))
+                    .frame(height: symbolRoom)
                 Text(title).font(.app(.footnote, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
             }
             .frame(maxWidth: .infinity, minHeight: 52)

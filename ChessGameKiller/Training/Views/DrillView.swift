@@ -60,6 +60,8 @@ struct DrillView: View {
                         .id(runner.message)
                         .transition(.opacity)
                 }
+                // As tall as the portrait at least, so one line sits level with its middle.
+                .frame(minHeight: 40)
             }
             .accessibilityElement(children: .combine)
             if showsTalk {
@@ -142,7 +144,7 @@ struct DrillView: View {
                 HStack(spacing: 10) {
                     Text("Moves: \(runner.movesMade) of \(runner.moveLimit)")
                         .font(.app(.subheadline, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                         .lineLimit(1)
                         .layoutPriority(1)
                         .contentTransition(.numericText())

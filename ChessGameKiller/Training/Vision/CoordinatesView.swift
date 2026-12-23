@@ -24,6 +24,38 @@ struct CoordinatesView: View {
     }
 
     var body: some View {
+        felt
+            .background { TrainingBackdrop(theme: theme) }
+            .screenScheme(theme)
+            .tint(theme.trainingAccent)
+            .animation(.snappy(duration: 0.25), value: drill.phase)
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active {
+                    drill.syncClock()
+                } else {
+                    drill.pauseForBackground()
+                }
+            }
+            .onDisappear { drill.stop() }
+    }
+
+    // MARK: Pieces of the screen
+
+    /// The page with its ticks and thumps. Kept from the rest of the modifiers, and the closures'
+    /// types written out: in one chain Swift took a second to work the types out.
+    private var felt: some View {
+        page
+            .sensoryFeedback(.selection, trigger: drill.round.score) { (old: Int, new: Int) -> Bool in
+                hapticsOn && new > old
+            }
+            .sensoryFeedback(.impact(weight: .heavy, intensity: 0.7), trigger: drill.round.misses) { (old: Int, new: Int) -> Bool in
+                hapticsOn && new > old
+            }
+            .sensoryFeedback(.impact(weight: .light), trigger: drill.phase) { _, new in hapticsOn && new != .ready }
+    }
+
+    /// The header, the coach's words, the board and the buttons.
+    private var page: some View {
         GeometryReader { geo in
             // After a round the board gives some of its height to Leo's note, which sits above it,
             // so the note is read whole and not cut at the buttons.
@@ -55,26 +87,7 @@ struct CoordinatesView: View {
             }
             .frame(width: geo.size.width, height: geo.size.height)
         }
-        .background { TrainingBackdrop(theme: theme) }
-        .screenScheme(theme)
-        .tint(theme.trainingAccent)
-        .animation(.snappy(duration: 0.25), value: drill.phase)
-        .sensoryFeedback(.selection, trigger: drill.round.score) { old, new in hapticsOn && new > old }
-        .sensoryFeedback(.impact(weight: .heavy, intensity: 0.7), trigger: drill.round.misses) { old, new in
-            hapticsOn && new > old
-        }
-        .sensoryFeedback(.impact(weight: .light), trigger: drill.phase) { _, new in hapticsOn && new != .ready }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active {
-                drill.syncClock()
-            } else {
-                drill.pauseForBackground()
-            }
-        }
-        .onDisappear { drill.stop() }
     }
-
-    // MARK: Pieces of the screen
 
     /// The board as everywhere else in the app: the real 3D board's stone, tilted or flat from
     /// above, with the 3D | Flat switch under it, when the look has one and 3D pieces are on;
@@ -158,7 +171,7 @@ struct CoordinatesView: View {
                 TimelineView(.periodic(from: .now, by: 0.1)) { context in
                     let left = round.timeLeft(at: context.date)
                     Label("\(Int(left.rounded(.up)))", systemImage: "timer")
-                        .foregroundStyle(left <= 5 ? TrainingColor.red.color(on: theme) : Color.secondary)
+                        .foregroundStyle(left <= 5 ? TrainingColor.red.color(on: theme) : Color.quiet)
                         .accessibilityLabel("\(Int(left.rounded(.up))) seconds left")
                 }
                 Spacer()
@@ -215,7 +228,7 @@ struct CoordinatesView: View {
             HStack(spacing: 8) {
                 Text(round.score == 1 ? "square in 30 seconds" : "squares in 30 seconds")
                     .font(.app(.subheadline))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                 if drill.newBest {
                     TrainingChip(text: "New best", symbol: "star.fill", color: theme.trainingAccent)
                 }
@@ -223,7 +236,7 @@ struct CoordinatesView: View {
             if round.misses > 0, let accuracy = round.accuracy {
                 Text("\(accuracy)% of your taps were right")
                     .font(.app(.footnote))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
             }
         }
         .accessibilityElement(children: .combine)
@@ -236,7 +249,7 @@ struct CoordinatesView: View {
                 .accessibilityHidden(true)
             Text("\(sideName) at the bottom")
                 .font(.app(.footnote, weight: .medium))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
         }
         .accessibilityElement(children: .combine)
     }
@@ -277,7 +290,7 @@ struct CoordinatesView: View {
                         .lineLimit(1)
                     Text(record)
                         .font(.app(.caption).monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                         .lineLimit(1)
                 }
                 Spacer(minLength: 0)

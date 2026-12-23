@@ -166,18 +166,23 @@ enum PremiumPlan: String, CaseIterable, Identifiable {
         }
     }
 
-    /// The line under the yearly plan before the App Store's prices arrive, for the planned prices.
-    static let fallbackYearlyNote = "Just $5 a month. Save 50%"
+    /// What makes a year the better plan: what it comes to a month, and what that saves against
+    /// paying monthly. No saving when there is none worth saying.
+    struct YearlyDeal: Equatable {
+        var aMonth: String
+        var saving: String?
 
-    /// The line under the yearly plan, worked out from the App Store's own prices, so it is
-    /// true in every country's money: what a year comes to a month, and what that saves
-    /// against paying monthly. Only the monthly price when a year saves nothing worth saying.
-    static func yearlyNote(yearly: Decimal, monthly: Decimal, style: Decimal.FormatStyle.Currency) -> String {
-        let aMonth = (yearly / 12).formatted(style.precision(.fractionLength(0...2)))
-        guard monthly > 0 else { return "Just \(aMonth) a month" }
+        /// For the planned prices, before the App Store's own arrive.
+        static let planned = YearlyDeal(aMonth: "Just $5 a month", saving: "Save 50%")
+    }
+
+    /// The deal worked out from the App Store's own prices, so it is true in every country's money.
+    static func yearlyDeal(yearly: Decimal, monthly: Decimal, style: Decimal.FormatStyle.Currency) -> YearlyDeal {
+        let aMonth = "Just \((yearly / 12).formatted(style.precision(.fractionLength(0...2)))) a month"
+        guard monthly > 0 else { return YearlyDeal(aMonth: aMonth) }
         let share = NSDecimalNumber(decimal: yearly / (monthly * 12)).doubleValue
         let saved = Int(((1 - share) * 100).rounded())
-        return saved >= 5 ? "Just \(aMonth) a month. Save \(saved)%" : "Just \(aMonth) a month"
+        return YearlyDeal(aMonth: aMonth, saving: saved >= 5 ? "Save \(saved)%" : nil)
     }
 }
 

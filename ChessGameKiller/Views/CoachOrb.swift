@@ -485,6 +485,8 @@ private struct CoachPanel: View {
     /// How tall the summary is, and how much of it the panel has room to show (`summaryScrolls`).
     @State private var summaryHeight: CGFloat = 0
     @State private var summaryWindow: CGFloat = 0
+    /// The summary has been moved up, so what runs under the header fades there too.
+    @State private var summaryRunsUnder = false
     /// The piece being renamed, on the row that says it earned its name.
     @State private var renaming: ArmySlot?
     @State private var showsRename = false
@@ -583,8 +585,12 @@ private struct CoachPanel: View {
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
                             summaryHeight = height
                         }
+                        .onGeometryChange(for: Bool.self) { $0.frame(in: .named(Self.summarySpace)).minY < -1 } action: { up in
+                            withAnimation(.easeOut(duration: 0.2)) { summaryRunsUnder = up }
+                        }
                         .padding(.bottom, summaryScrolls ? 14 : 0)
                 }
+                .coordinateSpace(.named(Self.summarySpace))
                 .scrollBounceBehavior(.basedOnSize)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
                     summaryWindow = height
@@ -596,7 +602,7 @@ private struct CoachPanel: View {
                         withAnimation(Motion.panel) { proxy.scrollTo(newest, anchor: .bottom) }
                     }
                 }
-                .mask { bottomFade(summaryScrolls) }
+                .mask { bottomFade(summaryScrolls, top: summaryRunsUnder) }
             }
         }
     }
@@ -604,10 +610,15 @@ private struct CoachPanel: View {
     /// The summary holds more than the panel has room for, so it scrolls.
     private var summaryScrolls: Bool { summaryHeight > summaryWindow + 0.5 }
 
+    private static let summarySpace = "summary"
+
     /// What runs past the bottom of a scrolling panel fades out, so it reads as more to scroll,
-    /// not cut off. Nothing fades while it all fits.
-    private func bottomFade(_ fades: Bool) -> some View {
+    /// not cut off. Nothing fades while it all fits. The top does the same once the list has been
+    /// moved up under the header, as it is by itself when a prize arrives below the fold.
+    private func bottomFade(_ fades: Bool, top: Bool = false) -> some View {
         VStack(spacing: 0) {
+            LinearGradient(colors: [top ? .clear : .black, .black], startPoint: .top, endPoint: .bottom)
+                .frame(height: 22)
             Color.black
             LinearGradient(colors: [.black, fades ? .clear : .black], startPoint: .top, endPoint: .bottom)
                 .frame(height: 22)
@@ -650,7 +661,7 @@ private struct CoachPanel: View {
                     Text("\(rival) \(rival.agreeing("is", "are")) thinking").font(.app(.headline))
                     if gradeIsComing {
                         Text("Your grade comes right after \(rival.midSentence.possessive) reply.")
-                            .font(.app(.subheadline)).foregroundStyle(.secondary)
+                            .font(.app(.subheadline)).foregroundStyle(.quiet)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -662,7 +673,7 @@ private struct CoachPanel: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(Coach.current.name) is offline").font(.app(.headline))
                     Text("The engine didn't answer. Play on: grades and hints come back when it does.")
-                        .font(.app(.subheadline)).foregroundStyle(.secondary)
+                        .font(.app(.subheadline)).foregroundStyle(.quiet)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 4)
@@ -672,7 +683,7 @@ private struct CoachPanel: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(Coach.current.name)").font(.app(.headline))
                     Text("Your grade is on its way.")
-                        .font(.app(.subheadline)).foregroundStyle(.secondary)
+                        .font(.app(.subheadline)).foregroundStyle(.quiet)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 4)
@@ -680,7 +691,7 @@ private struct CoachPanel: View {
                 GradeBadge(grade: review.grade, glows: theme.glows, theme: theme)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(review.title).font(.app(.headline)).foregroundStyle(review.grade.color(on: theme))
-                    Text(review.detail).font(.app(.subheadline)).foregroundStyle(.secondary)
+                    Text(review.detail).font(.app(.subheadline)).foregroundStyle(.quiet)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 4)
@@ -711,7 +722,7 @@ private struct CoachPanel: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(Coach.current.name)").font(.app(.headline))
                     Text("Play a move and I'll tell you how it was.")
-                        .font(.app(.subheadline)).foregroundStyle(.secondary)
+                        .font(.app(.subheadline)).foregroundStyle(.quiet)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 4)
@@ -730,7 +741,7 @@ private struct CoachPanel: View {
     /// What the result means to the player: the accent when they won, plain when they lost,
     /// quiet for a draw. Never a side's own color: Black's is near-black on the dark looks.
     private var resultColor: Color {
-        guard let won = match.playerWon else { return .secondary }
+        guard let won = match.playerWon else { return .quiet }
         return won ? accent : .primary
     }
 
@@ -742,7 +753,7 @@ private struct CoachPanel: View {
             HStack(alignment: .center, spacing: 20) {
                 scoreSide(.white)
                 Text(scoreline)
-                    .font(.custom("Cinzel-Bold", size: 42))
+                    .font(.carved(fixed: 42))
                     .foregroundStyle(accent)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
@@ -750,7 +761,7 @@ private struct CoachPanel: View {
                 scoreSide(.black)
             }
             (Text(result.title + ". ").foregroundStyle(resultColor)
-                + Text(result.detail).foregroundStyle(.secondary))
+                + Text(result.detail).foregroundStyle(.quiet))
                 .font(.system(size: 16, weight: .regular, design: .serif))
                 .italic()
                 .multilineTextAlignment(.center)
@@ -789,7 +800,7 @@ private struct CoachPanel: View {
             }
             Text(name)
                 .font(.app(.caption, weight: .semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
         }
@@ -971,7 +982,7 @@ private struct CoachPanel: View {
             GoldRule(accent: accent)
             HStack(spacing: 0) {
                 StatTile(title: "Accuracy", number: match.accuracy, suffix: "%",
-                         color: match.accuracy.map { MoveReview.Grade.forAccuracy($0).color(on: theme) } ?? .secondary)
+                         color: match.accuracy.map { MoveReview.Grade.forAccuracy($0).color(on: theme) } ?? .quiet)
                 StatDivider(accent: accent)
                 StatTile(title: "Best", number: match.gradeCounts[.best, default: 0] + match.gradeCounts[.checkmate, default: 0],
                          color: .primary)
@@ -995,11 +1006,11 @@ private struct CoachPanel: View {
             if showBestMoves {
                 Text("\(Coach.current.name)'s picks")
                     .font(.app(.caption, weight: .semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                 if match.engineFailed {
                     Text("No picks right now. The engine is offline.")
                         .font(.app(.footnote, weight: .medium))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(minHeight: 36)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1008,7 +1019,7 @@ private struct CoachPanel: View {
                         KnightWait(size: 16)
                         Text(match.isComputerThinking ? "Waiting for \(rival.midSentence)…" : "Thinking…")
                             .font(.app(.footnote, weight: .medium))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.quiet)
                     }
                     .frame(minHeight: 36)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -1127,6 +1138,8 @@ private struct CoachPanel: View {
                 }
             }
         }
+        // Five or six to a row: any bigger and "Analyze" was cut, beside words of other sizes.
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 
     /// The rival above the one just beaten, while it is still unbeaten: the climb's next step
@@ -1146,7 +1159,7 @@ private struct CoachPanel: View {
             Text("\(rival.name) will see you now.")
                 .font(.system(size: 14, weight: .regular, design: .serif))
                 .italic()
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
                 .frame(maxWidth: .infinity)
             Button {
                 collapse()
@@ -1424,11 +1437,11 @@ private struct HintRow: View {
                         .frame(minWidth: 46, alignment: .leading)
                     Text(rankName)
                         .font(.app(.footnote))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                     Spacer(minLength: 4)
                     Text(score)
                         .font(.app(.footnote, weight: .bold).monospacedDigit())
-                        .foregroundStyle(isBest ? theme.bestArrow : Color.secondary)
+                        .foregroundStyle(isBest ? theme.bestArrow : Color.quiet)
                 }
                 .padding(.leading, 12)
                 .frame(maxWidth: .infinity, minHeight: 38, alignment: .leading)
@@ -1561,7 +1574,7 @@ private struct StatTile: View {
             Text(title.uppercased())
                 .font(.app(.caption2, weight: .medium))
                 .tracking(0.8)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
         }

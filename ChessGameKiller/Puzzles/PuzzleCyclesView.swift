@@ -314,7 +314,7 @@ private struct CycleStatusCard: View {
                         .font(.app(.headline))
                     Text("\(current) of \(total)")
                         .font(.app(.subheadline).monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                 }
                 Spacer(minLength: 8)
                 TimelineView(.periodic(from: .now, by: 0.5)) { context in
@@ -325,7 +325,7 @@ private struct CycleStatusCard: View {
                             .foregroundStyle(isOver(elapsed) ? TrainingColor.orange.color(on: theme) : theme.trainingAccent)
                         Text(run.target.map { "target \(CycleClock.text($0))" } ?? "your pace")
                             .font(.app(.caption).monospacedDigit())
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.quiet)
                     }
                 }
             }
@@ -403,7 +403,7 @@ private struct CycleSetupView: View {
                         .font(.display(.title2, weight: .semibold))
                     Text("Solve a set at your own pace. Rest a day, then solve it again in half the time. Repeat until you see the answers at a glance.")
                         .font(.app(.subheadline))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                         .fixedSize(horizontal: false, vertical: true)
                     if setsFinished > 0 {
                         TrainingChip(text: setsFinished == 1 ? "1 set finished" : "\(setsFinished) sets finished",
@@ -447,7 +447,7 @@ private struct CycleSetupView: View {
                     .font(.app(.subheadline, weight: .semibold))
                 Text(option.firstCycle)
                     .font(.app(.caption))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
             }
             .lineLimit(1)
             .minimumScaleFactor(0.75)
@@ -475,7 +475,7 @@ private struct CycleSetupView: View {
                 .foregroundStyle(theme.trainingAccent)
         }
         .font(.app(.footnote))
-        .foregroundStyle(.secondary)
+        .foregroundStyle(.quiet)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -542,7 +542,7 @@ private struct CycleIllustration: View {
                 ForEach(0..<4, id: \.self) { index in
                     Text("\(index + 1)")
                         .font(.app(.caption2, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                         .frame(width: Self.width)
                 }
             }
@@ -622,7 +622,7 @@ private struct CycleSummaryView: View {
                         .font(.display(.title, weight: .medium))
                     Text(subtitle)
                         .font(.app(.subheadline).monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                 }
                 .multilineTextAlignment(.center)
                 .padding(.top, 20)
@@ -742,7 +742,7 @@ private struct CycleBars: View {
             Spacer(minLength: 0)
         }
         .font(.app(.caption))
-        .foregroundStyle(.secondary)
+        .foregroundStyle(.quiet)
         .accessibilityHidden(true)
     }
 
@@ -751,7 +751,7 @@ private struct CycleBars: View {
         return HStack(spacing: 12) {
             Text("\(number)")
                 .font(.app(.subheadline, weight: .bold).monospacedDigit())
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
                 .frame(minWidth: 16)
             VStack(spacing: 5) {
                 bar(run.elapsed / longest, color: theme.trainingFill, height: 10,
@@ -775,7 +775,7 @@ private struct CycleBars: View {
         HStack(spacing: 12) {
             Text("\(number)")
                 .font(.app(.subheadline, weight: .bold).monospacedDigit())
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.faint)
                 .frame(minWidth: 16)
             GeometryReader { geo in
                 Capsule()
@@ -786,10 +786,10 @@ private struct CycleBars: View {
             VStack(alignment: .trailing, spacing: 1) {
                 Text(CycleClock.text(target))
                     .font(.app(.subheadline, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                 Text("target")
                     .font(.app(.caption))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
             }
             .frame(minWidth: 56, alignment: .trailing)
         }

@@ -100,7 +100,7 @@ struct AnalyzeSheet: View {
                 VStack(spacing: 12) {
                     Text("Snap a real board, pick a screenshot or set one up. I'll find the best moves, and you can play them out.")
                         .font(.app(.subheadline))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.bottom, 8)
 
@@ -169,6 +169,9 @@ struct AnalyzeSheet: View {
             }
             .navigationDestination(for: ScanSession.Step.self) { step in
                 destination(step)
+                    // A page pushed inside a sheet is plain white (black in the dark) on its own:
+                    // it wears the first page's color, as its bottom bar already did.
+                    .background { TrainingBackdrop(theme: theme, wash: false) }
             }
         }
         // Opens the line to the photo reader while a photo is picked or taken.
@@ -334,16 +337,19 @@ private struct PlainStepStyle: ButtonStyle {
 }
 
 /// Play the line in the slim bottom strip: the one filled gold pill, so it reads as the main button.
+/// The page's gold for words is a deep bronze on a light page, where black on it could hardly be
+/// read, so the pill wears the same gold as every other main button.
 private struct GoldPlayStyle: ButtonStyle {
-    let accent: Color
+    let theme: BoardTheme
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
+        let gilded: Bool = theme.screenTone != nil
         configuration.label
-            .foregroundStyle(Color.black.opacity(0.85))
+            .foregroundStyle(Polish.pillInk(gilded: gilded))
             .padding(.horizontal, 16)
             .frame(height: 38)
-            .background(accent, in: Capsule())
+            .background { MainPillFill(gilded: gilded, plain: theme.homeMetalAccent) }
             .contentShape(Capsule())
             .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.4)
             .frame(maxWidth: .infinity)
@@ -405,7 +411,7 @@ private struct StartCard: View {
                 .background(theme.homeMetalAccent.opacity(0.15), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.app(.headline))
-                Text(detail).font(.app(.subheadline)).foregroundStyle(.secondary)
+                Text(detail).font(.app(.subheadline)).foregroundStyle(.quiet)
             }
             Spacer()
             if isLoading {
@@ -542,7 +548,7 @@ struct BoardEditorView: View {
                 if let note = session.readingNote {
                     Text(note)
                         .font(.app(.subheadline))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -631,9 +637,13 @@ struct BoardEditorView: View {
         } label: {
             Label(title, systemImage: symbol)
                 .font(.app(.subheadline, weight: .medium))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
                 .frame(maxWidth: .infinity)
         }
         .buttonStyle(.bordered)
+        // Three to a row: in very big letters each word broke in two.
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 
     /// Places the chosen piece, or takes it off if it's already there.
@@ -884,7 +894,7 @@ struct AnalysisView: View {
         } else {
             Text("\(sideName) to move")
                 .font(.app(.caption, weight: .semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
         }
     }
 
@@ -905,7 +915,7 @@ struct AnalysisView: View {
                 Text(name)
             }
             .font(.app(.footnote, weight: .semibold))
-            .foregroundStyle(isOn ? Color.primary : Color.secondary)
+            .foregroundStyle(isOn ? Color.primary : Color.quiet)
             .lineLimit(1)
             .padding(.horizontal, 10)
             .frame(maxHeight: .infinity)
@@ -1046,7 +1056,7 @@ struct AnalysisView: View {
                             .font(.app(.subheadline, weight: .semibold))
                         Text("As \(sideName) vs \(rival)\(clockNote)")
                             .font(.app(.caption))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.quiet)
                     }
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.right")
@@ -1073,7 +1083,7 @@ struct AnalysisView: View {
         Button { showingHelp = true } label: {
             Label("How Analyze works", systemImage: "questionmark.circle")
                 .font(.app(.footnote, weight: .semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
         }
         .buttonStyle(.plain)
         .frame(maxWidth: .infinity)
@@ -1184,7 +1194,7 @@ struct AnalysisView: View {
                 }
             }
             .accessibilityLabel(model.isPlayingLine ? "Pause" : "Play the line")
-            .buttonStyle(GoldPlayStyle(accent: accent))
+            .buttonStyle(GoldPlayStyle(theme: theme))
             .layoutPriority(1)
             .disabled(!model.isPlayingLine && !model.canPlayLine)
             .accessibilityHint("Plays the engine's best line out on the board, a move at a time")
@@ -1232,7 +1242,7 @@ struct AnalysisView: View {
                  ? "Tap a piece to move it and see the best answer, or tap Play the line to watch the best moves play out."
                  : "Go back to try another move.")
                 .font(.app(.footnote))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
                 .frame(maxWidth: .infinity, alignment: .leading)
         } else {
             ScrollViewReader { reader in
@@ -1255,10 +1265,11 @@ struct AnalysisView: View {
     }
 
     private func moveChip(_ text: String, on: Bool, ahead: Bool, id: Int, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        let waiting: Color = theme.screenIsDark ? Color.secondary.opacity(0.7) : Color.faintInk
+        return Button(action: action) {
             Text(text)
                 .font(.app(.subheadline, weight: on ? .semibold : .regular).monospacedDigit())
-                .foregroundStyle(on ? accent : (ahead ? Color.secondary.opacity(0.7) : Color.primary))
+                .foregroundStyle(on ? accent : (ahead ? waiting : Color.primary))
                 .padding(.horizontal, 10)
                 .frame(minHeight: 34)
                 .background {
@@ -1290,7 +1301,7 @@ struct AnalysisView: View {
                                 ArrowSample(color: index == 0 ? theme.bestArrow : theme.secondArrow, dashed: index != 0)
                                 Text(index == 0 ? "Best" : "Next best")
                                     .font(.app(.subheadline))
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(.quiet)
                                 if let move = text.move {
                                     Text(move)
                                         .font(.app(.headline))
@@ -1298,11 +1309,11 @@ struct AnalysisView: View {
                                 Spacer()
                                 Text(text.score)
                                     .font(.app(.subheadline, weight: .semibold).monospacedDigit())
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(.quiet)
                             }
                             Text(text.line)
                                 .font(.app(.footnote))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.quiet)
                                 .multilineTextAlignment(.leading)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -1327,7 +1338,7 @@ struct AnalysisView: View {
                     }
                 }
                 .font(.app(.footnote))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1377,7 +1388,7 @@ private struct PhotoSourceRow: View {
                 if let doubts {
                     Text(doubts)
                         .font(.app(.footnote))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }

@@ -91,7 +91,7 @@ struct PuzzlesDoorView: View {
                     Text(progress.played == 0 ? "Your puzzle rating moves with every puzzle."
                          : "Best \(progress.highestRating) · \(progress.solved) of \(progress.played) solved")
                         .font(.app(.footnote))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                 }
                 Spacer(minLength: 8)
                 if progress.streak > 1 {
@@ -104,7 +104,7 @@ struct PuzzlesDoorView: View {
                     .foregroundStyle(theme.trainingAccent)
                 Text(puzzles.theme.id.isEmpty ? "Every theme, picked to your level" : "Theme: \(puzzles.theme.name)")
                     .font(.app(.subheadline))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
             }
             Button {
                 cover = .rated

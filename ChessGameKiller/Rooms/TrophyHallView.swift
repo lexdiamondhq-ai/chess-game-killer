@@ -121,11 +121,21 @@ struct TrophyHallView: View {
     @ViewBuilder
     private func bestWins(_ records: TrophyHallRecords) -> some View {
         if records.bestWins.isEmpty {
-            CastleCard {
-                Text("Your best wins will hang here.")
-                    .font(.app(.subheadline))
+            VStack(spacing: 14) {
+                HStack(spacing: 0) {
+                    ForEach(1...3, id: \.self) { place in
+                        EmptyFrame(place: place)
+                            .frame(maxWidth: 104)
+                            .frame(maxWidth: .infinity)
+                    }
+                }
+                Text("Your three best wins will hang here.")
+                    .font(.app(.subheadline, weight: .medium))
                     .foregroundStyle(CastleStyle.ink2)
+                    .multilineTextAlignment(.center)
             }
+            .frame(maxWidth: .infinity)
+            .padding(.top, 2)
         } else {
             CastleCard(padding: 0) {
                 VStack(spacing: 0) {
@@ -153,7 +163,7 @@ struct TrophyHallView: View {
                 .foregroundStyle(place == 0 ? CastleStyle.gold : CastleStyle.ink2)
                 .frame(width: 32)
             VStack(alignment: .leading, spacing: 2) {
-                Text("Beat \(win.opponent)")
+                Text("Beat \(win.opponent.midSentence)")
                     .font(.app(.body, weight: .semibold))
                     .foregroundStyle(CastleStyle.ink)
                     .lineLimit(1)
@@ -232,6 +242,60 @@ struct TrophyHallView: View {
         // Three tiles across leave about 83 pt for "Endgames learned": past the first
         // accessibility size a word is wider than its tile and breaks in the middle.
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+    }
+}
+
+/// A gold frame on its string with nothing in it yet but a faint board and its place (I, II or
+/// III): where a best win will hang (Alex's pick A, 2026-12-22; it was a grey line in a box).
+struct EmptyFrame: View {
+    let place: Int
+
+    /// Drawn 100 wide, then scaled to the room it gets.
+    private static let drawing = CGSize(width: 100, height: 110)
+    private static let gilt = Gradient(stops: [
+        .init(color: Color(hex: 0xF6DEA3), location: 0),
+        .init(color: Color(hex: 0x9C6B2C), location: 0.45),
+        .init(color: Color(hex: 0xE0BC73), location: 1),
+    ])
+
+    var body: some View {
+        Canvas { context, size in
+            context.scaleBy(x: size.width / Self.drawing.width, y: size.height / Self.drawing.height)
+            Self.paint(&context, place: place)
+        }
+        .aspectRatio(Self.drawing.width / Self.drawing.height, contentMode: .fit)
+        .shadow(color: .black.opacity(0.5), radius: 8, y: 6)
+        .accessibilityHidden(true)
+    }
+
+    private static func paint(_ context: inout GraphicsContext, place: Int) {
+        var string = Path()
+        string.move(to: CGPoint(x: 23, y: 17))
+        string.addLine(to: CGPoint(x: 50, y: 3))
+        string.addLine(to: CGPoint(x: 77, y: 17))
+        context.stroke(string, with: .color(Color(hex: 0x8A6A35)), lineWidth: 1)
+        context.fill(Path(ellipseIn: CGRect(x: 47.6, y: 0.6, width: 4.8, height: 4.8)), with: .color(CastleStyle.gold))
+
+        let frame = CGRect(x: 3, y: 16, width: 94, height: 92)
+        context.fill(Path(roundedRect: frame, cornerRadius: 4),
+                     with: .linearGradient(gilt, startPoint: frame.origin, endPoint: CGPoint(x: frame.maxX, y: frame.maxY)))
+        let inside = frame.insetBy(dx: 5.5, dy: 5.5)
+        let cloth = Path(roundedRect: inside, cornerRadius: 2)
+        let glow = Gradient(colors: [Color(hex: 0x3A2C1A), Color(hex: 0x14100C)])
+        context.fill(cloth, with: .radialGradient(glow, center: CGPoint(x: inside.midX, y: inside.minY + inside.height * 0.2),
+                                                  startRadius: 0, endRadius: inside.height * 0.9))
+        // A faint board of four by four, waiting for its game.
+        for square in 0..<16 where (square % 4 + square / 4).isMultiple(of: 2) {
+            let corner = CGPoint(x: 18 + CGFloat(square % 4) * 16, y: 30 + CGFloat(square / 4) * 16)
+            context.fill(Path(CGRect(origin: corner, size: CGSize(width: 16, height: 16))),
+                         with: .color(CastleStyle.gold.opacity(0.08)))
+        }
+        // The frame's inner lip.
+        context.stroke(cloth, with: .color(.black.opacity(0.6)), lineWidth: 1)
+        let numeral = Text(DungeonDoor.roman(place))
+            .font(.custom(CastleStyle.titleFont, fixedSize: 25))
+            .foregroundColor(CastleStyle.gold.opacity(0.66))
+        context.draw(numeral, at: CGPoint(x: inside.midX, y: inside.midY), anchor: .center)
     }
 }
 

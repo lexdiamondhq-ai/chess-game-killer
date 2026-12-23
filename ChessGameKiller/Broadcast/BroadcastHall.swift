@@ -105,24 +105,17 @@ enum BroadcastHall: String, CaseIterable {
         }
     }
 
-    /// The highest the board's foot may come, as a height in the film, and the widest it may be,
-    /// in the film's pixels: clear of both heads and of the pieces on the table.
-    func boardLimits(flat: Bool) -> (floor: CGFloat, widest: CGFloat) {
+    /// The lowest the board's foot may come, as a height in the film, the widest the board may
+    /// be, and where its middle hangs, all in the film's pixels: clear of both faces and above
+    /// the pieces on the table. A leaning head may pass behind it for a moment.
+    func boardLimits(flat: Bool) -> (floor: CGFloat, widest: CGFloat, middle: CGFloat) {
         switch self {
-        case .ashenKing: return flat ? (575, 560) : (545, 640)
-        // Between the knight's beard and the Cub's fox hood, which sit higher and closer than
-        // the King's head; the lantern and the birds stay outside it. Below the heads there is
-        // only mist down to the stump, so a flat board may reach lower: on the smallest phones
-        // that keeps its squares big enough for a finger.
-        case .cub: return flat ? (520, 470) : (440, 490)
-        // The same width as the forest's (squares a finger can find on the smallest phones),
-        // between the knight's head and the rival's hood or mane, and above the pieces on each
-        // table: the Apprentice's lantern, the Hunter's fire and the far battle's flames show
-        // below it.
-        case .apprentice: return flat ? (540, 470) : (480, 490)
-        case .hunter: return flat ? (560, 470) : (500, 490)
-        case .berserker: return flat ? (600, 470) : (540, 490)
-        case .lionheart: return flat ? (580, 470) : (520, 490)
+        case .ashenKing: return flat ? (733, 686, 960) : (690, 813, 960)
+        // The knight sits farther back than the rival's hood or mane, so the board hangs a
+        // little left of the middle, where the gap between the two heads is; in the middle it
+        // would cover the rival's face. The Apprentice's lantern, the Hunter's fire and the far
+        // battle's flames show below it.
+        default: return flat ? (660, 611, 905) : (550, 637, 905)
         }
     }
 

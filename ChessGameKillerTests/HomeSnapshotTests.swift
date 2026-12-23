@@ -957,6 +957,17 @@ final class HomeSnapshotTests: XCTestCase {
             try save(window, "zz-rooms-\(room.slug)")
             window.isHidden = true
         }
+        // The Dungeon's doors a few days in: the cells of the last three days stand open.
+        let escapes = UserDefaults.standard.dictionary(forKey: DungeonCells.escapesKey)
+        defer { UserDefaults.standard.set(escapes, forKey: DungeonCells.escapesKey) }
+        for day in 1...3 {
+            let date = Date.now.addingTimeInterval(-86_400 * Double(day))
+            DungeonCells.markEscaped(try XCTUnwrap(DungeonCells.today(date)), on: date)
+        }
+        let doors = try show(CastleRoomScreen(room: .dungeon, theme: .named(.gilded)), wait: 2)
+        try save(doors, "zz-rooms-dungeon-doors")
+        doors.isHidden = true
+
         let game = try XCTUnwrap(GrandmasterContent.shared.games.first { $0.id == "opera" })
         let window = try show(FamousGameTheater(game: game, theme: .named(.gilded)), wait: 5)
         try save(window, "zz-rooms-famous-game-playing")

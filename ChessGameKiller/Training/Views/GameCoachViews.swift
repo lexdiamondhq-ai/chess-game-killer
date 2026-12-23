@@ -48,7 +48,7 @@ struct GameCoachRow: View {
                         .foregroundStyle(pink)
                     Text("Saved for a second try")
                         .font(.app(.caption))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                 }
                 Spacer(minLength: 4)
                 HStack(spacing: 3) {
@@ -98,7 +98,7 @@ struct GameCoachRow: View {
                     .foregroundStyle(tint)
                 Text(detail)
                     .font(.app(.footnote))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 8) {
                     buttons()
@@ -185,7 +185,7 @@ struct ThinkActionButton: View {
                 // (Alex's pick 12A, screen review 2026-11-19).
                 Text("Free")
                     .font(.app(.caption2))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .padding(.top, -4)
             }
             .foregroundStyle(Color.primary.opacity(0.85))
@@ -280,7 +280,7 @@ struct ThinkWithMeSheet: View {
             ForEach(lines, id: \.self) { line in
                 Text(line)
                     .font(.app(.subheadline))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.leading, 24)
             }

@@ -62,6 +62,7 @@ struct ChallengeComposerView: View {
             .animation(.snappy(duration: 0.35), value: composer.sendsStraight)
         }
         .scrollDismissesKeyboard(.interactively)
+        .overlay { ChallengeClockVeil(theme: theme) }
         .safeAreaInset(edge: .top, spacing: 0) {
             ChallengeTopBar(title: composer.created == nil ? "Play a friend" : "Send the link", theme: theme,
                             close: { center.dismiss() }) {
@@ -103,7 +104,7 @@ struct ChallengeComposerView: View {
                     AddFace(theme: theme, action: addFriend)
                     Text("Add a friend by username and they stay here. Not in the app yet? Create the challenge and send its link or QR code.")
                         .font(theme.challengeFont(13))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -176,7 +177,7 @@ struct ChallengeComposerView: View {
                     Text(friends.searchFailed ? "Can't search right now. Check your connection."
                                               : "Nobody by that name yet. Send them a link instead.")
                         .font(theme.challengeFont(14))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(14)
                 }
@@ -204,7 +205,7 @@ struct ChallengeComposerView: View {
         Button {
             pickingUsername = true
         } label: {
-            (Text("You're ").foregroundStyle(.secondary)
+            (Text("You're ").foregroundStyle(.quiet)
                 + Text("@\(friends.you?.username ?? "")").fontWeight(.semibold).foregroundStyle(Color.primary)
                 + Text("  ·  Change").foregroundStyle(theme.challengeAccent))
                 .font(theme.challengeFont(13))
@@ -232,7 +233,7 @@ struct ChallengeComposerView: View {
                         .foregroundStyle(Color.primary)
                     Text("Friends find you by it and challenge you in the app.")
                         .font(theme.challengeFont(13))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -345,7 +346,7 @@ struct ChallengeComposerView: View {
                 withAnimation(.snappy) { joining = true }
                 focus = .code
             } label: {
-                (Text("Have a code? ").foregroundStyle(.secondary)
+                (Text("Have a code? ").foregroundStyle(.quiet)
                     + Text("Join a game").fontWeight(.semibold).foregroundStyle(theme.challengeAccent))
                     .font(theme.challengeFont(15))
                     .frame(maxWidth: .infinity, minHeight: 44)
@@ -395,7 +396,7 @@ struct ChallengeComposerView: View {
                      ? "Next to you? Let them scan. Far away? Send the link below."
                      : "Next to you? Let them scan. Or send the link below too.")
                     .font(theme.challengeFont(15))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -426,7 +427,7 @@ struct ChallengeComposerView: View {
             Text("SCAN, OR TYPE THE CODE")
                 .font(.app(.caption2, weight: .semibold))
                 .tracking(1.2)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
                 .padding(.top, 4)
             Text(ChallengeLink.spaced(created.code))
                 .font(.system(size: 40, weight: .semibold, design: .monospaced))
@@ -540,8 +541,7 @@ struct ChallengeComposerView: View {
         .padding(.top, 12)
         .padding(.bottom, 8)
         .frame(maxWidth: 600)
-        .frame(maxWidth: .infinity)
-        .background { ChallengeBarBackground() }
+        .trainingFootBack(theme)
         .animation(.snappy(duration: 0.25), value: composer.problem)
     }
 }
@@ -680,7 +680,7 @@ private struct PersonLine: View {
                     .foregroundStyle(Color.primary)
                 Text(person.online ? "\(person.handle) · online" : person.handle)
                     .font(theme.challengeFont(13))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
             }
             Spacer(minLength: 8)
             Image(systemName: "plus.circle.fill")
@@ -707,7 +707,7 @@ private struct RecipientRow: View {
                     .font(theme.challengeFont(16, .semibold))
                 Text("\(person.handle) gets it in the app\(person.online ? ", right now" : "")")
                     .font(theme.challengeFont(13))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
             }
             Spacer(minLength: 8)
             Button(action: clear) {
@@ -755,19 +755,5 @@ private struct DeliveryRow: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
         .challengeGlass(RoundedRectangle(cornerRadius: 16, style: .continuous))
-    }
-}
-
-/// A bar at the foot of a screen: frosted, with a hairline along its top.
-struct ChallengeBarBackground: View {
-    var body: some View {
-        Rectangle()
-            .fill(.ultraThinMaterial)
-            .overlay(alignment: .top) {
-                Rectangle()
-                    .fill(Color.primary.opacity(0.1))
-                    .frame(height: 0.5)
-            }
-            .ignoresSafeArea(edges: .bottom)
     }
 }

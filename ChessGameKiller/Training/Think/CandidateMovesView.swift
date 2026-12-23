@@ -64,7 +64,7 @@ struct CandidateMovesView: View {
                         .contentTransition(.numericText(value: Double(session.round.points)))
                     Text("points")
                         .font(.app(.caption2))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                 }
                 .padding(.trailing, 16)
                 .padding(.top, 8)
@@ -98,7 +98,7 @@ struct CandidateMovesView: View {
                 } else {
                     Spacer()
                     Text("No positions to show yet.")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                     Spacer()
                 }
             case .summary:
@@ -195,7 +195,7 @@ private struct CandidatePositionView: View {
                 KnightWait(size: 18)
                 Text("\(Coach.current.name) is checking…")
                     .font(.app(.subheadline, weight: .semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
             }
             .frame(maxWidth: .infinity, minHeight: 50)
             .accessibilityElement(children: .combine)
@@ -296,7 +296,7 @@ private struct CandidateSlots: View {
         HStack(spacing: 8) {
             Text("\(number)")
                 .font(.app(.caption, weight: .bold).monospacedDigit())
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.faint)
                 .frame(width: badge, height: badge)
                 .overlay(Circle().strokeBorder(Color.secondary.opacity(0.4), lineWidth: 1))
             Spacer(minLength: 0)
@@ -352,7 +352,7 @@ private struct CandidateVerdictCard: View {
             }
             Text(scoring)
                 .font(.app(.footnote))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(16)
@@ -425,7 +425,7 @@ private struct VerdictRow: View {
     private var move: some View {
         Text(row.san)
             .font(.app(.body, weight: .semibold).monospacedDigit())
-            .foregroundStyle(row.listed == nil && !row.isWinner ? Color.secondary : Color.primary)
+            .foregroundStyle(row.listed == nil && !row.isWinner ? Color.quiet : Color.primary)
             .lineLimit(1)
     }
 
@@ -493,7 +493,7 @@ private struct CandidateRoundSummary: View {
                             .foregroundStyle(theme.trainingAccent)
                         Text("points out of \(CandidateRound.maxPoints)")
                             .font(.app(.subheadline))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.quiet)
                         if session.newBest {
                             TrainingChip(text: "New best round", symbol: "trophy.fill", color: theme.trainingAccent)
                         }
@@ -543,7 +543,7 @@ private struct CandidateRoundSummary: View {
                 .font(.app(.headline).monospacedDigit())
             Text(label)
                 .font(.app(.caption))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
         }

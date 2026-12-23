@@ -116,7 +116,11 @@ struct ChessDNACard: View {
                     .tracking(1.1)
                     .foregroundStyle(dot)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.7)
             }
+            // Bigger than this, "PRIMARY LEAK" is wider than its half of the card: it shrank to
+            // half the size of "WEAPON" beside it.
+            .dynamicTypeSize(...DynamicTypeSize.xLarge)
             Text(title)
                 .font(.app(.footnote, weight: .semibold))
                 .foregroundStyle(ink)
@@ -148,7 +152,7 @@ struct ChessDNAView: View {
             TrainSectionTitle(text: "Getting better")
             growthCard
             if !dna.openings.isEmpty {
-                TrainSectionTitle(text: "Your openings")
+                TrainSectionTitle(text: "Your openings", note: "won, drawn, lost")
                 openingsCard
             }
             if !dna.picks.isEmpty {
@@ -159,7 +163,7 @@ struct ChessDNAView: View {
             }
             Text(Self.footnote(dna))
                 .font(.app(.footnote))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 4)
                 .padding(.top, 8)
@@ -236,7 +240,7 @@ struct ChessDNAView: View {
             if let note = dna.styleNote {
                 Text(note)
                     .font(.app(.caption))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -252,7 +256,7 @@ struct ChessDNAView: View {
         if dna.trends.isEmpty && dna.accuracyTrend == nil {
             Text("After \(ChessDNA.minimumTrendWindow * 2) games I can show you what's improving: your newest games against the ones before them.")
                 .font(.app(.subheadline))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(18)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -271,7 +275,7 @@ struct ChessDNAView: View {
                 }
                 Text("Costly moves a game: your last games against the ones before them.")
                     .font(.app(.caption))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
             }
             .padding(18)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -327,7 +331,7 @@ struct DNAStyleHeader: View {
                     .font(.display(compact ? .title3 : .title2, weight: .semibold))
                 Text(detail)
                     .font(.app(.subheadline))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .lineLimit(compact ? 3 : nil)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -378,7 +382,7 @@ struct DNATraitBar: View {
                 Spacer()
                 Text(trait.comparison)
                     .font(.app(.caption, weight: .bold))
-                    .foregroundStyle(standsOut ? AnyShapeStyle(theme.trainingAccent) : AnyShapeStyle(.secondary))
+                    .foregroundStyle(standsOut ? AnyShapeStyle(theme.trainingAccent) : AnyShapeStyle(.quiet))
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
@@ -528,7 +532,7 @@ struct DNATrendRow: View {
     private var tint: Color {
         if better { return TrainingColor.green.color(on: theme) }
         if worse { return TrainingColor.orange.color(on: theme) }
-        return .secondary
+        return .quiet
     }
 
     private var arrow: String {
@@ -551,7 +555,7 @@ struct DNATrendRow: View {
             Spacer()
             Text(before)
                 .font(.app(.subheadline).monospacedDigit())
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
             Image(systemName: arrow)
                 .font(.app(.caption, weight: .bold))
                 .foregroundStyle(tint)
@@ -583,13 +587,14 @@ struct DNAOpeningRow: View {
                     .lineLimit(1)
                 Text(caption)
                     .font(.app(.caption))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Text(record.tally)
                 .font(.app(.subheadline, weight: .bold).monospacedDigit())
-                .foregroundStyle(record.score >= 0.5 ? AnyShapeStyle(theme.trainingAccent) : AnyShapeStyle(.secondary))
+                .foregroundStyle(record.score >= 0.5 ? AnyShapeStyle(theme.trainingAccent) : AnyShapeStyle(.quiet))
+                .accessibilityLabel(record.words)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)

@@ -129,7 +129,7 @@ struct TalkPanel: View {
                     .lineLimit(1)
                 Text(status)
                     .font(theme.challengeFont(11, .medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .lineLimit(1)
                     .contentTransition(.opacity)
             }
@@ -227,7 +227,7 @@ struct TalkPanel: View {
 
     private var talkControls: some View {
         let listening: Bool = session.phase == .listening
-        let hintColor: Color = listening ? theme.trainingAccent : Color.secondary
+        let hintColor: Color = listening ? theme.trainingAccent : Color.quiet
         return VStack(spacing: 12) {
             if session.phase == .ready {
                 TalkStarterChips(theme: theme, pick: startWith)
@@ -487,7 +487,7 @@ struct TalkPanel: View {
             KnightWait(size: 18)
             Text("\(Coach.current.name) is checking…")
                 .font(theme.talkFont(.subheadline, .semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
         }
         .frame(maxWidth: .infinity, minHeight: 48)
         .accessibilityElement(children: .combine)

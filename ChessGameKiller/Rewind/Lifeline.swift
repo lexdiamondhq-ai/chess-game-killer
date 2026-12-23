@@ -145,7 +145,7 @@ struct Lifeline: View {
             }
             .font(.app(size: 10, weight: .semibold))
             .tracking(1.2)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.quiet)
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0)

@@ -282,7 +282,7 @@ struct FriendLetter: View {
                         .font(theme.challengeFont(12.5, .semibold))
                         .foregroundStyle(Self.goldInk)
                         .padding(.vertical, 2)
-                        .contentShape(Rectangle())
+                        .contentShape(TapRoom(x: 10, y: 11))
                     }
                     .buttonStyle(ChallengePressStyle())
                 }
@@ -326,7 +326,7 @@ struct FriendLetter: View {
                 .padding(.vertical, 4)
                 .background(Capsule().fill(Color.white.opacity(sending == words ? 0.4 : 0.75)))
                 .overlay { Capsule().strokeBorder(Polish.goldBase(dark: false).opacity(0.65), lineWidth: 0.8) }
-                .contentShape(Capsule())
+                .contentShape(TapRoom(x: 3, y: 9))
         }
         .buttonStyle(ChallengePressStyle())
         .disabled(sending != nil || !game.canChat)
@@ -350,7 +350,7 @@ struct FriendWaxSeal: View {
                 .strokeBorder(Color(hex: 0x5A0F08).opacity(0.55), lineWidth: 1.2)
                 .padding(Self.size * 0.17)
             Text(initial)
-                .font(.custom("Cinzel-Bold", size: Self.size * 0.36))
+                .font(.carved(fixed: Self.size * 0.36))
                 .foregroundStyle(Color(hex: 0xF4CDBF).opacity(0.92))
                 .shadow(color: Color(hex: 0x4A0A05).opacity(0.7), radius: 0.5, y: 0.8)
             if broken {

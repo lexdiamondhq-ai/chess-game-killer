@@ -438,7 +438,7 @@ struct KnightWaitPage: View {
             KnightWait(size: 44)
             Text(title)
                 .font(.app(.subheadline))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)

@@ -61,7 +61,8 @@ struct ArmyQuest: Equatable {
     func button(_ army: ArmyStore) -> String {
         switch kind {
         case .rescue:
-            return "Win to free \(army.record(for: slot).name ?? "it")"
+            // The same word as on the New game sheet and in the army's news.
+            return "Rescue \(army.record(for: slot).name ?? "it")"
         case .rankUp(_, _, let rival):
             return "Play \(rival.rival.name.lowercasedFirstWord)"
         }

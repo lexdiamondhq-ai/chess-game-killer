@@ -69,6 +69,7 @@ struct NewGameSheet: View {
     /// The saved games, for what the rival remembers. Absent in tests that draw the sheet alone.
     @Environment(GameVault.self) private var vault: GameVault?
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
     /// Which rivals are open: each waits until the one before it is beaten (Alex, 2026-11-08).
     private let defaults: UserDefaults
     private var ladder: RivalLadder { RivalLadder.live(defaults) }
@@ -171,7 +172,7 @@ struct NewGameSheet: View {
                 .animation(.snappy, value: draftLevel)
                 .padding(.top, 6)
                 .trainingFootBack(theme, fade: 34)
-                .confirmationDialog("Leave your game against \(forfeits ?? "your rival")?",
+                .confirmationDialog("Leave your game against \(forfeits?.midSentence ?? "your rival")?",
                                     isPresented: $confirmingForfeit, titleVisibility: .visible) {
                     Button("Resign and play \(draftRival.name.lowercasedFirstWord)", role: .destructive) { play() }
                     Button("Keep playing", role: .cancel) {}
@@ -222,7 +223,8 @@ struct NewGameSheet: View {
                 Text("How \(draftRival.name.lowercasedFirstWord) plays")
                     .font(.app(.subheadline, weight: .semibold))
                     .foregroundStyle(.primary)
-                    .lineLimit(1)
+                    .multilineTextAlignment(.leading)
+                    .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
                     .minimumScaleFactor(0.8)
                     .contentTransition(.opacity)
                 Spacer(minLength: 8)
@@ -233,6 +235,7 @@ struct NewGameSheet: View {
                     .foregroundStyle(Color.secondary.opacity(0.7))
             }
             .padding(.horizontal, 16)
+            .padding(.vertical, 8)
             .frame(minHeight: 50)
             .background {
                 let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
@@ -442,7 +445,7 @@ struct NewGameSheet: View {
             if let reason = stakeBlocked {
                 Text(reason)
                     .font(.app(.footnote))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .fixedSize(horizontal: false, vertical: true)
             } else if let army {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -456,7 +459,7 @@ struct NewGameSheet: View {
                 }
                 Text("Win: double XP and a trophy from \(draftLevel.rival.name.midSentence). Lose: \(draftLevel.rival.name) \(draftLevel.rival.name.agreeing("keeps", "keep")) the piece until you beat \(draftLevel.rival.name.midSentence) again.")
                     .font(.app(.footnote))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -495,7 +498,7 @@ struct NewGameSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Text(record.map { "\($0.rank.title) · \($0.xp) XP" } ?? "Just play")
                     .font(.app(.caption2))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
             }
@@ -601,7 +604,7 @@ struct NewGameSheet: View {
                     .frame(height: 46)
                 Text(sideName(choice))
                     .font(.app(.caption, weight: .bold))
-                    .foregroundStyle(isSelected ? color : Color.secondary)
+                    .foregroundStyle(isSelected ? color : Color.quiet)
             }
             .frame(maxWidth: .infinity)
             .frame(minHeight: 84)
@@ -687,7 +690,7 @@ private struct RivalCard: View {
             // most phones, and one line cut off the rating that opens him.
             Label(lockWords, systemImage: "lock.fill")
                 .font(.app(.caption, weight: .bold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
                 .lineLimit(2)
                 .minimumScaleFactor(0.8)
         } else if let holding {
@@ -697,21 +700,29 @@ private struct RivalCard: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
         } else {
-            // Your three crowns against him, your record, and how dangerous he is.
-            HStack(spacing: 10) {
-                RivalMarkCrowns(earned: marks, size: 13, dim: rival.ink(on: theme).opacity(0.28),
-                                gold: rival.ink(on: theme))
-                Text(record?.words ?? "No games yet")
-                    .font(.app(.caption, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 4)
-                    .background(Capsule().fill(rival.ink(on: theme).opacity(0.1)))
-                Spacer(minLength: 0)
-                RivalDangerMeter(rival: rival, dark: theme.screenIsDark, label: false)
+            // The red bars say "Danger" beside them, unless a long record needs the room.
+            ViewThatFits(in: .horizontal) {
+                standing(dangerNamed: true)
+                standing(dangerNamed: false)
             }
+        }
+    }
+
+    /// Your three crowns against him, your record, and how dangerous he is.
+    private func standing(dangerNamed: Bool) -> some View {
+        HStack(spacing: 10) {
+            RivalMarkCrowns(earned: marks, size: 13, dim: rival.ink(on: theme).opacity(0.28),
+                            gold: rival.ink(on: theme))
+            Text(record?.words ?? "No games yet")
+                .font(.app(.caption, weight: .semibold).monospacedDigit())
+                .foregroundStyle(.quiet)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 4)
+                .background(Capsule().fill(rival.ink(on: theme).opacity(0.1)))
+            Spacer(minLength: 0)
+            RivalDangerMeter(rival: rival, dark: theme.screenIsDark, label: dangerNamed)
         }
     }
 
@@ -747,7 +758,7 @@ private struct RivalCard: View {
                         .minimumScaleFactor(0.7)
                     (Text(rival.level.name).foregroundStyle(rival.ink(on: theme)) + Text(" · Elo \(rival.elo)"))
                         .font(.app(.subheadline, weight: .semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                 }
@@ -808,7 +819,7 @@ private struct MatchRowButton<Icon: View>: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(label.uppercased())
                         .font(.app(.caption2, weight: .semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                         .tracking(1.2)
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text(value)
@@ -818,7 +829,7 @@ private struct MatchRowButton<Icon: View>: View {
                         if let detail {
                             Text(detail)
                                 .font(.app(.footnote))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.quiet)
                                 .contentTransition(.opacity)
                         }
                     }
@@ -832,6 +843,8 @@ private struct MatchRowButton<Icon: View>: View {
             }
             .padding(.leading, 12)
             .padding(.trailing, 14)
+            // In big letters the two lines keep the same air from the row's edges as the Hints row's.
+            .padding(.vertical, 9)
             .frame(minHeight: 60)
             .background(isOpen ? Color.primary.opacity(theme.screenIsDark ? 0.04 : 0.03) : .clear)
             .contentShape(Rectangle())
@@ -854,7 +867,7 @@ private struct NoHelpRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("HINTS")
                     .font(.app(.caption2, weight: .semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .tracking(1.2)
                 Text("The King allows no takebacks.")
                     .font(.app(.callout, weight: .bold))
@@ -863,13 +876,14 @@ private struct NoHelpRow: View {
                     .minimumScaleFactor(0.8)
                 Text("No Undo, no hints and no engine lines in this game.")
                     .font(.app(.caption))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .lineLimit(2)
             }
             Spacer(minLength: 0)
         }
         .padding(.leading, 12)
         .padding(.trailing, 14)
+        .padding(.vertical, 9)
         .frame(minHeight: 60)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("new-game-no-help")
@@ -889,7 +903,7 @@ private struct HintsRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("HINTS")
                     .font(.app(.caption2, weight: .semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .tracking(1.2)
                 Text(isOn ? "\(Coach.current.name) shows your best move" : "Off. No hints or picks from \(Coach.current.name).")
                     .font(.app(.callout, weight: .bold))
@@ -906,6 +920,8 @@ private struct HintsRow: View {
         }
         .padding(.leading, 12)
         .padding(.trailing, 14)
+        // The line on a second row keeps its air from the row's edges.
+        .padding(.vertical, 9)
         .frame(minHeight: 60)
         .contentShape(Rectangle())
         .onTapGesture { withAnimation(.snappy) { isOn.toggle() } }
@@ -937,7 +953,7 @@ private struct OptionRow: View {
                         .foregroundStyle(isOn ? Color.primary : Color.primary.opacity(0.85))
                     Text(detail)
                         .font(.app(.caption2))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                 }

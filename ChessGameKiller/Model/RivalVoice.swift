@@ -110,7 +110,7 @@ enum RivalVoice {
         case (.playerLost, .grandmaster): return ["You fell in \(moves). Back for more?", "Back so soon? Pathetic."]
 
         case (.playerWon, .novice): return ["You won last time. You were very kind about it."]
-        case (.playerWon, .beginner): return ["You beat me. Mother was very cross.", "I have been practising. Watch."]
+        case (.playerWon, .beginner): return ["You beat me. Mother was very cross.", "I have been practicing. Watch."]
         case (.playerWon, .casual): return ["You slipped my trap once. Not twice.", "I have not slept since you won."]
         case (.playerWon, .club): return ["You got lucky. Luck bleeds out.", "You beat me once. Come and try again."]
         case (.playerWon, .expert): return ["You took my crown. I want it back.", "One win does not make you a king."]

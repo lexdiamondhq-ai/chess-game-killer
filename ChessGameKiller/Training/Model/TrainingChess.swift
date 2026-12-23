@@ -31,6 +31,13 @@ enum TrainingChess {
         return number
     }
 
+    /// Half moves already on the count in a FEN, before anything is played from it: 0 at the
+    /// usual start, 23 with Black to make the 12th move.
+    static func pliesBefore(_ fen: String) -> Int {
+        let blackToMove = fen.split(separator: " ").dropFirst().first == "b"
+        return (max(1, moveNumber(fen)) - 1) * 2 + (blackToMove ? 1 : 0)
+    }
+
     /// Plays engine-notation moves from a position. Nil at the first move that isn't legal.
     static func board(after moves: [String], from fen: String) -> Board? {
         guard let position = Position(fen: fen) else { return nil }

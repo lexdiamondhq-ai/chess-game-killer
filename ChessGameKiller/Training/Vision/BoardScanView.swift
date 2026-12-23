@@ -126,14 +126,14 @@ struct BoardScanView: View {
                         .font(.display(.headline, weight: .semibold))
                     Text(option.detail)
                         .font(.app(.subheadline))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if let best {
                     Text(best)
                         .font(.app(.subheadline, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                         .fixedSize()
                 }
                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
@@ -188,13 +188,13 @@ struct BoardScanView: View {
                 .transition(.opacity)
             Text("\(runner.exercise.player.displayName) to move")
                 .font(.app(.footnote, weight: .medium))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
                 .lineLimit(1)
                 .layoutPriority(-1)
             Spacer(minLength: 8)
             Text(counter(runner))
                 .font(.app(.subheadline, weight: .semibold).monospacedDigit())
-                .foregroundStyle(runner.phase == .revealed ? Color.secondary : Color.primary)
+                .foregroundStyle(runner.phase == .revealed ? Color.quiet : Color.primary)
                 .lineLimit(1)
                 .contentTransition(.numericText())
         }
@@ -330,7 +330,7 @@ struct BoardScanView: View {
             } else if let best {
                 Text("Best \(best.percent)%, \(BoardScanRunner.time(best.seconds)) a position")
                     .font(.app(.footnote))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
             }
         }
         .padding(18)
@@ -347,7 +347,7 @@ struct BoardScanView: View {
                 .minimumScaleFactor(0.8)
             Text(label)
                 .font(.app(.caption))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
         }
         .frame(maxWidth: .infinity)
     }
@@ -395,7 +395,7 @@ struct BoardScanView: View {
                 .font(.app(.subheadline, weight: .semibold).monospacedDigit())
             Text(seconds)
                 .font(.app(.subheadline).monospacedDigit())
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
                 .frame(minWidth: 52, alignment: .trailing)
         }
         .padding(.horizontal, 14)

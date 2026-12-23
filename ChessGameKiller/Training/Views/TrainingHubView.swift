@@ -13,6 +13,7 @@ struct TrainingHubView: View {
     /// The app-wide daily streak, when the app provides it.
     @Environment(DailyStore.self) private var daily: DailyStore?
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var coachChoice = CoachChoice.shared
     @State private var repertoire = RepertoireStore.live()
     /// The endgame record the whole app shares, so a study finished anywhere shows here.
@@ -157,13 +158,18 @@ struct TrainingHubView: View {
     }
 
     private var coachLine: some View {
-        HStack(alignment: .center, spacing: 12) {
-            coachMenu
-            Text(greeting)
-                .font(.app(.subheadline))
-                .foregroundStyle(Color.quietInk)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
+        // With very big letters the streak goes under the words, which had room for one at a time.
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
+        return layout {
+            HStack(alignment: .center, spacing: 12) {
+                coachMenu
+                Text(greeting)
+                    .font(.app(.subheadline))
+                    .foregroundStyle(Color.quietInk)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
             StreakPill(streak: daily?.streak ?? store.streak, theme: theme)
         }
         .padding(.top, 2)
@@ -196,7 +202,9 @@ struct TrainingHubView: View {
     // MARK: Doors
 
     private var doors: some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+        // Two to a row; with very big letters one, or "Calculation" and "Chess DNA" are cut.
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 12), count: typeSize.isAccessibilitySize ? 1 : 2)
+        return LazyVGrid(columns: columns, spacing: 12) {
             ForEach(TrainDoor.allCases) { door in
                 NavigationLink(value: door) {
                     DoorTile(door: door, status: status(of: door), badge: badge(of: door), theme: theme)
@@ -209,7 +217,7 @@ struct TrainingHubView: View {
     private func status(of door: TrainDoor) -> String {
         switch door {
         case .puzzles:
-            return "Rating \(puzzles.progress.rating)"
+            return "Rating \(puzzles.progress.rating.formatted())"
         case .lessons:
             let total = store.library?.lessons.count ?? 0
             return "\(store.lessonsDoneCount) of \(total) watched"
@@ -390,7 +398,7 @@ struct TodayCard: View {
                         .minimumScaleFactor(0.8)
                     Text(reason)
                         .font(.app(.subheadline))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

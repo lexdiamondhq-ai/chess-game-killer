@@ -20,6 +20,7 @@ struct WelcomeFlow: View {
     @AppStorage(HomeToneMode.key) private var toneMode = HomeToneMode.defaultMode
     @AppStorage("haptics") private var hapticsOn = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private static let pages = 4
     /// The way the last page turn went, so the pages slide the right way.
@@ -53,6 +54,7 @@ struct WelcomeFlow: View {
                 .animation(.easeInOut(duration: 0.4), value: choice.look)
             VStack(spacing: 0) {
                 topBar
+                    .padding(.horizontal, 24)
                 GeometryReader { geo in
                     ScrollView {
                         VStack(spacing: 0) {
@@ -62,6 +64,9 @@ struct WelcomeFlow: View {
                                 .transition(pageTransition)
                             Spacer(minLength: 12)
                         }
+                        // The margins stay inside the page: with them outside, the scroll view cut
+                        // the cards' soft shadows off in a straight line down both sides.
+                        .padding(.horizontal, 24)
                         .frame(maxWidth: .infinity, minHeight: geo.size.height)
                     }
                     .scrollIndicators(.hidden)
@@ -71,8 +76,8 @@ struct WelcomeFlow: View {
                     .padding(.top, 8)
                     .padding(.bottom, 18)
                 buttons
+                    .padding(.horizontal, 24)
             }
-            .padding(.horizontal, 24)
             .padding(.bottom, 12)
             .frame(maxWidth: 520)
         }
@@ -122,7 +127,7 @@ struct WelcomeFlow: View {
                     .contentShape(Rectangle())
             }
         }
-        .foregroundStyle(.secondary)
+        .foregroundStyle(.quiet)
         .frame(height: 44)
     }
 
@@ -160,7 +165,7 @@ struct WelcomeFlow: View {
             if last, canStartGame, !filmComesNext {
                 Button("Look around first") { done(play: false) }
                     .font(.app(.subheadline, weight: .semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .padding(.vertical, 6)
             }
         }
@@ -253,7 +258,10 @@ struct WelcomeFlow: View {
                 .rotation3DEffect(.degrees(previewTilt), axis: (x: 0, y: 1, z: 0), perspective: 0.45)
                 .frame(maxWidth: .infinity)
                 .animation(.easeInOut(duration: 0.3), value: choice.look)
-            HStack(spacing: 10) {
+            // Side by side, or one under the other in very big letters: "Midnight" broke in two.
+            let row: AnyLayout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10))
+                                                              : AnyLayout(HStackLayout(spacing: 10))
+            row {
                 ForEach(Welcome.looks, id: \.self) { id in
                     LookChip(look: .named(id), isSelected: choice.look == id, accent: accent) {
                         withAnimation(.easeInOut(duration: 0.3)) { choice.look = id }
@@ -284,7 +292,7 @@ struct WelcomeFlow: View {
             }
             Text("All of this is in Settings under How it works.")
                 .font(.app(.footnote))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
         }
     }
 }
@@ -341,7 +349,7 @@ private struct WelcomeRow: View {
                     .font(.display(.title3, weight: .semibold))
                 Text(text)
                     .font(.app(.subheadline))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -367,7 +375,7 @@ private struct ExperienceCard: View {
                         .foregroundStyle(.primary)
                     Text(level.detail)
                         .font(.app(.caption))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
@@ -405,7 +413,10 @@ private struct LookChip: View {
                 Text(look.name)
                     .font(.app(.subheadline, weight: .semibold))
                     .foregroundStyle(isSelected ? accent : Color.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
             }
+            .padding(.horizontal, 6)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 11)
             .glassPane(Capsule(), tint: isSelected ? accent.opacity(0.18) : nil)
@@ -442,41 +453,51 @@ private struct LookChip: View {
     }
 }
 
-/// A rule: its icon inside a gold-rimmed medallion, a short title and the one-line why.
-struct HouseRuleRow: View {
-    let rule: HouseRule
+/// The gold-rimmed medallion a rule or a gesture wears its icon in.
+struct RuleMedallion: View {
+    let symbol: String
     let accent: Color
 
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         let dark = scheme == .dark
+        ZStack {
+            Circle()
+                .fill(RadialGradient(
+                    colors: [
+                        accent.opacity(dark ? 0.22 : 0.14),
+                        dark ? Color(hex: 0x16171C) : Color.white
+                    ],
+                    center: UnitPoint(x: 0.35, y: 0.3),
+                    startRadius: 0,
+                    endRadius: 22
+                ))
+            Circle()
+                .strokeBorder(accent.opacity(dark ? 0.45 : 0.50), lineWidth: 0.9)
+            Image(systemName: symbol)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(accent)
+        }
+        .frame(width: 36, height: 36)
+        .accessibilityHidden(true)
+    }
+}
+
+/// A rule: its icon inside a gold-rimmed medallion, a short title and the one-line why.
+struct HouseRuleRow: View {
+    let rule: HouseRule
+    let accent: Color
+
+    var body: some View {
         HStack(alignment: .top, spacing: 14) {
-            ZStack {
-                Circle()
-                    .fill(RadialGradient(
-                        colors: [
-                            accent.opacity(dark ? 0.22 : 0.14),
-                            dark ? Color(hex: 0x16171C) : Color.white
-                        ],
-                        center: UnitPoint(x: 0.35, y: 0.3),
-                        startRadius: 0,
-                        endRadius: 22
-                    ))
-                Circle()
-                    .strokeBorder(accent.opacity(dark ? 0.45 : 0.50), lineWidth: 0.9)
-                Image(systemName: rule.symbol)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(accent)
-            }
-            .frame(width: 36, height: 36)
-            .accessibilityHidden(true)
+            RuleMedallion(symbol: rule.symbol, accent: accent)
             VStack(alignment: .leading, spacing: 3) {
                 Text(rule.title)
                     .font(.display(.headline, weight: .semibold))
                 Text(rule.text)
                     .font(.app(.subheadline))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

@@ -210,6 +210,13 @@ struct HomeKnightBranchMenu: View {
                     .foregroundStyle(Color(hex: 0xF3E7CC))
                     .shadow(color: .black.opacity(0.9), radius: 3)
                     .fixedSize()
+                    // A soft pool of dark, where the gold branch runs on behind the words.
+                    .background {
+                        Capsule().fill(.black.opacity(0.6))
+                            .padding(.horizontal, -8)
+                            .padding(.vertical, -3)
+                            .blur(radius: 5)
+                    }
             }
             // The label hangs under the coin; the coin is what sits on the branch's end.
             .padding(.top, 26)

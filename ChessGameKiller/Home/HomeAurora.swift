@@ -146,7 +146,9 @@ struct HomeAuroraPalette {
     var goldInk: Color { dark ? gold : Polish.goldInk(dark: false) }
     var rose: Color { dark ? Color(hex: 0xFF6688) : Color(hex: 0xD9335E) }
     var violet: Color { dark ? Color(hex: 0x9B7CFF) : Color(hex: 0x603CEA) }
-    var teal: Color { dark ? Color(hex: 0x2FE2C2) : Color(hex: 0x089F84) }
+    /// On the day pages the app's own jade ink, the stone of the jewel beside it: the brighter teal
+    /// gave a small word only 2.5 to 1 on Middle's card.
+    var teal: Color { dark ? Color(hex: 0x2FE2C2) : StoneInk.jade.color(dark: false) }
     var shadow: Color { .black.opacity(dark ? 0.45 : (middle ? 0.16 : 0.12)) }
     var glow: Double { dark ? 1.3 : (middle ? 0.52 : 0.65) }
 
@@ -297,11 +299,17 @@ struct HomeAuroraView: View {
                         }
                     }
                 }
-                // Once the header has tucked away, a slim veil keeps the cards from running
-                // sharp under the clock and battery.
-                LinearGradient(colors: [palette.bg, palette.bg.opacity(0)], startPoint: .top, endPoint: .bottom)
-                    .frame(height: 14)
-                    .ignoresSafeArea(edges: .top)
+                // Once the header has tucked away, a veil keeps the cards from running sharp under
+                // the clock and battery: solid behind them, gone just under the safe edge. It was
+                // 14 points tall and began below them, so a name in Your games sat under the clock.
+                let above: CGFloat = geo.safeAreaInsets.top
+                let veil: CGFloat = above + 12
+                LinearGradient(stops: [.init(color: palette.bg.opacity(0.96), location: 0),
+                                       .init(color: palette.bg.opacity(0.96), location: max(above - 8, 0) / veil),
+                                       .init(color: palette.bg.opacity(0), location: 1)],
+                               startPoint: .top, endPoint: .bottom)
+                    .frame(height: veil)
+                    .offset(y: -above)
                     .opacity(Double(tuck))
                     .allowsHitTesting(false)
                 header
@@ -467,12 +475,12 @@ struct HomeAuroraView: View {
     private var header: some View {
         HStack(spacing: 8) {
             (Text("Beauty ")
-                .font(.custom(GildedKnightOpening.titleFont, size: 25))
+                .font(.custom(GildedKnightOpening.titleFont, fixedSize: 25))
              + Text("of ")
-                .font(.custom(GildedKnightOpening.titleItalicFont, size: 23))
+                .font(.custom(GildedKnightOpening.titleItalicFont, fixedSize: 23))
                 .foregroundColor(palette.goldInk)
              + Text("Chess")
-                .font(.custom(GildedKnightOpening.titleFont, size: 25)))
+                .font(.custom(GildedKnightOpening.titleFont, fixedSize: 25)))
                 .foregroundStyle(palette.ink)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)

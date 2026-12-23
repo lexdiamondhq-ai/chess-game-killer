@@ -108,7 +108,7 @@ struct EndgameView: View {
             } else {
                 Text(countText(runner))
                     .font(.app(.subheadline, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .lineLimit(1)
                     .contentTransition(.numericText())
             }
@@ -226,7 +226,7 @@ struct EndgameView: View {
                 .contentTransition(.opacity)
         }
         .font(.app(.caption))
-        .foregroundStyle(.secondary)
+        .foregroundStyle(.quiet)
         .padding(.bottom, 8)
         .animation(.easeInOut(duration: 0.3), value: kind)
         .accessibilityElement(children: .combine)

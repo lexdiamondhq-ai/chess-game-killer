@@ -51,7 +51,7 @@ struct TalkEntryRow: View {
                         .foregroundStyle(Color.primary)
                     Text(detail)
                         .font(.app(.footnote))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 4)

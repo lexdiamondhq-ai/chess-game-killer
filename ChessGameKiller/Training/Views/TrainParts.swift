@@ -95,8 +95,10 @@ struct DoorTile: View {
     let status: String
     var badge = 0
     let theme: BoardTheme
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        let lines: Int = typeSize.isAccessibilitySize ? 2 : 1
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top) {
                 JewelIcon(symbol: door.symbol, stone: door.stone, size: 44)
@@ -109,12 +111,12 @@ struct DoorTile: View {
             Text(door.title)
                 .font(.display(.title3, weight: .semibold))
                 .foregroundStyle(.primary)
-                .lineLimit(1)
+                .lineLimit(lines)
                 .minimumScaleFactor(0.8)
             Text(status)
                 .font(.app(.footnote))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
+                .foregroundStyle(.quiet)
+                .lineLimit(lines)
                 .minimumScaleFactor(0.8)
                 .padding(.top, 2)
         }
@@ -142,22 +144,13 @@ struct TrainRow: View {
         HStack(spacing: 14) {
             TrainIcon(symbol: symbol, theme: theme, size: 44, tint: tint)
             VStack(alignment: .leading, spacing: 3) {
-                Text(title)
-                    .font(.display(.headline, weight: .semibold))
-                    .foregroundStyle(.primary)
+                heading
                 Text(detail)
                     .font(.app(.subheadline))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if let value {
-                Text(value)
-                    .font(.app(.subheadline, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .fixedSize()
-            }
             if badge > 0 {
                 TrainBadge(count: badge, theme: theme)
             }
@@ -172,14 +165,52 @@ struct TrainRow: View {
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
     }
+
+    /// The row's name, with where the player stands at the far end of its line. That note had a
+    /// column of its own, which squeezed the words under the name into four and six short lines.
+    @ViewBuilder
+    private var heading: some View {
+        if let value {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    name.lineLimit(1)
+                    Spacer(minLength: 0)
+                    standing(value)
+                }
+                // Too wide for one line, in large type: the note goes under the name.
+                VStack(alignment: .leading, spacing: 3) {
+                    name
+                    standing(value)
+                }
+            }
+        } else {
+            name
+        }
+    }
+
+    private var name: some View {
+        Text(title)
+            .font(.display(.headline, weight: .semibold))
+            .foregroundStyle(.primary)
+    }
+
+    private func standing(_ value: String) -> some View {
+        Text(value)
+            .font(.app(.subheadline, weight: .semibold).monospacedDigit())
+            .foregroundStyle(.quiet)
+            .lineLimit(1)
+            .fixedSize()
+    }
 }
 
 /// A heading above a group of rows: carved gold capitals and a fine rule (`SectionLabel`).
 struct TrainSectionTitle: View {
     let text: String
+    /// A quiet note at the far end ("won, drawn, lost").
+    var note: String? = nil
 
     var body: some View {
-        SectionLabel(text: text)
+        SectionLabel(text: text, note: note)
             .padding(.horizontal, 4)
             .padding(.top, 12)
             .padding(.bottom, 1)
@@ -234,7 +265,7 @@ struct StreakPill: View {
                 .font(.app(.headline).monospacedDigit())
             Text(streak == 1 ? "day" : "days")
                 .font(.app(.footnote))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 7)

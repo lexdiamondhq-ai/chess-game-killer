@@ -64,6 +64,14 @@ final class HeirloomTests: XCTestCase {
         XCTAssertTrue(lines.contains { $0.contains("Patina") })
     }
 
+    /// A rival's name inside a sentence starts small: "revenge on the Hunter".
+    func testTheStoryWritesARivalsNameMidSentence() {
+        let rec = record(revenge: [0, 2])
+        let lines = Heirloom(record: rec, slot: .aPawn).story(for: rec)
+        XCTAssertTrue(lines.contains { $0.contains("revenge on the ") }, "\(lines)")
+        XCTAssertFalse(lines.contains { $0.contains("The ") }, "\(lines)")
+    }
+
     @MainActor
     func testTheStoreReadsTheHeirloomFromTheRecord() {
         var army = ArmyStore.Army()

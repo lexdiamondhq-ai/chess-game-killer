@@ -187,7 +187,7 @@ struct OpeningsView: View {
             } else if matches.isEmpty {
                 Text("No opening matches \u{201C}\(query)\u{201D}.")
                     .font(.app(.subheadline))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .frame(maxWidth: .infinity)
                     .padding(.top, 30)
             } else {
@@ -206,7 +206,7 @@ struct OpeningsView: View {
     @ViewBuilder
     private var everyOpening: some View {
         let row = TrainRow(symbol: "books.vertical.fill", title: "Every opening",
-                           detail: "All \(GrandmasterContent.shared.openings.count) named lines, A to Z, with their ECO codes.",
+                           detail: "All \(GrandmasterContent.shared.openings.count.formatted()) named lines, A to Z, with their ECO codes.",
                            value: allOpen ? nil : "Premium", theme: theme)
         if allOpen {
             NavigationLink {
@@ -234,7 +234,7 @@ struct OpeningsView: View {
                 if count > 0 {
                     Text(count == 1 ? "1 line" : "\(count) lines")
                         .font(.app(.footnote, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                 }
             }
             Text(count == 0 ? "Start your repertoire"
@@ -245,7 +245,7 @@ struct OpeningsView: View {
                  : due.isEmpty ? "Every line is fresh. The next one comes back \(nextDue)."
                  : "Play each line from memory. A clean run sends it further out; a slip brings it back tomorrow.")
                 .font(.app(.subheadline))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
                 .fixedSize(horizontal: false, vertical: true)
             if !due.isEmpty {
                 Button {
@@ -305,6 +305,8 @@ struct OpeningsView: View {
 private struct OpeningFamilyRow: View {
     let name: String
     let lines: [OpeningLine]
+    /// Off in a `List`, which draws an arrow of its own on every link.
+    var arrow = true
 
     var body: some View {
         HStack(spacing: 12) {
@@ -314,14 +316,16 @@ private struct OpeningFamilyRow: View {
                     .foregroundStyle(.primary)
                 Text(caption)
                     .font(.app(.caption))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Image(systemName: "chevron.right")
-                .font(.app(.caption, weight: .bold))
-                .foregroundStyle(.tertiary)
-                .accessibilityHidden(true)
+            if arrow {
+                Image(systemName: "chevron.right")
+                    .font(.app(.caption, weight: .bold))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
@@ -330,9 +334,8 @@ private struct OpeningFamilyRow: View {
     }
 
     private var caption: String {
-        let side = lines.first.map { $0.naturalSide == .white ? "For White" : "For Black" } ?? ""
-        let count = lines.count == 1 ? "1 line" : "\(lines.count) lines"
-        return side.isEmpty ? count : "\(side) · \(count)"
+        let side = OpeningLine.side(ofFamily: name, lines: lines) == .white ? "For White" : "For Black"
+        return "\(side) · " + (lines.count == 1 ? "1 line" : "\(lines.count) lines")
     }
 }
 
@@ -345,10 +348,11 @@ private struct AllOpeningsView: View {
             NavigationLink {
                 OpeningFamilyView(name: family.name, lines: family.lines, theme: theme)
             } label: {
-                OpeningFamilyRow(name: family.name, lines: family.lines)
+                OpeningFamilyRow(name: family.name, lines: family.lines, arrow: false)
             }
-            .listRowInsets(EdgeInsets())
-            .listRowBackground(Color.white.opacity(0.05))
+            // The row keeps its own margins; the list's arrow gets the same one at its end.
+            .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 16))
+            .listRowBackground(theme.listRowFill)
         }
         .navigationTitle("Every opening")
         .navigationBarTitleDisplayMode(.inline)
@@ -372,12 +376,12 @@ private struct OpeningFamilyView: View {
                         .font(.app(.subheadline, weight: .semibold))
                     Text("\(line.eco) · " + Notation.numbered(Notation.sanLine(of: line.moves, fen: Position.standard.fen,
                                                                                  limit: 8), blackFirst: false))
-                        .font(.app(.caption).monospaced())
-                        .foregroundStyle(.secondary)
+                        .font(.app(.caption))
+                        .foregroundStyle(.quiet)
                         .lineLimit(1)
                 }
             }
-            .listRowBackground(Color.white.opacity(0.05))
+            .listRowBackground(theme.listRowFill)
         }
         .navigationTitle(name)
         .navigationBarTitleDisplayMode(.inline)
@@ -424,6 +428,9 @@ struct OpeningLineView: View {
                     RoomMessage(text: runner.message, tone: runner.tone, theme: theme)
                         .padding(.horizontal, 16)
                 }
+                // One gold button, the next thing to do: add the line, then test yourself on it.
+                // "Added" kept the gold, so a button with nothing left to do was the brightest.
+                let added: Bool = repertoire.contains(line, side: side)
                 HStack(spacing: 10) {
                     Button {
                         restart(learn: true)
@@ -437,15 +444,14 @@ struct OpeningLineView: View {
                     } label: {
                         Label("Test me", systemImage: "brain.head.profile")
                     }
-                    .buttonStyle(TrainingButtonStyle(theme: theme, prominent: false))
+                    .buttonStyle(TrainingButtonStyle(theme: theme, prominent: added))
                     Button {
                         repertoire.add(line, side: side)
                     } label: {
-                        Label(repertoire.contains(line, side: side) ? "Added" : "Add",
-                              systemImage: repertoire.contains(line, side: side) ? "checkmark" : "plus")
+                        Label(added ? "Added" : "Add", systemImage: added ? "checkmark" : "plus")
                     }
-                    .buttonStyle(TrainingButtonStyle(theme: theme))
-                    .disabled(repertoire.contains(line, side: side))
+                    .buttonStyle(TrainingButtonStyle(theme: theme, prominent: !added))
+                    .disabled(added)
                 }
                 .padding(.horizontal, 16)
                 // While testing, the most played move would give the answer away.
@@ -500,13 +506,15 @@ private struct RepertoireList: View {
             ForEach(repertoire.entries.sorted { $0.due < $1.due }) { entry in
                 VStack(alignment: .leading, spacing: 3) {
                     Text(entry.name)
+                        .font(.app(.subheadline, weight: .semibold))
                     Text("\(entry.color == .white ? "White" : "Black") · next \(entry.due.formatted(.relative(presentation: .named)))")
                         .font(.app(.caption))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                 }
                 .swipeActions {
                     Button(role: .destructive) { repertoire.remove(entry) } label: { Label("Remove", systemImage: "trash") }
                 }
+                .listRowBackground(theme.listRowFill)
             }
         }
         .navigationTitle("My repertoire")

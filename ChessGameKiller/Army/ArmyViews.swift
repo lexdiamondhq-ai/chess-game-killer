@@ -107,6 +107,29 @@ private struct ScarMark: View {
     }
 }
 
+// MARK: A piece beside its name
+
+/// A piece in a row of words. Only a king fills its picture, so at the row's own height a pawn was
+/// twelve points tall and the marks the row is about could not be seen. It is drawn bigger than
+/// the room it takes, and its foot keeps level with the words.
+private struct ArmyRowPiece: View {
+    let piece: Piece
+    let rank: ArmyRank
+    let theme: BoardTheme
+    var heirloom: Heirloom?
+    let size: CGFloat
+    let room: CGSize
+
+    var body: some View {
+        // A flat piece fills its picture already.
+        let drawn = theme.spritePieces ? size : room.height
+        PieceImage(piece: piece, theme: theme, size: drawn, heirloom: heirloom)
+            .modifier(VeteranAura(rank: rank, piece: piece, theme: theme, size: drawn, onBoard: false))
+            .offset(y: (room.height - drawn) * 0.3)
+            .frame(width: room.width, height: room.height)
+    }
+}
+
 // MARK: After a game
 
 /// A banner at the top of the game screen when a piece earns a name, a scar or gold.
@@ -146,8 +169,8 @@ struct ArmyNewsBanner: View {
         // This banner is drawn only on the game screen, which is always dark: the board's colors.
         let tint = news.rank.color(for: piece, theme: theme)
         return HStack(spacing: 12) {
-                PieceImage(piece: piece, theme: theme, size: 38)
-                    .modifier(VeteranAura(rank: news.rank, piece: piece, theme: theme, size: 38, onBoard: false))
+                ArmyRowPiece(piece: piece, rank: news.rank, theme: theme, size: 54,
+                             room: CGSize(width: 42, height: 38))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(news.label)
                         .font(.app(.caption2, weight: .semibold))
@@ -160,7 +183,7 @@ struct ArmyNewsBanner: View {
                     if let rule = news.rule ?? (renames ? "Keep it, or tap to rename it." : nil) {
                         Text(rule)
                             .font(.app(.caption))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.quiet)
                             .multilineTextAlignment(.leading)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -198,9 +221,8 @@ struct PieceOfTheMatchCard: View {
         // This card is drawn only on the game screen, which is always dark: the board's colors.
         let tint = record.rank == .recruit ? ArmyRank.gold : record.rank.color(for: piece, theme: theme)
         HStack(spacing: 12) {
-            PieceImage(piece: piece, theme: theme, size: 34, heirloom: store.heirloom(for: hero.slot))
-                .modifier(VeteranAura(rank: max(record.rank, .veteran), piece: piece, theme: theme,
-                                      size: 34, onBoard: false))
+            ArmyRowPiece(piece: piece, rank: max(record.rank, .veteran), theme: theme,
+                         heirloom: store.heirloom(for: hero.slot), size: 62, room: CGSize(width: 44, height: 44))
             VStack(alignment: .leading, spacing: 2) {
                 Text("PIECE OF THE MATCH")
                     .font(.app(.caption2, weight: .semibold))
@@ -211,7 +233,7 @@ struct PieceOfTheMatchCard: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Text("+\(hero.xp) XP · \(record.rank.title)")
                     .font(.app(.caption).monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
             }
             Spacer(minLength: 0)
         }
@@ -246,7 +268,7 @@ struct ArmyMoreRow: View {
                         .font(.app(.caption2, weight: .bold))
                 }
             }
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.quiet)
             .padding(.horizontal, 14)
             .padding(.vertical, 9)
             .contentShape(Rectangle())
@@ -298,7 +320,9 @@ struct ArmyView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                armyBar
+                // The bar's room. The bar itself is laid over the page, so its soft shadow falls
+                // on the veil too.
+                Color.clear.frame(height: Self.barHeight)
                 ScrollView {
                     // Each block rises into place in turn, as on the board home's sheet.
                     VStack(spacing: 18) {
@@ -318,7 +342,7 @@ struct ArmyView: View {
                             .homeRise(3)
                         Text("Games against the computer from the usual starting position count.")
                             .font(.app(.footnote))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.quiet)
                             .multilineTextAlignment(.center)
                             .homeRise(4)
                     }
@@ -326,6 +350,8 @@ struct ArmyView: View {
                     .padding(.vertical, 12)
                 }
             }
+            .overlay { HeaderVeil(header: Self.barHeight) { TrainingBackdrop(theme: theme) } }
+            .overlay(alignment: .top) { armyBar.accessibilitySortPriority(1) }
             .background { TrainingBackdrop(theme: theme) }
             // The page draws its own bar, so nothing of the old system bar shows while the
             // knight's veil lifts (Alex, 2026-12-14).
@@ -399,6 +425,9 @@ struct ArmyView: View {
         .padding(.bottom, 4)
     }
 
+    /// The bar with its margins, as tall as they add up to above.
+    private static let barHeight: CGFloat = 6 + 52 + 4
+
     private func barCircle(_ glyph: some View) -> some View {
         glyph
             .frame(width: 36, height: 36)
@@ -412,6 +441,7 @@ struct ArmyView: View {
         VStack(spacing: 6) {
             Text("Every piece remembers.")
                 .font(.display(.title3, weight: .semibold))
+                .multilineTextAlignment(.center)
             Text("Win with them and they earn a name, then a battle scar, then a gold name.")
                 .font(.app(.subheadline))
                 .foregroundStyle(Color.quietInk)
@@ -481,7 +511,7 @@ struct ArmyView: View {
         let gold = ArmyRank.pageGold(theme)
         let captor = store.captor(of: slot)
         var line = "\(record.rank.title) · \(slot.title) · \(record.wins == 1 ? "1 win" : "\(record.wins) wins")"
-        if let captor { line += " · held by \(captor.rival.name)" }
+        if let captor { line += " · held by \(captor.rival.name.midSentence)" }
         return Button { selected = slot } label: {
             HStack(spacing: 12) {
                 ArmyNoirBoard.cutout(piece, size: 44, heirloom: store.heirloom(for: slot))
@@ -552,8 +582,8 @@ struct ArmyView: View {
         let piece = Piece(slot.kind, color: color, square: .a1)
         let tint = record.rank.pageColor(for: piece, theme: theme)
         return HStack(spacing: 12) {
-            PieceImage(piece: piece, theme: theme, size: 34, heirloom: store.heirloom(for: slot))
-                .modifier(VeteranAura(rank: record.rank, piece: piece, theme: theme, size: 34, onBoard: false))
+            ArmyRowPiece(piece: piece, rank: record.rank, theme: theme, heirloom: store.heirloom(for: slot),
+                         size: 48, room: CGSize(width: 40, height: 34))
             VStack(alignment: .leading, spacing: 1) {
                 Text(record.name ?? slot.title)
                     .font(.display(.subheadline, weight: .semibold))
@@ -567,7 +597,7 @@ struct ArmyView: View {
                     .font(.app(.subheadline, weight: .semibold).monospacedDigit())
                 Text("\(record.captures) taken")
                     .font(.app(.caption).monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
             }
         }
         .contentShape(Rectangle())
@@ -587,12 +617,12 @@ struct ArmyView: View {
                             .font(.display(.subheadline, weight: .semibold))
                         Text(rank.reward)
                             .font(.app(.caption))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.quiet)
                     }
                     Spacer(minLength: 0)
                     Text("\(rank.threshold) XP")
                         .font(.app(.caption, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                 }
             }
             DisclosureGroup("How XP works") {
@@ -605,7 +635,7 @@ struct ArmyView: View {
                     }
                 }
                 .font(.app(.footnote))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.top, 6)
             }
@@ -724,13 +754,13 @@ struct PieceDetailView: View {
                     Spacer()
                     Text("\(next.threshold - record.xp) to \(next.title)")
                         .font(.app(.caption).monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                 }
                 ProgressView(value: min(1, max(0, fraction)))
                     .tint(theme.screenTone == nil ? tint : theme.trainingFill)
                 Text(next.reward)
                     .font(.app(.caption))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
             }
             .padding(14)
             .trainingCard(theme, tint: record.rank == .legend ? tint : nil, cornerRadius: 16)
@@ -748,11 +778,11 @@ struct PieceDetailView: View {
                 HStack(spacing: 10) {
                     RivalSigil(rival: captor.rival, size: 30, glows: theme.glows)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("Held by \(captor.rival.name)")
+                        Text("Held by \(captor.rival.name.midSentence)")
                             .font(.app(.subheadline, weight: .semibold))
-                        Text("Lost while on the line. It earns nothing until you beat \(captor.rival.name) and win it back.")
+                        Text("Lost while on the line. It earns nothing until you beat \(captor.rival.name.midSentence) and win it back.")
                             .font(.app(.caption))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.quiet)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -760,7 +790,7 @@ struct PieceDetailView: View {
                     Button {
                         play(captor)
                     } label: {
-                        Label("Win it back", systemImage: "arrow.right")
+                        Label("Rescue \(record.name ?? "it")", systemImage: "arrow.right")
                             .labelStyle(.titleAndIcon)
                             .frame(maxWidth: .infinity)
                     }
@@ -771,7 +801,7 @@ struct PieceDetailView: View {
                 HStack(spacing: 6) {
                     Text("Trophies from")
                         .font(.app(.caption, weight: .semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                     ForEach(record.trophies.sorted(), id: \.self) { raw in
                         if let level = MatchController.Level(rawValue: raw) {
                             Label(level.rival.name, systemImage: "crown.fill")
@@ -787,7 +817,7 @@ struct PieceDetailView: View {
             if record.escapes > 0 {
                 Text("Won back \(ArmyNews.times(record.escapes)).")
                     .font(.app(.caption, weight: .semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -833,7 +863,7 @@ struct PieceDetailView: View {
                              ? "Took it \(ArmyNews.times(nemesis.times)). Revenge taken."
                              : "Has taken it \(ArmyNews.times(nemesis.times)). Win against \(rival.name.midSentence) and take something back for revenge.")
                             .font(.app(.caption))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.quiet)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -842,7 +872,7 @@ struct PieceDetailView: View {
                 HStack(spacing: 6) {
                     Text("Revenge on")
                         .font(.app(.caption, weight: .semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                     ForEach(record.revenge.sorted(), id: \.self) { raw in
                         if let level = MatchController.Level(rawValue: raw) {
                             Text(level.rival.name)
@@ -880,7 +910,7 @@ struct PieceDetailView: View {
                         .font(.app(.title3, weight: .bold).monospacedDigit())
                     Text(item.0)
                         .font(.app(.caption))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 12)

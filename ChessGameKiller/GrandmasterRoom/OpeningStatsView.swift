@@ -41,6 +41,7 @@ struct OpeningStatsPanel: View {
             header
             if let entry = stats.entry(fen: fen, book: book) {
                 VStack(spacing: 6) {
+                    OpeningStatsColumns()
                     ForEach(entry.moves.prefix(4), id: \.uci) { move in
                         OpeningStatsRow(move: move, total: entry.total, fen: fen, mover: mover,
                                         isLine: move.uci == marked, theme: theme)
@@ -48,13 +49,13 @@ struct OpeningStatsPanel: View {
                 }
                 Text(footnote(entry))
                     .font(.app(.caption2))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 Text(stats.isEmpty ? "Game statistics come with the next content update."
                      : "Too few \(book == .masters ? "master games" : "games at this level") reached this position to count.")
                     .font(.app(.footnote))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -116,6 +117,35 @@ struct OpeningStatsPanel: View {
     }
 }
 
+/// What each column counts, in small words over the first move.
+private struct OpeningStatsColumns: View {
+    static let moveWidth: CGFloat = 70
+    static let shareWidth: CGFloat = 40
+    static let scoreWidth: CGFloat = 32
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Text("Move").frame(width: Self.moveWidth, alignment: .leading)
+            Text("Played").frame(width: Self.shareWidth, alignment: .trailing)
+            // The bar's three parts, left to right.
+            HStack(spacing: 4) {
+                Text("White")
+                Spacer(minLength: 0)
+                Text("Draw")
+                Spacer(minLength: 0)
+                Text("Black")
+            }
+            Text("Score").frame(width: Self.scoreWidth, alignment: .trailing)
+        }
+        .font(.app(.caption2, weight: .medium))
+        .foregroundStyle(Color.quietInk)
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+        // Each move reads its own numbers out in words.
+        .accessibilityHidden(true)
+    }
+}
+
 /// One move: its notation, how often it's played, and a white–draw–black result bar.
 private struct OpeningStatsRow: View {
     let move: OpeningStats.Move
@@ -132,7 +162,9 @@ private struct OpeningStatsRow: View {
         HStack(spacing: 10) {
             HStack(spacing: 4) {
                 Text(san)
-                    .font(.system(.subheadline, design: .monospaced).weight(.semibold))
+                    .font(.app(.subheadline, weight: .semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
                 if isLine {
                     Circle()
                         .fill(theme.trainingAccent)
@@ -140,16 +172,18 @@ private struct OpeningStatsRow: View {
                         .accessibilityHidden(true)
                 }
             }
-            .frame(width: 70, alignment: .leading)
+            .frame(width: OpeningStatsColumns.moveWidth, alignment: .leading)
             Text("\(share)%")
                 .font(.app(.caption, weight: .semibold).monospacedDigit())
-                .frame(width: 38, alignment: .trailing)
+                .frame(width: OpeningStatsColumns.shareWidth, alignment: .trailing)
             ResultBar(white: move.whiteShare, draw: move.drawShare, dark: theme.screenIsDark)
                 .frame(height: 8)
-            Text("\(score)")
+            Text("\(score)%")
                 .font(.app(.caption2).monospacedDigit())
-                .foregroundStyle(.secondary)
-                .frame(width: 24, alignment: .trailing)
+                .foregroundStyle(.quiet)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .frame(width: OpeningStatsColumns.scoreWidth, alignment: .trailing)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(san)\(isLine ? ", this line's move" : ""): played \(share) percent, scores \(score) percent for \(mover.displayName)")

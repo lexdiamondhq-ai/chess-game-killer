@@ -306,6 +306,7 @@ struct RivalsHall: View {
                             .frame(width: 5, height: 5)
                     }
                     .frame(minWidth: 30, minHeight: 36)
+                    .contentShape(TapRoom(x: 8, y: 6))
                 }
                 .accessibilityLabel(film.rival.name)
             }
