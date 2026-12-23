@@ -534,7 +534,7 @@ jobs:
           status=0
           TEST_RUNNER_SNAPSHOT_DIR="$PWD/snapshots" TEST_RUNNER_SNAPSHOT_TONE="dark" xcodebuild test \
             -project ChessGameKiller.xcodeproj -scheme ChessGameKiller \
-            -destination "id=$UDID" $ONLY CODE_SIGNING_ALLOWED=NO > build.log 2>&1 || status=$?
+            -destination "id=$UDID" $ONLY CODE_SIGNING_ALLOWED=NO -IDEBuildingContinueBuildingAfterErrors=YES > build.log 2>&1 || status=$?
           SHOW="passed|failed"; [ "${{ inputs.unit }}" = "all" ] && SHOW="failed"
           grep -E "error:|Test Case .* ($SHOW)|\*\* |Restarting after|Assertion failed|Fatal error|\] AUDIT " build.log | cut -c1-400 | head -260 || true
           grep -E "Executed" build.log | tail -3 || true
