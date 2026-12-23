@@ -12,7 +12,8 @@ OPT=-Os
 
 echo "=== 2. FOUR BUILDS of the same source"
 cd "$T/ck/Sources/ChessKitEngineCore/Engines/Stockfish/src"
-SRC=$(ls *.cpp nnue/*.cpp nnue/features/*.cpp syzygy/*.cpp | grep -v '^_main.cpp')
+printf '#include "_main.h"\nint main(int c, char** v) { return _main(c, v); }\n' > main.cpp
+SRC=$(ls *.cpp nnue/*.cpp nnue/features/*.cpp syzygy/*.cpp)
 build() {
   name=$1; shift; mkdir -p "$T/$name"
   echo "$name: $*"
