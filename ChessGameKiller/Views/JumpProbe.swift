@@ -42,6 +42,28 @@ enum JumpProbe {
     }
 }
 
+/// Jumps by itself while the page still glides from a flick, as a finger that flicks and then taps.
+struct JumpProbeGlide: ViewModifier {
+    let jump: () -> Void
+    @State private var done = false
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.onScrollPhaseChange { _, phase in
+                JumpProbe.log("phase \(phase)")
+                guard phase == .decelerating, !done, UserDefaults.standard.bool(forKey: "probeGlide") else { return }
+                done = true
+                Task {
+                    try? await Task.sleep(for: .seconds(0.15))
+                    jump()
+                }
+            }
+        } else {
+            content
+        }
+    }
+}
+
 /// Notes when the sheet has landed, and every touch its window gets.
 struct JumpProbeLanding: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> JumpProbeController { JumpProbeController() }

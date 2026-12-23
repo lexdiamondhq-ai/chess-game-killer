@@ -103,6 +103,9 @@ struct SettingsSheet: View {
                         #endif
                 }
                 .coordinateSpace(.named(Self.pageSpace))
+                #if DEBUG
+                .modifier(JumpProbeGlide { jump(to: .sound, on: page) })
+                #endif
                 .navigationTitle("Settings")
                 .navigationBarTitleDisplayMode(.inline)
                 .sheetTitleBar("Settings")
@@ -160,6 +163,16 @@ struct SettingsSheet: View {
             JumpProbe.log("0.8 later: reached \(reached.map(\.rawValue).sorted().joined(separator: ",")) end \(atEnd)")
             #endif
             guard asked == part else { return }
+            #if DEBUG
+            if UserDefaults.standard.bool(forKey: "probeFix") {
+                for _ in 0..<2 where SettingsPart.onScreen(reached: reached, atEnd: atEnd) != part {
+                    JumpProbe.log("not there: once more")
+                    withAnimation(reduceMotion ? nil : .snappy(duration: 0.45)) { page.scrollTo(part, anchor: .top) }
+                    try? await Task.sleep(for: .seconds(0.8))
+                    guard asked == part else { return }
+                }
+            }
+            #endif
             asked = nil
             heard = part
         }
