@@ -53,7 +53,7 @@ struct PlateRemark<Status: View>: View {
         .onChange(of: match.rivalLine?.id) { _, id in
             // VoiceOver hears each remark once, as it is made.
             guard isRival, id != nil, let line = match.rivalLine, banterOn || line.isAnswer else { return }
-            AccessibilityNotification.Announcement("\(match.setup.rival.name): \(line.text)").post()
+            Spoken.next("\(match.setup.rival.name): \(line.text)")
         }
     }
 }

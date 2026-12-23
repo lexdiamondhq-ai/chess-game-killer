@@ -37,8 +37,12 @@ export const MATCH_KEEP_MS = 120000;
  * and once taken its game waits this long for the player's app to pick it up.
  */
 export const DAILY_SEEK_MS = 7 * 24 * 60 * 60 * 1000;
-/** At most this many players wait at once. */
+/** At most this many players wait at once for a game now, and as many again for a daily game. */
 export const MAX_SEEKS = 200;
+/** The lobby is saved as one value: past this many records, the oldest games nobody came for go. */
+export const MAX_RECORDS = 1500;
+/** A daily seek needs no check-ins, so a script could leave hundreds: this many a day from one address. */
+export const DAILY_PER_ADDRESS = 20;
 /** The lobby list shows at most this many. */
 export const LIST_LIMIT = 40;
 
@@ -164,13 +168,31 @@ export function bestOpponent(lobby, { clock, days = null, playerHash, rating, av
   return best ? best.seek : null;
 }
 
+/** Counts a daily seek against its address (a hash, kept for the day and apart from the player). False once it has had its share. */
+function countDaily(lobby, from, now) {
+  const day = new Date(now).toISOString().slice(0, 10);
+  if (lobby.dailyFrom?.day !== day) lobby.dailyFrom = { day, counts: {} };
+  const used = lobby.dailyFrom.counts[from] ?? 0;
+  if (used >= DAILY_PER_ADDRESS) return false;
+  lobby.dailyFrom.counts[from] = used + 1;
+  return true;
+}
+
 /**
  * Adds a waiting player. Their earlier seek of the same kind (a second phone, a lost check-in) is dropped:
  * a player waits once for a game now and once for a daily game.
  */
-export function addSeek(lobby, { id, tokenHash, playerHash, name, portrait = null, rating, games, clock, days = null, look }, now) {
+export function addSeek(lobby, { id, tokenHash, playerHash, name, portrait = null, rating, games, clock, days = null, look, from = null }, now) {
   dropSeeks(lobby, playerHash, Boolean(days));
-  if (Object.keys(lobby.seeks).length >= MAX_SEEKS) return { ok: false, error: "rate_limited", message: "The lobby is full right now. Try again in a minute." };
+  // Only players still waiting fill the lobby, and daily ones never take a place from a game right now.
+  const waiting = openSeeks(lobby, now).filter((seek) => isDaily(seek) === Boolean(days)).length;
+  if (waiting >= MAX_SEEKS) return { ok: false, error: "rate_limited", message: "The lobby is full right now. Try again in a minute." };
+  if (days && from && !countDaily(lobby, from, now)) return { ok: false, error: "rate_limited", message: "That's a lot of daily games from one place. Try again tomorrow." };
+  const extra = Object.keys(lobby.seeks).length + 1 - MAX_RECORDS;
+  if (extra > 0) {
+    const taken = Object.values(lobby.seeks).filter((seek) => seek.match).sort((a, b) => a.match.at - b.match.at);
+    for (const old of taken.slice(0, extra)) delete lobby.seeks[old.id];
+  }
   const seek = { id, tokenHash, playerHash, name, portrait: portrait ?? null, rating, games, clock, days: days ?? null, look, createdAt: now, seenAt: now, match: null };
   lobby.seeks[id] = seek;
   return { ok: true, seek };

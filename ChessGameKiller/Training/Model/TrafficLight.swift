@@ -43,8 +43,7 @@ struct TrafficLightScan: Equatable {
         if let lastMove, let mover = geometry.piece(at: lastMove.to), mover.color == them {
             let hits = geometry.attacks(from: lastMove.to).filter { square in
                 guard let target = geometry.piece(at: square), target.color == me, target.kind != .king else { return false }
-                return geometry.isHanging(square)
-                    || BoardGeometry.value(target.kind) > BoardGeometry.value(mover.kind)
+                return geometry.exchangeGain(on: square) > 0
             }
             if !hits.isEmpty {
                 mentioned.formUnion(hits)
@@ -56,13 +55,13 @@ struct TrafficLightScan: Equatable {
             lines.append("Danger: they threaten checkmate with \(threat).")
         }
 
-        for square in geometry.hangingPieces(of: me) where !mentioned.contains(square) {
+        for square in geometry.losablePieces(of: me) where !mentioned.contains(square) {
             guard let piece = geometry.piece(at: square), lines.count < 4 else { continue }
             lines.append("Your \(name(piece)) on \(square.notation) can be taken.")
         }
 
         if lines.isEmpty {
-            lines.append("No threats right now. Nothing of yours is under attack.")
+            lines.append("No threats right now. Nothing of yours can be won.")
         }
         return lines
     }
@@ -96,7 +95,8 @@ struct TrafficLightScan: Equatable {
                 checks.append(move.san)
             }
             if case .capture(let victim) = move.result {
-                let defended = geometry.isDefended(victim.square, by: victim.color)
+                // Looked at after the capture: a guard can stand behind the piece that takes.
+                let defended = geometry.applying(from: move.start, to: move.end).isDefended(move.end, by: victim.color)
                 let cheaper = BoardGeometry.value(move.piece.kind) < BoardGeometry.value(victim.kind)
                 if !defended {
                     captures.append("\(move.san) (free \(BoardGeometry.name(victim.kind)))")

@@ -46,7 +46,8 @@ struct HintHalo: ViewModifier {
 /// The coach's move in plain words: "Knight takes the queen", "Pawn to e4, check",
 /// "Castle kingside".
 enum HintWords {
-    static func phrase(san: String, mover: Piece.Kind?, taken: Piece.Kind?) -> String {
+    /// `spoken` when nothing on screen shows the square: "Knight from b to d7", "Queen takes the rook on a8".
+    static func phrase(san: String, mover: Piece.Kind?, taken: Piece.Kind?, spoken: Bool = false) -> String {
         var ending = ""
         if san.hasSuffix("#") {
             ending = ", checkmate"
@@ -56,12 +57,13 @@ enum HintWords {
         if san.hasPrefix("O-O-O") { return "Castle queenside" + ending }
         if san.hasPrefix("O-O") { return "Castle kingside" + ending }
 
-        let name = (mover.map(Self.name) ?? "piece").capitalized
+        let name = (mover.map(Self.name) ?? "piece").capitalized + (spoken ? Self.origin(in: san) : "")
         let square = Self.destination(in: san)
         var words: String
         if san.contains("x") {
             // En passant takes a pawn that isn't on the square the pawn lands on.
             words = "\(name) takes the \(taken.map(Self.name) ?? "pawn")"
+            if spoken, let square { words += " on \(square)" }
         } else {
             words = square.map { "\(name) to \($0)" } ?? name
         }
@@ -84,6 +86,14 @@ enum HintWords {
         case .queen: return "queen"
         case .king: return "king"
         }
+    }
+
+    /// Where the piece comes from, when its notation has to say: " from b" in "Nbd7", " from h4"
+    /// in "Qh4e1", " from e" in "exd5". On the board you see which one moved; by ear you don't.
+    private static func origin(in san: String) -> String {
+        let move = Array(san.prefix { $0 != "=" && $0 != "+" && $0 != "#" })
+        let from = move.dropLast(2).filter { $0 != "x" && !$0.isUppercase }
+        return from.isEmpty ? "" : " from \(String(from))"
     }
 
     /// The landing square in standard notation, like "e4" in "Nxe4+".

@@ -50,8 +50,10 @@ final class ProgressFileTests: XCTestCase {
         XCTAssertNil(ProgressFile.read(ArmyStore.Army.self, at: url))
         XCTAssertTrue(FileManager.default.fileExists(atPath: url.path), "a file that is only locked was moved away")
         XCTAssertTrue(ProgressFile.asides(for: url).isEmpty)
-        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        XCTAssertTrue(ProgressFile.phoneNeverUnlocked(url))
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
         XCTAssertNotNil(ProgressFile.read(ArmyStore.Army.self, at: url), "unlocked, it reads again")
+        XCTAssertFalse(ProgressFile.phoneNeverUnlocked(url))
     }
 
     func testAnUnreadableFileIsSetAsideAndNeverWrittenOver() throws {

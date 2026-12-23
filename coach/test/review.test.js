@@ -432,6 +432,22 @@ test("a voice that fails leaves the part to the device's voice", async () => {
   assert.deepEqual(lines.at(-1), { type: "done" });
 });
 
+test("a voice that fails once is asked for again: the phone never can", async () => {
+  let failed = 0;
+  const shaky = setup({
+    speak: async (env, text) => {
+      if (text === PARTS[1].text && failed === 0) {
+        failed += 1;
+        throw new Error("down");
+      }
+      return MP3;
+    },
+  });
+  const lines = await linesOf(await shaky.handler.fetch(post(GAME), shaky.env));
+  assert.equal(failed, 1);
+  assert.deepEqual(lines.slice(1, -1).map((line) => line.format), ["mp3", "mp3", "mp3"]);
+});
+
 test("Claude failing ends the stream with an error line", async () => {
   const cases = [
     [new ClaudeFailure("timeout"), "timeout"],

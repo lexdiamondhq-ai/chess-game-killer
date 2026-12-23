@@ -203,6 +203,9 @@ struct HomeAuroraView: View {
     /// The army's film has been watched: Home's "Meet your army" card goes.
     @AppStorage(ArmyExplainer.key) private var armyFilmSeen = false
     @State private var watchingArmyFilm = false
+    /// The film played to its end or was skipped, so the army page comes next. Closed to let
+    /// another screen through (a friend's link), it leads nowhere.
+    @State private var armyAfterFilm = false
     @State private var knightCenter: CGPoint?
     @State private var restingKnightCenter: CGPoint?
     @State private var lockedKnightOrigin: CGPoint?
@@ -582,8 +585,18 @@ struct HomeAuroraView: View {
         // When the film ends or is skipped, the army page opens: "Every piece remembers" is where
         // the film points (Alex, 2026-12-14: "After you hit skip... it should bring you to the
         // your army page"). The film is marked seen first, so the page doesn't play it again.
-        .fullScreenCover(isPresented: $watchingArmyFilm, onDismiss: actions.army) {
-            ArmyFilmView { watchingArmyFilm = false }
+        .fullScreenCover(isPresented: $watchingArmyFilm, onDismiss: {
+            guard armyAfterFilm else { return }
+            armyAfterFilm = false
+            actions.army()
+        }) {
+            ArmyFilmView {
+                armyAfterFilm = true
+                watchingArmyFilm = false
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: ScreenCovers.closeAll)) { _ in
+            watchingArmyFilm = false
         }
         .animation(.snappy(duration: 0.3), value: !HomeAuroraGamesShelf.shown(info.games).isEmpty)
         .padding(.bottom, HomeBottomFade.pageEnd)

@@ -486,8 +486,17 @@ final class DrillRunner {
     private func isAlmostAsGood(_ uci: String, fen: String) async -> Bool {
         guard let engine else { return false }
         let lines = await engine.analyze(fen: fen, depth: 12, lines: 4, maxTimeMs: 1500)
-        guard let top = lines.first, let line = lines.first(where: { $0.firstMove == uci }) else { return false }
-        return top.evaluation.winningChances - line.evaluation.winningChances < 0.06
+        guard !Task.isCancelled, let best = lines.first?.evaluation.winningChances else { return false }
+        if let line = lines.first(where: { $0.firstMove == uci }) {
+            return best - line.evaluation.winningChances < 0.06
+        }
+        // Five or more moves can be equally good: a move outside the four is asked about on its own.
+        if let final = CandidateJudge.finalEvaluation(of: uci, in: fen) {
+            return best - final.winningChances < 0.06
+        }
+        // The board already stands after the learner's move, with the other side to move.
+        guard let reply = await engine.analyze(fen: game.fen, depth: 12, lines: 1, maxTimeMs: 1000).first else { return false }
+        return best - reply.evaluation.flipped.winningChances < 0.06
     }
 
     private func solved(note: String? = nil) {

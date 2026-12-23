@@ -475,6 +475,8 @@ final class RivalSoulTests: XCTestCase {
         XCTAssertEqual(RivalMarks.earned(.club, defaults: defaults), [])
         XCTAssertEqual(RivalMarks.total(defaults: defaults), 0)
         XCTAssertEqual(RivalMarks.note([.beat, .alone], for: .club, defaults: defaults), [.beat, .alone])
+        XCTAssertEqual(RivalMarks.earned(.club, defaults: defaults), [], "no mark stands on a rival who isn't beaten")
+        defaults.set([MatchController.Level.club.rival.name.lowercased()], forKey: RivalBoardsEarned.key)
         XCTAssertEqual(RivalMarks.note([.beat, .staked], for: .club, defaults: defaults), [.staked], "only the new one is news")
         XCTAssertEqual(RivalMarks.note([.beat], for: .club, defaults: defaults), [])
         XCTAssertEqual(RivalMarks.earned(.club, defaults: defaults), [.beat, .alone, .staked])
@@ -488,9 +490,11 @@ final class RivalSoulTests: XCTestCase {
     func testANewMarkIsAPrizeWithItsCount() {
         let defaults = emptyDefaults("prize")
         let first = UUID()
-        // A first win with help: his coin tells of it, so the marks add no row of their own.
+        // A first win: his coin tells of it, so the marks add no row of their own.
         RivalMarks.count(win: [.beat], over: .club, in: first, defaults: defaults)
         XCTAssertEqual(RivalMarks.won(in: first), [])
+        // The game is saved next, and he is among the rivals beaten.
+        defaults.set([MatchController.Level.club.rival.name.lowercased()], forKey: RivalBoardsEarned.key)
         XCTAssertEqual(RivalMarks.earned(.club, defaults: defaults), [.beat])
         // The next win, alone and with a piece on the line: two rows, counted as they arrive.
         let second = UUID()

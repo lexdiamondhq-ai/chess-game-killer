@@ -148,6 +148,22 @@ final class FairPlayTests: XCTestCase {
 
     // MARK: Q2: games from a set-up position
 
+    /// The Trophy Hall, the score and the rival's memory follow the ladder: a win with the coach's
+    /// moves in it beats nobody there either, and practice isn't a game against him at all.
+    func testHelpedAndPracticeWinsHangNowhere() {
+        let ladder = RivalLadder(beatenNames: [])
+        for games in [[game(.win, helped: true)], [game(.win, setUp: true)]] {
+            let hall = TrophyHallRecords(games: games, ladder: ladder)
+            XCTAssertTrue(hall.bestWins.isEmpty)
+            XCTAssertNil(hall.rivals.first { $0.level == .beginner }?.firstWin)
+        }
+        let practice = [game(.win, setUp: true)]
+        XCTAssertEqual(TrophyHallRecords(games: practice, ladder: ladder).wins, 0)
+        XCTAssertNil(RivalRecord.of(.beginner, in: practice))
+        XCTAssertNil(RivalMemory.of(.beginner, in: practice))
+        XCTAssertEqual(TrophyHallRecords(games: [game(.win)], ladder: ladder).bestWins.count, 1)
+    }
+
     func testAGameFromASetUpPositionIsPractice() throws {
         // White mates in one: Ra8#.
         let position = try XCTUnwrap(Position(fen: "6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1"))
@@ -160,6 +176,8 @@ final class FairPlayTests: XCTestCase {
         XCTAssertEqual(saved.setUp, true)
         XCTAssertTrue(saved.isPractice)
         XCTAssertFalse(saved.countsAsBeatingRival, "the Ashen King stays shut")
+        XCTAssertEqual(match.playerWon, true)
+        XCTAssertFalse(match.winBeatsRival, "so the summary has nobody new to offer")
         XCTAssertEqual(RivalBoardsEarned.beaten(in: [saved]), [])
 
         let fromTheStart = MatchController(engine: nil, sounds: nil)

@@ -63,10 +63,11 @@ struct RivalMemory: Equatable {
     let moves: Int
 
     /// The last finished game against `level` among the saved games, which come newest first.
-    /// Nil when there is none: they have never played a game to its end.
+    /// Nil when there is none: they have never played a game to its end (practice isn't one).
     static func of(_ level: MatchController.Level, in games: [SavedGame]) -> RivalMemory? {
-        guard let last = games.first(where: { $0.level == level.rawValue && !$0.isImported && $0.result != .unfinished })
-        else { return nil }
+        guard let last = games.first(where: {
+            $0.level == level.rawValue && !$0.isImported && !$0.isPractice && $0.result != .unfinished
+        }) else { return nil }
         switch last.result {
         case .win: return RivalMemory(ending: .playerWon, moves: last.moveCount)
         case .loss: return RivalMemory(ending: .playerLost, moves: last.moveCount)

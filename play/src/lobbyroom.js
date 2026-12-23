@@ -14,6 +14,7 @@
 import { DurableObject } from "cloudflare:workers";
 import * as lobby from "./lobby.js";
 import * as daily from "./daily.js";
+import * as push from "./push.js";
 import { ERROR_STATUS, errorBody, hashToken, newCode, newToken, readConfig } from "./util.js";
 
 function reply(status, body) {
@@ -125,7 +126,7 @@ export class Lobby extends DurableObject {
    * Waits for a game at a clock. With `pair`, first takes on the closest-rated
    * player already waiting at that clock, if there is one.
    */
-  async seek({ tokenHash, playerHash, name, clock, days = null, look, portrait = null, pair = true }) {
+  async seek({ tokenHash, playerHash, name, clock, days = null, look, portrait = null, pair = true, from = null }) {
     const avoid = pair ? await this.#avoid(playerHash) : [];
     const record = await this.#rating(playerHash);
     const now = Date.now();
@@ -141,7 +142,7 @@ export class Lobby extends DurableObject {
     const id = seekId();
     const added = lobby.addSeek(
       this.state,
-      { id, tokenHash, playerHash, name, portrait, rating: record.rating, games: record.games, clock, days, look },
+      { id, tokenHash, playerHash, name, portrait, rating: record.rating, games: record.games, clock, days, look, from },
       Date.now(),
     );
     if (!added.ok) return refuse(added.error, added.message);
@@ -236,6 +237,7 @@ export class Lobby extends DurableObject {
         // The taker's own earlier seek of the same kind, if any, is no longer needed.
         lobby.dropSeeks(this.state, taker.playerHash, lobby.isDaily(seek));
         await this.#save();
+        this.#tellSeeker(seek, taker.name, now);
         console.log(JSON.stringify({ event: "online_pairing", code, clock: seek.clock, days: seek.days ?? null }));
         return { code, seat: seekerWhite ? "black" : "white", token: takerToken, game: made.game };
       }
@@ -245,6 +247,14 @@ export class Lobby extends DurableObject {
       seek.pairing = false;
       return null;
     }
+  }
+
+  /** A daily seek's player has usually closed the app: their phone hears the game exists, and a tap opens it. */
+  #tellSeeker(seek, name, now) {
+    if (!lobby.isDaily(seek) || !this.env.DIRECTORY || now - seek.seenAt < lobby.SEEK_STALE_MS) return;
+    this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName("directory"))
+      .notify({ playerHash: seek.playerHash, alert: push.acceptedAlert({ name, seat: seek.match.seat }), kind: "accepted", code: seek.match.code })
+      .catch((error) => console.error("phone alert failed:", error && error.message));
   }
 
   // -------------------------------------------------------------------------

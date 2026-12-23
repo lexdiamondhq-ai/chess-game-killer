@@ -100,7 +100,8 @@ struct LessonPlayerView: View {
                     marks: player.marks,
                     labels: player.labels,
                     onTap: player.phase == .task ? { (square: Square) in player.tap(square) } : nil,
-                    onPromote: { kind in player.promote(to: kind) }
+                    onPromote: { kind in player.promote(to: kind) },
+                    saysReplies: false
                 )
                 .padding(.top, 4)
                 ScrollView {

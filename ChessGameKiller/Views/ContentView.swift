@@ -605,9 +605,12 @@ struct ContentView: View {
                 setCoach(expanded: false)
             }
             .onChange(of: match.game.moveCount) { _, _ in
-                // Once the learner moves on, the tip about the move before is over.
-                if let played = match.game.lastPlayed, match.game.humanColors.contains(played.color) {
+                guard let played = match.game.lastPlayed else { return }
+                if match.game.humanColors.contains(played.color) {
+                    // Once the learner moves on, the tip about the move before is over.
                     coach.dismiss()
+                } else {
+                    sayRivalMove(played)
                 }
             }
             .onChange(of: boardHidden) { _, hidden in
@@ -724,6 +727,16 @@ struct ContentView: View {
         )
     }
 
+    /// VoiceOver hears the rival's move wherever their line stands, with the coach open or the board
+    /// turned too: "The Hunter: Knight takes the pawn on e4, check".
+    private func sayRivalMove(_ played: PlayedMove) {
+        guard let squares = Notation.squares(of: played.uci) else { return }
+        let mover: Piece.Kind? = played.isPromotion ? .pawn : match.game.piece(at: squares.to)?.kind
+        let taken: Piece.Kind? = played.isCapture ? match.game.captureEvents.last?.piece.kind : nil
+        let words = HintWords.phrase(san: played.san, mover: mover, taken: taken, spoken: true)
+        Spoken.now("\(match.setup.rival.name): \(words)")
+    }
+
     // MARK: The daily habit
 
     /// Everything that counts for the day reports to the daily store; a milestone marks a piece;
@@ -797,6 +810,8 @@ struct ContentView: View {
     private func closeCovers() {
         coach.presentedLesson = nil
         coach.presentedSession = nil
+        confirmingResign = false
+        confirmingDraw = false
         router.dismissAll()
     }
 
@@ -1489,8 +1504,8 @@ struct ContentView: View {
     /// Counts a win over a rival toward his three marks (`RivalMarks`): beaten, beaten with no
     /// help, beaten with a piece on the line. The new ones are rows of the summary.
     private func recordMarks() {
-        guard match.setup.opponent == .computer, match.game.plyCount > 0,
-              match.winner == match.setup.playerColor else { return }
+        // The ladder's own rule: a win with the coach's moves, or from a set-up position, beats nobody.
+        guard match.setup.opponent == .computer, match.game.plyCount > 0, match.winBeatsRival else { return }
         let marks = RivalMarks.marks(helped: match.hadHelp, staked: match.setup.stake != nil,
                                      fromTheStart: match.game.ledger != nil)
         RivalMarks.count(win: marks, over: match.setup.level, in: match.gameID, keep: vault.isOnDevice)

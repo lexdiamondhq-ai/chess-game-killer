@@ -74,6 +74,7 @@ struct DrillView: View {
         .trainingCard(theme, tint: tint)
         .animation(.easeInOut(duration: 0.2), value: runner.message)
         .animation(.snappy(duration: 0.25), value: showsTalk)
+        .onChange(of: runner.message, initial: true) { _, line in Spoken.next(line) }
     }
 
     private var roleChip: (text: String, symbol: String, color: Color)? {

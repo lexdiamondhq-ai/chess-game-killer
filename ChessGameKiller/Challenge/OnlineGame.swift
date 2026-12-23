@@ -117,6 +117,10 @@ final class OnlineGame {
     @ObservationIgnored private var serverClock: ChallengeServerClock?
     @ObservationIgnored private var live: ChallengeLive?
     @ObservationIgnored private var moveTask: Task<Void, Never>?
+    /// How often a move is tried again once its screen has closed: about 20 seconds with no signal at all.
+    private static let triesOffScreen = 6
+    /// A move that couldn't be sent after its screen closed: the app says so (`ChallengeCenter.makeGame`).
+    @ObservationIgnored var onMoveLost: (@MainActor (FriendGame, String) -> Void)?
     @ObservationIgnored private var pollTask: Task<Void, Never>?
     @ObservationIgnored private var deadlineTask: Task<Void, Never>?
     @ObservationIgnored private var toastTask: Task<Void, Never>?
@@ -375,11 +379,10 @@ final class OnlineGame {
         isActive = false
         for observer in observers { NotificationCenter.default.removeObserver(observer) }
         observers = []
-        if phase == .playing { report(.away) }
+        // A move on its way isn't called back: `leave` lets it arrive first.
+        if phase == .playing { leave() }
         disconnect()
         stopPolling()
-        moveTask?.cancel()
-        moveTask = nil
         deadlineTask?.cancel()
         deadlineTask = nil
         toastTask?.cancel()
@@ -875,7 +878,7 @@ final class OnlineGame {
             } catch let error as ChallengeError {
                 // A newer state already settled it.
                 guard pending == move else { return }
-                if error.isRetryable, phase == .playing {
+                if error.isRetryable, phase == .playing, isActive || attempt < Self.triesOffScreen {
                     attempt += 1
                     try? await Task.sleep(for: .seconds(min(Double(attempt), 4)))
                     continue
@@ -883,7 +886,10 @@ final class OnlineGame {
                 pending = nil
                 if let game = error.game { apply(game) } else { await refresh() }
                 let stillOnBoard = boardMoves.indices.contains(move.ply) && boardMoves[move.ply] == move.uci
-                if !stillOnBoard, error.code != "game_over" {
+                if !isActive {
+                    // The tries ran out with the screen closed. Said only if the server really doesn't have the move.
+                    if error.isRetryable, state?.moves.dropFirst(move.ply).first != move.uci { onMoveLost?(record, move.san) }
+                } else if !stillOnBoard, error.code != "game_over" {
                     say(error.message, symbol: "arrow.uturn.backward.circle", warning: true)
                 }
                 return
@@ -1351,9 +1357,16 @@ final class OnlineGame {
         UIApplication.shared.connectedScenes.contains { ($0 as? UIWindowScene)?.screen.isCaptured == true }
     }
 
-    /// The app went to the background: the server hears it at once, with a little time granted to say so.
+    /// The app went to the background: the server hears it at once, with a little time granted to say so. Also
+    /// while waiting for a friend, and after a game (a rematch may be asked): that is when their alert is due.
     private func wentToBackground() {
-        guard phase == .playing else { return }
+        guard phase != .loading else { return }
+        leave()
+    }
+
+    /// The player is leaving: the screen closed, or the app went to the background. The move they just made
+    /// goes first, then the server hears they are away. iOS grants the app a little time for both.
+    private func leave() {
         let app = UIApplication.shared
         var backgroundTask: UIBackgroundTaskIdentifier = .invalid
         let finishBackground: @MainActor () -> Void = {
@@ -1367,9 +1380,14 @@ final class OnlineGame {
         }
         let code = record.code
         let token = record.token
-        Task { [api] in
-            _ = try? await api.act(.away, in: code, token: token)
-            await MainActor.run { finishBackground() }
+        let move = pending == nil ? nil : moveTask
+        Task { [weak self, api] in
+            await move?.value
+            // Back on the game before the signal was: there is nothing to say any more.
+            if self?.isActive != true || app.applicationState != .active {
+                _ = try? await api.act(.away, in: code, token: token)
+            }
+            finishBackground()
         }
     }
 
@@ -1377,10 +1395,8 @@ final class OnlineGame {
         // A connection that sat through a while in the background may look live and be dead.
         let wasAwayAWhile = backgroundedAt.map { Date.now.timeIntervalSince($0) >= Self.staleAfterBackground } ?? false
         defer { backgroundedAt = nil }
-        guard isActive, phase == .playing || phase == .waiting else { return }
-        if phase == .playing {
-            report(.back)
-        }
+        guard isActive, phase != .loading else { return }
+        report(.back)
         // A game taken up somewhere newer stays there until the player says otherwise.
         if connection != .elsewhere, connection != .live || wasAwayAWhile { connect() }
         Task { [weak self] in await self?.refresh() }

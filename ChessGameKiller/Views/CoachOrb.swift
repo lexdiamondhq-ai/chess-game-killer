@@ -157,7 +157,7 @@ struct CoachOrb: View {
 
     /// Read out by VoiceOver, when it is on.
     private func announce(_ text: String) {
-        AccessibilityNotification.Announcement(text).post()
+        Spoken.next(text)
     }
 
     // MARK: Background
@@ -1037,6 +1037,8 @@ private struct CoachPanel: View {
                                     if match.game.moveCount != before { coachMove = match.game.moveCount }
                                     collapse()
                                 })
+                            // Read here, it is the coach's move even when played by hand.
+                            .onChange(of: hint, initial: true) { _, hint in match.noteShown(hint) }
                     }
                 }
             } else {
@@ -1144,11 +1146,13 @@ private struct CoachPanel: View {
 
     /// The rival above the one just beaten, while it is still unbeaten: the climb's next step
     /// (Alex, 2026-11-11, audit pick R2: a win opened the next rival and nothing said so).
-    /// Never after a loss or a draw, or once the last rival has fallen.
+    /// Never after a loss or a draw, or once the last rival has fallen, and never past a lock: this
+    /// win opens him (`MatchController.winBeatsRival`), or he was open already.
     private var nextRival: MatchController.Level? {
         guard faceNext != nil, match.playerWon == true,
               let next = MatchController.Level(rawValue: match.setup.level.rawValue + 1),
-              !RivalLadder().beaten(next.rival) else { return nil }
+              !RivalLadder().beaten(next.rival),
+              match.winBeatsRival || RivalLadder.live().isOpen(next) else { return nil }
         return next
     }
 

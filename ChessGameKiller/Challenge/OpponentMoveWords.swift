@@ -7,7 +7,7 @@ import Foundation
 enum OpponentMoveWords {
     /// The move alone, after the player's name.
     static func move(by name: String, san: String, mover: Piece.Kind?, taken: Piece.Kind?) -> String {
-        let phrase = HintWords.phrase(san: san, mover: mover, taken: taken)
+        let phrase = HintWords.phrase(san: san, mover: mover, taken: taken, spoken: true)
         let castle = "Castle "
         if phrase.hasPrefix(castle) {
             return "\(name) castled \(phrase.dropFirst(castle.count))"

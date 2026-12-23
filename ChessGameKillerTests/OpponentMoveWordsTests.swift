@@ -13,11 +13,23 @@ final class OpponentMoveWordsTests: XCTestCase {
 
     func testCapturesChecksAndPromotions() {
         XCTAssertEqual(OpponentMoveWords.move(by: "Sam", san: "Qxa8+", mover: .queen, taken: .rook),
-                       "Sam played queen takes the rook, check")
+                       "Sam played queen takes the rook on a8, check")
         XCTAssertEqual(OpponentMoveWords.move(by: "Sam", san: "Qh7#", mover: .queen, taken: nil),
                        "Sam played queen to h7, checkmate")
         XCTAssertEqual(OpponentMoveWords.move(by: "Sam", san: "e8=Q", mover: .pawn, taken: nil),
                        "Sam played pawn to e8, becomes a queen")
+    }
+
+    /// By ear, the square of a capture and which of two pieces moved are the only news of the move.
+    func testTwoPiecesThatCouldGoThereAreToldApart() {
+        XCTAssertEqual(OpponentMoveWords.move(by: "Sam", san: "Nbd7", mover: .knight, taken: nil),
+                       "Sam played knight from b to d7")
+        XCTAssertEqual(OpponentMoveWords.move(by: "Sam", san: "exd5", mover: .pawn, taken: .pawn),
+                       "Sam played pawn from e takes the pawn on d5")
+        XCTAssertEqual(OpponentMoveWords.move(by: "Sam", san: "Qh4e1+", mover: .queen, taken: nil),
+                       "Sam played queen from h4 to e1, check")
+        XCTAssertEqual(HintWords.phrase(san: "Nbd7", mover: .knight, taken: nil), "Knight to d7",
+                       "the hint on screen stays short: its squares are lit")
     }
 
     func testCastlingReadsAsASentence() {

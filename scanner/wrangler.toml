@@ -30,7 +30,7 @@ APP_CHECK = "log"
 #                  Only switch this on after APP_CHECK = "enforce".
 PREMIUM_CHECK = "log"
 # The 10-character Apple team ID (developer.apple.com > Membership). App Attest can't be
-# checked without it. Not a secret.
+# checked without it. Left empty, the APNS_TEAM_ID secret is used, which the deploy hands over.
 APPLE_TEAM_ID = ""
 # The oldest app version that may still ask ("" lets every version in). Older apps get 426
 # "update_required" and show "Please update". MIN_VERSION_IOS / MIN_VERSION_ANDROID set one platform only.

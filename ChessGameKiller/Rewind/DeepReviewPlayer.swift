@@ -127,9 +127,16 @@ final class DeepReviewPlayer {
         }
     }
 
-    /// Ends it for good: the request, the voice, everything.
+    /// Ends it: the voice at once, and the request too, unless its recordings are still coming.
     func close() {
-        stopEverything()
+        guard review != nil, !streamEnded, let loading else { return stopEverything() }
+        stopReading()
+        // The words are kept already. The recordings still on their way are kept too, or the
+        // review would be silent for good from here on. This holds the player until they are in.
+        Task { [self] in
+            await loading.value
+            self.loading = nil
+        }
     }
 
     // MARK: The stream

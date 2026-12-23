@@ -30,6 +30,11 @@ enum ProgressFile {
         do {
             data = try Data(contentsOf: url)
         } catch {
+            // Not unlocked since the restart: the file is fine, it just can't be opened yet.
+            if isLocked(error) {
+                NSLog("%@ is still locked, so it was left where it is", url.lastPathComponent)
+                return nil
+            }
             // No file is the usual case: nothing was saved yet. A file that is there but won't
             // open is moved out of the way, so the store's next save can't replace it.
             if FileManager.default.fileExists(atPath: url.path) {
@@ -52,6 +57,35 @@ enum ProgressFile {
             NSLog("Couldn't read %@, so it was set aside: %@", url.lastPathComponent, "\(error)")
             setAside(url, now: now)
             return nil
+        }
+    }
+
+    // MARK: Before the phone is unlocked
+
+    /// The system refused to open or make a file: the phone hasn't been unlocked since it restarted.
+    static func isLocked(_ error: Error) -> Bool {
+        let error = error as NSError
+        if error.domain == NSCocoaErrorDomain,
+           error.code == CocoaError.fileReadNoPermission.rawValue || error.code == CocoaError.fileWriteNoPermission.rawValue {
+            return true
+        }
+        guard let cause = error.userInfo[NSUnderlyingErrorKey] as? NSError, cause.domain == NSPOSIXErrorDomain else { return false }
+        return cause.code == Int(EPERM) || cause.code == Int(EACCES)
+    }
+
+    /// Whether iOS started the app before the first unlock after a restart, which it does when a
+    /// Live Activity was up. Nothing the player has saved can be read then, so nothing may run.
+    static func phoneNeverUnlocked(_ check: URL? = url("unlock-check")) -> Bool {
+        guard let check else { return false }
+        do {
+            if FileManager.default.fileExists(atPath: check.path) {
+                _ = try Data(contentsOf: check)
+            } else {
+                try Data([1]).write(to: check, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            }
+            return false
+        } catch {
+            return isLocked(error)
         }
     }
 

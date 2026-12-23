@@ -120,6 +120,33 @@ struct BoardGeometry {
             .map(\.key)
     }
 
+    /// What the other side wins, in points, by starting to trade on `square`: each side takes
+    /// with its cheapest piece and stops when going on would cost it. 0 when the trade is even
+    /// or bad for them.
+    func exchangeGain(on square: Square) -> Int {
+        guard let target = pieces[square], target.kind != .king else { return 0 }
+        return gain(on: square, by: target.color.opposite)
+    }
+
+    private func gain(on square: Square, by side: Piece.Color) -> Int {
+        guard let target = pieces[square] else { return 0 }
+        let cheapest = attackers(of: square, by: side).min {
+            Self.exchangeValue(pieces[$0]?.kind ?? .king) < Self.exchangeValue(pieces[$1]?.kind ?? .king)
+        }
+        guard let from = cheapest, let taker = pieces[from] else { return 0 }
+        let next = applying(from: from, to: square)
+        // A king can't take what is still guarded.
+        if taker.kind == .king, next.isDefended(square, by: side.opposite) { return 0 }
+        return max(0, Self.value(target.kind) - next.gain(on: square, by: side.opposite))
+    }
+
+    /// The pieces of `color` the other side can win right away, the dearest first.
+    func losablePieces(of color: Piece.Color) -> [Square] {
+        pieces.filter { $0.value.color == color && exchangeGain(on: $0.key) > 0 }
+            .sorted { Self.value($0.value.kind) > Self.value($1.value.kind) }
+            .map(\.key)
+    }
+
     /// What the piece on `square` hits that's worth hitting: the king, anything
     /// worth more than it, or anything undefended (pawns only if undefended).
     /// A king is priceless, so it only counts undefended pieces.

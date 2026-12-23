@@ -175,12 +175,14 @@ struct PendingDailySeek: Codable, Equatable, Sendable {
         do {
             let reply = try await api.checkSeek(pending.id, token: pending.token)
             guard let match = reply.match else { return }
-            save(nil, defaults)
-            var record = FriendGame(code: match.code, token: match.token, seat: match.seat, isCreator: false, status: .active)
-            if let state = try? await api.game(match.code, token: match.token) {
-                record = FriendGame(code: match.code, token: match.token, seat: match.seat, state: state)
+            // The seat is kept before anything else is asked or forgotten: this token is the only way to it.
+            if store.game(code: match.code) == nil {
+                store.add(FriendGame(code: match.code, token: match.token, seat: match.seat, isCreator: false, status: .active))
             }
-            store.add(record)
+            save(nil, defaults)
+            if let state = try? await api.game(match.code, token: match.token) {
+                store.update(code: match.code, from: state)
+            }
         } catch let error as ChallengeError where error.isNotFound {
             // The lobby let it go (a week passed, or it was cancelled).
             save(nil, defaults)
@@ -421,6 +423,8 @@ final class OnlineLobby {
                 seekToken = token
                 if let days {
                     PendingDailySeek.save(PendingDailySeek(id: seek.id, token: token, days: days, since: .now), defaults)
+                    // The app will usually be closed when someone takes it on: the iPhone asks once to allow alerts.
+                    PhoneAlerts.askIfNeeded()
                 }
                 if let waiting = reply.waiting { self.waiting = waiting }
             } else {

@@ -29,6 +29,8 @@ struct TrainerBoard: View {
     /// Drawn over the flat board only (with 3D pieces off), for a screen whose own marks follow
     /// the flat board's squares, like Board scan's rings. The 3D board takes `marks` instead.
     var flatOverlay: AnyView?
+    /// The moves that play by themselves are said by VoiceOver. Off in a lesson, where Leo tells them.
+    var saysReplies = true
 
     @AppStorage("sculpted3D") private var sculpted3D = true
     @AppStorage(BoardTilt.storageKey) private var tilt = BoardTilt.tilted
@@ -50,6 +52,20 @@ struct TrainerBoard: View {
             }
             .frame(width: side)
         }
+        .onChange(of: game.moveCount) { _, _ in sayReply() }
+    }
+
+    /// A move nobody here made by hand: "Black: Knight takes the pawn on e4, check". Every trainer
+    /// turns the board to the learner's side, so the far side's moves are the other player's. On a
+    /// board that is only watched (Famous games, Blunder Shield) both sides' moves are said.
+    private func sayReply() {
+        let far: Piece.Color = flipped ? .white : .black
+        guard saysReplies, let played = game.lastPlayed, played.color == far || onPromote == nil,
+              let squares = Notation.squares(of: played.uci) else { return }
+        let mover: Piece.Kind? = played.isPromotion ? .pawn : game.piece(at: squares.to)?.kind
+        let taken: Piece.Kind? = played.isCapture ? game.captureEvents.last?.piece.kind : nil
+        let words = HintWords.phrase(san: played.san, mover: mover, taken: taken, spoken: true)
+        Spoken.now("\(played.color == .white ? "White" : "Black"): \(words)")
     }
 
     @ViewBuilder

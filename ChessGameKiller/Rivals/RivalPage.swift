@@ -275,7 +275,9 @@ struct RivalPage: View {
 
     /// "You 2 · Him 5 · Drawn 1", from the games still saved. Nil before a first game.
     private var record: String? {
-        let played = games.filter { $0.level == level.rawValue && !$0.isImported && $0.result != .unfinished }
+        let played = games.filter {
+            $0.level == level.rawValue && !$0.isImported && !$0.isPractice && $0.result != .unfinished
+        }
         guard !played.isEmpty else { return nil }
         let won = played.filter { $0.result == .win }.count
         let lost = played.filter { $0.result == .loss }.count

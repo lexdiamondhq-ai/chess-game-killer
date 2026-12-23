@@ -374,6 +374,7 @@ final class SculptedBoardScene {
         guard let placed = state?.pieces.first(where: { $0.square == square }),
               let node = nodes[placed.id],
               let hit = boardPoint(at: viewPoint) else { return }
+        finishArriving(node)
         node.root.removeAction(forKey: "pose")
         node.root.removeAction(forKey: "travel")
         node.root.removeAction(forKey: "shiver")
@@ -992,6 +993,7 @@ final class SculptedBoardScene {
     }
 
     private func animateMove(_ node: PieceNode, to square: Square, timing: MoveTiming, dust: Float = 1, delay: Double = 0) {
+        finishArriving(node)
         node.root.removeAction(forKey: "shiver")
         let start = node.root.simdPosition
         let end = SculptedCamera.position(of: square)
@@ -1392,6 +1394,7 @@ final class SculptedBoardScene {
     /// slides a little and shrinks to nothing before the attacker lands. Flat cut-outs slide
     /// away cleanly in-plane instead of clipping through the board.
     private func topple(_ node: PieceNode, awayFrom origin: SIMD3<Float>, timing: MoveTiming) {
+        finishArriving(node)
         let offset = node.root.simdPosition - origin
         let flat = SIMD3<Float>(offset.x, 0, offset.z)
         let away = simd_length(flat) > 0.001 ? simd_normalize(flat) : SIMD3<Float>(0, 0, -1)
@@ -1438,6 +1441,7 @@ final class SculptedBoardScene {
     /// Fades a piece out where it stands, sinking a touch. A key of its own lets it run
     /// beside a move that is still landing.
     private func vanish(_ node: PieceNode, after delay: Double, duration: Double, key: String = "pose") {
+        if delay > 0 { finishArriving(node) } else { node.root.removeAction(forKey: "arrive") }
         let model = node.model
         let yaw = node.rest
         let sink = SCNAction.customAction(duration: duration) { _, elapsed in
@@ -1451,7 +1455,8 @@ final class SculptedBoardScene {
         ]), forKey: key)
     }
 
-    /// A piece arriving on the board: it rises out of the stone and settles.
+    /// A piece arriving on the board: it rises out of the stone and settles. Its fade has a key
+    /// of its own, so a move or a lift that takes over the pose never leaves the piece unseen.
     private func appear(_ node: PieceNode, after delay: Double) {
         let model = node.model
         let yaw = node.rest
@@ -1465,9 +1470,18 @@ final class SculptedBoardScene {
         }
         node.root.runAction(.sequence([
             .wait(duration: delay),
-            .group([grow, .fadeIn(duration: 0.2)]),
+            grow,
             .run { _ in model.simdTransform = Self.pose(y: 0, axis: SIMD3(1, 0, 0), angle: 0, scale: 1, yaw: yaw) },
         ]), forKey: "pose")
+        node.root.runAction(.sequence([.wait(duration: delay), .fadeIn(duration: 0.2)]), forKey: "arrive")
+    }
+
+    /// A piece still fading in that is moved, lifted, dragged or taken shows at once.
+    private func finishArriving(_ node: PieceNode) {
+        guard node.root.action(forKey: "arrive") != nil else { return }
+        node.root.removeAction(forKey: "arrive")
+        // No key: a drag calls this many times a second, and the fade must not start over.
+        node.root.runAction(.fadeIn(duration: 0.1))
     }
 
     /// The squares whose piece can't be fully seen, for tests.
@@ -1477,6 +1491,7 @@ final class SculptedBoardScene {
 
     /// Raises the selected piece or sets it back down.
     private func settle(_ node: PieceNode, lifted: Bool) {
+        finishArriving(node)
         let from = node.model.simdPosition.y
         let to = lifted ? Self.selectionLift : 0
         let model = node.model
@@ -2148,10 +2163,9 @@ final class SculptedBoardScene {
     private func reframe(_ framing: SculptedCamera.Framing, animated: Bool) {
         light(for: framing)
         for node in nodes.values {
-            node.root.removeAction(forKey: "pose")
-            // A piece still rising out of the stone (`appear`) had its fade-in cut with the pose.
+            // A piece still arriving or on its way is simply there, on its square.
+            for key in ["pose", "arrive", "travel", "shiver"] { node.root.removeAction(forKey: key) }
             node.root.opacity = 1
-            node.root.removeAction(forKey: "shiver")
             node.root.simdPosition = SculptedCamera.position(of: node.piece.square)
             node.model.removeAllActions()
             layDown(node, framing: framing)

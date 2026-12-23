@@ -10,12 +10,18 @@ struct ChessGameKillerApp: App {
     private let pickedUp: MatchController?
     /// Keeps the app upright everywhere but the Ashen King's game (see `AppOrientation`).
     @UIApplicationDelegateAdaptor(AppOrientation.self) private var orientation
-    /// Challenge a friend: the links, the live games and the screens they open.
-    @State private var challenges = Showcase.challenges() ?? ChallengeCenter.live()
+    /// Challenge a friend: the links, the live games and the screens they open. Made in `init`,
+    /// once the saved files are known to open.
+    @State private var challenges: ChallengeCenter
     /// Single presentation coordinator for root covers, sheets, and onboarding gating.
     @State private var router = AppRouter()
 
     init() {
+        // After a restart iOS starts the app for its Live Activity before the phone was ever
+        // unlocked. Nothing saved can be read then and nothing may be written over it, so the
+        // app leaves at once and starts afresh when the player opens it.
+        if ProgressFile.phoneNeverUnlocked() { exit(0) }
+        _challenges = State(initialValue: Showcase.challenges() ?? ChallengeCenter.live())
         #if DEBUG
         if UserDefaults.standard.bool(forKey: "resetState") {
             Self.resetDebugState()
