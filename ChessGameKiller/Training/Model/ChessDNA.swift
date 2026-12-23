@@ -49,6 +49,18 @@ struct ChessDNA: Equatable {
             }
         }
 
+        /// The portrait in one breath, for Home's card.
+        var inShort: String {
+            switch self {
+            case .attacker: return "You go for the king. You'd rather give up material than sit still."
+            case .tactician: return "You see checks and captures first and punish every loose piece."
+            case .counterpuncher: return "You absorb pressure, wait for their slip, then hit back."
+            case .grinder: return "You keep pieces on, squeeze, and win the endgame."
+            case .builder: return "You set up soundly and stay calm until it is time."
+            case .allRounder: return portrait
+            }
+        }
+
         /// Puzzle themes that sharpen this style: one is mixed into every daily session.
         var themes: [String] {
             switch self {

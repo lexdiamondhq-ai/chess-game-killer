@@ -93,9 +93,10 @@ enum HomeBottomFade {
     /// while the bar slid away on scroll; the bar stays put now (#362), so that room only showed
     /// as an empty band.
     static let pageEnd: CGFloat = barReach + lastCardGap
-    /// How far above the bottom safe edge the fade begins: just inside the last card's own lower
-    /// padding, so the Weapon and Leak boxes stay clear of it once the page is scrolled to its end.
-    static let height: CGFloat = pageEnd + 10
+    /// How far above the bottom safe edge the fade begins: just under the last card, so its gold
+    /// edge stays crisp once the page is scrolled to its end. (It began inside the card while the
+    /// card was as pale as the page; on the black one that showed as a haze.)
+    static let height: CGFloat = pageEnd - 2
     /// The share of `height` over which it comes up to nearly solid, at the top of the bar.
     static let nearlySolidAt: CGFloat = (height - barReach) / height
     /// The room kept clear for the Next game card when a game is under way. It stays where it was

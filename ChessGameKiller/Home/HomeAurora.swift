@@ -144,10 +144,6 @@ struct HomeAuroraPalette {
     /// card, where Home's own gold gave 3.9) and Home's words match Learn's. Lines, dots and
     /// rims keep `gold`: the deep ink goes olive in a small solid shape. Dark is unchanged.
     var goldInk: Color { dark ? gold : Polish.goldInk(dark: false) }
-    /// The Chess DNA card's two chips, in the stones Learn's own chips wear: emerald for the
-    /// weapon and carnelian for the leak (they were teal and rose here, green and orange there).
-    var weapon: Color { StoneInk.emerald.color(dark: dark) }
-    var leak: Color { StoneInk.carnelian.color(dark: dark) }
     var rose: Color { dark ? Color(hex: 0xFF6688) : Color(hex: 0xD9335E) }
     var violet: Color { dark ? Color(hex: 0x9B7CFF) : Color(hex: 0x603CEA) }
     /// On the day pages the app's own jade ink, the stone of the jewel beside it: the brighter teal
@@ -558,9 +554,10 @@ struct HomeAuroraView: View {
                     .transition(.opacity.combined(with: .scale(scale: 0.97)))
                     .staggeredEntrance(shown: sectionsEntered, index: 2, reduceMotion: reduceMotion)
             }
-            // Your Chess DNA stands right under Next game, framed in gold (Alex picked "Lift",
-            // 2026-12-13: "I want DNA to stand out more"). Puzzles and Today's Move open from the
-            // Play vine; Training and Your army are the gold ribbon above.
+            // Your Chess DNA stands right under the rivals, framed in gold (Alex picked "Lift",
+            // 2026-12-13: "I want DNA to stand out more"), on black with your strands round the
+            // knight (2026-12-22). Puzzles and Today's Move open from the Play vine; Training and
+            // Your army are the gold ribbon above.
             if let dna = info.dna {
                 HomeAuroraSection(title: "Your Chess DNA", palette: palette,
                                   note: dna.gamesRead > 0 ? ChessDNAView.basis(dna) : nil)
@@ -1275,186 +1272,6 @@ struct HomeAuroraRow<Picture: View>: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    }
-}
-
-/// Your Chess DNA on Home (Alex, 2026-11-09), dressed like the rows for today: a white card with
-/// a thin gold edge, your style in serif with its portrait, a gold emblem at the right, then the
-/// four habits as fine gold bars and your weapon and leak. A tap opens the Chess DNA page. Until
-/// enough games are read to name a style, it says how many more Coach Leo needs.
-struct HomeAuroraDNA: View {
-    let dna: ChessDNA
-    let palette: HomeAuroraPalette
-    let action: () -> Void
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 14) {
-                header
-                if dna.hasStyle {
-                    bars
-                }
-                if dna.weapon != nil || dna.leak != nil {
-                    DNAChipPair {
-                        if let weapon = dna.weapon {
-                            chip("Weapon", weapon.title, symbol: weapon.symbol, tint: palette.weapon)
-                        }
-                        if let leak = dna.leak {
-                            chip("Leak", leak.headline, symbol: leak.area.symbol, tint: palette.leak)
-                        }
-                    }
-                }
-            }
-            .padding(.vertical, 16)
-            .padding(.leading, 14)
-            .padding(.trailing, 14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            // A soft gold light around the card, under everything, so it reads first on Home.
-            .background {
-                shape.fill(palette.card)
-                    .shadow(color: palette.gold.opacity(palette.dark ? 0.24 : 0.14), radius: 18)
-                    .allowsHitTesting(false)
-            }
-            .auroraCard(shape, palette: palette, glow: palette.gold)
-            // Framed in gold (Alex picked "Lift", 2026-12-13: "I want DNA to stand out more"):
-            // a gold edge on the card and a fine second line just outside it.
-            .overlay {
-                shape.strokeBorder(HomeAuroraJewel.gold, lineWidth: 1.2)
-                    .opacity(0.9)
-                    .allowsHitTesting(false)
-            }
-            .overlay {
-                RoundedRectangle(cornerRadius: 27, style: .continuous)
-                    .strokeBorder(palette.gold.opacity(0.32), lineWidth: 0.75)
-                    .padding(-5)
-                    .allowsHitTesting(false)
-            }
-            .contentShape(shape)
-        }
-        .buttonStyle(HomeStagePress())
-        .padding(.vertical, 5)
-        .accessibilityElement(children: .combine)
-        .accessibilityHint("Opens your Chess DNA")
-        .accessibilityIdentifier("home.chessDNA")
-    }
-
-    private var header: some View {
-        HStack(spacing: 14) {
-            Capsule()
-                .fill(LinearGradient(colors: [palette.gold, palette.gold.opacity(0.2)], startPoint: .top, endPoint: .bottom))
-                .frame(width: 3.5)
-                .padding(.vertical, 4)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(dna.hasStyle ? "YOUR STYLE" : "STILL READING YOU")
-                    .font(.app(size: 10.5, weight: .bold))
-                    .tracking(1.3)
-                    .foregroundStyle(palette.goldInk)
-                // The style's name carved in gold, like Home's own title.
-                if let style = dna.style {
-                    Text(style.title)
-                        .font(.custom("Cinzel-Bold", size: 20, relativeTo: .title3))
-                        .foregroundStyle(palette.dark ? AnyShapeStyle(HomeAuroraJewel.gold) : AnyShapeStyle(palette.goldInk))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                } else {
-                    Text("Your style, named")
-                        .font(.system(size: 19, weight: .regular, design: .serif))
-                        .foregroundStyle(palette.ink)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                }
-                Text(detail)
-                    .font(.app(size: 12.5))
-                    .foregroundStyle(palette.ink2)
-                    .lineLimit(3)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 0)
-            // A bigger stone with its own glow.
-            HomeAuroraJewel(style: dna.style)
-                .frame(width: 80, height: 80)
-                .shadow(color: palette.gold.opacity(palette.dark ? 0.45 : 0.25), radius: 12)
-        }
-        .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private var detail: String {
-        if let style = dna.style { return style.portrait }
-        return "\(dna.styleWait) and \(Coach.current.name) will read how you play."
-    }
-
-    /// The four habits two by two, each a fine gold line with a dot where you sit.
-    private var bars: some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 18), GridItem(.flexible(), spacing: 18)],
-                  alignment: .leading, spacing: 12) {
-            ForEach(dna.traits) { trait in
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(trait.kind.title)
-                            .font(.app(size: 12.5, weight: .medium))
-                            .foregroundStyle(palette.ink)
-                        Spacer(minLength: 4)
-                        Text(trait.word)
-                            .font(.app(size: 11, weight: .semibold))
-                            .foregroundStyle(trait.value == nil ? palette.ink3 : palette.goldInk)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                    }
-                    track(trait.value)
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(trait.kind.title): \(trait.word)")
-            }
-        }
-        .padding(.leading, 17)
-    }
-
-    private func track(_ value: Double?) -> some View {
-        GeometryReader { geo in
-            let dot: CGFloat = 8
-            let x: CGFloat = (geo.size.width - dot) * CGFloat(value ?? 0.5)
-            ZStack(alignment: .leading) {
-                Capsule().fill(palette.ink.opacity(0.12)).frame(height: 3)
-                Capsule().fill(palette.gold.opacity(0.85)).frame(width: x + dot / 2, height: 3)
-                    .opacity(value == nil ? 0 : 1)
-                Circle().fill(palette.gold).frame(width: dot, height: dot)
-                    .shadow(color: palette.gold.opacity(0.6), radius: 4)
-                    .offset(x: x)
-                    .opacity(value == nil ? 0.25 : 1)
-            }
-            .frame(height: dot)
-        }
-        .frame(height: 8)
-    }
-
-    private func chip(_ label: String, _ title: String, symbol: String, tint: Color) -> some View {
-        HStack(alignment: .top, spacing: 8) {
-            Image(systemName: symbol)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(tint)
-                .frame(width: 16)
-                .padding(.top, 1)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(label.uppercased())
-                    .font(.app(size: 9.5, weight: .bold))
-                    .tracking(1.2)
-                    .foregroundStyle(tint)
-                Text(title)
-                    .font(.app(size: 13, weight: .medium))
-                    .foregroundStyle(palette.ink)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(10)
-        // Both chips one size, however many lines each one's words take.
-        .dnaChipFrame()
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous)
-            .fill(tint.opacity(palette.dark ? 0.17 : 0.1)))
-        // The chip's own jewel on its edge.
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(tint.opacity(0.35), lineWidth: 1))
     }
 }
 

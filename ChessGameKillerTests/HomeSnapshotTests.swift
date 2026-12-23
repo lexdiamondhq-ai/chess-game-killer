@@ -106,41 +106,87 @@ final class HomeSnapshotTests: XCTestCase {
         XCTAssertEqual(metrics.nearest(to: 0), .board)
     }
 
-    /// Your Chess DNA on the Aurora home, under Next game (2026-11-10): a few weeks in, by day and
-    /// by night, before Coach Leo has read enough games, and every style's jewel emblem.
+    /// Your Chess DNA on Home: the black card with the strands round the knight (Alex, 2026-12-22),
+    /// a few weeks in and at the start, on the light, middle and dark page.
     func testTheChessDNACardOnHome() throws {
         let sample = TrainSample(settled: true)
         let dna = ChessDNA.make(games: sample.vault.games, puzzleStats: sample.puzzles.themeStats,
                                 puzzlesPlayed: sample.puzzles.progress.played)
         XCTAssertGreaterThan(dna.gamesRead, 0)
         let fresh = ChessDNA.make(games: [])
+        for mode in HomeToneMode.allCases {
+            let palette = HomeAuroraPalette(mode: mode)
+            let page = VStack(spacing: 0) {
+                HomeAuroraSection(title: "Your Chess DNA", palette: palette, note: ChessDNAView.basis(dna))
+                HomeAuroraDNA(dna: dna, palette: palette, action: {})
+                    .padding(.horizontal, 16)
+                HomeAuroraSection(title: "Before the first game", palette: palette)
+                HomeAuroraDNA(dna: fresh, palette: palette, action: {})
+                    .padding(.horizontal, 16)
+                Spacer(minLength: 0)
+            }
+            .padding(.top, 50)
+            .background(palette.sheet.ignoresSafeArea())
+            .background(palette.bg.ignoresSafeArea())
+            .environment(\.colorScheme, mode.scheme)
+            let window = try show(page, wait: 2)
+            try save(window, "zz-home-dna-\(mode.rawValue)")
+            window.isHidden = true
+        }
+    }
+
+    /// The same card where it is hardest to fit: every style, the longest names on the narrowest
+    /// phone, a weapon and a leak on two lines, and five games in, with the strands part of the way up.
+    func testTheChessDNACardForEveryPlayer() throws {
+        let sample = TrainSample(settled: true)
+        let dna = ChessDNA.make(games: sample.vault.games, puzzleStats: sample.puzzles.themeStats,
+                                puzzlesPlayed: sample.puzzles.progress.played)
+        let palette = HomeAuroraPalette(mode: .middle)
+        let long = "Middlegame decisions"
+        let pages: [(name: String, cards: [(dna: ChessDNA, width: CGFloat)])] = [
+            ("styles-1", [(dna.dressed(as: .builder), 370), (dna.dressed(as: .counterpuncher, weapon: long), 370)]),
+            ("styles-2", [(dna.dressed(as: .attacker), 361), (dna.dressed(as: .allRounder), 361)]),
+            ("styles-3", [(dna.dressed(as: .tactician), 343), (dna.dressed(as: .grinder), 343)]),
+            ("narrow", [(dna.dressed(as: .counterpuncher, weapon: long), 288), (dna.dressed(as: .allRounder), 288)]),
+            ("growing", [(dna.dressed(as: nil, games: 5), 370), (ChessDNA.make(games: []).dressed(as: nil, games: 7), 288)]),
+        ]
+        for (name, cards) in pages {
+            let page = VStack(spacing: 22) {
+                ForEach(cards.indices, id: \.self) { index in
+                    HomeAuroraDNA(dna: cards[index].dna, palette: palette, action: {})
+                        .frame(width: cards[index].width)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.top, 60)
+            .frame(maxWidth: .infinity)
+            .background(palette.sheet.ignoresSafeArea())
+            .background(palette.bg.ignoresSafeArea())
+            .environment(\.colorScheme, .light)
+            let window = try show(page, wait: 2)
+            try save(window, "zz-home-dna-\(name)")
+            window.isHidden = true
+        }
+    }
+
+    /// The jewel emblems the rooms and the rows on Home wear, and each style's own.
+    func testEveryJewelEmblem() throws {
         for dark in [false, true] {
             let palette = HomeAuroraPalette(dark: dark)
-            let page = ScrollView {
-                VStack(spacing: 0) {
-                    HomeAuroraSection(title: "Your Chess DNA", palette: palette, note: ChessDNAView.basis(dna))
-                    HomeAuroraDNA(dna: dna, palette: palette, action: {})
-                        .padding(.horizontal, 16)
-                    HomeAuroraSection(title: "Before eight games", palette: palette)
-                    HomeAuroraDNA(dna: fresh, palette: palette, action: {})
-                        .padding(.horizontal, 16)
-                    HomeAuroraSection(title: "Every style", palette: palette)
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4), spacing: 14) {
-                        HomeAuroraJewel(glyph: Glyphs.fineEye, stone: .amethyst).frame(width: 64, height: 64)
-                        HomeAuroraJewel(glyph: Glyphs.fineLaurel, stone: .jade).frame(width: 64, height: 64)
-                        ForEach(ChessDNA.Style.allCases) { style in
-                            HomeAuroraJewel(style: style).frame(width: 64, height: 64)
-                        }
-                    }
-                    .padding(.horizontal, 16)
+            let page = LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4), spacing: 14) {
+                HomeAuroraJewel(glyph: Glyphs.fineEye, stone: .amethyst).frame(width: 64, height: 64)
+                HomeAuroraJewel(glyph: Glyphs.fineLaurel, stone: .jade).frame(width: 64, height: 64)
+                ForEach(ChessDNA.Style.allCases) { style in
+                    HomeAuroraJewel(style: style).frame(width: 64, height: 64)
                 }
-                .padding(.top, 60)
             }
+            .padding(.horizontal, 16)
+            .frame(maxHeight: .infinity)
             .background(palette.sheet.ignoresSafeArea())
             .background(palette.bg.ignoresSafeArea())
             .environment(\.colorScheme, dark ? .dark : .light)
-            let window = try show(page, wait: 2)
-            try save(window, "zz-home-dna-\(dark ? "dark" : "light")")
+            let window = try show(page, wait: 1)
+            try save(window, "zz-home-jewels-\(dark ? "dark" : "light")")
             window.isHidden = true
         }
     }
