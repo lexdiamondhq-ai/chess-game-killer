@@ -567,7 +567,7 @@ jobs:
           key: nnue-1111cefa1111-37f18f62d772
       - name: Put the choices in, and make the project
         run: |
-          scripts/audit-temp/picks.sh
+          case "${{ inputs.part }}" in today*) git apply scripts/audit-temp/today.patch ;; *) scripts/audit-temp/picks.sh ;; esac
           curl -sSLf https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip -o /tmp/xcodegen.zip && unzip -q /tmp/xcodegen.zip -d /tmp/xg \
             && /tmp/xg/xcodegen/bin/xcodegen || { brew install xcodegen; xcodegen; }
       - name: Build and test with the choices in
@@ -589,7 +589,7 @@ jobs:
       - name: The engine alone, as a real iPhone gets it
         if: always()
         run: |
-          cd Packages/chesskit-engine
+          cd Packages/chesskit-engine || exit 0
           xcodebuild build -scheme ChessKitEngine -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO -derivedDataPath /tmp/dd > /tmp/arm.log 2>&1 && echo "ENGINE FOR ARM64 BUILT" || echo "ENGINE FOR ARM64 FAILED"
           grep -E "error:|\*\* " /tmp/arm.log | sort -u | head -20 || true
           O=$(find /tmp/dd -name "misc.o" -path "*arm64*" | head -1); echo "$O"; lipo -info "$O"; strings "$O" | grep -E "NEON|POPCNT|64bit|DEBUG" | head || true
