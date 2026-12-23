@@ -1,0 +1,1143 @@
+diff --git a/ChessGameKiller/Challenge/ChallengeCenter.swift b/ChessGameKiller/Challenge/ChallengeCenter.swift
+index 067bc2c..6812608 100644
+--- a/ChessGameKiller/Challenge/ChallengeCenter.swift
++++ b/ChessGameKiller/Challenge/ChallengeCenter.swift
+@@ -104,10 +104,12 @@ final class ChallengeCenter {
+         composer.recipient = person
+         // The challenge is made at once: the composer opens on "Sending to Sam…", not on a
+         // form the person never asked to fill in.
+-        if friends.you != nil { composer.sendStraight() }
++        // Nothing goes out before the yes to the rules: the composer waits with the friend picked.
++        let agreed = defaults.bool(forKey: "online.rulesAgreed")
++        if friends.you != nil, agreed { composer.sendStraight() }
+         leaveScreen(keeping: nil)
+         screen = .composer(composer)
+-        guard let you = friends.you else { return }
++        guard agreed, let you = friends.you else { return }
+         let pick = Self.lastPick(defaults)
+         let name: String = playerName.isEmpty ? you.name : playerName
+         Task { await composer.create(name: name, clock: pick.clock, days: pick.days, side: pick.side) }
+diff --git a/ChessGameKiller/Challenge/ChallengeGameView.swift b/ChessGameKiller/Challenge/ChallengeGameView.swift
+index f4002b6..e76207f 100644
+--- a/ChessGameKiller/Challenge/ChallengeGameView.swift
++++ b/ChessGameKiller/Challenge/ChallengeGameView.swift
+@@ -1528,6 +1528,7 @@ struct FriendChatSheet: View {
+     @Environment(\.colorScheme) private var colorScheme
+     @State private var draft = ""
+     @State private var sending = false
++    @State private var asking: ChallengeAction?
+     @FocusState private var writing: Bool
+ 
+     private var canSend: Bool {
+@@ -1538,6 +1539,12 @@ struct FriendChatSheet: View {
+         VStack(spacing: 0) {
+             header
+             messages
++            if let toast = game.toast {
++                ChallengeToastView(toast: toast, theme: theme)
++                    .id(toast.id)
++                    .padding(.horizontal, 16)
++                    .transition(.opacity)
++            }
+             inputRow
+         }
+         // Cream like the game under it, and its words go by that page: the title and the box's
+@@ -1548,6 +1555,23 @@ struct FriendChatSheet: View {
+         .presentationDetents([.medium, .large])
+         .presentationDragIndicator(.visible)
+         .presentationCornerRadius(28)
++        .confirmationDialog(asking == .block ? "Block \(game.opponentName)?" : "Report \(game.opponentName)'s chat?",
++                            isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }),
++                            titleVisibility: .visible, presenting: asking) { action in
++            if action == .block {
++                Button("Block", role: .destructive) {
++                    dismiss()
++                    Task { await game.blockOpponent() }
++                }
++            } else {
++                Button("Report chat", role: .destructive) { Task { await game.reportOpponent(.reportChat) } }
++            }
++            Button("Cancel", role: .cancel) {}
++        } message: { action in
++            Text(action == .block
++                 ? "Their messages are hidden. They can't challenge you, find you, or be matched with you online."
++                 : "The recent messages in this game are sent to us to read.")
++        }
+     }
+ 
+     private var header: some View {
+@@ -1556,6 +1580,29 @@ struct FriendChatSheet: View {
+                 .font(.display(size: 18, weight: .semibold))
+                 .lineLimit(1)
+             Spacer()
++            if game.canReport {
++                Menu {
++                    Button {
++                        asking = .reportChat
++                    } label: {
++                        Label(game.reported.contains(.reportChat) ? "Chat reported" : "Report this chat",
++                              systemImage: "exclamationmark.bubble")
++                    }
++                    .disabled(game.reported.contains(.reportChat))
++                    Button(role: .destructive) {
++                        asking = .block
++                    } label: {
++                        Label("Block \(game.opponentName)", systemImage: "hand.raised")
++                    }
++                } label: {
++                    Image(systemName: "ellipsis.circle")
++                        .font(.system(size: 20, weight: .semibold))
++                        .foregroundStyle(Polish.goldDeep(dark: theme.glows))
++                        .frame(width: 44, height: 44)
++                        .contentShape(Rectangle())
++                }
++                .accessibilityLabel("Report or block")
++            }
+             Button("Done") { dismiss() }
+                 .font(theme.challengeFont(15, .semibold))
+                 .foregroundStyle(Polish.goldDeep(dark: theme.glows))
+diff --git a/ChessGameKiller/Challenge/ChallengeHost.swift b/ChessGameKiller/Challenge/ChallengeHost.swift
+index d74cc7c..70fc781 100644
+--- a/ChessGameKiller/Challenge/ChallengeHost.swift
++++ b/ChessGameKiller/Challenge/ChallengeHost.swift
+@@ -138,6 +138,8 @@ extension View {
+ struct ChallengeScreens: View {
+     @Environment(ChallengeCenter.self) private var center
+     @AppStorage("boardTheme") private var themeID: BoardTheme.ID = .gilded
++    /// The player said yes to the rules for playing people (App Store guideline 1.2).
++    @AppStorage("online.rulesAgreed") private var rulesAgreed = false
+     /// The screen last shown: it stays drawn while the cover slides away, so closing never shows an empty page.
+     @State private var last: ChallengeCenter.Screen?
+ 
+@@ -146,9 +148,14 @@ struct ChallengeScreens: View {
+         let shown = center.screen ?? last
+         ZStack {
+             TrainingBackdrop(theme: theme)
+-            screen(shown, theme)
+-                .id(shown?.key)
+-                .transition(.opacity)
++            if rulesAgreed {
++                screen(shown, theme)
++                    .id(shown?.key)
++                    .transition(.opacity)
++            } else {
++                OnlineRulesView(theme: theme) { rulesAgreed = true } decline: { center.dismiss() }
++                    .transition(.opacity)
++            }
+         }
+         // A word about another of the player's games, while one of these screens covers the app.
+         .overlay(alignment: .top) {
+@@ -180,3 +187,49 @@ struct ChallengeScreens: View {
+         }
+     }
+ }
++
++/// Shown once before anything that meets other people: the rules in plain words, and a yes to them.
++struct OnlineRulesView: View {
++    let theme: BoardTheme
++    let agree: () -> Void
++    let decline: () -> Void
++
++    @Environment(\.openURL) private var openURL
++
++    var body: some View {
++        ScrollView {
++            VStack(alignment: .leading, spacing: 16) {
++                Text("Before you play people")
++                    .font(.display(size: 30, weight: .medium))
++                    .foregroundStyle(Color.primary)
++                Text("Hateful, sexual, threatening or bullying names and messages are not tolerated. Players who send them are removed.")
++                Text("You can report or block anyone, from the game's menu and from the chat. We read every report.")
++                Text("You must be 13 or older to play online.")
++                Button("Read the terms of use") { openURL(PremiumStyle.terms) }
++                    .buttonStyle(.plain)
++                    .font(theme.challengeFont(16, .semibold))
++                    .foregroundStyle(theme.challengeAccent)
++            }
++            .font(theme.challengeFont(16))
++            .foregroundStyle(Color.quietInk)
++            .frame(maxWidth: 560, alignment: .leading)
++            .frame(maxWidth: .infinity)
++            .padding(.horizontal, 24)
++            .padding(.top, 72)
++            .padding(.bottom, 24)
++        }
++        .safeAreaInset(edge: .bottom, spacing: 0) {
++            VStack(spacing: 10) {
++                Button("Agree to the terms and play", action: agree)
++                    .buttonStyle(ChallengeButtonStyle(kind: .primary, theme: theme))
++                Button("Not now", action: decline)
++                    .buttonStyle(ChallengeButtonStyle(kind: .glass, theme: theme, height: 46))
++            }
++            .padding(.horizontal, 20)
++            .padding(.top, 10)
++            .padding(.bottom, 8)
++            .frame(maxWidth: 560)
++            .trainingFootBack(theme)
++        }
++    }
++}
+diff --git a/ChessGameKiller/Challenge/OnlineGame.swift b/ChessGameKiller/Challenge/OnlineGame.swift
+index 9fffeca..044290a 100644
+--- a/ChessGameKiller/Challenge/OnlineGame.swift
++++ b/ChessGameKiller/Challenge/OnlineGame.swift
+@@ -438,8 +438,14 @@ final class OnlineGame {
+     func abort() async { await act(.abort) }
+     func cancelChallenge() async { await act(.cancel) }
+ 
++    /// Waits until the action under way has been answered: two never run at once.
++    private func whenFree() async {
++        while sending != nil, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(80)) }
++    }
++
+     /// Reports the friend's name (hidden at once), cheating, or offensive chat. Each counts once.
+     func reportOpponent(_ action: ChallengeAction) async {
++        await whenFree()
+         guard action == .reportName || action == .reportCheating || action == .reportChat,
+               !reported.contains(action) else { return }
+         guard await act(action) else { return }
+@@ -456,6 +462,7 @@ final class OnlineGame {
+     /// Blocks the other player. Their chat and bubbles are hidden here at once; the server stops
+     /// them challenging this player, finding them, or being paired with them online.
+     func blockOpponent() async {
++        await whenFree()
+         guard canReport, !blockedOpponent else { return }
+         guard await act(.block) else { return }
+         blockedOpponent = true
+diff --git a/ChessGameKiller/Daily/DailyReminders.swift b/ChessGameKiller/Daily/DailyReminders.swift
+index 8d5e666..07c620c 100644
+--- a/ChessGameKiller/Daily/DailyReminders.swift
++++ b/ChessGameKiller/Daily/DailyReminders.swift
+@@ -109,6 +109,11 @@ enum DailyReminders {
+         (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])) ?? false
+     }
+ 
++    /// iOS has never been asked on this phone.
++    static func canAsk() async -> Bool {
++        await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .notDetermined
++    }
++
+     static func isAuthorized() async -> Bool {
+         let settings = await UNUserNotificationCenter.current().notificationSettings()
+         switch settings.authorizationStatus {
+diff --git a/ChessGameKiller/Home/HomeView.swift b/ChessGameKiller/Home/HomeView.swift
+index 1e5ae2a..ba6fbe9 100644
+--- a/ChessGameKiller/Home/HomeView.swift
++++ b/ChessGameKiller/Home/HomeView.swift
+@@ -59,6 +59,14 @@ struct HomeView: View {
+     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+     @Environment(\.weatherRests) private var outerCovered
+ 
++    /// Asked on this phone. iCloud carries `reminderAsked`, but each phone has its own permission.
++    @AppStorage("dailyReminderAskedHere") private var reminderAskedHere = false
++    @State private var askingReminder = false
++
++    private var reminderDue: Bool {
++        daily?.doneToday == true && !reminderAskedHere && !outerCovered && cover == nil && !veiled
++    }
++
+     @AppStorage("setup.side") private var side: SideChoice = .white
+     /// Nil until a rival has been picked: a first game is against Spark.
+     @AppStorage("setup.level") private var storedLevel: Int?
+@@ -285,6 +293,7 @@ struct HomeView: View {
+ 
+     /// The reminder question, answered: asks iOS for permission on a yes.
+     private func answerReminder(_ yes: Bool) {
++        reminderAskedHere = true
+         withAnimation(.snappy(duration: 0.3)) {
+             daily?.markReminderAsked()
+         }
+@@ -556,6 +565,18 @@ extension HomeView {
+            road: { KintsugiCurtain.play(.hero) { cover = .road } })
+         return HomeAuroraView(tone: tone, info: auroraInfo, actions: auroraActions, rises: rises)
+             .environment(\.weatherRests, outerCovered || cover != nil)
++            .task(id: reminderDue) {
++                guard reminderDue, !Welcome.isUnderTest, DailyReminders.isOn() else { return }
++                try? await Task.sleep(for: .seconds(1.2))
++                guard !Task.isCancelled, reminderDue, !ScreenCovers.anyUp, await DailyReminders.canAsk() else { return }
++                askingReminder = true
++            }
++            .alert("A reminder tomorrow?", isPresented: $askingReminder) {
++                Button("Remind me") { answerReminder(true) }
++                Button("Not now", role: .cancel) { answerReminder(false) }
++            } message: {
++                Text("At most one a day, around when you usually play, and only if the day isn't done yet.")
++            }
+             .task {
+                 // Keeps whose move it is in games with people, and how many wait online, up to
+                 // date while Home is showing. The earlier homes did this from their Play tile;
+@@ -576,6 +597,7 @@ extension HomeView {
+                 cover = nil
+                 you = nil
+                 shortcutsOpen = false
++                askingReminder = false
+             }
+             // The army screen's quest button: the same game Home's Your army strip starts.
+             .onReceive(NotificationCenter.default.publisher(for: ArmyQuestLink.play)) { note in
+diff --git a/ChessGameKiller/Model/MatchController.swift b/ChessGameKiller/Model/MatchController.swift
+index 0d06c2b..0e46ce9 100644
+--- a/ChessGameKiller/Model/MatchController.swift
++++ b/ChessGameKiller/Model/MatchController.swift
+@@ -85,12 +85,12 @@ final class MatchController {
+             case .novice: return 30
+             case .beginner: return 50
+             case .casual: return 100
+-            case .club: return 200
+-            case .expert: return 300
+-            // The Ashen King thinks longest, about a second and a half (Alex, 2026-12-10: "make
+-            // the Ashen King more difficult"). Two cores for that long cost about as much
+-            // battery as a few seconds of video.
+-            case .grandmaster: return 1500
++            case .club: return 150
++            case .expert: return 200
++            // The Ashen King thinks longest. With the faster engine a quarter of a second sees as
++            // far as the second and a half he had (Alex, 2026-12-10: "make the Ashen King more
++            // difficult").
++            case .grandmaster: return 250
+             }
+         }
+ 
+diff --git a/ChessGameKiller/Premium/PremiumOfferView.swift b/ChessGameKiller/Premium/PremiumOfferView.swift
+index 2b02063..0dc2dca 100644
+--- a/ChessGameKiller/Premium/PremiumOfferView.swift
++++ b/ChessGameKiller/Premium/PremiumOfferView.swift
+@@ -13,7 +13,7 @@ struct PremiumOfferView: View {
+     @Environment(\.dismiss) private var dismiss
+     @Environment(\.dynamicTypeSize) private var typeSize
+     @State private var plan: PremiumPlan = .yearly
+-    @State private var trial = false
++    @State private var trial = UserDefaults.standard.bool(forKey: "auditTrial")
+     /// Apple's page for the plan, for a subscriber who came here from You.
+     @State private var managing = false
+     @AppStorage("haptics") private var hapticsOn = true
+@@ -69,7 +69,7 @@ struct PremiumOfferView: View {
+                         PremiumBenefitList(accent: accent)
+                         if !holdsPlans { plans }
+                         PremiumFinePrint(plan: plan, price: premium.price(plan))
+-                        footerLinks
++                        if !holdsPlans { footerLinks }
+                     }
+                 }
+                 .padding(.horizontal, 20)
+@@ -91,7 +91,7 @@ struct PremiumOfferView: View {
+             premium.problem = nil
+             premium.start()
+             if premium.products.isEmpty { await premium.loadProducts() }
+-            trial = await premium.hasTrial(.yearly)
++            trial = await premium.hasTrial(.yearly) || UserDefaults.standard.bool(forKey: "auditTrial")
+         }
+         .onChange(of: premium.isPremium) { _, now in
+             guard now else { return }
+@@ -148,11 +148,13 @@ struct PremiumOfferView: View {
+     /// the page there, one over the other, and only the button is held.
+     private var holdsPlans: Bool { !typeSize.isAccessibilitySize }
+ 
+-    /// Held at the foot of the page: the plans, the gold button, and what it costs in one line.
++    /// Held at the foot of the page: the plans, the gold button, what it costs in one line, and
++    /// Restore, Terms and Privacy, so nobody has to go looking for them.
+     private var foot: some View {
+         VStack(spacing: 12) {
+             if holdsPlans { plans }
+             buyButton
++            if holdsPlans { footerLinks }
+         }
+         .padding(.horizontal, 20)
+         .padding(.top, 14)
+@@ -174,22 +176,29 @@ struct PremiumOfferView: View {
+         .fixedSize(horizontal: false, vertical: true)
+     }
+ 
+-    /// Under the gold button: what is paid, and when.
++    /// Under the gold button: the free week if there is one, what is paid, and that it renews.
+     private var costLine: String {
+         let price = "\(premium.price(plan)) \(plan.per)"
+-        let free = plan == .yearly && trial
+-        return (free ? "\(premium.trialLength(.yearly).span) free, then \(price)" : price) + ". Cancel any time."
++        guard plan == .yearly && trial else { return "Renews at \(price) until you cancel." }
++        return "\(premium.trialLength(.yearly).span) free first, then \(price) until you cancel."
+     }
+ 
+     private var buyButton: some View {
+         let busy: Bool = premium.purchasing != nil
+-        let title: String = plan == .yearly && trial ? "Start \(premium.trialLength(.yearly).adjective) free trial" : "Subscribe"
++        // The amount billed is the loudest price on the page and the trial stands under it (guideline 3.1.2(c)).
++        let title: String = "Subscribe for \(premium.price(plan)) \(plan.per)"
++        // A problem never hides the price.
++        let under: String = [premium.problem, costLine].compactMap { $0 }.joined(separator: "\n")
+         return VStack(spacing: 9) {
+             Button {
+                 Task { await premium.buy(plan) }
+             } label: {
+                 ZStack {
+-                    Text(title).opacity(busy ? 0 : 1)
++                    Text(title)
++                        .lineLimit(1)
++                        .minimumScaleFactor(0.7)
++                        .padding(.horizontal, 14)
++                        .opacity(busy ? 0 : 1)
+                     if busy { ProgressView().tint(mainInk) }
+                 }
+                 .font(.app(.headline))
+@@ -202,7 +211,7 @@ struct PremiumOfferView: View {
+             }
+             .buttonStyle(ChallengePressStyle())
+             .disabled(busy)
+-            Text(premium.problem ?? costLine)
++            Text(under)
+                 .font(.app(.footnote))
+                 .foregroundStyle(Color.quietInk)
+                 .multilineTextAlignment(.center)
+@@ -392,12 +401,17 @@ private struct PremiumPlanCard: View {
+                     Text(plan.name)
+                         .font(.app(.headline))
+                 }
+-                Text("\(price) \(plan.per)")
+-                    .font(.app(.subheadline, weight: .semibold).monospacedDigit())
+-                    .padding(.top, 5)
++                VStack(alignment: .leading, spacing: 0) {
++                    Text(price)
++                        .font(.app(.title2, weight: .bold).monospacedDigit())
++                        .minimumScaleFactor(0.6)
++                    Text(plan.per)
++                        .font(.app(.footnote, weight: .semibold))
++                }
++                .padding(.top, 5)
+                 Text(note)
+-                    .font(.app(.footnote, weight: .semibold))
+-                    .foregroundStyle(plan == .yearly ? accent : Color.quietInk)
++                    .font(.app(.footnote))
++                    .foregroundStyle(Color.quietInk)
+             }
+             .lineLimit(1)
+             .minimumScaleFactor(0.75)
+diff --git a/ChessGameKiller/Views/CoachOrb.swift b/ChessGameKiller/Views/CoachOrb.swift
+index 0c58cc8..f9fe9e4 100644
+--- a/ChessGameKiller/Views/CoachOrb.swift
++++ b/ChessGameKiller/Views/CoachOrb.swift
+@@ -1071,6 +1071,15 @@ private struct CoachPanel: View {
+         if match.isOver {
+             // One gold button, and the rest as quiet words under it (Alex's pick A, 2026-11-24).
+             VStack(spacing: 14) {
++                if let unbeatenWords {
++                    Text(unbeatenWords)
++                        .font(.system(size: 14, weight: .regular, design: .serif))
++                        .italic()
++                        .foregroundStyle(.quiet)
++                        .multilineTextAlignment(.center)
++                        .fixedSize(horizontal: false, vertical: true)
++                        .frame(maxWidth: .infinity)
++                }
+                 if let next = nextRival {
+                     nextRivalOffer(next)
+                 } else {
+@@ -1148,6 +1157,15 @@ private struct CoachPanel: View {
+         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+     }
+ 
++    /// A win that beat nobody says so, where the next step would stand.
++    private var unbeatenWords: String? {
++        guard match.setup.opponent == .computer, match.playerWon == true, !match.winBeatsRival,
++              !RivalLadder().beaten(match.setup.rival) else { return nil }
++        return match.isFromSetUp
++            ? "A practice game: \(rival.midSentence) isn't beaten yet."
++            : "Won with \(Coach.current.name)'s help: \(rival.midSentence) isn't beaten yet. Win on your own moves."
++    }
++
+     /// The rival above the one just beaten, while it is still unbeaten: the climb's next step
+     /// (Alex, 2026-11-11, audit pick R2: a win opened the next rival and nothing said so).
+     /// Never after a loss or a draw, or once the last rival has fallen, and never past a lock: this
+diff --git a/ChessGameKiller/Views/SettingsSheet.swift b/ChessGameKiller/Views/SettingsSheet.swift
+index ec9d565..33e7b69 100644
+--- a/ChessGameKiller/Views/SettingsSheet.swift
++++ b/ChessGameKiller/Views/SettingsSheet.swift
+@@ -32,6 +32,26 @@ struct SettingsSheet: View {
+     @AppStorage(ReviewLevel.storageKey) private var reviewLevel = ReviewLevel.club.rawValue
+     /// One reminder a day, at the hour you usually play, only on a day not done yet.
+     @AppStorage(DailyReminders.enabledKey) private var remindersOn = true
++    @Environment(\.scenePhase) private var scenePhase
++    @State private var remindersAllowed = true
++
++    /// On only when reminders can really come: wanted here, and allowed by iOS.
++    private var reminderSwitch: Binding<Bool> {
++        Binding(get: { remindersOn && remindersAllowed }, set: { on in
++            remindersOn = on
++            guard on else { return }
++            Task { @MainActor in
++                if await DailyReminders.isAuthorized() {
++                    remindersAllowed = true
++                } else if await DailyReminders.canAsk() {
++                    remindersAllowed = await DailyReminders.requestPermission()
++                } else if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
++                    // Refused before: iOS never asks twice, so its own page is the only way.
++                    openURL(url)
++                }
++            }
++        })
++    }
+ 
+     private enum PremiumSheet: Identifiable {
+         case general
+@@ -121,6 +141,7 @@ struct SettingsSheet: View {
+         }
+         .tint(accent)
+         .screenScheme(theme)
++        .task(id: scenePhase) { remindersAllowed = await DailyReminders.isAuthorized() }
+     }
+ 
+     // MARK: The page
+@@ -305,11 +326,7 @@ struct SettingsSheet: View {
+                     ), theme: theme)
+                     rule
+                     ToggleRow(title: "Daily reminder", subtitle: "At most one a day, around when you usually play, and only if the day isn't done yet.",
+-                              symbol: "flame.fill", isOn: $remindersOn, theme: theme)
+-                        .onChange(of: remindersOn) { _, on in
+-                            // Turned on: ask iOS once, then the app plans them when Settings closes.
+-                            if on { Task { _ = await DailyReminders.requestPermission() } }
+-                        }
++                              symbol: "flame.fill", isOn: reminderSwitch, theme: theme)
+                     rule
+                     ToggleRow(title: "Rival banter", subtitle: "Rivals talk to you during the game.",
+                               symbol: "bubble.left.fill", isOn: $banterOn, theme: theme)
+diff --git a/ChessGameKillerTests/PicksSnapshotTests.swift b/ChessGameKillerTests/PicksSnapshotTests.swift
+new file mode 100644
+index 0000000..212fdfe
+--- /dev/null
++++ b/ChessGameKillerTests/PicksSnapshotTests.swift
+@@ -0,0 +1,105 @@
++import ChessKit
++import SwiftUI
++import UIKit
++import XCTest
++@testable import ChessGameKiller
++
++/// TEMPORARY, for the audit: the screens the owner's choices change, drawn before a pick.
++@MainActor
++final class PicksSnapshotTests: XCTestCase {
++    private let theme = BoardTheme.named(.gilded)
++    private let defaults = UserDefaults.standard
++    private static let small = CGSize(width: 375, height: 667)
++
++    override func setUp() async throws {
++        try await super.setUp()
++        defaults.set(true, forKey: "coachVoiceMuted")
++        defaults.set(BoardTheme.ID.gilded.rawValue, forKey: "boardTheme")
++        defaults.set(true, forKey: "auditTrial")
++    }
++
++    override func tearDown() async throws {
++        Premium.shared.pose(premium: nil)
++        defaults.removeObject(forKey: "auditTrial")
++        defaults.removeObject(forKey: Premium.activeKey)
++        try await super.tearDown()
++    }
++
++    func testPremium() throws {
++        Premium.shared.pose(premium: false)
++        defaults.set(false, forKey: Premium.activeKey)
++        try picture(PremiumOfferView(feature: nil), "picks-1-premium")
++        try picture(PremiumOfferView(feature: nil), "picks-1-premium-small", size: Self.small)
++        defaults.set(false, forKey: "auditTrial")
++        try picture(PremiumOfferView(feature: .scan), "picks-1-premium-no-trial")
++    }
++
++    func testRules() throws {
++        let page = ZStack {
++            TrainingBackdrop(theme: theme)
++            OnlineRulesView(theme: theme, agree: {}, decline: {})
++        }
++        .tint(theme.challengeAccent)
++        .screenScheme(theme)
++        try picture(page, "picks-2-rules")
++        try picture(page, "picks-2-rules-small", size: Self.small)
++    }
++
++    func testChat() throws {
++        var state = FriendGameState.sample(moves: ["d2d4", "d7d5", "e2e4"], clock: nil, white: "Alex", black: "Chris")
++        state.knowsChat = true
++        state.chat = [FriendGameState.ChatLine(seat: .black, text: "Good luck!", at: state.now - 60_000),
++                      FriendGameState.ChatLine(seat: .white, text: "You too. Be gentle", at: state.now - 50_000)]
++        let api = FakeChallengeAPI()
++        api.games[state.code] = state
++        let game = OnlineGame(record: .sample(state, seat: .white), api: api, sounds: nil, initial: state)
++        try picture(FriendChatSheet(game: game, theme: theme).screenScheme(theme), "picks-3-chat")
++    }
++
++    func testAHelpedWinSaysSo() async throws {
++        let match = MatchController(engine: FakeEngine(), sounds: nil)
++        match.showBestMoves = true
++        match.startTapping()
++        for _ in 0..<500 where match.hints.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
++        let lit = try XCTUnwrap(match.hints.first { $0.rank == 0 })
++        tapMove(match, lit.uci)
++        match.showBestMoves = false
++        for move in ["e7e5", "e2e4", "a7a6", "d1h5", "b8c6", "f1c4", "g8f6", "h5f7"] { tapMove(match, move) }
++        XCTAssertEqual(match.winner, .white)
++        XCTAssertFalse(match.winBeatsRival)
++        let card = VStack {
++            Spacer()
++            CoachOrb(match: match, theme: theme, isExpanded: .constant(true),
++                     newGame: nil, home: {}, showGames: {})
++                .padding(.horizontal, 12)
++        }
++        .background(Color(red: 0.12, green: 0.09, blue: 0.06))
++        try picture(card, "picks-4-helped-win")
++    }
++
++    func testSettingsReminder() throws {
++        try picture(SettingsSheet(), "picks-5-settings")
++    }
++
++    private func tapMove(_ match: MatchController, _ move: String) {
++        match.tap(Square(String(move.prefix(2))))
++        match.tap(Square(String(move.suffix(2))))
++    }
++
++    private func picture(_ view: some View, _ name: String, size: CGSize? = nil) throws {
++        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
++        let window = UIWindow(windowScene: scene)
++        window.frame = size.map { CGRect(origin: .zero, size: $0) } ?? scene.coordinateSpace.bounds
++        window.rootViewController = UIHostingController(rootView: view)
++        window.makeKeyAndVisible()
++        RunLoop.main.run(until: Date().addingTimeInterval(2))
++        window.layoutIfNeeded()
++        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
++            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
++        }
++        window.isHidden = true
++        let dir = try XCTUnwrap(ProcessInfo.processInfo.environment["SNAPSHOT_DIR"])
++        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
++        try XCTUnwrap(image.pngData()).write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name).png"))
++    }
++}
+diff --git a/play/src/directory.js b/play/src/directory.js
+index 1aeb8e4..52d6098 100644
+--- a/play/src/directory.js
++++ b/play/src/directory.js
+@@ -26,6 +26,7 @@ function refuse(error, message) {
+ }
+ 
+ const NEEDS_USERNAME = "Pick a username first.";
++const STOPPED = "Online play is closed for you after reports from other players. If that's a mistake, write to us from Settings.";
+ 
+ export class Directory extends DurableObject {
+   constructor(ctx, env) {
+@@ -70,6 +71,7 @@ export class Directory extends DurableObject {
+   /** Takes a username, or changes it. */
+   async claim({ playerHash, username, name }) {
+     const now = Date.now();
++    if (safety.isStopped(this.sql, playerHash)) return refuse("stopped", STOPPED);
+     const holder = this.#byUsername(username);
+     if (holder && holder.hash !== playerHash) return refuse("username_taken", "That username is taken. Try another.");
+     const clean = cleanName(name ?? "");
+@@ -113,7 +115,7 @@ export class Directory extends DurableObject {
+         WHERE k.owner = ? AND p.username IS NOT NULL
+           AND p.hash NOT IN (SELECT other FROM blocks WHERE owner = ?)
+           AND p.hash NOT IN (SELECT owner FROM blocks WHERE other = ?)
+-        ORDER BY k.last_at DESC LIMIT ?`,
++        ORDER BY k.last_at DESC, k.rowid LIMIT ?`,
+       playerHash, playerHash, playerHash, friends.PEOPLE_MAX,
+     ).toArray();
+     return reply(200, { people: rows.map((row) => friends.personView(row, now)) });
+@@ -122,6 +124,7 @@ export class Directory extends DurableObject {
+   /** Sends a waiting game to another player by username. `game` is the game as it stands. */
+   async invite({ playerHash, to, game }) {
+     const now = Date.now();
++    if (safety.isStopped(this.sql, playerHash)) return refuse("stopped", STOPPED);
+     const me = this.#player(playerHash);
+     if (!me || !me.username) return refuse("bad_request", NEEDS_USERNAME);
+     const them = this.#byUsername(to);
+@@ -145,14 +148,18 @@ export class Directory extends DurableObject {
+       newToken().slice(0, 12), them.hash, playerHash, game.code, JSON.stringify(game.clock ?? null),
+       friends.friendSeat(game), now,
+     );
+-    for (const [owner, other] of [[playerHash, them.hash], [them.hash, playerHash]]) {
+-      this.sql.exec(
+-        "INSERT INTO people (owner, other, last_at) VALUES (?, ?, ?) ON CONFLICT (owner, other) DO UPDATE SET last_at = excluded.last_at",
+-        owner, other, now,
+-      );
+-    }
++    this.sql.exec(
++      "INSERT INTO people (owner, other, last_at) VALUES (?, ?, ?) ON CONFLICT (owner, other) DO UPDATE SET last_at = excluded.last_at",
++      playerHash, them.hash, now,
++    );
++    // On their side, a sender they never challenged stays at the end: a stranger's new usernames can't push their friends out.
++    this.sql.exec(
++      "INSERT INTO people (owner, other, last_at) VALUES (?, ?, 0) ON CONFLICT (owner, other) DO UPDATE SET last_at = CASE WHEN last_at = 0 THEN 0 ELSE ? END",
++      them.hash, playerHash, now,
++    );
+     this.#seen(playerHash, now);
+-    // A phone alert, so the friend hears of it even with the app closed.
++    // A phone alert, so the friend hears of it even with the app closed. The same sender can't make it ring again and again.
++    if (!safety.mayRing(this.sql, them.hash, playerHash, now)) return reply(201, { sent: friends.personView(them, now) });
+     const alert = push.challengeAlert({ from: friends.displayName(me.name, me.username), clock: game.clock ?? null, days: game.days ?? null });
+     this.#alert(them.hash, alert, { kind: "challenge", code: game.code });
+     return reply(201, { sent: friends.personView(them, now) });
+@@ -204,7 +211,7 @@ export class Directory extends DurableObject {
+     return reply(200, { phone: true });
+   }
+ 
+-  /** From a game room: one player blocks the other. They can't challenge or find each other, or be paired online. */
++  /** From a game room, or from the page of a challenge: one player blocks the other. They can't challenge or find each other, or be paired online. */
+   async block({ owner, other }) {
+     return { ok: safety.block(this.sql, owner, other, Date.now()) };
+   }
+@@ -221,9 +228,26 @@ export class Directory extends DurableObject {
+   /** From a game room: keeps a player's report (the game, who, why, the recent chat) for the owner to read. */
+   async report(report) {
+     safety.saveReport(this.sql, newToken().slice(0, 12), report, Date.now());
++    // The owner's phone hears of it at once: the Terms promise a look within 24 hours.
++    const owner = this.env.OWNER_USERNAME ? this.#byUsername(String(this.env.OWNER_USERNAME).toLowerCase()) : null;
++    if (owner) this.#alert(owner.hash, push.reportAlert(report), { kind: "report" });
+     return { ok: true };
+   }
+ 
++  /** From the router and the game rooms: the answer for a player the owner stopped, or null. */
++  async refusal({ playerHash }) {
++    return safety.isStopped(this.sql, playerHash) ? refuse("stopped", STOPPED) : null;
++  }
++
++  /** From the owner (POST /api/admin/stop): stops the player a report is about, or lets them back. */
++  async stop({ report, on = true }) {
++    const hash = safety.reportedIn(this.sql, report);
++    if (!hash) return refuse("not_found", "No report with that id names a player the server still knows.");
++    if (on) safety.stop(this.sql, hash, Date.now());
++    else safety.allow(this.sql, hash);
++    return reply(200, { stopped: on });
++  }
++
+   /** The newest reports, for the owner (GET /api/admin/reports). */
+   async reports({ limit } = {}) {
+     return reply(200, { reports: safety.listReports(this.sql, Date.now(), limit) });
+diff --git a/play/src/push.js b/play/src/push.js
+index edd0f0d..a4162b7 100644
+--- a/play/src/push.js
++++ b/play/src/push.js
+@@ -91,6 +91,12 @@ export function lastCallAlert({ name }) {
+   return { title: "6 hours left to move", body: `Your daily game with ${name} ends if you wait.` };
+ }
+ 
++/** To the owner: a player was reported (Directory.report). */
++export function reportAlert({ reason, reportedName, code }) {
++  const what = { name: "Offensive name", chat: "Offensive chat", cheating: "Cheating" }[reason] ?? "A report";
++  return { title: "A player was reported", body: `${what}: ${reportedName || "a player"}, game ${code}.` };
++}
++
+ /** The JSON Apple wants: the words, a sound, and the game's code so a tap can open it. */
+ export function apnsPayload({ title, body }, { kind, code = null }) {
+   const aps = { alert: { title, body }, sound: "default" };
+diff --git a/play/src/room.js b/play/src/room.js
+index b6f0790..f4b184c 100644
+--- a/play/src/room.js
++++ b/play/src/room.js
+@@ -133,6 +133,11 @@ export class GameRoom extends DurableObject {
+     return reply(200, { game: this.#view(seat !== null) });
+   }
+ 
++  /** Who made this game, by player hash: a player can block them from the invite page. Null when that isn't known. */
++  async maker() {
++    return this.game ? rules.seatPlayer(this.game, this.game.creator) : null;
++  }
++
+   /** Takes the open seat, or with a valid token for this game just returns that seat. */
+   async join({ token = null, name = null, playerHash = null, portrait = undefined } = {}) {
+     // Hash before looking at the game, so nothing can change it in between.
+@@ -176,8 +181,11 @@ export class GameRoom extends DurableObject {
+ 
+   async action({ token, type, text } = {}) {
+     const seat = await this.#seatOf(token);
++    // A player the owner stopped may finish the game, but writes nothing more in it.
++    const refusal = type === "chat" && seat && this.game ? await this.#refusal(rules.seatPlayer(this.game, seat)) : null;
+     if (!this.game) return refuse("not_found", NO_GAME);
+     if (!seat) return refuse("unauthorized", BAD_TOKEN);
++    if (refusal) return refusal;
+     const out = rules.act(this.game, seat, type, Date.now(), { text });
+     await this.#settle(out);
+     if (!out.ok) return refuse(out.error, out.message, this.#view());
+@@ -212,6 +220,17 @@ export class GameRoom extends DurableObject {
+     return reply(200, { game: this.#view() });
+   }
+ 
++  /** The Directory's answer for a player the owner stopped; null for everyone else, and when it can't be asked. */
++  async #refusal(playerHash) {
++    if (!playerHash || !this.env.DIRECTORY) return null;
++    try {
++      return await this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName("directory")).refusal({ playerHash });
++    } catch (error) {
++      console.error("directory refusal failed:", error && error.message);
++      return null;
++    }
++  }
++
+   /** Tells the Directory about a report or a block. Never throws: the game goes on either way. */
+   async #toDirectory(call, input) {
+     if (!this.env.DIRECTORY) return;
+diff --git a/play/src/router.js b/play/src/router.js
+index 342cbc3..756ac30 100644
+--- a/play/src/router.js
++++ b/play/src/router.js
+@@ -75,6 +75,7 @@ async function route(request, env, url) {
+   if (path === "/api/lobby" || path.startsWith("/api/lobby/")) return lobbyRequest(request, env, url, path);
+   if (path.startsWith("/api/friends/")) return friendsRequest(request, env, path);
+   if (path === "/api/admin/reports" || path === "/api/admin/reports/") return reportsRequest(request, env, url);
++  if (path === "/api/admin/stop" || path === "/api/admin/stop/") return stopRequest(request, env);
+   const daily = DAILY_PATH.exec(path);
+   if (daily) return dailyRequest(request, env, daily[1]);
+   const game = GAME_PATH.exec(path);
+@@ -171,6 +172,13 @@ async function alertHash(body) {
+   return isToken(body.player) ? hashToken(body.player) : null;
+ }
+ 
++/** The answer for a player the owner stopped from playing online, or null for everyone else. */
++async function stopped(env, playerHash) {
++  if (!playerHash || !env.DIRECTORY) return null;
++  const refusal = await directory(env).refusal({ playerHash });
++  return refusal ? fromRoom(refusal) : null;
++}
++
+ /** POST /api/games: a new game with its creator seated. */
+ async function createGame(request, env, url) {
+   if (await overLimit(env.CREATE_LIMITER, request)) return rateLimited();
+@@ -182,6 +190,8 @@ async function createGame(request, env, url) {
+   const token = newToken();
+   const tokenHash = await hashToken(token);
+   const playerHash = await alertHash(body.value);
++  const refusal = await stopped(env, playerHash);
++  if (refusal) return refusal;
+   // A code that already has a game is drawn again. With 887 million codes
+   // this almost never happens, but it must never mix two games.
+   for (let attempt = 0; attempt < 5; attempt += 1) {
+@@ -237,6 +247,9 @@ async function gameRequest(request, env, url, rawCode, part) {
+     // A Vault portrait's name, or undefined from an older app (which leaves the seat's as it is).
+     const portrait = body.value.portrait === undefined ? undefined : cleanPortrait(body.value.portrait);
+     const seat = { token, name, playerHash: await alertHash(body.value) };
++    // A seat taken before the stop can still be played out; a new one can't be taken.
++    const refusal = token === null ? await stopped(env, seat.playerHash) : null;
++    if (refusal) return refusal;
+     if (portrait !== undefined) seat.portrait = portrait;
+     return fromRoom(await room.join(seat));
+   }
+@@ -304,9 +317,12 @@ async function lobbyRequest(request, env, url, path) {
+     const input = parseSeekInput(body.value, { minClockSeconds: readConfig(env).minClockSeconds, isKey: isToken });
+     if (!input.ok) return badRequest(input.message);
+     const token = newToken();
++    const playerHash = await hashToken(input.value.player);
++    const refusal = await stopped(env, playerHash);
++    if (refusal) return refusal;
+     const answer = await lobby.seek({
+       tokenHash: await hashToken(token),
+-      playerHash: await hashToken(input.value.player),
++      playerHash,
+       name: input.value.name,
+       clock: input.value.clock,
+       days: input.value.days,
+@@ -327,9 +343,12 @@ async function lobbyRequest(request, env, url, path) {
+     if (!body.ok) return badRequest(body.message);
+     const input = parseSeekInput(body.value, { needsClock: false, isKey: isToken });
+     if (!input.ok) return badRequest(input.message);
++    const playerHash = await hashToken(input.value.player);
++    const refusal = await stopped(env, playerHash);
++    if (refusal) return refusal;
+     return fromRoom(
+       await lobby.take({
+-        id: take[1], playerHash: await hashToken(input.value.player), name: input.value.name, look: input.value.look,
++        id: take[1], playerHash, name: input.value.name, look: input.value.look,
+         portrait: input.value.portrait,
+       }),
+     );
+@@ -351,7 +370,7 @@ async function lobbyRequest(request, env, url, path) {
+ // ---------------------------------------------------------------------------
+ // Friends by @username (PROTOCOL.md, "Friends by username")
+ 
+-const FRIENDS_PATH = /^\/api\/friends\/(me|claim|search|people|invite|inbox|dismiss|phone|forget)\/?$/;
++const FRIENDS_PATH = /^\/api\/friends\/(me|claim|search|people|invite|inbox|dismiss|block|phone|forget)\/?$/;
+ 
+ function directory(env) {
+   return env.DIRECTORY.get(env.DIRECTORY.idFromName("directory"));
+@@ -398,6 +417,13 @@ async function friendsRequest(request, env, path) {
+     case "dismiss":
+       if (typeof input.id !== "string" || !/^[0-9a-f]{12}$/.test(input.id)) return badRequest('"id" must be an invite\'s id.');
+       return fromRoom(await dir.dismiss({ playerHash, id: input.id }));
++    case "block": {
++      // Whoever made this challenge, without having to sit down with them first.
++      const code = normalizeCode(input.code);
++      const other = code ? await roomFor(env, code).maker() : null;
++      if (!other) return errorResponse("not_found", "There's no challenge with that code.");
++      return jsonResponse({ blocked: (await dir.block({ owner: playerHash, other })).ok }, 200);
++    }
+     case "phone": {
+       // { player, phone: Apple's device token or null to stop alerts, sandbox: a build from Xcode }
+       if (input.phone === null) return fromRoom(await dir.phone({ playerHash, token: null }));
+@@ -416,8 +442,11 @@ async function friendsRequest(request, env, path) {
+       if (!to.ok) return badRequest("That isn't a username.");
+       const code = normalizeCode(input.code);
+       if (!code) return badRequest('"code" must be a game code.');
+-      const read = await roomFor(env, code).read();
++      const room = roomFor(env, code);
++      const read = await room.read();
+       if (read.status !== 200) return errorResponse("not_found", "There's no game with that code.");
++      // Only a game the sender made: the name on the alert is theirs, and a block from its page hits the right player.
++      if ((await room.maker()) !== playerHash) return badRequest("Send a challenge of your own.");
+       return fromRoom(await dir.invite({ playerHash, to: to.value, game: read.body.game }));
+     }
+   }
+@@ -441,15 +470,37 @@ function sameSecret(a, b) {
+  * (`wrangler secret put ADMIN_KEY`, at least 24 characters). Without the secret the address doesn't exist.
+  */
+ async function reportsRequest(request, env, url) {
++  const refusal = await ownerOnly(request, env, "GET");
++  if (refusal) return refusal;
++  const limit = Number.parseInt(url.searchParams.get("limit") ?? "", 10);
++  const answer = await directory(env).reports({ limit: Number.isFinite(limit) ? limit : undefined });
++  return jsonResponse(answer.body, answer.status, { "cache-control": "no-store" });
++}
++
++/** Null when the request comes with the owner's key (ADMIN_KEY) and the right method, else the answer to give. */
++async function ownerOnly(request, env, method) {
+   const secret = typeof env.ADMIN_KEY === "string" ? env.ADMIN_KEY.trim() : "";
+   if (secret.length < 24 || !env.DIRECTORY) return errorResponse("not_found", "There's nothing at this address.");
+-  if (request.method !== "GET") return wrongMethod("GET");
++  if (request.method !== method) return wrongMethod(method);
+   if (await overLimit(env.JOIN_LIMITER, request)) return rateLimited();
+   const given = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+   if (!sameSecret(given, secret)) return errorResponse("unauthorized", "Send the owner's key as \"Authorization: Bearer {key}\".");
+-  const limit = Number.parseInt(url.searchParams.get("limit") ?? "", 10);
+-  const answer = await directory(env).reports({ limit: Number.isFinite(limit) ? limit : undefined });
+-  return jsonResponse(answer.body, answer.status, { "cache-control": "no-store" });
++  return null;
++}
++
++/**
++ * POST /api/admin/stop { "report": "{id}", "on": true }: the player that report is about can't play
++ * online any more, and their name and @username go; "on": false lets them back. The id is in
++ * GET /api/admin/reports, and the key is the same.
++ */
++async function stopRequest(request, env) {
++  const refusal = await ownerOnly(request, env, "POST");
++  if (refusal) return refusal;
++  const body = await readJson(request);
++  if (!body.ok) return badRequest(body.message);
++  const { report, on } = body.value;
++  if (typeof report !== "string" || !/^[0-9a-f]{12}$/.test(report)) return badRequest('"report" must be a report\'s id.');
++  return fromRoom(await directory(env).stop({ report, on: on !== false }));
+ }
+ 
+ // ---------------------------------------------------------------------------
+diff --git a/play/src/safety.js b/play/src/safety.js
+index c37f8b2..505d35b 100644
+--- a/play/src/safety.js
++++ b/play/src/safety.js
+@@ -12,6 +12,9 @@ export const REPORT_KEEP_MS = 90 * 24 * 60 * 60 * 1000;
+ export const REPORT_CHAT_LINES = 20;
+ /** The owner's list shows at most this many reports. */
+ export const REPORT_LIST_MAX = 200;
++/** Challenge alerts on one phone: one from the same sender in ten minutes, and at most six an hour from everyone. */
++export const RING_GAP_MS = 10 * 60 * 1000;
++export const RINGS_AN_HOUR = 6;
+ 
+ /** Every table the Directory keeps. */
+ export const SCHEMA = `
+@@ -28,6 +31,11 @@ export const SCHEMA = `
+     last_at INTEGER NOT NULL,
+     PRIMARY KEY (owner, other)
+   );
++  CREATE TABLE IF NOT EXISTS rings (
++    to_hash TEXT NOT NULL,
++    from_hash TEXT NOT NULL,
++    at INTEGER NOT NULL
++  );
+   CREATE TABLE IF NOT EXISTS invites (
+     id TEXT PRIMARY KEY,
+     to_hash TEXT NOT NULL,
+@@ -64,6 +72,10 @@ export const SCHEMA = `
+     chat TEXT
+   );
+   CREATE INDEX IF NOT EXISTS reports_created ON reports (created);
++  CREATE TABLE IF NOT EXISTS stopped (
++    hash TEXT PRIMARY KEY,
++    created INTEGER NOT NULL
++  );
+ `;
+ 
+ /** `owner` blocks `other`: challenges waiting between them go, and neither stays in the other's list of people. */
+@@ -84,6 +96,15 @@ export function unblock(sql, owner, other) {
+   return true;
+ }
+ 
++/** True when a challenge from this sender may ring this phone now. One that may not still waits in the inbox. */
++export function mayRing(sql, to, from, now) {
++  sql.exec("DELETE FROM rings WHERE at < ?", now - 60 * 60 * 1000);
++  const rings = sql.exec("SELECT from_hash, at FROM rings WHERE to_hash = ?", to).toArray();
++  if (rings.length >= RINGS_AN_HOUR || rings.some((ring) => ring.from_hash === from && now - ring.at < RING_GAP_MS)) return false;
++  sql.exec("INSERT INTO rings (to_hash, from_hash, at) VALUES (?, ?, ?)", to, from, now);
++  return true;
++}
++
+ /** True when `a` blocked `b`. */
+ export function hasBlocked(sql, a, b) {
+   return sql.exec("SELECT COUNT(*) AS n FROM blocks WHERE owner = ? AND other = ?", a, b).one().n > 0;
+@@ -113,6 +134,32 @@ export function saveReport(sql, id, report, now) {
+   );
+ }
+ 
++/**
++ * The owner stops a player from playing online (Terms, "Playing with other people"): their name,
++ * @username and challenges go at once. Only the player's code is kept, so the stop outlasts a new name.
++ */
++export function stop(sql, hash, now) {
++  if (!hash) return false;
++  sql.exec("INSERT INTO stopped (hash, created) VALUES (?, ?) ON CONFLICT (hash) DO NOTHING", hash, now);
++  sql.exec("UPDATE players SET username = NULL, name = NULL WHERE hash = ?", hash);
++  sql.exec("DELETE FROM invites WHERE from_hash = ? OR to_hash = ?", hash, hash);
++  return true;
++}
++
++/** Lets a stopped player back. */
++export function allow(sql, hash) {
++  sql.exec("DELETE FROM stopped WHERE hash = ?", hash);
++}
++
++export function isStopped(sql, hash) {
++  return Boolean(hash) && sql.exec("SELECT COUNT(*) AS n FROM stopped WHERE hash = ?", hash).one().n > 0;
++}
++
++/** The player a report is about, by the report's id; null once they deleted their account. */
++export function reportedIn(sql, id) {
++  return sql.exec("SELECT reported FROM reports WHERE id = ?", id).toArray()[0]?.reported ?? null;
++}
++
+ /** The newest reports, for the owner. Usernames are looked up when the player still has one. */
+ export function listReports(sql, now, limit = REPORT_LIST_MAX) {
+   const rows = sql.exec(
+@@ -142,6 +189,7 @@ export function listReports(sql, now, limit = REPORT_LIST_MAX) {
+  * Reports stay until they age out, but no longer tied to the player: only the names typed at the time remain.
+  */
+ export function forget(sql, hash) {
++  sql.exec("DELETE FROM rings WHERE to_hash = ? OR from_hash = ?", hash, hash);
+   sql.exec("DELETE FROM players WHERE hash = ?", hash);
+   sql.exec("DELETE FROM people WHERE owner = ? OR other = ?", hash, hash);
+   sql.exec("DELETE FROM invites WHERE to_hash = ? OR from_hash = ?", hash, hash);
+diff --git a/play/src/util.js b/play/src/util.js
+index b0d8325..eccdeb1 100644
+--- a/play/src/util.js
++++ b/play/src/util.js
+@@ -29,6 +29,7 @@ export const ERROR_STATUS = {
+   illegal_move: 422,
+   rate_limited: 429,
+   update_required: 426,
++  stopped: 403,
+   server_error: 500,
+ };
+ 
+@@ -124,37 +125,59 @@ const BANNED_ANYWHERE = [
+   "fuck", "shit", "cunt", "nigger", "nigga", "faggot", "fagot", "retard", "whore", "slut", "bitch",
+   "pussy", "penis", "vagina", "hitler", "tranny", "twat", "jizz", "pornhub", "asshole", "motherf",
+   "bastard", "killyourself", "wetback", "raghead", "towelhead", "dildo", "blowjob", "handjob", "cocksuck",
+-  "dickhead", "bollock", "wanker", "kkk", "heilh", "siegheil", "pedophile", "paedophile", "molest",
++  "dickhead", "bollock", "wanker", "heilh", "siegheil", "pedophile", "paedophile", "molest",
+ ];
+ /** Banned only as a whole word, because they hide inside ordinary names and words. */
+ const BANNED_WORDS = new Set([
+   "ass", "arse", "dicks", "fuk", "porn", "rapist", "pedo", "paedo", "cock", "cocks", "cum", "fag", "fags", "rape", "raped", "nazi", "nazis", "kike",
+   "spic", "chink", "gook", "dyke", "coon", "paki", "homo", "tits", "boobs", "wank", "kys", "negro", "beaner",
+-  "anal", "sex", "slag", "prick", "spaz",
++  "anal", "sex", "slag", "prick", "spaz", "kkk",
+ ]);
+ const LOOKALIKES = { 0: "o", 1: "i", 2: "z", 3: "e", 4: "a", 5: "s", 6: "g", 7: "t", 8: "b", 9: "g", "@": "a", $: "s", "!": "i", "|": "i", "€": "e", "£": "l" };
+ 
+-/** Lower case, accents and look-alike digits undone: "Sh1t" → "shit", "Fück" → "fuck". */
++/** Cyrillic and Greek letters that pass for Latin ones. Read as Latin only in a word that mixes alphabets. */
++const TWINS = {
++  а: "a", в: "b", с: "c", е: "e", н: "h", һ: "h", і: "i", к: "k", м: "m", о: "o", р: "p", ѕ: "s", т: "t", у: "u", х: "x",
++  α: "a", ε: "e", ι: "i", κ: "k", ν: "v", ο: "o", ρ: "p", τ: "t", υ: "u", χ: "x",
++};
++const MIXED = /(?=.*[a-z])(?=.*[\p{Script=Cyrillic}\p{Script=Greek}])/u;
++/** Real names and words that hold a banned one: Harshita, Yamashita, Atwater, Scunthorpe, Slutsky. */
++const INNOCENT = /(?<=[a-z])shit(?=[aio])|twat(?=er)|cunt(?=h)|slut(?=sk)/g;
++/** Neighbours that spell a banned word only by chance: "that's hit", "who're", "the pen is". */
++const BY_CHANCE = new Set(["s hit", "who re", "pen is", "t wat", "wet back"]);
++
++/** Lower case, accents, look-alike digits and mixed alphabets undone: "Sh1t" → "shit", "Fück" → "fuck". Plain numbers stay numbers. */
+ function plainLetters(text) {
+   return text
+     .normalize("NFKD")
+     .replace(/\p{M}/gu, "")
+     .toLowerCase()
+-    .replace(/[0-9@$!|€£]/g, (c) => LOOKALIKES[c] ?? c);
++    .replace(/!+(?![\p{L}\d])/gu, " ")
++    .replace(/[\p{L}\d@$!|€£]+/gu, (word) => {
++      if (!/\p{L}/u.test(word)) return word;
++      const latin = MIXED.test(word) ? Array.from(word, (c) => TWINS[c] ?? c).join("") : word;
++      return latin.replace(/[0-9@$!|€£]/g, (c) => LOOKALIKES[c] ?? c);
++    });
++}
++
++function isBannedWord(word) {
++  if (BANNED_WORDS.has(word)) return true;
++  const text = word.replace(INNOCENT, " ");
++  const single = text.replace(/(.)\1+/g, "$1");
++  return BANNED_ANYWHERE.some((bad) => text.includes(bad) || single.includes(bad));
+ }
+ 
+-/** True when a name is a slur or plainly obscene. */
++/** True when a name or a chat line holds a slur or plain obscenity. */
+ export function isOffensiveName(name) {
+   if (typeof name !== "string" || name === "") return false;
+-  const plain = plainLetters(name);
+-  const words = plain.split(/[^a-z]+/).filter(Boolean);
+-  if (words.some((word) => BANNED_WORDS.has(word))) return true;
+-  // Letters spaced or dotted apart ("f u c k", "s.h.i.t") and repeated ("fuuuck") still count.
+-  const squashed = words.join("");
+-  const single = squashed.replace(/(.)\1+/g, "$1");
+-  if (BANNED_ANYWHERE.some((bad) => squashed.includes(bad) || single.includes(bad))) return true;
+-  // Single letters spaced apart make a word too: "a s s".
+-  return words.length > 1 && words.every((word) => word.length === 1) && BANNED_WORDS.has(squashed);
++  const words = plainLetters(name).split(/[^a-z]+/).filter(Boolean);
++  if (words.some(isBannedWord)) return true;
++  // Spelled out in pieces of one or two letters: "f u c k", "s.h.i.t", "fu ck". Longer words are never glued together:
++  // joined, "finish it", "Stockfish 17" and "who resigned?" all read as something they aren't.
++  const pieces = words.map((word) => (word.length <= 2 ? word : " ")).join("").split(" ").filter(Boolean);
++  if (pieces.some(isBannedWord)) return true;
++  // Cut in two: "ni gger", "ass hole", "kill yourself". Only when the two halves make the whole word.
++  return words.some((word, i) => i > 0 && BANNED_ANYWHERE.includes(words[i - 1] + word) && !BY_CHANCE.has(`${words[i - 1]} ${word}`));
+ }
+ 
+ /** The longest chat line, in characters. */
+diff --git a/play/test/integration.mjs b/play/test/integration.mjs
+index 0254106..0f27b7e 100644
+--- a/play/test/integration.mjs
++++ b/play/test/integration.mjs
+@@ -531,7 +531,7 @@ try {
+     // A challenge sent by username lands in Maria's inbox, and each is now in the other's people.
+     // From an address of its own, so this game doesn't use up the other scenarios' allowance of new games.
+     const own = { "cf-connecting-ip": "203.0.113.7" };
+-    const madeAnswer = await api(base, "POST", "/api/games", { body: { name: "Alex", side: "white", clock: { initial: 600, increment: 0 } }, headers: own });
++    const madeAnswer = await api(base, "POST", "/api/games", { body: { name: "Alex", side: "white", clock: { initial: 600, increment: 0 }, player: alex }, headers: own });
+     assert.equal(madeAnswer.status, 201, madeAnswer.text);
+     const made = madeAnswer.json;
+     const sent = await post("invite", { player: alex, to: "maria", code: made.code });
+diff --git a/play/test/safety.test.js b/play/test/safety.test.js
+index 3149849..3262eb0 100644
+--- a/play/test/safety.test.js
++++ b/play/test/safety.test.js
+@@ -66,6 +66,21 @@ test("a block keeps two players apart, both ways, and clears what was between th
+   assert.equal(count("people"), 4);
+ });
+ 
++test("a challenge rings a phone once in ten minutes for one sender, and six times an hour for everyone together", () => {
++  const { sql, count } = world();
++  const MINUTE = 60 * 1000;
++  assert.equal(safety.mayRing(sql, A, B, T0), true);
++  assert.equal(safety.mayRing(sql, A, B, T0 + 9 * MINUTE), false, "the same sender again, too soon");
++  assert.equal(safety.mayRing(sql, B, A, T0 + 9 * MINUTE), true, "the other way round is another phone");
++  assert.equal(safety.mayRing(sql, A, B, T0 + 10 * MINUTE), true);
++  const senders = ["c", "d", "e", "f", "0"].map((letter) => letter.repeat(64));
++  const rang = senders.map((from) => safety.mayRing(sql, A, from, T0 + 11 * MINUTE));
++  assert.deepEqual(rang, [true, true, true, true, false], "six an hour, whoever sends them");
++  assert.equal(safety.mayRing(sql, A, senders[4], T0 + 61 * MINUTE), true, "the first one was more than an hour ago");
++  safety.forget(sql, A);
++  assert.equal(count("rings"), 0, "delete my account takes the marks along");
++});
++
+ test("nobody blocks themselves or nobody", () => {
+   const { sql, count } = world();
+   assert.equal(safety.block(sql, A, A, T0), false);

@@ -1,0 +1,51 @@
+diff -ruN a/src/misc.h b/src/misc.h
+--- a/src/misc.h	2026-12-23 18:18:49.712852866 +0000
++++ b/src/misc.h	2026-12-23 18:18:57.631662827 +0000
+@@ -19,6 +19,8 @@
+ #ifndef MISC_H_INCLUDED
+ #define MISC_H_INCLUDED
+ 
++#include "processor.h"
++
+ #include <algorithm>
+ #include <cassert>
+ #include <chrono>
+diff -ruN a/src/processor.h b/src/processor.h
+--- a/src/processor.h	1970-01-01 00:00:00.000000000 +0000
++++ b/src/processor.h	2026-12-23 18:18:57.631507406 +0000
+@@ -0,0 +1,23 @@
++#ifndef PROCESSOR_H_INCLUDED
++#define PROCESSOR_H_INCLUDED
++
++// The Makefile hands these to the compiler for each processor. A Swift package is built without
++// the Makefile and can't tell processors apart in its settings, so they are chosen here. Without
++// them Stockfish still plays the same moves, about six times slower.
++#if defined(__aarch64__) || defined(__arm64__)
++    #ifndef IS_64BIT
++        #define IS_64BIT
++    #endif
++    #ifndef USE_POPCNT
++        #define USE_POPCNT
++    #endif
++    #ifndef USE_NEON
++        #define USE_NEON 8
++    #endif
++#elif defined(__x86_64__)
++    #ifndef IS_64BIT
++        #define IS_64BIT
++    #endif
++#endif
++
++#endif  // #ifndef PROCESSOR_H_INCLUDED
+diff -ruN a/src/types.h b/src/types.h
+--- a/src/types.h	2026-12-23 18:18:49.718716704 +0000
++++ b/src/types.h	2026-12-23 18:18:57.631850150 +0000
+@@ -19,6 +19,8 @@
+ #ifndef TYPES_H_INCLUDED
+     #define TYPES_H_INCLUDED
+ 
++    #include "processor.h"
++
+ // When compiling with provided Makefile (e.g. for Linux and OSX), configuration
+ // is done automatically. To get started type 'make help'.
+ //
