@@ -481,6 +481,18 @@ jobs:
           key: nnue-1111cefa1111-37f18f62d772
       - run: scripts/audit-temp/engine.sh
 
+  audit-speed:
+    if: contains(inputs.audit, 'speed')
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: .nnue-cache
+          key: nnue-1111cefa1111-37f18f62d772
+      - run: scripts/audit-temp/speed.sh
+
   audit-flags:
     if: contains(inputs.audit, 'engine')
     runs-on: ${{ inputs.mac }}
