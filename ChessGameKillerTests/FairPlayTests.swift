@@ -226,9 +226,9 @@ final class FairPlayTests: XCTestCase {
         XCTAssertEqual(match.game.plyCount, 1)
         XCTAssertFalse(match.playedHint)
 
-        // The second best stood on the screen as well.
+        // Analyze, opened again, still has them on its board, the second best as well. Now this game
+        // was shown them too.
         match.startTapping()
-        session.analyze(fen: match.game.fen)
         await session.analysis?.run()
         tapMove(match, shown[1])
         XCTAssertTrue(match.playedHint)
