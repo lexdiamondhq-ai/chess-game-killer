@@ -102,6 +102,10 @@ struct BroadcastClip: Hashable {
         }
     }
 
+    /// Seconds in when the hand is home again and the film can be cut (measured on each film: none
+    /// takes longer from the board).
+    var home: Double? { touch.map { $0 + 1.7 } }
+
     /// Seconds into a rival's answer to a lost piece when it is over and he sits as he did before
     /// (measured on each film). His own move waits for it: the next film fades in within a blink,
     /// so a move that came sooner made the bull vanish in the middle of his stamp (Alex, 2026-12-24).
@@ -229,6 +233,20 @@ struct BroadcastCue: Equatable {
     var knightStorm: BroadcastClip?
     /// Seconds from now until the King is free to make his own move.
     var kingWaits: Double = 0
+
+    /// The same cue for a rival who is busy for so many seconds yet, with what a move you have since
+    /// taken back set going: his answer waits until it is over, and so does his own move.
+    func after(busy: Double) -> BroadcastCue {
+        var cue = self
+        if storm == nil {
+            cue.kingWaits = max(kingWaits, busy)
+        } else {
+            let late = max(0, busy - stormAfter)
+            cue.stormAfter += late
+            cue.kingWaits += late
+        }
+        return cue
+    }
 }
 
 struct BroadcastScript {

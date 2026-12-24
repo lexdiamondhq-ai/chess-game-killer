@@ -44,8 +44,9 @@ struct BroadcastLayout: Equatable {
 /// The King's hall: the game against the Ashen King with the phone on its side (and, the same
 /// way, the Cub's forest: `BroadcastHall`). His films and
 /// your challenger's play behind the real board, which is played on as always and floats in the
-/// sky with no frame around it; each clock sits by its player's name, and 3D / Flat by your
-/// challenger. Turning the phone upright brings back the game screen with everything else.
+/// sky with no frame around it; each clock sits by its player's name, and 3D / Flat, Undo and
+/// Hints by your challenger. Turning the phone upright brings back the game screen with
+/// everything else.
 struct BroadcastView: View {
     let match: MatchController
     let theme: BoardTheme
@@ -82,6 +83,9 @@ struct BroadcastView: View {
                 BoardView(match: match, theme: theme, framing: tilt.framing, floating: true)
                     .frame(width: board.width, height: board.height)
                     .offset(x: board.minX, y: board.minY)
+                BroadcastHintWords(match: match)
+                    .frame(width: geo.size.width)
+                    .offset(x: board.midX - geo.size.width / 2, y: board.maxY + 8)
                 if showsResult, match.isOver {
                     result
                         .frame(width: geo.size.width)
@@ -183,14 +187,21 @@ struct BroadcastView: View {
         hall.result(playerWon: match.winner.map { match.game.humanColors.contains($0) }, beatsRival: match.winBeatsRival)
     }
 
-    /// Lower left, by your challenger: 3D / Flat, his name and your clock. Lower right: the
-    /// rival's clock and his name. The clocks were under the board, in the room it now takes.
+    /// Lower left, by your challenger: 3D / Flat, Undo and Hints, his name and your clock. Lower
+    /// right: the rival's clock and his name. The clocks were under the board, in the room it now takes.
     private func corners(safe: EdgeInsets) -> some View {
         let you = match.setup.playerColor
         return HStack(alignment: .bottom, spacing: 0) {
             VStack(alignment: .leading, spacing: 5) {
-                BoardViewSwitch(theme: theme)
-                    .frame(height: 32)
+                HStack(spacing: 8) {
+                    BoardViewSwitch(theme: theme)
+                    if match.setup.level.allowsHelp, !match.isOver {
+                        BroadcastHelp(match: match)
+                            .transition(.opacity)
+                    }
+                }
+                .frame(height: 32)
+                .animation(Motion.change, value: match.isOver)
                 HStack(spacing: 11) {
                     name("Wolf Knight")
                     clock(of: you, owner: "Your clock")

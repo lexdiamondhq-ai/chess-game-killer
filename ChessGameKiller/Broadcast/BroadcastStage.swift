@@ -35,6 +35,13 @@ final class BroadcastStage {
             return max(0, BroadcastScript.handover - (CACurrentMediaTime() - startedAt))
         }
 
+        /// Seconds until his hand is home again, if it is out over the board: a film cut sooner makes
+        /// it jump. Only a move taken back can ask for that.
+        var handIsHomeIn: Double {
+            guard let home = clip?.home else { return 0 }
+            return max(0, home - (CACurrentMediaTime() - startedAt))
+        }
+
         /// Whether the film played. A film missing from the bundle leaves the last one on show.
         /// - Parameter onShow: called as it comes up (`BroadcastFilmView.show`).
         @discardableResult
@@ -69,6 +76,9 @@ final class BroadcastStage {
     /// When the King may next put his hand out: after the challenger's move is down, and
     /// after the storm has had its moment.
     @ObservationIgnored private var kingFreeAt: CFTimeInterval = 0
+    /// When the answer to your capture breaks, while it is still to come. A move taken back takes
+    /// it along.
+    @ObservationIgnored private var stormAt: CFTimeInterval?
     /// The endings are playing, or waiting on the last move's film.
     @ObservationIgnored private var ended = false
     /// The dragons' film is on show: not during a storm or an ending, where the sky is the King's.
@@ -263,6 +273,8 @@ final class BroadcastStage {
             newGame()
         } else if new.ply > old.ply, let played = match.game.lastPlayed {
             moveLanded(played, in: match)
+        } else if new.ply < old.ply {
+            moveTakenBack()
         }
         if new.over, !old.over || new.game != old.game { gameEnded() }
     }
@@ -271,6 +283,7 @@ final class BroadcastStage {
         run += 1
         ended = false
         kingFreeAt = 0
+        stormAt = nil
         king?.upNext = nil
         knight?.upNext = nil
         // Back from an ending that the rival's film played alone.
@@ -301,18 +314,35 @@ final class BroadcastStage {
         }
     }
 
+    /// You took a move back. A hand that is out goes home and an animal that has begun finishes, so
+    /// nothing is cut off in the middle, but nothing more comes of it.
+    private func moveTakenBack() {
+        knight?.upNext = nil
+        guard let king else { return }
+        king.upNext = nil
+        if stormAt != nil {
+            stormAt = nil
+            kingFreeAt = 0
+        }
+        kingFreeAt = max(kingFreeAt, CACurrentMediaTime() + king.handIsHomeIn)
+    }
+
     /// The challenger makes the player's move, and the storm answers a capture.
     private func perform(_ cue: BroadcastCue) {
         guard let knight else { return }
         let now = CACurrentMediaTime()
+        let cue = cue.after(busy: kingFreeAt - now)
         knight.upNext = cue.then
-        knight.play(cue.reach)
+        // Still out for a move that was taken back, his hand makes this one too.
+        if knight.handIsHomeIn == 0 { knight.play(cue.reach) }
         kingFreeAt = now + cue.kingWaits
         guard let storm = cue.storm else { return }
-        let run = self.run
+        let run = self.run, breaks = now + cue.stormAfter
+        stormAt = breaks
         Task { @MainActor [weak self] in
             await BroadcastStage.pause(cue.stormAfter)
-            guard let self, self.run == run, !self.ended, let king = self.king else { return }
+            guard let self, self.run == run, self.stormAt == breaks, !self.ended, let king = self.king else { return }
+            self.stormAt = nil
             king.upNext = cue.stormThen
             self.play(storm, onKing: king)
             self.weather?.pieceFell(strikes: !storm.strikesItself)

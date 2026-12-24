@@ -375,6 +375,53 @@ final class BroadcastTests: XCTestCase {
         }
     }
 
+    /// A hand that is home again can be cut to the next film. Cut while it is out, it jumps.
+    func testTheHandIsHomeWhenTheScriptSays() async throws {
+        for hall in BroadcastHall.allCases where hall != .ashenKing {
+            for clip in BroadcastScript.clips(in: hall) where clip.isReach {
+                let touch = try XCTUnwrap(clip.touch), home = try XCTUnwrap(clip.home)
+                let film = try await Self.pictures(of: clip, at: [clip.frames - 1, Int(touch * 24), Int((home * 24).rounded(.up))])
+                let out = Self.changed(film[1], film[0], by: clip.figure)
+                XCTAssertGreaterThan(out, 0.005, "\(clip.resource) never puts a hand out")
+                XCTAssertLessThan(Self.changed(film[2], film[0], by: clip.figure), out * 0.4, "\(clip.resource) still has a hand out")
+            }
+        }
+    }
+
+    // MARK: Taking a move back
+
+    /// Played straight on, your next move always finds your challenger's hand home and the rival free,
+    /// so every move gets a reach of its own. Only a move taken back can come sooner.
+    func testPlayedStraightOnNobodyIsStillBusy() throws {
+        for hall in BroadcastHall.allCases {
+            let reaches = BroadcastScript.clips(in: hall).filter(\.isReach)
+            let soonest = try XCTUnwrap(reaches.filter { $0.figure == .king }.compactMap(\.touch).min())
+            for clip in reaches {
+                let home = try XCTUnwrap(clip.home), touch = try XCTUnwrap(clip.touch)
+                XCTAssertLessThan(home, clip.handover, clip.resource)
+                // His move lands once your piece is down and his own hand has reached his.
+                if clip.figure == .knight { XCTAssertLessThan(home, touch + soonest, clip.resource) }
+            }
+        }
+        let quiet = BroadcastScript.playerMoved(uci: "e2e4", color: .white, captured: nil, endsGame: false, in: .berserker)
+        XCTAssertEqual(quiet.after(busy: -3), quiet)
+    }
+
+    /// Undo, and a new move at once: his hand, or his bull, is still on its way for the move that was
+    /// taken back. It is over before he answers the new one.
+    func testWhatATakenBackMoveSetGoingIsOverFirst() {
+        let quiet = BroadcastScript.playerMoved(uci: "e2e4", color: .white, captured: nil, endsGame: false, in: .berserker)
+        XCTAssertEqual(quiet.after(busy: 4).kingWaits, 4)
+
+        let taken = BroadcastScript.playerMoved(uci: "e4d5", color: .white, captured: .knight, endsGame: false,
+                                                in: .berserker, answer: "bull")
+        XCTAssertEqual(taken.after(busy: 1), taken, "By the time the piece is down the bull stands still anyway")
+        let late = taken.after(busy: taken.stormAfter + 1.5)
+        XCTAssertEqual(late.stormAfter, taken.stormAfter + 1.5, accuracy: 0.001)
+        XCTAssertEqual(late.kingWaits, taken.kingWaits + 1.5, accuracy: 0.001, "He still gets his whole stamp")
+        XCTAssertEqual(late.reach, taken.reach)
+    }
+
     private static let small = (width: 192, height: 108)
 
     /// Small grey pictures of a film at these frames.
@@ -399,9 +446,9 @@ final class BroadcastTests: XCTestCase {
         return pictures
     }
 
-    /// The share of the picture's right half, where the rival sits, that plainly differs between two pictures.
-    private static func changed(_ one: [UInt8], _ other: [UInt8]) -> Double {
-        let half = one.indices.filter { $0 % small.width >= small.width / 2 }
+    /// The share of a player's half of the picture that plainly differs between two pictures.
+    private static func changed(_ one: [UInt8], _ other: [UInt8], by figure: BroadcastClip.Figure = .king) -> Double {
+        let half = one.indices.filter { ($0 % small.width >= small.width / 2) == (figure == .king) }
         return Double(half.filter { abs(Int(one[$0]) - Int(other[$0])) > 24 }.count) / Double(half.count)
     }
 
@@ -607,10 +654,11 @@ final class BroadcastTests: XCTestCase {
     // MARK: The picture
 
     /// The hall on a sideways iPhone, Tilted and Flat, over the still plate (the films don't
-    /// play under test), with clocks running.
+    /// play under test), with clocks running. Every rival but the King lets you ask for a hint: it
+    /// glows on the board, and its words hang under it.
     func testPictureOfTheHall() throws {
         let defaults = UserDefaults.standard
-        let keys = ["boardTheme", "sculpted3D", "matchRival", BoardTilt.storageKey]
+        let keys = ["boardTheme", "sculpted3D", "matchRival", BoardTilt.storageKey, "showBestMoves", "hintsHidden"]
         let saved = keys.map { defaults.object(forKey: $0) }
         defer {
             for (key, value) in zip(keys, saved) {
@@ -620,31 +668,41 @@ final class BroadcastTests: XCTestCase {
         defaults.set(BoardTheme.ID.gilded.rawValue, forKey: "boardTheme")
         defaults.set(true, forKey: "sculpted3D")
         defaults.set(false, forKey: "matchRival")
+        defaults.set(true, forKey: "showBestMoves")
+        defaults.set(false, forKey: "hintsHidden")
         for tilt in [BoardTilt.tilted, .flat] {
             defaults.set(tilt.rawValue, forKey: BoardTilt.storageKey)
-            let match = MatchController(engine: nil, sounds: nil)
-            match.start(MatchController.Setup(level: .grandmaster, timeControl: .blitz5))
-            for move in Showcase.moves.prefix(10) { _ = match.game.playEngineMove(move) }
-            try picture(BroadcastView(match: match, theme: .named(.gilded)), "broadcast-\(tilt.rawValue)")
-            let cub = MatchController(engine: nil, sounds: nil)
-            cub.start(MatchController.Setup(level: .beginner, timeControl: .blitz5))
-            for move in Showcase.moves.prefix(10) { _ = cub.game.playEngineMove(move) }
-            try picture(BroadcastView(match: cub, theme: .named(.gilded)), "broadcast-cub-\(tilt.rawValue)")
-            for (level, hall) in [(MatchController.Level.novice, BroadcastHall.apprentice), (.casual, .hunter),
-                                  (.club, .berserker), (.expert, .lionheart)] {
-                let rival = MatchController(engine: nil, sounds: nil)
-                rival.start(MatchController.Setup(level: level, timeControl: .blitz5))
-                for move in Showcase.moves.prefix(10) { _ = rival.game.playEngineMove(move) }
-                try picture(BroadcastView(match: rival, theme: .named(.gilded)), "broadcast-\(hall.rawValue)-\(tilt.rawValue)")
+            for level in MatchController.Level.allCases {
+                let hall = try XCTUnwrap(BroadcastHall(level))
+                let match = try halfwayIn(level)
+                let name = hall == .ashenKing ? "broadcast-\(tilt.rawValue)" : "broadcast-\(hall.rawValue)-\(tilt.rawValue)"
+                try picture(BroadcastView(match: match, theme: .named(.gilded)), name)
+                XCTAssertEqual(match.canUndo, level.allowsHelp)
+                XCTAssertEqual(match.bestHint.map { HintWords.phrase(for: $0, in: match.game) },
+                               level.allowsHelp ? "Knight takes the pawn" : nil)
             }
         }
+        // The smallest phone, where the words come closest to the table.
+        try picture(BroadcastView(match: halfwayIn(.club), theme: .named(.gilded)), "broadcast-berserker-small", on: Self.phones[2])
     }
 
-    private func picture(_ view: some View, _ name: String) throws {
+    /// Five moves in, with yours to make. The coach would take the pawn.
+    private func halfwayIn(_ level: MatchController.Level) throws -> MatchController {
+        let moves = Showcase.moves.prefix(10)
+        let ahead = GameModel()
+        for move in moves { XCTAssertTrue(ahead.playEngineMove(move)) }
+        let engine = FakeEngine(scripted: [ahead.fen: [EngineLine(moves: ["g5f7"], evaluation: .centipawns(80)),
+                                                       EngineLine(moves: ["d2d4"], evaluation: .centipawns(30))]])
+        let match = MatchController(engine: engine, sounds: nil)
+        match.start(MatchController.Setup(level: level, timeControl: .blitz5))
+        for move in moves { _ = match.game.playEngineMove(move) }
+        return match
+    }
+
+    private func picture(_ view: some View, _ name: String, on phone: CGSize = BroadcastTests.phones[0]) throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let window = UIWindow(windowScene: scene)
-        // An iPhone 17 Pro on its side.
-        window.frame = CGRect(x: 0, y: 0, width: 874, height: 402)
+        window.frame = CGRect(origin: .zero, size: phone)
         window.rootViewController = UIHostingController(rootView: view)
         window.makeKeyAndVisible()
         RunLoop.main.run(until: Date().addingTimeInterval(3))
