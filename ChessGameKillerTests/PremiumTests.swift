@@ -78,6 +78,17 @@ final class PremiumTests: XCTestCase {
                        PremiumPlan.YearlyDeal(aMonth: "Just $10 a month"))
     }
 
+    /// The gold button names what is billed, with or without a free week, and the free week stands
+    /// under it (App Store guideline 3.1.2(c)).
+    func testTheGoldButtonSaysThePrice() {
+        let yearly = PremiumOfferView.buyWords("$59.99 a year", free: TrialLength.oneWeek.span)
+        XCTAssertEqual(yearly.button, "Subscribe for $59.99 a year")
+        XCTAssertEqual(yearly.under, "1 week free first, then $59.99 a year until you cancel.")
+        let monthly = PremiumOfferView.buyWords("$9.99 a month", free: nil)
+        XCTAssertEqual(monthly.button, "Subscribe for $9.99 a month")
+        XCTAssertEqual(monthly.under, "Renews at $9.99 a month until you cancel.")
+    }
+
     // MARK: Counting
 
     func testADayAllowanceRunsOutAndComesBackTomorrow() {
