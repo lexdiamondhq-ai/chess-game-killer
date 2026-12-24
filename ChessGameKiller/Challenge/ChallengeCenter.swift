@@ -58,6 +58,9 @@ final class ChallengeCenter {
 
     /// The list is fetched again at most this often, unless asked.
     static let refreshInterval: TimeInterval = 15
+    /// The player said yes to the rules for playing people (App Store guideline 1.2). Asked once, before
+    /// the first screen that meets anyone (`OnlineRulesView`); nothing reaches another person before it.
+    static let rulesAgreedKey = "online.rulesAgreed"
 
     init(api: ChallengeAPI, store: ChallengeStore, sounds: SoundPlaying?, defaults: UserDefaults = .standard,
          friendsAPI: FriendDirectoryAPI? = nil) {
@@ -104,10 +107,12 @@ final class ChallengeCenter {
         composer.recipient = person
         // The challenge is made at once: the composer opens on "Sending to Sam…", not on a
         // form the person never asked to fill in.
-        if friends.you != nil { composer.sendStraight() }
+        // Nothing goes out before the yes to the rules: the composer waits with the friend picked.
+        let agreed = defaults.bool(forKey: Self.rulesAgreedKey)
+        if friends.you != nil, agreed { composer.sendStraight() }
         leaveScreen(keeping: nil)
         screen = .composer(composer)
-        guard let you = friends.you else { return }
+        guard agreed, let you = friends.you else { return }
         let pick = Self.lastPick(defaults)
         let name: String = playerName.isEmpty ? you.name : playerName
         Task { await composer.create(name: name, clock: pick.clock, days: pick.days, side: pick.side) }

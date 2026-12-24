@@ -119,9 +119,11 @@ enum BroadcastHall: String, CaseIterable {
         }
     }
 
-    /// The words under the board when the game is over.
-    func result(playerWon: Bool?) -> String {
+    /// The words under the board when the game is over. A win with help, or from a set-up position,
+    /// beats nobody (`MatchController.winBeatsRival`), and the summary says why.
+    func result(playerWon: Bool?, beatsRival: Bool = true) -> String {
         guard let playerWon else { return "Drawn" }
+        if playerWon, !beatsRival { return "You win" }
         switch self {
         case .ashenKing: return playerWon ? "The King has fallen" : "The King stands"
         case .cub: return playerWon ? "The Cub is beaten" : "The Cub wins"

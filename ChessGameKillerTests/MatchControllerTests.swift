@@ -608,12 +608,10 @@ final class MatchControllerTests: XCTestCase {
         XCTAssertEqual(MatchController.Level.novice.skill, 0, "the Apprentice is the gentlest the engine plays")
         XCTAssertEqual(MatchController.Level.grandmaster.skill, 20)
         // The two gentlest look less far: one move for the Apprentice, three for the Cub (Alex, 2026-12-06).
-        XCTAssertEqual(MatchController.Level.novice.depth, 1)
-        XCTAssertEqual(MatchController.Level.beginner.depth, 3)
-        for level in levels where ![.novice, .beginner, .grandmaster].contains(level) {
-            XCTAssertEqual(level.depth, 5, "\(level) looks a few moves ahead and no further")
-        }
-        XCTAssertNil(MatchController.Level.grandmaster.depth, "Singularity searches as deep as its time allows")
+        // Then the Hunter, the Berserker and the Lionheart, each one step further than the one before
+        // (Alex, 2026-12-24): all at five, they were nearly the same rival. The King looks as far as his
+        // time allows.
+        XCTAssertEqual(levels.map(\.depth), [1, 3, 5, 6, 7, nil])
     }
 
     /// On a hot phone, or in Low Power Mode, the coach asks the engine for less: a shallower,

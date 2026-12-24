@@ -15,7 +15,7 @@ final class ChallengeSnapshotTests: XCTestCase {
     private let defaults = UserDefaults.standard
     private var saved: [String: Any?] = [:]
     private static let keys = ["boardTheme", "sculpted3D", ChallengeName.key, "challenge.clock", "challenge.days", "challenge.side", "online.clock", "online.days",
-                               FriendDirectory.youKey, FriendDirectory.peopleKey]
+                               FriendDirectory.youKey, FriendDirectory.peopleKey, ChallengeCenter.rulesAgreedKey]
 
     /// The phone's own time, for games that must look recent. Clocks and absences count from the server's `now`.
     private var realNow: Double { Date.now.timeIntervalSince1970 * 1000 }
@@ -36,6 +36,7 @@ final class ChallengeSnapshotTests: XCTestCase {
         defaults.set("Alex", forKey: ChallengeName.key)
         defaults.set(TimeControl.rapid10.rawValue, forKey: "challenge.clock")
         defaults.set(SideChoice.white.rawValue, forKey: "challenge.side")
+        defaults.set(true, forKey: ChallengeCenter.rulesAgreedKey)
         defaults.removeObject(forKey: FriendDirectory.youKey)
         defaults.removeObject(forKey: FriendDirectory.peopleKey)
     }
@@ -44,6 +45,16 @@ final class ChallengeSnapshotTests: XCTestCase {
         for (key, value) in saved {
             if let value { defaults.set(value, forKey: key) } else { defaults.removeObject(forKey: key) }
         }
+    }
+
+    // MARK: The rules, once
+
+    /// Whatever a player opened first, the rules for playing people stand in front of it.
+    func testTheRulesBeforeTheFirstGame() throws {
+        let center = makeCenter(FakeChallengeAPI(), games: [])
+        center.compose()
+        defaults.set(false, forKey: ChallengeCenter.rulesAgreedKey)
+        try snapshot("challenge-rules", center: center)
     }
 
     // MARK: Making a challenge

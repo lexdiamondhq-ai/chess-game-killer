@@ -196,11 +196,7 @@ private struct VerdictLine: View {
 
     /// What would have been better, for the grades that cost something.
     private var advice: String? {
-        guard let best = review.best else { return nil }
-        switch review.grade {
-        case .inaccuracy, .mistake: return "· \(best) was better"
-        case .blunder: return "· \(best) was the move"
-        case .checkmate, .best, .excellent, .good: return nil
-        }
+        guard review.namesBetterMove, let best = review.best else { return nil }
+        return review.grade == .blunder ? "· \(best) was the move" : "· \(best) was better"
     }
 }

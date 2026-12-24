@@ -14,6 +14,27 @@ the same rival without one, a few thousand times, and counts what each of them d
 `RivalStyle.swift` does (`features` there is `MoveTraits` here), and picks among the search's four
 lines the way `RivalStyle.choose` does. Two thousand games take about six minutes on three workers.
 
+## Is every step of the climb a step?
+
+`rivalsim.py` holds a rival against his own plain self, so it can't see two neighbours who are the
+same strength. `ladder.py` plays each rival against the next one up, as the app plays them: the same
+skill and depth, his style on top, and an empty memory before every move.
+
+    venv/bin/python ladder.py [seconds per pair] [workers] [stockfish]
+
+Until 2026-12-24 everyone from the Hunter to the Lionheart looked five moves ahead. The skill between
+them hardly showed at that depth, so three rivals were nearly the same one. Now they look 5, 6 and 7:
+
+| Step (moves ahead) | Points apart before, 95 percent range | Points apart now, 95 percent range | Games now |
+| --- | --- | --- | --- |
+| Apprentice (1) to Cub (3) | not measured | 396 (340 to 471) | 258 |
+| Cub (3) to Hunter (5) | not measured | 279 (233 to 335) | 248 |
+| Hunter (5) to Berserker (6) | 91 (56 to 129) | 270 (223 to 327) | 238 |
+| Berserker (6) to Lionheart (7) | 65 (29 to 101) | 256 (208 to 313) | 182 |
+
+These are points between two engines, not the ratings the app shows. The Ashen King is not in it: he
+looks as far as his time allows.
+
 ## How a style works
 
 A rival is a Stockfish search at a Skill Level and a depth. Below skill 20 the engine already weighs

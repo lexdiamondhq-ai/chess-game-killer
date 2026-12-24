@@ -212,9 +212,6 @@ struct TrialLength: Equatable, Sendable {
         }
     }
 
-    /// "1-week", "3-day": before "free trial".
-    var adjective: String { "\(value)-\(unit.rawValue)" }
-
     /// "1 week", "3 days".
     var span: String { "\(value) \(unit.rawValue)\(value == 1 ? "" : "s")" }
 }

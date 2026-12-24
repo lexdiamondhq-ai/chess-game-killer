@@ -5,7 +5,8 @@
 //
 // Calls come from the router (router.js) and get back { status, body }:
 //   list, me, seek, check, cancel, take
-// and from a GameRoom when a rated game ends: recordResult.
+// from a GameRoom when a rated game ends: recordResult; and from the Directory
+// when the owner stops a player: leave.
 //
 // About waiting: while this code awaits storage no other event runs, but
 // while it awaits a GameRoom (making the game) others can. So a seek being
@@ -84,6 +85,12 @@ export class Lobby extends DurableObject {
       keys.push(daily.playerKey(day, playerHash));
     }
     await this.ctx.storage.delete(keys);
+    await this.leave({ playerHash });
+    return reply(200, { deleted: true });
+  }
+
+  /** Takes a player out of the lobby: their account goes, or the owner stopped them (Directory.stop). */
+  async leave({ playerHash }) {
     let changed = false;
     for (const [id, seek] of Object.entries(this.state.seeks)) {
       if (seek.playerHash === playerHash && !seek.pairing) {
@@ -92,7 +99,7 @@ export class Lobby extends DurableObject {
       }
     }
     if (changed) await this.#save();
-    return reply(200, { deleted: true });
+    return { ok: true };
   }
 
   #you(record) {

@@ -14,9 +14,10 @@ packages:
   ChessKit:
     url: https://github.com/chesskit-app/chesskit-swift
     exactVersion: 0.17.0
+  # Stockfish and the code that runs it: chesskit-engine 0.6.0, copied into the repo so Stockfish can be
+  # told which processor it runs on (Packages/chesskit-engine/README.md).
   ChessKitEngine:
-    url: https://github.com/chesskit-app/chesskit-engine
-    exactVersion: 0.6.0
+    path: Packages/chesskit-engine
 targets:
   ChessGameKiller:
     type: application

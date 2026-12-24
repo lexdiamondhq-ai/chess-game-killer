@@ -217,13 +217,29 @@ final class RivalSoulTests: XCTestCase {
         XCTAssertEqual(berserker.habits.first, "Throws his pawns at your king")
     }
 
+    /// Everyone shares one Stockfish, and the coach has often just looked at this very position,
+    /// much deeper than a rival may. So a rival below full strength starts his move from an empty
+    /// memory (Alex, 2026-12-24); the Ashen King, who is the whole engine, keeps his.
+    func testOnlyTheAshenKingKeepsWhatTheEngineRemembers() {
+        for level in MatchController.Level.allCases {
+            for stage in GameStage.allCases {
+                let settings = StockfishEngine.moveOptions(skill: level.search(in: stage).skill, lines: 4)
+                XCTAssertEqual(settings.contains { $0.name == "Clear Hash" }, level != .grandmaster, "\(level) in the \(stage)")
+                XCTAssertEqual(settings.first { $0.name == "MultiPV" }?.value, "4")
+            }
+        }
+        // The skill stays inside what Stockfish takes.
+        XCTAssertEqual(StockfishEngine.moveOptions(skill: 25, lines: 1).first { $0.name == "Skill Level" }?.value, "20")
+        XCTAssertEqual(StockfishEngine.moveOptions(skill: -3, lines: 1).first { $0.name == "Skill Level" }?.value, "0")
+    }
+
     func testARivalsStrengthFollowsTheStageOfTheGame() {
         // The Berserker is sharper than his level with the pieces on, and softer once they are gone.
         let berserker = MatchController.Level.club
         XCTAssertEqual(berserker.search(in: .opening).skill, 12)
         XCTAssertEqual(berserker.search(in: .middle).skill, 12)
         XCTAssertEqual(berserker.search(in: .end).skill, 9)
-        XCTAssertEqual(berserker.search(in: .end).depth, 5)
+        XCTAssertEqual(berserker.search(in: .end).depth, 6)
         // The Lionheart is the other way round: his endgame is his best.
         XCTAssertGreaterThan(MatchController.Level.expert.search(in: .end).skill, MatchController.Level.expert.search(in: .middle).skill)
         // The Ashen King is the whole engine from the first move to the last.

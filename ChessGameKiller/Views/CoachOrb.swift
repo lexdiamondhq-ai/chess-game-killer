@@ -186,6 +186,18 @@ struct CoachOrb: View {
 
 // MARK: - The game from the player's side
 
+extension MatchController {
+    /// What a win that beat nobody says for itself in the summary, while the rival still stands: the
+    /// coach's moves were in it, or it began from a set-up position. Nil after any other ending.
+    func unbeatenWords(_ ladder: RivalLadder = RivalLadder(), coach: String? = nil) -> String? {
+        guard setup.opponent == .computer, winner == setup.playerColor, !winBeatsRival,
+              !ladder.beaten(setup.rival) else { return nil }
+        let rival = setup.rival.name.midSentence
+        guard !isFromSetUp else { return "A practice game: \(rival) isn't beaten yet." }
+        return "Won with \((coach ?? Coach.current.name).possessive) help: \(rival) isn't beaten yet. Win on your own moves."
+    }
+}
+
 private extension MatchController {
     /// The engine's score turned to the player's side, as an eval strip shows it:
     /// plus is good for them. `whiteView` is from White's side, like `evaluation`.
@@ -693,6 +705,8 @@ private struct CoachPanel: View {
                     Text(review.title).font(.app(.headline)).foregroundStyle(review.grade.color(on: theme))
                     Text(review.detail).font(.app(.subheadline)).foregroundStyle(.quiet)
                         .fixedSize(horizontal: false, vertical: true)
+                        // Even a good move's words name the stronger one.
+                        .onChange(of: review.id, initial: true) { _, _ in match.noteShown(betterMoveOf: review) }
                 }
                 Spacer(minLength: 4)
                 // The same eye as the verdict line under the board, which is gone after a few
@@ -1071,6 +1085,16 @@ private struct CoachPanel: View {
         if match.isOver {
             // One gold button, and the rest as quiet words under it (Alex's pick A, 2026-11-24).
             VStack(spacing: 14) {
+                // A win that beat nobody says so, where the next step would stand.
+                if let words = match.unbeatenWords() {
+                    Text(words)
+                        .font(.system(size: 14, weight: .regular, design: .serif))
+                        .italic()
+                        .foregroundStyle(.quiet)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity)
+                }
                 if let next = nextRival {
                     nextRivalOffer(next)
                 } else {

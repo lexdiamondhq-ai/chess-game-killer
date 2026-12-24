@@ -29,6 +29,7 @@ export const ERROR_STATUS = {
   illegal_move: 422,
   rate_limited: 429,
   update_required: 426,
+  stopped: 403,
   server_error: 500,
 };
 

@@ -69,7 +69,7 @@ struct PremiumOfferView: View {
                         PremiumBenefitList(accent: accent)
                         if !holdsPlans { plans }
                         PremiumFinePrint(plan: plan, price: premium.price(plan))
-                        footerLinks
+                        if !holdsPlans { footerLinks }
                     }
                 }
                 .padding(.horizontal, 20)
@@ -148,11 +148,13 @@ struct PremiumOfferView: View {
     /// the page there, one over the other, and only the button is held.
     private var holdsPlans: Bool { !typeSize.isAccessibilitySize }
 
-    /// Held at the foot of the page: the plans, the gold button, and what it costs in one line.
+    /// Held at the foot of the page: the plans, the gold button, what it costs in one line, and
+    /// Restore, Terms and Privacy, so nobody has to go looking for them.
     private var foot: some View {
         VStack(spacing: 12) {
             if holdsPlans { plans }
             buyButton
+            if holdsPlans { footerLinks }
         }
         .padding(.horizontal, 20)
         .padding(.top, 14)
@@ -174,35 +176,51 @@ struct PremiumOfferView: View {
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    /// Under the gold button: what is paid, and when.
-    private var costLine: String {
-        let price = "\(premium.price(plan)) \(plan.per)"
-        let free = plan == .yearly && trial
-        return (free ? "\(premium.trialLength(.yearly).span) free, then \(price)" : price) + ". Cancel any time."
+    /// The gold button says what is paid, and the line under it says that it renews, after the free
+    /// time if there is any. What is billed is the loudest price on the page and the trial stands under
+    /// it, as the App Store asks (guideline 3.1.2(c)). `price` is like "$59.99 a year".
+    static func buyWords(_ price: String, free: String?) -> (button: String, under: String) {
+        ("Subscribe for \(price)",
+         free.map { "\($0) free first, then \(price) until you cancel." } ?? "Renews at \(price) until you cancel.")
+    }
+
+    /// The button's words as they are drawn. In the largest text one line would cut the price off,
+    /// so there the price has a line of its own and the button grows with it.
+    static func buyLines(_ words: String, big: Bool) -> String {
+        big ? words.replacingOccurrences(of: " for ", with: " for\n") : words
     }
 
     private var buyButton: some View {
         let busy: Bool = premium.purchasing != nil
-        let title: String = plan == .yearly && trial ? "Start \(premium.trialLength(.yearly).adjective) free trial" : "Subscribe"
+        let words = Self.buyWords("\(premium.price(plan)) \(plan.per)",
+                                  free: plan == .yearly && trial ? premium.trialLength(.yearly).span : nil)
+        // A problem never hides the price.
+        let under: String = [premium.problem, words.under].compactMap { $0 }.joined(separator: "\n")
+        let big: Bool = typeSize.isAccessibilitySize
         return VStack(spacing: 9) {
             Button {
                 Task { await premium.buy(plan) }
             } label: {
                 ZStack {
-                    Text(title).opacity(busy ? 0 : 1)
+                    Text(Self.buyLines(words.button, big: big))
+                        .lineLimit(big ? 2 : 1)
+                        .minimumScaleFactor(0.4)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, big ? 24 : 14)
+                        .padding(.vertical, big ? 10 : 0)
+                        .opacity(busy ? 0 : 1)
                     if busy { ProgressView().tint(mainInk) }
                 }
                 .font(.app(.headline))
                 .foregroundStyle(mainInk)
-                .frame(maxWidth: .infinity)
-                .frame(height: 54)
+                .frame(maxWidth: .infinity, minHeight: 54)
                 .background { mainFill }
                 // The metal takes no touches, so the whole button is named as the target.
                 .contentShape(Rectangle())
             }
             .buttonStyle(ChallengePressStyle())
             .disabled(busy)
-            Text(premium.problem ?? costLine)
+            Text(under)
                 .font(.app(.footnote))
                 .foregroundStyle(Color.quietInk)
                 .multilineTextAlignment(.center)
@@ -392,12 +410,17 @@ private struct PremiumPlanCard: View {
                     Text(plan.name)
                         .font(.app(.headline))
                 }
-                Text("\(price) \(plan.per)")
-                    .font(.app(.subheadline, weight: .semibold).monospacedDigit())
-                    .padding(.top, 5)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(price)
+                        .font(.app(.title2, weight: .bold).monospacedDigit())
+                        .minimumScaleFactor(0.6)
+                    Text(plan.per)
+                        .font(.app(.footnote, weight: .semibold))
+                }
+                .padding(.top, 5)
                 Text(note)
-                    .font(.app(.footnote, weight: .semibold))
-                    .foregroundStyle(plan == .yearly ? accent : Color.quietInk)
+                    .font(.app(.footnote))
+                    .foregroundStyle(Color.quietInk)
             }
             .lineLimit(1)
             .minimumScaleFactor(0.75)

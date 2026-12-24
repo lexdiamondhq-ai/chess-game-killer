@@ -46,10 +46,22 @@ link by text or email; the friend opens it in the app or plays right in the brow
 - **Reports.** A player may post `report_name`, `report_cheating` or `report_chat` about the other side, during or
   after the game. A name report replaces that name with `"Player"` at once (in rematches too). Each kind counts once
   per player. A report is written to the worker's logs as a `player_report` line and kept for 90 days in the
-  Directory (the game code, both players, the reason and the newest 20 chat lines), where the owner reads it:
-  `GET /api/admin/reports` with `Authorization: Bearer {ADMIN_KEY}` (a secret of at least 24 characters, set with
-  `wrangler secret put ADMIN_KEY`; without it the address answers 404). Answers `{ "reports": [{ "id", "at", "code",
-  "reason", "reporter": { "name", "username" }, "reported": { "name", "username", "reportsAgainst" }, "chat" }] }`.
+  Directory (the game code, both players, the reason and the newest 20 chat lines), where the owner reads it.
+  The owner's three addresses take `Authorization: Bearer {ADMIN_KEY}` (a secret of at least 24 characters, set with
+  `wrangler secret put ADMIN_KEY`; without it they answer 404). The page `/owner/` (`public/owner`) uses them, so
+  nobody has to type a request:
+  - `GET /api/admin/reports` answers `{ "owner": { "username", "phone" } | null, "reports": [{ "id", "at", "code",
+    "reason", "reporter": { "name", "username" }, "reported": { "name", "username", "reportsAgainst", "stopped" },
+    "chat": [{ "by", "seat", "text", "at" }] }] }`. `by` is `reporter` or `reported`. `stopped` is null when there is
+    no player to stop: someone in a browser, or an account deleted since.
+  - `POST /api/admin/stop` `{ "report": "{id}", "on": true }` stops the player a report is about: their name, @username,
+    challenges and place in the lobby go, and from then on making a game, joining one, waiting in the lobby, taking
+    someone on, claiming a username, sending a challenge, chat and a rematch answer 403 `stopped` with a line to show.
+    The game they are in can still be played out. `"on": false` lets them back.
+  - `POST /api/admin/owner` `{ "username": "alex" }` picks whose phone rings when someone is reported (null for
+    nobody). It rings once right away, as proof, and then at most once in 10 minutes. The Directory keeps the player,
+    not the username, so nobody else can take it over. The alert's `kind` is `report`, with no `code`; the app opens
+    `/owner/` on a tap.
 - **Block.** A player may post `block` (and later `unblock`) about the other side. From then on, in that game, the
   blocked side's chat lines and bubbles are dropped without an error, a rematch on offer is withdrawn and no new one
   can be asked for. When both seats sent a player key, the Directory keeps the block: neither player finds the other
@@ -171,9 +183,9 @@ instead of the Authorization header, so a browser can report `away` with `naviga
     word is starred out; a line with nothing left, or that still reads as offensive, is refused (`bad_chat`, 422).
     Lines from one seat are at least 0.7 s apart (`too_fast`, 429). The game keeps the newest 60 in `chat`.
 
-Error codes: `not_found` 404, `bad_request` 400, `unauthorized` 401, `seat_taken` 409, `not_your_turn` 409,
-`stale` 409, `game_over` 409, `cannot_claim` 409, `illegal_move` 422, `rate_limited` 429, and `server_error` 500 if something breaks on
-the server (try again). A move before the friend has joined is `not_your_turn`.
+Error codes: `not_found` 404, `bad_request` 400, `unauthorized` 401, `stopped` 403 (see Reports), `seat_taken` 409,
+`not_your_turn` 409, `stale` 409, `game_over` 409, `cannot_claim` 409, `illegal_move` 422, `rate_limited` 429, and
+`server_error` 500 if something breaks on the server (try again). A move before the friend has joined is `not_your_turn`.
 
 ## Play online (the lobby)
 
@@ -285,6 +297,8 @@ so a tap opens that game:
 - `move`: it's your move. Only when you aren't looking at the game (not `online`, see GameState).
 - `last_call`: a daily game's move is due in 6 hours, once per move.
 
+The owner's phone gets one more, `report` (see Reports), with no `code`: a tap opens `/owner/`.
+
 A game only knows whom to alert when the app sends its private `player` key (only its hash is kept) when it
 creates or joins the game; a joining app with a token sends it again so older games learn it. Paired online
 games get it from the lobby. Sending needs the worker secrets `APNS_KEY` (the .p8 file's text), `APNS_KEY_ID`
@@ -298,6 +312,7 @@ JSON text); each carries `{ "kind", "code" }` as data so a tap opens that game.
   Mail show a rich preview ("Alex challenged you to chess"). The page lets the friend open the app
   (`chessgamekiller://c/{code}`) or play right there in the browser.
 - `GET /`: a short page about the app; a browser player can start a challenge from it too.
+- `GET /owner/`: the owner's page for player reports (see Reports). It shows nothing without the owner's key.
 - `GET /.well-known/apple-app-site-association`: served only when the `APPLE_TEAM_ID` variable is set, for universal links later.
 
 ## Limits

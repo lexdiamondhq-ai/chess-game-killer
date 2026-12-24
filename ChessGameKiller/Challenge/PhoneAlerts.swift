@@ -115,6 +115,14 @@ enum PhoneAlertLink {
         return code
     }
 
+    /// Where the app's owner reads what players reported, and stops a player (play/public/owner).
+    nonisolated static let reportsPage = ChallengeLink.serverURL.appending(path: "owner/")
+
+    /// "A player was reported": the server sends it to the owner's phone only (play/src/push.js, reportAlert).
+    nonisolated static func isReport(_ userInfo: [AnyHashable: Any]) -> Bool {
+        userInfo["aps"] != nil && userInfo["kind"] as? String == "report"
+    }
+
     static func open(_ code: String) {
         pending = code
         NotificationCenter.default.post(name: notification, object: nil)

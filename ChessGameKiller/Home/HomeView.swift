@@ -59,6 +59,16 @@ struct HomeView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.weatherRests) private var outerCovered
 
+    /// Home asked about the daily reminder on this phone. iCloud carries `reminderAsked`, but each
+    /// phone has its own permission.
+    @AppStorage("dailyReminderAskedHere") private var reminderAskedHere = false
+    @State private var askingReminder = false
+
+    /// Once, on an open Home, after Today's Move has been played (Alex, 2026-12-24).
+    private var reminderDue: Bool {
+        daily?.playedTodaysMove == true && !reminderAskedHere && !outerCovered && cover == nil && !veiled
+    }
+
     @AppStorage("setup.side") private var side: SideChoice = .white
     /// Nil until a rival has been picked: a first game is against Spark.
     @AppStorage("setup.level") private var storedLevel: Int?
@@ -285,6 +295,7 @@ struct HomeView: View {
 
     /// The reminder question, answered: asks iOS for permission on a yes.
     private func answerReminder(_ yes: Bool) {
+        reminderAskedHere = true
         withAnimation(.snappy(duration: 0.3)) {
             daily?.markReminderAsked()
         }
@@ -556,6 +567,18 @@ extension HomeView {
            road: { KintsugiCurtain.play(.hero) { cover = .road } })
         return HomeAuroraView(tone: tone, info: auroraInfo, actions: auroraActions, rises: rises)
             .environment(\.weatherRests, outerCovered || cover != nil)
+            .task(id: reminderDue) {
+                guard reminderDue, !Welcome.isUnderTest, DailyReminders.isOn() else { return }
+                try? await Task.sleep(for: .seconds(1.2))
+                guard !Task.isCancelled, reminderDue, !ScreenCovers.anyUp, await DailyReminders.canAsk() else { return }
+                askingReminder = true
+            }
+            .alert("A reminder tomorrow?", isPresented: $askingReminder) {
+                Button("Remind me") { answerReminder(true) }
+                Button("Not now", role: .cancel) { answerReminder(false) }
+            } message: {
+                Text("At most one a day, around when you usually play, and only if the day isn't done yet.")
+            }
             .task {
                 // Keeps whose move it is in games with people, and how many wait online, up to
                 // date while Home is showing. The earlier homes did this from their Play tile;
@@ -576,6 +599,7 @@ extension HomeView {
                 cover = nil
                 you = nil
                 shortcutsOpen = false
+                askingReminder = false
             }
             // The army screen's quest button: the same game Home's Your army strip starts.
             .onReceive(NotificationCenter.default.publisher(for: ArmyQuestLink.play)) { note in

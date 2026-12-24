@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Player reports · Beauty of Chess</title>
+<link rel="icon" href="/favicon.ico">
+<link rel="stylesheet" href="/legal.css">
+<link rel="stylesheet" href="/owner/owner.css">
+</head>
+<body>
+<main>
+  <header>
+    <img src="/app-icon.png" alt="">
+    <h1>Player reports</h1>
+    <p class="updated">Only for the owner of Beauty of Chess</p>
+  </header>
+
+  <form id="open" class="card">
+    <h2>Your key</h2>
+    <p>Type the owner's key. Let your phone save it when it asks: next time your face or finger opens this page.</p>
+    <input type="text" name="username" value="owner" autocomplete="username" hidden>
+    <label for="key">Key</label>
+    <input id="key" type="password" name="password" autocomplete="current-password" required>
+    <button type="submit">Open the reports</button>
+    <p class="note" id="open-note" role="status"></p>
+  </form>
+
+  <div id="inside" hidden>
+    <form id="phone" class="card">
+      <h2>Your phone</h2>
+      <p id="phone-now"></p>
+      <label for="username">Your @username in the app</label>
+      <input id="username" type="text" autocapitalize="none" autocorrect="off" autocomplete="off" spellcheck="false" placeholder="@username" required>
+      <button type="submit">Ring this player's phone</button>
+      <p class="note" id="phone-note" role="status"></p>
+    </form>
+
+    <h2 id="count" class="count"></h2>
+    <div id="reports"></div>
+  </div>
+
+  <noscript><p class="card">This page needs JavaScript.</p></noscript>
+  <footer><a href="/terms/">Terms of Use</a> · <a href="/privacy/">Privacy Policy</a></footer>
+</main>
+<script src="/owner/owner.js" type="module"></script>
+</body>
+</html>

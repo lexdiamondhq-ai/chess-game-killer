@@ -1528,6 +1528,7 @@ struct FriendChatSheet: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var draft = ""
     @State private var sending = false
+    @State private var asking: ChallengeAction?
     @FocusState private var writing: Bool
 
     private var canSend: Bool {
@@ -1538,6 +1539,12 @@ struct FriendChatSheet: View {
         VStack(spacing: 0) {
             header
             messages
+            if let toast = game.toast {
+                ChallengeToastView(toast: toast, theme: theme)
+                    .id(toast.id)
+                    .padding(.horizontal, 16)
+                    .transition(.opacity)
+            }
             inputRow
         }
         // Cream like the game under it, and its words go by that page: the title and the box's
@@ -1548,6 +1555,23 @@ struct FriendChatSheet: View {
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(28)
+        .confirmationDialog(asking == .block ? "Block \(game.opponentName)?" : "Report \(game.opponentName)'s chat?",
+                            isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }),
+                            titleVisibility: .visible, presenting: asking) { action in
+            if action == .block {
+                Button("Block", role: .destructive) {
+                    dismiss()
+                    Task { await game.blockOpponent() }
+                }
+            } else {
+                Button("Report chat", role: .destructive) { Task { await game.reportOpponent(.reportChat) } }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { action in
+            Text(action == .block
+                 ? "Their messages are hidden. They can't challenge you, find you, or be matched with you online."
+                 : "The recent messages in this game are sent to us to read.")
+        }
     }
 
     private var header: some View {
@@ -1556,6 +1580,29 @@ struct FriendChatSheet: View {
                 .font(.display(size: 18, weight: .semibold))
                 .lineLimit(1)
             Spacer()
+            if game.canReport {
+                Menu {
+                    Button {
+                        asking = .reportChat
+                    } label: {
+                        Label(game.reported.contains(.reportChat) ? "Chat reported" : "Report this chat",
+                              systemImage: "exclamationmark.bubble")
+                    }
+                    .disabled(game.reported.contains(.reportChat))
+                    Button(role: .destructive) {
+                        asking = .block
+                    } label: {
+                        Label("Block \(game.opponentName)", systemImage: "hand.raised")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle(Polish.goldDeep(dark: theme.glows))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Report or block")
+            }
             Button("Done") { dismiss() }
                 .font(theme.challengeFont(15, .semibold))
                 .foregroundStyle(Polish.goldDeep(dark: theme.glows))

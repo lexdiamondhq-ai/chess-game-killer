@@ -93,7 +93,7 @@ test("a report is kept with the game, both players, the reason and the recent ch
   assert.equal(first.reason, "chat");
   assert.equal(first.at, new Date(T0).toISOString());
   assert.deepEqual(first.reporter, { name: "Alex", username: "alex" });
-  assert.deepEqual(first.reported, { name: "Bo", username: "bo", reportsAgainst: 2 });
+  assert.deepEqual(first.reported, { name: "Bo", username: "bo", reportsAgainst: 2, stopped: false });
   assert.equal(first.chat.length, safety.REPORT_CHAT_LINES);
   assert.equal(first.chat.at(-1).text, "line 29");
   // No player hash ever leaves storage.
@@ -106,8 +106,73 @@ test("a browser player's report is kept without a player", () => {
   safety.saveReport(sql, "r1", { code: "7KQ2XM", reason: "cheating", reporter: null, reported: null, reporterName: "Guest", reportedName: "Sam" }, T0);
   const [only] = safety.listReports(sql, T0);
   assert.deepEqual(only.reporter, { name: "Guest", username: null });
-  assert.deepEqual(only.reported, { name: "Sam", username: null, reportsAgainst: 0 });
+  assert.deepEqual(only.reported, { name: "Sam", username: null, reportsAgainst: 0, stopped: null }, "and there's nobody to stop");
   assert.deepEqual(only.chat, []);
+});
+
+test("each chat line says whether the reporter or the reported player wrote it", () => {
+  const { sql } = world();
+  const chat = [{ seat: "white", text: "hello", at: T0 }, { seat: "black", text: "you play badly", at: T0 + 1 }];
+  safety.saveReport(sql, "r1", { code: "7KQ2XM", reason: "chat", by: "white", reporter: A, reported: B, chat }, T0);
+  // From a room that doesn't say who reported (an older one): only the seats are known.
+  safety.saveReport(sql, "r2", { code: "8KQ2XM", reason: "chat", reporter: A, reported: B, chat }, T0 + 1000);
+  const [without, withSeat] = safety.listReports(sql, T0 + 2000);
+  assert.deepEqual(withSeat.chat.map((line) => [line.by, line.text]), [["reporter", "hello"], ["reported", "you play badly"]]);
+  assert.deepEqual(without.chat.map((line) => [line.by, line.seat]), [[undefined, "white"], [undefined, "black"]]);
+});
+
+test("the owner stops the player a report is about, and lets them back", () => {
+  const { sql, count } = world();
+  safety.saveReport(sql, "r1", { code: "7KQ2XM", reason: "chat", reporter: A, reported: B, reporterName: "Alex", reportedName: "Bo" }, T0);
+  assert.equal(safety.reportedIn(sql, "r1"), B);
+  assert.equal(safety.reportedIn(sql, "nope"), null);
+  assert.equal(safety.isStopped(sql, B), false);
+  assert.equal(safety.stop(sql, B, T0), true);
+  assert.equal(safety.stop(sql, B, T0 + 1), true, "stopping twice is one stop");
+  assert.equal(count("stopped"), 1);
+  assert.equal(safety.isStopped(sql, B), true);
+  assert.equal(safety.isStopped(sql, A), false, "nobody else is stopped");
+  assert.equal(safety.isStopped(sql, null), false, "a browser player has no key to stop");
+  // The name, the @username and the challenges either way go; everyone else's stay.
+  assert.equal(count("players", "hash = ? AND username IS NULL AND name IS NULL", B), 1);
+  assert.equal(count("players", "username IS NOT NULL"), 2);
+  assert.equal(count("invites", "from_hash = ? OR to_hash = ?", B, B), 0);
+  assert.equal(count("invites"), 2);
+  assert.equal(safety.listReports(sql, T0)[0].reported.stopped, true);
+  safety.allow(sql, B);
+  assert.equal(safety.isStopped(sql, B), false);
+  assert.equal(safety.listReports(sql, T0)[0].reported.stopped, false);
+});
+
+test("nobody and a deleted account can't be stopped", () => {
+  const { sql, count } = world();
+  assert.equal(safety.stop(sql, null, T0), false);
+  assert.equal(count("stopped"), 0);
+  safety.saveReport(sql, "r1", { code: "7KQ2XM", reason: "chat", reporter: A, reported: B }, T0);
+  safety.forget(sql, B);
+  assert.equal(safety.reportedIn(sql, "r1"), null);
+  assert.equal(safety.listReports(sql, T0)[0].reported.stopped, null);
+});
+
+test("the owner's phone rings for a report, once in ten minutes, and follows the player, not the username", () => {
+  const { sql } = world();
+  assert.equal(safety.ringForReport(sql, T0), null, "nobody is chosen yet");
+  safety.setOwner(sql, A);
+  assert.equal(safety.ownerHash(sql), A);
+  assert.equal(safety.ringForReport(sql, T0), A);
+  assert.equal(safety.ringForReport(sql, T0 + safety.REPORT_RING_MS - 1), null, "a flood of reports is one ring");
+  assert.equal(safety.ringForReport(sql, T0 + safety.REPORT_RING_MS), A);
+  // The owner takes another username and a stranger takes the old one: still the owner's phone.
+  sql.exec("UPDATE players SET username = ? WHERE hash = ?", "alexandra", A);
+  sql.exec("UPDATE players SET username = ? WHERE hash = ?", "alex", C);
+  assert.equal(safety.ringForReport(sql, T0 + 2 * safety.REPORT_RING_MS), A);
+  safety.setOwner(sql, C);
+  assert.equal(safety.ringForReport(sql, T0 + 2 * safety.REPORT_RING_MS + 1), C, "someone else chosen rings at once");
+  safety.setOwner(sql, null);
+  assert.equal(safety.ringForReport(sql, T0 + 9 * safety.REPORT_RING_MS), null);
+  safety.setOwner(sql, C);
+  safety.forget(sql, C);
+  assert.equal(safety.ownerHash(sql), null, "delete my account takes it along");
 });
 
 test("reports are deleted after 90 days", () => {

@@ -74,7 +74,11 @@ final class MatchController {
             // someone new (Alex, 2026-12-06).
             case .novice: return 1
             case .beginner: return 3
-            case .casual, .club, .expert: return 5
+            // Each of these three looks one step further than the one before. All at 5, they were
+            // nearly the same rival, whatever their skill (Alex, 2026-12-24; scripts/rival-bench).
+            case .casual: return 5
+            case .club: return 6
+            case .expert: return 7
             case .grandmaster: return nil
             }
         }
@@ -85,12 +89,12 @@ final class MatchController {
             case .novice: return 30
             case .beginner: return 50
             case .casual: return 100
-            case .club: return 200
-            case .expert: return 300
-            // The Ashen King thinks longest, about a second and a half (Alex, 2026-12-10: "make
-            // the Ashen King more difficult"). Two cores for that long cost about as much
-            // battery as a few seconds of video.
-            case .grandmaster: return 1500
+            case .club: return 150
+            case .expert: return 200
+            // The Ashen King thinks longest. With the faster engine a quarter of a second sees as
+            // far as the second and a half he had (Alex, 2026-12-10: "make the Ashen King more
+            // difficult").
+            case .grandmaster: return 250
             }
         }
 
@@ -260,12 +264,13 @@ final class MatchController {
     /// Hints were on the board at some point this game. Like Undo, that is help, though the
     /// army doesn't count it (`wasAssisted`): the "no help" mark does (`hadHelp`).
     private(set) var sawHints = false
-    /// The person played a move the coach was showing at that moment, or had the coach play
-    /// one. A win with such a move in it moves the rating half as far and doesn't open the
-    /// next rival (`SavedGame.helped`). A hint that was showing but not followed isn't this.
+    /// The person played a move they had been shown for the position (`shownMoves`), or had the
+    /// coach play one. A win with such a move in it moves the rating half as far and doesn't open
+    /// the next rival (`SavedGame.helped`). A move that was shown but not followed isn't this.
     private(set) var playedHint = false
-    /// The coach's moves this game has shown, by the position they were for: the one lit on the
-    /// board, and any read in his open list. One looked at and put away was still seen.
+    /// The engine's moves this game has shown, by the position they were for (`placement`): the one
+    /// lit on the board, any read in the coach's open list, the better move a grade names, and what
+    /// Analyze found. One looked at and put away was still seen.
     @ObservationIgnored private var shownMoves: [String: Set<String>] = [:]
     /// The game began from a set-up position ("Play from here"): it is practice, and counts
     /// for no rating and no rival beaten (`SavedGame.setUp`).
@@ -1091,6 +1096,7 @@ final class MatchController {
 
     private func showVerdict(_ made: MoveReview) {
         verdictLine = made
+        if made.namesBetterMove { noteShown(betterMoveOf: made) }
         verdictExpiry?.cancel()
         verdictExpiry = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(MatchController.verdictSeconds))
@@ -1103,6 +1109,7 @@ final class MatchController {
     func showMissedMove(_ review: MoveReview) {
         guard let missed = MissedMove(review) else { return }
         missedMove = missed
+        noteShown(betterMoveOf: review)
     }
 
     /// Back to the game.
@@ -1150,8 +1157,8 @@ final class MatchController {
             rivalWay = nil
             if rivalAsksToYield { refuseYield() }
             clearVerdictLine()
-            // The coach's move, or one he showed for this very position.
-            if byCoach || shownMoves[played.fenBefore]?.contains(played.uci) == true { playedHint = true }
+            // The coach's move, or one the player was shown for this very position.
+            if byCoach || shownMoves[Self.placement(played.fenBefore)]?.contains(played.uci) == true { playedHint = true }
             if !byCoach {
                 pendingReviews.append(PersonMove(
                     move: played, fenAfter: game.fen,
@@ -1230,8 +1237,28 @@ final class MatchController {
     /// The player has this move of the coach's in front of them: lit on the board, or read in his
     /// open list, where the runner-up stands too.
     func noteShown(_ hint: MoveHint) {
+        noteShown([hint.uci], at: game.fen)
+    }
+
+    /// The player has the better move a grade names in front of them: in its line under the board,
+    /// in the coach's panel, or played out on the board by the eye. Undo and play it, and it was help.
+    func noteShown(betterMoveOf review: MoveReview) {
+        guard review.best != nil, let fen = review.fenBefore, let uci = review.bestUCI else { return }
+        noteShown([uci], at: fen)
+    }
+
+    /// Engine moves seen for a position while this game is under way, wherever they stood: Analyze
+    /// shows them for this game, for a photo of it, and for the same pieces set up by hand. Looking
+    /// isn't playing one, but playing one is help, as with a lit hint (Alex, 2026-12-24).
+    func noteShown(_ moves: [String], at fen: String) {
         guard hasStarted, !isOver else { return }
-        shownMoves[game.fen, default: []].insert(hint.uci)
+        shownMoves[Self.placement(fen), default: []].formUnion(moves)
+    }
+
+    /// The pieces and whose move it is. A photo of the board, or the same pieces set up by hand,
+    /// can't know the rest of a FEN: the castling rights and the move counters.
+    private static func placement(_ fen: String) -> String {
+        fen.split(separator: " ").prefix(2).joined(separator: " ")
     }
 
     /// Starts the work owed for the position on the board, or leaves it owed while the board is out of sight.

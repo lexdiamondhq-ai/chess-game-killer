@@ -21,12 +21,10 @@ final class PremiumTests: XCTestCase {
     }
 
     func testTheTrialIsNamedAsTheStoreNamesIt() {
-        XCTAssertEqual(TrialLength.oneWeek.adjective, "1-week")
         XCTAssertEqual(TrialLength.oneWeek.span, "1 week")
         // The App Store may report a week as 7 days: the page still says one week.
         XCTAssertEqual(TrialLength(value: 7, unit: .day), .oneWeek)
         XCTAssertEqual(TrialLength(value: 14, unit: .day).span, "2 weeks")
-        XCTAssertEqual(TrialLength(value: 3, unit: .day).adjective, "3-day")
         XCTAssertEqual(TrialLength(value: 3, unit: .day).span, "3 days")
         XCTAssertEqual(TrialLength(value: 1, unit: .month).span, "1 month")
         // Before the store answers, the planned week (Support/Premium.storekit).
@@ -76,6 +74,17 @@ final class PremiumTests: XCTestCase {
         // A year that saves nothing says only what it comes to.
         XCTAssertEqual(PremiumPlan.yearlyDeal(yearly: 120, monthly: 10, style: dollars),
                        PremiumPlan.YearlyDeal(aMonth: "Just $10 a month"))
+    }
+
+    /// The gold button names what is billed, with or without a free week, and the free week stands
+    /// under it (App Store guideline 3.1.2(c)).
+    func testTheGoldButtonSaysThePrice() {
+        let yearly = PremiumOfferView.buyWords("$59.99 a year", free: TrialLength.oneWeek.span)
+        XCTAssertEqual(yearly.button, "Subscribe for $59.99 a year")
+        XCTAssertEqual(yearly.under, "1 week free first, then $59.99 a year until you cancel.")
+        let monthly = PremiumOfferView.buyWords("$9.99 a month", free: nil)
+        XCTAssertEqual(monthly.button, "Subscribe for $9.99 a month")
+        XCTAssertEqual(monthly.under, "Renews at $9.99 a month until you cancel.")
     }
 
     // MARK: Counting

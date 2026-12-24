@@ -12,6 +12,8 @@ export const REPORT_KEEP_MS = 90 * 24 * 60 * 60 * 1000;
 export const REPORT_CHAT_LINES = 20;
 /** The owner's list shows at most this many reports. */
 export const REPORT_LIST_MAX = 200;
+/** The owner's phone rings for a report at most once in this long, so nobody can make it ring all day. */
+export const REPORT_RING_MS = 10 * 60 * 1000;
 
 /** Every table the Directory keeps. */
 export const SCHEMA = `
@@ -64,6 +66,15 @@ export const SCHEMA = `
     chat TEXT
   );
   CREATE INDEX IF NOT EXISTS reports_created ON reports (created);
+  CREATE TABLE IF NOT EXISTS stopped (
+    hash TEXT PRIMARY KEY,
+    created INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS report_ring (
+    one INTEGER PRIMARY KEY CHECK (one = 1),
+    hash TEXT NOT NULL,
+    rang INTEGER NOT NULL DEFAULT 0
+  );
 `;
 
 /** `owner` blocks `other`: challenges waiting between them go, and neither stays in the other's list of people. */
@@ -100,11 +111,13 @@ export function blockedWith(sql, hash) {
 
 /**
  * Keeps one report for the owner to read, and drops those older than REPORT_KEEP_MS.
- * `report` is { code, reason, reporter, reported, reporterName, reportedName, chat: [{ seat, text, at }] }.
+ * `report` is { code, reason, by, reporter, reported, reporterName, reportedName, chat: [{ seat, text, at }] },
+ * with `by` the reporter's seat: each chat line is kept with who wrote it, "reporter" or "reported".
  */
 export function saveReport(sql, id, report, now) {
   sql.exec("DELETE FROM reports WHERE created < ?", now - REPORT_KEEP_MS);
-  const chat = Array.isArray(report.chat) ? report.chat.slice(-REPORT_CHAT_LINES) : [];
+  const lines = Array.isArray(report.chat) ? report.chat.slice(-REPORT_CHAT_LINES) : [];
+  const chat = report.by ? lines.map((line) => ({ ...line, by: line.seat === report.by ? "reporter" : "reported" })) : lines;
   sql.exec(
     `INSERT INTO reports (id, created, code, reason, reporter, reported, reporter_name, reported_name, chat)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -113,11 +126,59 @@ export function saveReport(sql, id, report, now) {
   );
 }
 
+/**
+ * The owner stops a player from playing online (Terms, "Playing with other people"): their name,
+ * @username and challenges go at once. Only the player's code is kept, so the stop outlasts a new name.
+ */
+export function stop(sql, hash, now) {
+  if (!hash) return false;
+  sql.exec("INSERT INTO stopped (hash, created) VALUES (?, ?) ON CONFLICT (hash) DO NOTHING", hash, now);
+  sql.exec("UPDATE players SET username = NULL, name = NULL WHERE hash = ?", hash);
+  sql.exec("DELETE FROM invites WHERE from_hash = ? OR to_hash = ?", hash, hash);
+  return true;
+}
+
+/** Lets a stopped player back. */
+export function allow(sql, hash) {
+  sql.exec("DELETE FROM stopped WHERE hash = ?", hash);
+}
+
+export function isStopped(sql, hash) {
+  return Boolean(hash) && sql.exec("SELECT COUNT(*) AS n FROM stopped WHERE hash = ?", hash).one().n > 0;
+}
+
+/** The player a report is about, by the report's id; null for a browser player, and once they deleted their account. */
+export function reportedIn(sql, id) {
+  return sql.exec("SELECT reported FROM reports WHERE id = ?", id).toArray()[0]?.reported ?? null;
+}
+
+/**
+ * The player whose phone rings when someone is reported: the app's owner, named on the owner's page.
+ * Kept by the player's code, not the username: a username the owner gives up can be taken by anyone.
+ */
+export function setOwner(sql, hash) {
+  sql.exec("DELETE FROM report_ring");
+  if (hash) sql.exec("INSERT INTO report_ring (one, hash) VALUES (1, ?)", hash);
+}
+
+export function ownerHash(sql) {
+  return sql.exec("SELECT hash FROM report_ring").toArray()[0]?.hash ?? null;
+}
+
+/** Whose phone to ring for a report that just came in, or null: the owner's, once in REPORT_RING_MS however many come. */
+export function ringForReport(sql, now) {
+  const row = sql.exec("SELECT hash, rang FROM report_ring").toArray()[0];
+  if (!row || now - row.rang < REPORT_RING_MS) return null;
+  sql.exec("UPDATE report_ring SET rang = ?", now);
+  return row.hash;
+}
+
 /** The newest reports, for the owner. Usernames are looked up when the player still has one. */
 export function listReports(sql, now, limit = REPORT_LIST_MAX) {
   const rows = sql.exec(
     `SELECT r.*, a.username AS reporter_username, b.username AS reported_username,
-            (SELECT COUNT(*) FROM reports x WHERE x.reported IS NOT NULL AND x.reported = r.reported) AS against
+            (SELECT COUNT(*) FROM reports x WHERE x.reported IS NOT NULL AND x.reported = r.reported) AS against,
+            (SELECT COUNT(*) FROM stopped s WHERE s.hash = r.reported) AS is_stopped
        FROM reports r
        LEFT JOIN players a ON a.hash = r.reporter
        LEFT JOIN players b ON b.hash = r.reported
@@ -131,7 +192,13 @@ export function listReports(sql, now, limit = REPORT_LIST_MAX) {
     code: row.code,
     reason: row.reason,
     reporter: { name: row.reporter_name, username: row.reporter_username ?? null },
-    reported: { name: row.reported_name, username: row.reported_username ?? null, reportsAgainst: row.against },
+    reported: {
+      name: row.reported_name,
+      username: row.reported_username ?? null,
+      reportsAgainst: row.against,
+      // Null when there's no player to stop: someone in a browser, or an account deleted since.
+      stopped: row.reported ? row.is_stopped > 0 : null,
+    },
     chat: JSON.parse(row.chat || "[]"),
   }));
 }
@@ -147,6 +214,7 @@ export function forget(sql, hash) {
   sql.exec("DELETE FROM invites WHERE to_hash = ? OR from_hash = ?", hash, hash);
   sql.exec("DELETE FROM phones WHERE hash = ?", hash);
   sql.exec("DELETE FROM blocks WHERE owner = ? OR other = ?", hash, hash);
+  sql.exec("DELETE FROM report_ring WHERE hash = ?", hash);
   sql.exec("UPDATE reports SET reporter = NULL WHERE reporter = ?", hash);
   sql.exec("UPDATE reports SET reported = NULL WHERE reported = ?", hash);
 }

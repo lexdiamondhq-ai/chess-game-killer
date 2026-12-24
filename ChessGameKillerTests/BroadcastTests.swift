@@ -236,6 +236,15 @@ final class BroadcastTests: XCTestCase {
         }
     }
 
+    /// A win with help, or from a set-up position, beats nobody: the scene says who won, and no more.
+    func testAWinThatBeatsNobodyNamesNobody() {
+        for hall in BroadcastHall.allCases {
+            XCTAssertEqual(hall.result(playerWon: true, beatsRival: false), "You win", hall.rawValue)
+            XCTAssertEqual(hall.result(playerWon: false, beatsRival: false), hall.result(playerWon: false), hall.rawValue)
+            XCTAssertEqual(hall.result(playerWon: nil, beatsRival: false), "Drawn", hall.rawValue)
+        }
+    }
+
     // MARK: The other rivals' scenes
 
     private static let painted: [BroadcastHall] = [.apprentice, .hunter, .berserker, .lionheart]

@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import UserNotifications
 import WidgetKit
 
@@ -73,7 +74,8 @@ enum DailyLink {
     }
 }
 
-/// Opens Today's Move when a reminder is tapped, and a friend's game when its phone alert is.
+/// Opens Today's Move when a reminder is tapped, a friend's game when its phone alert is, and the
+/// owner's page when a report's alert is.
 final class DailyNotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
     static let shared = DailyNotificationDelegate()
 
@@ -87,6 +89,8 @@ final class DailyNotificationDelegate: NSObject, UNUserNotificationCenterDelegat
             } else if let code = PhoneAlertLink.code(in: info) {
                 // A phone alert about a friend's game (PhoneAlerts): open that game.
                 PhoneAlertLink.open(code)
+            } else if PhoneAlertLink.isReport(info) {
+                _ = await UIApplication.shared.open(PhoneAlertLink.reportsPage)
             }
             completionHandler()
         }
@@ -98,6 +102,8 @@ final class DailyNotificationDelegate: NSObject, UNUserNotificationCenterDelegat
         // small banner instead: a challenge with the friend's face, a move or an accepted game by
         // its words ("Maria moved"), looked up and shown right away (ChallengeHost).
         let content = notification.request.content
+        // A report has no banner of the app's own, so the phone shows it (on the owner's phone only).
+        if PhoneAlertLink.isReport(content.userInfo) { return completionHandler([.banner, .list, .sound]) }
         if let code = PhoneAlertLink.code(in: content.userInfo) {
             let kind = content.userInfo["kind"] as? String
             let title = content.title
