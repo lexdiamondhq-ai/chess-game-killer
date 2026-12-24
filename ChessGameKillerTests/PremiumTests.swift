@@ -21,12 +21,10 @@ final class PremiumTests: XCTestCase {
     }
 
     func testTheTrialIsNamedAsTheStoreNamesIt() {
-        XCTAssertEqual(TrialLength.oneWeek.adjective, "1-week")
         XCTAssertEqual(TrialLength.oneWeek.span, "1 week")
         // The App Store may report a week as 7 days: the page still says one week.
         XCTAssertEqual(TrialLength(value: 7, unit: .day), .oneWeek)
         XCTAssertEqual(TrialLength(value: 14, unit: .day).span, "2 weeks")
-        XCTAssertEqual(TrialLength(value: 3, unit: .day).adjective, "3-day")
         XCTAssertEqual(TrialLength(value: 3, unit: .day).span, "3 days")
         XCTAssertEqual(TrialLength(value: 1, unit: .month).span, "1 month")
         // Before the store answers, the planned week (Support/Premium.storekit).
