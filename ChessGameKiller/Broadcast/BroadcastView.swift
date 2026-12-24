@@ -157,7 +157,7 @@ struct BroadcastView: View {
     }
 
     private var resultTitle: String {
-        hall.result(playerWon: match.winner.map { match.game.humanColors.contains($0) })
+        hall.result(playerWon: match.winner.map { match.game.humanColors.contains($0) }, beatsRival: match.winBeatsRival)
     }
 
     /// Lower left, by your challenger: 3D / Flat, his name and your clock. Lower right: the

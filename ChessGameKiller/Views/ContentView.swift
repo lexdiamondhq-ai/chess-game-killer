@@ -155,7 +155,8 @@ struct ContentView: View {
     private var fromHereSetup: MatchController.Setup {
         match.hasStarted ? match.setup : NewGameSheet.savedSetup()
     }
-    /// While a game is under way, looking at the engine's lines for it is help, like Undo.
+    /// While a game is under way, looking at the engine's lines for it earns the army half, like
+    /// Undo. Playing one of them is help, like a hint (`analyzer.onShown`).
     private var analyzeGame: (() -> Void)? {
         guard match.isUnderway else { return nil }
         return { [match] in match.markAssisted() }
@@ -305,6 +306,8 @@ struct ContentView: View {
                     army.record(ledger, playerColor: setup.playerColor, won: false,
                                 stakes: GameStakes(level: setup.level, assisted: assisted, staked: setup.stake))
                 }
+                // A move Analyze shows and the player then plays in the game under way is help.
+                analyzer.onShown = { [weak match] moves, fen in match?.noteShown(moves, at: fen) }
                 // Every grade reaches the coach, shown or not, so real mistakes are saved to practice.
                 match.onReview = { [weak match, coach, training] review, latest in
                     guard let match else { return }

@@ -14,7 +14,7 @@ struct AnalyzeSheet: View {
     let clock: TimeControl
     /// The rival of a game that starting another would cost, so the person is asked first.
     let forfeits: String?
-    /// Called when the person analyzes a game still being played: that counts as help, like Undo.
+    /// Called when the person analyzes a game still being played: that counts as help.
     let onAnalyzeGame: (() -> Void)?
     let onPlay: (PositionDraft) -> Void
 
@@ -113,7 +113,7 @@ struct AnalyzeSheet: View {
                             StartCard(symbol: Glyphs.analyze, title: "This game",
                                       detail: onAnalyzeGame == nil
                                           ? "The position in your game right now"
-                                          : "Your game as it stands. Counts as help, like Undo.",
+                                          : "Your game as it stands. Counts as help, like a hint.",
                                       theme: theme)
                         }
                         .buttonStyle(.plain)

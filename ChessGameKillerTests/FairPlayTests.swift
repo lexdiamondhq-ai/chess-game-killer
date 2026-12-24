@@ -1,4 +1,5 @@
 import ChessKit
+import UIKit
 import XCTest
 @testable import ChessGameKiller
 
@@ -181,6 +182,200 @@ final class FairPlayTests: XCTestCase {
         let hint = try XCTUnwrap(match.hints.first)
         match.play(hint)
         XCTAssertTrue(match.playedHint)
+    }
+
+    // MARK: What Analyze and a grade show is help too (Alex, 2026-12-24)
+
+    /// Analyze over a game under way, joined to it the way the app joins them (`ContentView`).
+    private func analyze(over match: MatchController, photo: PositionDraft? = nil) -> ScanSession {
+        var reading: Result<BoardReading, BoardReaderError> = .failure(.noBoard)
+        if let photo {
+            reading = .success(BoardReading(draft: photo, whiteSide: .bottom, sureOfTurn: true, confidence: .high))
+        }
+        let session = ScanSession(reader: FakeBoardReader(result: reading), engine: FakeEngine())
+        session.onShown = { [weak match] moves, fen in match?.noteShown(moves, at: fen) }
+        return session
+    }
+
+    /// A game without hints, so nothing but the screen under test can have shown a move.
+    private func unhinted(_ engine: ChessEngine?) -> MatchController {
+        let match = MatchController(engine: engine, sounds: nil)
+        match.showBestMoves = false
+        match.startTapping()
+        return match
+    }
+
+    /// Analyze gives the best moves for any board, the one under way included. Looking costs
+    /// nothing; playing one of them is the same as following a lit hint.
+    func testAMoveAnalyzeShowedIsHelpOncePlayed() async throws {
+        let match = unhinted(FakeEngine())
+        let session = analyze(over: match)
+        session.analyze(fen: match.game.fen)
+        await session.analysis?.run()
+        let shown = try XCTUnwrap(session.analysis?.hints.map(\.uci))
+        XCTAssertEqual(shown.count, 2)
+        XCTAssertFalse(match.playedHint, "looking alone is not help")
+        let own = try XCTUnwrap(FakeEngine.legalMoves(fen: match.game.fen).first { !shown.contains($0) && $0.count == 4 })
+        tapMove(match, own)
+        XCTAssertEqual(match.game.plyCount, 1)
+        XCTAssertFalse(match.playedHint, "their own move, whatever Analyze said")
+
+        // A new game forgets what the last one was shown.
+        match.startTapping()
+        tapMove(match, shown[0])
+        XCTAssertEqual(match.game.plyCount, 1)
+        XCTAssertFalse(match.playedHint)
+
+        // The second best stood on the screen as well.
+        match.startTapping()
+        session.analyze(fen: match.game.fen)
+        await session.analysis?.run()
+        tapMove(match, shown[1])
+        XCTAssertTrue(match.playedHint)
+        XCTAssertEqual(match.savedGame()?.helped, true)
+    }
+
+    /// Analyze steps ahead of the game: what it said about a position counts when the game gets there.
+    func testAnalyzeLookingAheadCountsWhenTheGameGetsThere() async throws {
+        let match = unhinted(FakeEngine())
+        let session = analyze(over: match)
+        session.analyze(fen: match.game.fen)
+        let board = try XCTUnwrap(session.analysis)
+        XCTAssertTrue(board.play("e2e4", fromLine: false))
+        XCTAssertTrue(board.play("e7e5", fromLine: false))
+        await waitUntil("Analyze has looked at the position") { !board.hints.isEmpty }
+        tapMove(match, "e2e4")
+        tapMove(match, "e7e5")
+        XCTAssertFalse(match.playedHint)
+        tapMove(match, board.hints[0].uci)
+        XCTAssertEqual(match.game.plyCount, 3)
+        XCTAssertTrue(match.playedHint)
+    }
+
+    /// A photo of the board, or the same pieces set up by hand, can't know who may still castle or how
+    /// many moves were played. It is the game's position all the same.
+    func testAPhotoOfTheGameCountsTheSame() async throws {
+        let match = unhinted(FakeEngine())
+        tapMove(match, "e2e4")
+        tapMove(match, "e7e5")
+        let pieces = try XCTUnwrap(match.game.fen.split(separator: " ").first)
+        let photo = try XCTUnwrap(PositionDraft(fen: "\(pieces) w - - 0 1"))
+        XCTAssertNotEqual(photo.fen, match.game.fen)
+        let session = analyze(over: match, photo: photo)
+        session.read(UIImage())
+        await waitUntil("the photo is read") { !session.isReading }
+        await session.analysis?.run()
+        let shown = try XCTUnwrap(session.analysis?.hints.first?.uci)
+        XCTAssertFalse(match.playedHint)
+        tapMove(match, shown)
+        XCTAssertEqual(match.game.plyCount, 3)
+        XCTAssertTrue(match.playedHint)
+    }
+
+    /// 1. a3 is a blunder for this engine, and 1. e4 the move.
+    private func strictEngine() throws -> FakeEngine {
+        let start = Position.standard.fen
+        let after = try XCTUnwrap(TrainingChess.fen(after: ["a2a3"], from: start))
+        return FakeEngine(scripted: [
+            start: [
+                EngineLine(moves: ["e2e4"], evaluation: .centipawns(30)),
+                EngineLine(moves: ["d2d4"], evaluation: .centipawns(25)),
+            ],
+            after: [EngineLine(moves: ["e7e5"], evaluation: .centipawns(250))],
+        ])
+    }
+
+    /// The line under the board names the better move: taken back and played, it was the coach's.
+    func testTheMoveAGradeNamesIsHelpAfterUndo() async throws {
+        let match = unhinted(try strictEngine())
+        tapMove(match, "a2a3")
+        await waitUntil("the move is graded") { match.verdictLine != nil }
+        XCTAssertEqual(match.verdictLine?.grade, .blunder)
+        XCTAssertEqual(match.verdictLine?.best, "e4")
+        XCTAssertFalse(match.playedHint, "a blunder all their own")
+        match.undo()
+        tapMove(match, "e2e4")
+        XCTAssertEqual(match.game.plyCount, 1)
+        XCTAssertTrue(match.playedHint)
+    }
+
+    /// With the grades switched off nobody named a better move: finding it after Undo is their own.
+    func testAGradeNobodySawIsNotHelp() async throws {
+        let match = unhinted(try strictEngine())
+        match.showVerdicts = false
+        tapMove(match, "a2a3")
+        await waitUntil("the move is graded, unseen") { match.gradeCounts[.blunder] == 1 }
+        XCTAssertNil(match.review)
+        match.undo()
+        tapMove(match, "e2e4")
+        XCTAssertEqual(match.game.plyCount, 1)
+        XCTAssertFalse(match.playedHint)
+    }
+
+    /// A good move's line names nothing better, but its eye plays the better move out on the board.
+    func testTheEyeOnAGradeIsHelpAfterUndo() {
+        let good = review(.good, played: "a2a3", fen: Position.standard.fen, best: "e2e4")
+        XCTAssertFalse(good.namesBetterMove)
+        for looked in [false, true] {
+            let match = unhinted(nil)
+            tapMove(match, "a2a3")
+            if looked {
+                match.showMissedMove(good)
+                XCTAssertNotNil(match.missedMove)
+                match.hideMissedMove()
+            }
+            match.undo()
+            tapMove(match, "e2e4")
+            XCTAssertEqual(match.game.plyCount, 1)
+            XCTAssertEqual(match.playedHint, looked)
+        }
+    }
+
+    // MARK: A win that beat nobody says so (Alex, 2026-12-24)
+
+    /// White mates on move five, whoever White is.
+    private func mate(_ match: MatchController) {
+        for move in ["b1c3", "e7e5", "e2e4", "a7a6", "d1h5", "b8c6", "f1c4", "g8f6", "h5f7"] { tapMove(match, move) }
+        XCTAssertEqual(match.winner, .white)
+    }
+
+    func testAHelpedWinSaysWhoStillStands() {
+        let nobody = RivalLadder(beatenNames: [])
+        var setup = MatchController.Setup(playerColor: .white, level: .casual)
+        let match = MatchController(engine: nil, sounds: nil)
+        match.startTapping(setup)
+        match.noteShown(["b1c3"], at: match.game.fen)
+        XCTAssertNil(match.unbeatenWords(nobody, coach: "Leo"), "not over yet")
+        mate(match)
+        XCTAssertFalse(match.winBeatsRival)
+        XCTAssertEqual(match.unbeatenWords(nobody, coach: "Leo"),
+                       "Won with Leo's help: the Hunter isn't beaten yet. Win on your own moves.")
+        // Beaten before, on their own moves: he stays beaten.
+        let hunter = MatchController.Level.casual.rival.name.lowercased()
+        XCTAssertNil(match.unbeatenWords(RivalLadder(beatenNames: [hunter]), coach: "Leo"))
+
+        // The same win on their own moves.
+        match.startTapping(setup)
+        mate(match)
+        XCTAssertTrue(match.winBeatsRival)
+        XCTAssertNil(match.unbeatenWords(nobody, coach: "Leo"))
+
+        // A loss, helped or not, has nothing to explain.
+        setup.playerColor = .black
+        match.startTapping(setup)
+        match.noteShown(["b1c3"], at: match.game.fen)
+        mate(match)
+        XCTAssertNil(match.unbeatenWords(nobody, coach: "Leo"))
+    }
+
+    func testAPracticeWinSaysWhoStillStands() throws {
+        // White mates in one: Ra8#.
+        let position = try XCTUnwrap(Position(fen: "6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1"))
+        let match = MatchController(engine: nil, sounds: nil)
+        match.startTapping(.init(playerColor: .white, level: .casual), from: position)
+        tapMove(match, "a1a8")
+        XCTAssertEqual(match.unbeatenWords(RivalLadder(beatenNames: []), coach: "Leo"),
+                       "A practice game: the Hunter isn't beaten yet.")
     }
 
     // MARK: Q2: games from a set-up position

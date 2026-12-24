@@ -33,6 +33,9 @@ final class ScanSession {
     private(set) var analysisRun = 0
     /// The analysis board for `analyzed`, kept here so it outlives the sheet.
     private(set) var analysis: AnalysisModel?
+    /// Told which moves the analysis puts on screen, and for which position, whatever way the board
+    /// got there: a game under way listens (`MatchController.noteShown`).
+    @ObservationIgnored var onShown: (@MainActor (_ moves: [String], _ fen: String) -> Void)?
     /// The saved game on the analysis board, when one was opened from Your games.
     private(set) var analyzedGame: SavedGame?
     /// How the board was turned when the side to move was switched, so the new analysis keeps
@@ -182,6 +185,7 @@ final class ScanSession {
         analyzed = position
         analysisRun += 1
         analysis = AnalysisModel(draft: position, engine: engine, sounds: sounds)
+        analysis?.onShown = { [weak self] moves, fen in self?.onShown?(moves, fen) }
         keptFlip = nil
     }
 
@@ -301,6 +305,8 @@ final class AnalysisModel {
     private(set) var failed = false
     /// The best line is playing itself out on the board.
     private(set) var isPlayingLine = false
+    /// Told of the best moves each time they come on screen, with the position they are for.
+    @ObservationIgnored var onShown: (@MainActor (_ moves: [String], _ fen: String) -> Void)?
 
     private let engine: ChessEngine?
     private let sounds: SoundPlaying?
@@ -396,6 +402,8 @@ final class AnalysisModel {
     /// Looks quickly, then deeper, updating as each pass finishes.
     /// Opened again (Analyze closed and reopened), it carries on from what it had found.
     func run() async {
+        // Opened again, they are in front of the player again, and another game may be on by now.
+        if !hints.isEmpty { onShown?(hints.map(\.uci), draft.fen) }
         guard ending == nil, lines.isEmpty || depth < Self.fullDepth else { return }
         await analyzeCurrent()
     }
@@ -478,6 +486,7 @@ final class AnalysisModel {
             else { return nil }
             return MoveHint(rank: index, from: squares.from, to: squares.to, san: san, uci: uci, evaluation: line.evaluation)
         }
+        onShown?(hints.map(\.uci), fen)
     }
 
     /// The board changed: look again, a beat later, so stepping quickly doesn't queue searches.

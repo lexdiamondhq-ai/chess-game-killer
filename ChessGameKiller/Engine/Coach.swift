@@ -52,6 +52,14 @@ struct MoveReview: Equatable, Identifiable {
         }
     }
 
+    /// Its line under the board names the better move: for the grades that cost something.
+    var namesBetterMove: Bool {
+        switch grade {
+        case .inaccuracy, .mistake, .blunder: return best != nil
+        case .checkmate, .best, .excellent, .good: return false
+        }
+    }
+
     var detail: String {
         let better = best ?? "another move"
         switch grade {
