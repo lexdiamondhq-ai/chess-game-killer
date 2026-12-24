@@ -15,6 +15,8 @@ final class BroadcastFilmView: UIView {
     private var showing = 0
     /// The newest film is loaded but its first frame isn't on its screen yet.
     private var arriving = false
+    /// How many frames it has been asked for its picture (`played`).
+    private var asked = 0
     /// Follows the newest film, frame by frame (`played`).
     private var watch: (player: AVPlayer, token: Any)?
     private var endWatch: NSObjectProtocol?
@@ -141,6 +143,7 @@ final class BroadcastFilmView: UIView {
         let item = AVPlayerItem(url: url)
         current = item
         arriving = true
+        asked = 0
         player.replaceCurrentItem(with: item)
         setOpacity(0, of: screens[back], over: 0)
         clips[back] = clip
@@ -178,10 +181,11 @@ final class BroadcastFilmView: UIView {
     private func played(_ seconds: Double, on index: Int, number: Int, fade: CFTimeInterval) {
         // The film is shown once it is truly playing, never on a frame left over from the last
         // film this screen held, and once its screen has a picture: a busy phone's can be a moment
-        // late, and what lies under the films would show through.
+        // late, and what lies under the films would show through. For two seconds of asking at most.
         guard seconds > 0.04 else { return }
         if arriving {
-            guard screens[index].isReadyForDisplay || seconds > 2 else { return }
+            asked += 1
+            guard screens[index].isReadyForDisplay || asked > 48 else { return }
             FilmProbe.note("SHOW \(clips[index]?.resource ?? "sky") #\(number) " + FilmProbe.state(players[index], screens[index]))
             reveal(index, number: number, fade: fade)
             let onShow = ahead.onShow
