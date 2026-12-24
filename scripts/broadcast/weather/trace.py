@@ -6,6 +6,9 @@ behind them (BroadcastShapes). Run it again for a film that has changed, then pa
 A film is named as in ChessGameKiller/Broadcast/Films, without "broadcast-": berserker-bull. Needs
 ffmpeg, numpy, OpenCV and onnxruntime. The model is free (github.com/danielgatis/rembg, release
 v0.0.0). The masters are in the project's files, rival-landscapes/weather, and so are the traces.
+Those traces have been mended where the model lost a part of somebody for a moment, and the Hunter's
+horse is left to us, without its painted breath, while it stands still. So trace a film again only if
+it has changed, then look at its edge along the whole film (preview/rev there: outline.py, pops.py).
 
 Writes <traces>/<film>.npz: k, the pictures it was traced at (whenever somebody has moved enough), n,
 how many pictures the film has, and m, the shapes, 480 by 270. A shape is a soft ramp: half at the
@@ -27,7 +30,7 @@ CUB = (900, 0, 1020, 1080)
 BULL = ((1240, 140, 680, 680), (1400, 140, 520, 620), (1360, 200, 560, 480))
 HORSE = (1440, 100, 480, 560)
 WHOLE_HORSE = ((1420, 60, 500, 860), (1300, 60, 620, 1020))
-# Where the horse's body stands in the Hunter's forest as we draw it (its head is cut out there).
+# Where the horse stands in the Hunter's forest as we draw it.
 HORSE_AT_REST = [(1552, 480), (1580, 425), (1605, 380), (1625, 345), (1680, 300), (1737, 240), (1800, 215),
                  (1850, 300), (1880, 380), (1895, 450), (1885, 640), (1850, 935), (1800, 935), (1760, 800),
                  (1740, 935), (1690, 935), (1660, 840), (1620, 720), (1555, 590)]
