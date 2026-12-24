@@ -7,7 +7,8 @@ masters: one folder for each hall, named as in the app (ashenKing, cub, apprenti
            sky.png    the backdrop without what moves in it (the painted bolts, rain, dragons)
            extra.png  what else moves: the Berserker's banner, the King's dragons, the Lionheart's
                       gold banners, the Cub's lantern, the Apprentice's wall behind the smoke
-           fires.png  the flames, cut out
+           fires.png  the flames, cut out; for the Apprentice his stove's smoke, 105 pictures of
+                      it, three to a cell: the red one, the green one and the blue one
            ours.png   how much of the picture is ours to draw, white all of it (960 by 540)
            rest.png   the players' shape at rest (320 by 180)
          and common/bolts.png, the lightning (red the bolt, green the light close round it).

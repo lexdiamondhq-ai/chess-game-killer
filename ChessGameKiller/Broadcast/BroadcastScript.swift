@@ -135,7 +135,7 @@ struct BroadcastClip: Hashable {
 
     /// The film moves or lights what lies behind the players itself: its camera drifts, or it has
     /// lightning, fire or a dawn of its own. The weather leaves the sky to it for as long as it plays
-    /// (`BroadcastWeather.ours`). Measured on every film (scripts/broadcast/weather/backdrops.py).
+    /// (`BroadcastWeather.ours`). Measured on every film.
     var ownsBackdrop: Bool {
         switch (hall, figure, name) {
         case (.ashenKing, .king, _): return ownsSky

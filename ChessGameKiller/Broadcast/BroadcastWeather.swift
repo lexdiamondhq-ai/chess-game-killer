@@ -10,7 +10,6 @@ import Foundation
 ///
 /// This is its clock. It knows nothing of drawing or of video: `now` is what the shader
 /// (`BroadcastWeatherShader`) is told for one picture, and `flying` the small things in the air.
-/// scripts/broadcast/weather/weather.mjs takes the same steps on a computer without a Mac.
 ///
 /// All places are in the film's pixels, 1920 by 1080.
 struct BroadcastWeather {

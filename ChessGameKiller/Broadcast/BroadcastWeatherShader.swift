@@ -2,9 +2,10 @@ import Foundation
 
 /// How the weather in the sideways scenes is drawn: Metal, compiled when a scene opens.
 ///
-/// The text is written so that it is also valid WebGL once a few words are swapped, which is how
-/// scripts/broadcast/weather/ draws the very same weather on a computer without a Mac. That is why
-/// there are no arrays or pointers in it and every number has a point.
+/// The text between the `<common>` marks is also valid WebGL once a few words are swapped, so the very
+/// same weather can be drawn over the films, and looked at, on a computer without a Mac (the page
+/// that does it is kept in the project's files, rival-landscapes/weather). That is why there are no
+/// arrays or pointers in it and every number has a point.
 ///
 /// All places are in the film's pixels (1920 by 1080). Colors are the film's own code values, laid
 /// over the films with their alpha already multiplied in: a color with no alpha is added light, which
@@ -197,7 +198,7 @@ enum BroadcastWeatherShader {
         return smoothstep(0.42, 0.80, n) * smoothstep(1900.0, 500.0, length(s));
     }
     float woodLight(WITH float2 p) {
-        return (0.20 + 0.45 * now[0].w) * beams(now[0].x, p, float2(960.0, -260.0)) + 0.26 * glow(now[0].x, p, float2(1495.0, 235.0), float2(170.0, 180.0), 1.0);
+        return (0.17 + 0.16 * now[0].w) * beams(now[0].x, p, float2(960.0, -260.0)) + 0.26 * glow(now[0].x, p, float2(1495.0, 235.0), float2(170.0, 180.0), 1.0);
     }
     /// The moon through the Apprentice's window, down to the left.
     float moonbeam(float2 p) {
@@ -314,7 +315,9 @@ enum BroadcastWeatherShader {
         if (p.y < 460.0) {
             o = banner(cloth, p, float4(164.0, 0.0, 0.0, 0.0), float4(186.0, 452.0, 186.0, 0.0), run, gust)
               + banner(cloth, p, float4(440.0, 70.0, 372.0, 0.0), float4(120.0, 270.0, 492.0, 0.0), run + 2.0, gust)
-              + banner(cloth, p, float4(1396.0, 0.0, 612.0, 0.0), float4(116.0, 214.0, 728.0, 0.0), run + 4.0, gust)
+              // this one hangs behind a torch, whose iron stays in front
+              + banner(cloth, p, float4(1396.0, 0.0, 612.0, 0.0), float4(116.0, 404.0, 728.0, 0.0), run + 4.0, gust)
+                * (1.0 - smoothstep(228.0, 234.0, p.y) * smoothstep(-1.5, 1.5, p.x - 1477.0 - clamp((p.y - 236.0) * 0.32, 0.0, 22.0)))
               + banner(cloth, p, float4(1646.0, 0.0, 0.0, 456.0), float4(176.0, 300.0, 176.0, 456.0), run + 7.0, gust);
         }
         if (p.y < 580.0) {
@@ -382,26 +385,39 @@ enum BroadcastWeatherShader {
             o = float4(mix(wall.rgb, k.rgb, k.a), 1.0) * max(wall.a, k.a) * (1.0 - men);
         }
         o.rgb *= 1.0 + woodLight(PASS p);
+        // low enough to drift in front of everyone
         float mist = smoothstep(0.36, 0.80, billow(float2(p.x - now[12].w * 0.6, p.y * 1.7) * 0.0044 + float2(0.0, t * 0.02)));
-        return over(o, float3(1.0, 0.93, 0.84), 0.30 * mist * smoothstep(430.0, 760.0, p.y) * (1.0 - men));
+        return over(o, float3(1.0, 0.93, 0.84), 0.26 * mist * smoothstep(600.0, 860.0, p.y));
     }
 
-    /// Smoke that climbs in one long curl: a thin veil with two brighter edges, narrow here, open
-    /// there, torn a little by the air.
-    float smoke(float2 p, float2 stove, float t, float more) {
-        float h = stove.y - p.y;
-        if (h < 0.0 || h > 640.0) { return 0.0; }
-        float high = h / 560.0; float swing = 2.0 + 46.0 * pow(high, 0.75) * (1.0 + 0.25 * more);
-        float torn = noise(float2(h * 0.016 - t * 0.75, 2.0)) - 0.5;
-        float x = p.x - stove.x + 54.0 * high + torn * 70.0 * high;
-        x -= swing * (sin(h * 0.0225 - t * 1.20) + 0.36 * sin(h * 0.045 - t * 1.95 + 1.3));
-        float open = (3.0 + 40.0 * high) * sin(h * 0.0125 - t * 0.62 + 0.6); float slide = 12.0 * high * sin(h * 0.031 - t * 1.3);
-        float left = min(open, -open) + slide; float right = max(open, -open) + slide;
-        float wide = 3.6 + 11.0 * high; float c = (x - left) / wide; float d = (x - right) / (wide * 1.5);
-        float veil = smoothstep(-wide, wide, x - left) * smoothstep(-wide, wide, right - x);
-        float s = 0.52 * exp(-c * c) + 0.38 * exp(-d * d) + 0.34 * veil + 0.10 * exp(-x * x / (wide * wide * 14.0));
-        s *= 0.45 + 0.85 * billow(float2(x * 0.026 + 3.0, h * 0.014 - t * 0.85));
-        return s * smoothstep(0.0, 26.0, h) * smoothstep(620.0, 200.0, h) * (1.0 + 0.6 * more);
+    /// One of the 105 pictures of the stove's smoke, by its number: how thick it is at q (0 to 1 over
+    /// the picture). The sheet has seven cells to a row and three pictures in each: its red, its green
+    /// and its blue.
+    float puff(TEX sheet, float2 q, float number) {
+        float cell = floor(number / 3.0); float third = number - cell * 3.0; float row = floor(cell / 7.0);
+        float2 at = (float2(cell - row * 7.0, row) + clamp(q, float2(0.006, 0.002), float2(0.994, 0.998))) / float2(7.0, 5.0);
+        float3 k = LOOKSOFT(sheet, at, 0.0).rgb;
+        return third < 0.5 ? k.r : (third < 1.5 ? k.g : k.b);
+    }
+
+    /// The smoke of one of his films, from picture `first` to `last`, `gone` (0 to 1) of the way through.
+    /// High up it climbs a little faster than it was painted.
+    float plume(TEX sheet, float2 q, float first, float last, float gone) {
+        q.y += (gone - 0.5) * 0.12 * (1.0 - smoothstep(0.10, 0.85, q.y));
+        if (q.x < 0.0 || q.x > 1.0 || q.y < 0.0 || q.y > 1.0) { return 0.0; }
+        float n = first + saturate(gone) * (last - first); float i = floor(n);
+        return mix(puff(sheet, q, i), puff(sheet, q, min(i + 1.0, last)), n - i);
+    }
+
+    /// The painter's own smoke, out of the two films where it climbs the longest. Each dissolves into
+    /// the other as it ends, and the air bends them, never twice the same way.
+    float smoke(TEX sheet, float2 q, float t, float more) {
+        q.x += (noise(float2(q.y * 3.6 + t * 0.42, 5.0)) - 0.5) * (0.22 + 0.24 * more) * (1.0 - q.y);
+        float at = fract(t / 5.465) * 5.465; float one = smoothstep(0.0, 1.0, at) - smoothstep(3.275, 4.275, at);
+        float s = 0.0;
+        if (one > 0.002) { s += one * plume(sheet, q, 0.0, 59.0, at / 4.275); }
+        if (one < 0.998) { s += (1.0 - one) * plume(sheet, q, 60.0, 104.0, (at > 2.2 ? at - 3.275 : at + 2.19) / 3.19); }
+        return s * (1.0 + 0.5 * more);
     }
 
     // The Apprentice's cellar: smoke curls up from the stove, the stove and the lantern flicker, and
@@ -409,10 +425,10 @@ enum BroadcastWeatherShader {
     float4 cellar(WITH TEX sky, TEX shape, TEX sheet, TEX wall, TEX fires, TEX who, float2 p) {
         if (p.x < 1500.0 || p.y > 680.0) { return float4(0.0); }
         float4 o = float4(0.0); float2 q = (p - float2(1560.0, 20.0)) / float2(240.0, 652.0);
-        // his wall as it is behind the painted smoke, which hangs still
+        // his wall as it is behind the painted smoke, which hangs still in most of his films
         if (q.x > 0.004 && q.x < 0.996 && q.y > 0.002 && q.y < 0.998) { float4 w = LOOKSOFT(wall, q, 0.0); o = float4(w.rgb, 1.0) * w.a; }
-        float s = min(1.0, smoke(p, float2(1744.0, 658.0), now[0].x, now[0].w));
-        o = over(o, mix(float3(0.76, 0.66, 0.60), float3(0.62, 0.60, 0.62), saturate((658.0 - p.y) / 420.0)), 0.58 * s);
+        float s = min(1.0, smoke(fires, q, now[0].x, now[0].w));
+        o = over(o, mix(float3(0.76, 0.66, 0.60), float3(0.62, 0.60, 0.62), saturate((658.0 - p.y) / 420.0)), 0.92 * s);
         o.rgb *= 1.0 + cellarLight(PASS p);
         return o * (1.0 - people(who, p));
     }
@@ -493,7 +509,8 @@ enum BroadcastWeatherShader {
             float3 color = mix(float3(0.80, 0.40, 0.13), float3(0.93, 0.64, 0.22), smoothstep(0.25, 0.75, kind)); color = kind > 0.86 ? float3(0.62, 0.27, 0.12) : color;
             color *= 0.84 + 0.30 * (flip * 0.5 + 0.5);
             color = mix(color, float3(0.95, 0.80, 0.64), k < 0.5 ? 0.42 : 0.0);
-            tint = float4(color, 1.0) * (k < 0.5 ? 0.80 : 0.94) * how.z; look.z = k < 0.5 ? 1.0 : 0.0;
+            // the far ones, behind everyone, land far away: higher up in the picture
+            tint = float4(color, 1.0) * (k < 0.5 ? 0.80 * (1.0 - smoothstep(500.0, 590.0, at.y)) : 0.94) * how.z; look.z = k < 0.5 ? 1.0 : 0.0;
         } else if (how.x < 12.5) {
             // dust in the light. go.x: 0 in the moonbeam, 1 by the lantern and the stove
             float own = 0.5 + chance(i + 10.3); float a = now[11].y * (0.21 + 0.20 * chance(i + 1.0)) + i;
