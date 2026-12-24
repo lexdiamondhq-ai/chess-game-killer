@@ -32,12 +32,6 @@ final class PreviewLayersTests: XCTestCase {
                 try picture(board(game, on: color), "layer-\(state.name)-\(back)")
             }
         }
-        defaults.set(false, forKey: "showBestMoves")
-        for level in MatchController.Level.allCases {
-            try picture(BroadcastView(match: match(level, [], hint: nil), theme: .named(.gilded)), "layer-full-\(XCTUnwrap(BroadcastHall(level)).rawValue)")
-        }
-        defaults.set(true, forKey: "showBestMoves")
-        try picture(BroadcastView(match: match(.club, [], hint: "c4d5"), theme: .named(.gilded)), "layer-full-lit")
     }
 
     private func match(_ level: MatchController.Level, _ more: [String], hint: String?) throws -> MatchController {

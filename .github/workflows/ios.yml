@@ -165,6 +165,7 @@ jobs:
             -project ChessGameKiller.xcodeproj \
             -scheme ChessGameKiller \
             -destination "id=${{ steps.sim.outputs.udid }}" \
+            ${{ startsWith(inputs.part, 'layers') && '-only-testing:ChessGameKillerTests/PreviewLayersTests' || '' }} \
             CODE_SIGNING_ALLOWED=NO > build.log 2>&1 || status=$?
           # Failures first, so they are never cut off by a long list of passes.
           grep -E "error:|Test Case .* failed|\*\* " build.log | head -80 || true
