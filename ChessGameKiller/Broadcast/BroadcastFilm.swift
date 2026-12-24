@@ -177,9 +177,11 @@ final class BroadcastFilmView: UIView {
     /// The newest film has come this far.
     private func played(_ seconds: Double, on index: Int, number: Int, fade: CFTimeInterval) {
         // The film is shown once it is truly playing, never on a frame left over from the last
-        // film this screen held.
+        // film this screen held, and once its screen has a picture: a busy phone's can be a moment
+        // late, and what lies under the films would show through.
         guard seconds > 0.04 else { return }
         if arriving {
+            guard screens[index].isReadyForDisplay || seconds > 2 else { return }
             FilmProbe.note("SHOW \(clips[index]?.resource ?? "sky") #\(number) " + FilmProbe.state(players[index], screens[index]))
             reveal(index, number: number, fade: fade)
             let onShow = ahead.onShow
