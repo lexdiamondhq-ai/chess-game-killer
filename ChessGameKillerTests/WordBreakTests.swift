@@ -73,6 +73,29 @@ final class WordBreakTests: XCTestCase {
         }
     }
 
+    /// The gold Premium button keeps its whole price in every text size: it is what is billed, so
+    /// it must never end in dots (App Store guideline 3.1.2(c)).
+    @MainActor
+    func testTheGoldButtonNeverCutsThePrice() throws {
+        for size in DynamicTypeSize.allCases {
+            let big = size.isAccessibilitySize
+            // The page's margins, and the button's own at that size.
+            let room = narrowestPhone - 2 * 20 - 2 * (big ? 24 : 14)
+            let font = try font(.headline, .semibold, at: size)
+            for price in ["$59.99 a year", "$9.99 a month"] {
+                let words = PremiumOfferView.buyWords(price, free: nil).button
+                let lines = PremiumOfferView.buyLines(words, big: big).components(separatedBy: "\n")
+                XCTAssertEqual(lines.joined(separator: " "), words, "No word is lost between the lines")
+                XCTAssertLessThanOrEqual(lines.count, big ? 2 : 1, "More lines than the button shows")
+                for line in lines {
+                    let wide = (line as NSString).size(withAttributes: [.font: font]).width
+                    // The button may shrink its words to half, for longer prices; dollars need far less.
+                    XCTAssertLessThanOrEqual(wide * 0.75, room, "\"\(line)\" would be cut at \(size)")
+                }
+            }
+        }
+    }
+
     /// The rivals' names in Settings-sized text are checked where they wrap; the Trophy Hall's
     /// names are now carved one line each on the busts' stands (TrophyBustTests).
     func testTheCheckStillMeasuresWords() throws {

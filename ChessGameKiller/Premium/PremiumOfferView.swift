@@ -184,28 +184,36 @@ struct PremiumOfferView: View {
          free.map { "\($0) free first, then \(price) until you cancel." } ?? "Renews at \(price) until you cancel.")
     }
 
+    /// The button's words as they are drawn. In the largest text one line would cut the price off,
+    /// so there the price has a line of its own and the button grows with it.
+    static func buyLines(_ words: String, big: Bool) -> String {
+        big ? words.replacingOccurrences(of: " for ", with: " for\n") : words
+    }
+
     private var buyButton: some View {
         let busy: Bool = premium.purchasing != nil
         let words = Self.buyWords("\(premium.price(plan)) \(plan.per)",
                                   free: plan == .yearly && trial ? premium.trialLength(.yearly).span : nil)
         // A problem never hides the price.
         let under: String = [premium.problem, words.under].compactMap { $0 }.joined(separator: "\n")
+        let big: Bool = typeSize.isAccessibilitySize
         return VStack(spacing: 9) {
             Button {
                 Task { await premium.buy(plan) }
             } label: {
                 ZStack {
-                    Text(words.button)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                        .padding(.horizontal, 14)
+                    Text(Self.buyLines(words.button, big: big))
+                        .lineLimit(big ? 2 : 1)
+                        .minimumScaleFactor(0.5)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, big ? 24 : 14)
+                        .padding(.vertical, big ? 10 : 0)
                         .opacity(busy ? 0 : 1)
                     if busy { ProgressView().tint(mainInk) }
                 }
                 .font(.app(.headline))
                 .foregroundStyle(mainInk)
-                .frame(maxWidth: .infinity)
-                .frame(height: 54)
+                .frame(maxWidth: .infinity, minHeight: 54)
                 .background { mainFill }
                 // The metal takes no touches, so the whole button is named as the target.
                 .contentShape(Rectangle())
