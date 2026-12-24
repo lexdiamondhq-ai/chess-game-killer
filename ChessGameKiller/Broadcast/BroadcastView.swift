@@ -178,7 +178,8 @@ struct BroadcastView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 7)
-        // Smoked: the Hunter's campfire burns right behind it, and plain glass turned its yellow green.
+        // Smoked: the Hunter's campfire burns right behind it, and glass alone turns its yellow green.
+        .background(Color(hex: 0x0D0E11).opacity(0.75), in: Capsule())
         .glassPane(Capsule(), tint: .black)
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
