@@ -265,10 +265,16 @@ struct SculptedCamera: Equatable {
         return snugAspects[key - Int(lowestTilt)]
     }
 
-    /// Worked out once, for each whole degree from the lowest tilt to the highest.
-    private static let snugAspects: [Float] = (Int(lowestTilt)...Int(highestTilt)).map { measureSnugAspect(degrees: $0) }
+    /// For each whole degree from the lowest tilt to the highest, as `measureSnugAspect` finds them.
+    /// Written down, because finding them looks at the board's corners two million times: the app
+    /// did that on the main thread at every start, and stood still for seconds on CI's Macs.
+    /// `SculptedBoardTests` measures them again, and says the new ones should the board change.
+    private static let snugAspects: [Float] = [
+        1.25614, 1.2416034, 1.2276683, 1.2143099, 1.2015061, 1.1892362, 1.1774805,
+        1.1662207, 1.1554413, 1.1451243, 1.1352564, 1.1258235, 1.1168132,
+    ]
 
-    private static func measureSnugAspect(degrees: Int) -> Float {
+    static func measureSnugAspect(degrees: Int) -> Float {
         let elevation = Float(degrees) * .pi / 180
         var low: Float = 0.6
         var high: Float = 2.4

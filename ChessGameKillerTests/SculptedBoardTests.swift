@@ -152,6 +152,17 @@ final class SculptedBoardTests: XCTestCase {
         }
     }
 
+    /// The board's shapes are written down (`SculptedCamera.snugAspect`), so the app need not measure
+    /// them at every start. Should the board, its pieces or its margins change, this says the new ones.
+    func testTheWrittenDownShapesAreTheMeasuredOnes() {
+        let degrees = Array(Int(SculptedCamera.lowestTilt)...Int(SculptedCamera.highestTilt))
+        let measured = degrees.map { SculptedCamera.measureSnugAspect(degrees: $0) }
+        for (degree, shape) in zip(degrees, measured) {
+            XCTAssertEqual(SculptedCamera.snugAspect(tilt: Float(degree)), shape, accuracy: 0.0001,
+                           "At \(degree) degrees. Measured, from \(degrees[0]) degrees up: \(measured)")
+        }
+    }
+
     /// Flat from above: every flat piece's box stays inside its own square on every square, from
     /// both sides.
     func testFlatPiecesStayInsideTheirSquares() {

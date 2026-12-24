@@ -399,19 +399,6 @@ jobs:
           # TEMPORARY: films the simulator between a test's start and stop files.
           mkdir -p /tmp/tour
           sudo spctl --status 2>&1 | head -1; sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize | tr '\n' ' '; echo
-          # TEMPORARY: what the app's main thread does while it gives no answer.
-          (
-            set +e
-            while [ ! -f /tmp/tour/all.done ]; do
-              for s in /tmp/tour/*.ask; do
-                [ -f "$s" ] || continue
-                n=$(basename "$s" .ask); pid=$(cat "$s"); rm -f "$s"
-                (date -u +%T; ps -Ao pid,pcpu,rss,comm -r | head -14; vm_stat | head -14; sysctl vm.swapusage vm.loadavg) > "/tmp/tour/$n.mac" 2>&1 &
-                sudo sample "$pid" 2 2 -mayDie -file "/tmp/tour/$n.sample" > "/tmp/tour/$n.said" 2>&1
-              done
-              sleep 0.1
-            done
-          ) > /dev/null 2>&1 &
           (
             set +e
             while [ ! -f /tmp/tour/all.done ]; do
@@ -450,7 +437,7 @@ jobs:
           echo "On macOS $(sw_vers -productVersion), $(xcodebuild -version | tr '\n' ' ')"
           [ -f taps.log ] || { echo "No tap log"; exit 0; }
           # What a test wrote down about a screen without failing (TapTestCase.note).
-          grep -E "^TAPNOTE" taps.log | cut -c1-3600 | head -60 || true
+          grep -E "^TAPNOTE" taps.log | cut -c1-3600 | head -400 || true
           # The screens a tap test shot (TAPSHOT name data, see StoneBoardTapTests), as pictures in the log.
           grep -E "^TAPSHOT " taps.log | awk '!seen[$2]++' | while read -r _ name data; do
             echo "BEGIN-SCREEN tap-$name.jpg"
@@ -462,19 +449,7 @@ jobs:
           ls -la /tmp/tour 2>/dev/null
           head -5 /tmp/tour/*.log 2>/dev/null || true
           sed 's/^/PROBE /' /tmp/tour/probe.txt 2>/dev/null | cut -c1-420 || true
-          for f in /tmp/tour/*.said; do
-            [ -f "$f" ] || continue
-            b="${f%.said}"; echo "STACK $(basename "$b") BEGIN"
-            sed 's/^/MAC /' "$b.mac" 2>/dev/null | cut -c1-200 || true
-            if [ -f "$b.sample" ]; then
-              sudo cat "$b.sample" | awk '/com.apple.main-thread/{p=1;print;next} p&&/^    [0-9]+ Thread_/{p=0} p' | head -150 | cut -c1-240 | sed 's/^/MAIN /' || true
-              sudo cat "$b.sample" | awk '/^Sort by top of stack/{p=1} /^Binary Images/{p=0} p' | head -30 | cut -c1-200 | sed 's/^/TOPS /' || true
-            else
-              cat "$f"
-            fi
-            echo "STACK $(basename "$b") END"
-          done || true
-          grep -E "^ +t = " taps.log | cut -c1-170 | sed 's/^/STEP /' | head -700 || true
+          grep -E "^ +t = " taps.log | cut -c1-170 | sed 's/^/STEP /' | head -4000 || true
           for f in /tmp/tour/*.mov; do
             [ -f "$f" ] || continue
             ffprobe -v error -show_entries stream=width,height,nb_frames,avg_frame_rate,duration "$f" 2>&1 | tr '\n' ' '; echo "$f"

@@ -340,6 +340,12 @@ class TapTestCase: XCTestCase {
         return Look(screen: tree.frame, things: things)
     }
 
+    /// TEMPORARY
+    var shooting: Bool { true }
+    func stamped(_ name: String) -> String {
+        name.filter { $0.isLetter } + "-\(Int(Date().timeIntervalSince1970) % 86_400)"
+    }
+
     /// How long a look may have to show something. Longer than `patience`: the Mac may stand still for a minute of it.
     static let lookPatience: TimeInterval = 90
 
@@ -381,22 +387,25 @@ class TapTestCase: XCTestCase {
         var touches = 0
         var touched = Date.distantPast
         var height: CGFloat?
+        var idle = 0
         var deadline = Date().addingTimeInterval(Self.lookPatience)
         repeat {
             if let seen = look() {
                 if touches > 0, done(seen) { return }
                 if touches < 3, Date().timeIntervalSince(touched) > 8, let thing = find(seen) {
-                    let before = height
                     let now = (thing.frame.midY - seen.screen.minY) / max(seen.screen.height, 1)
+                    // A drag can be lost like a touch. Three that move nothing: the page is at its
+                    // end, and the thing is touched where it is.
+                    idle = now == height ? idle + 1 : 0
                     height = now
-                    // At the page's end it stays where it is, and is touched there.
-                    if scrolls, now != before, !(0.18...0.78).contains(now) {
+                    if scrolls, idle < 3, !(0.18...0.78).contains(now) {
                         drag(from: now > 0.5 ? 0.62 : 0.38, to: now > 0.5 ? 0.38 : 0.62)
                         continue
                     }
                     if touches > 0 { print("TAPNOTE \(name) was still as it was after a touch, so it is touched again") }
                     touch(thing, name)
                     touches += 1
+                    if shooting { Thread.sleep(forTimeInterval: 1.5); shoot(stamped(name)) } // TEMPORARY
                     touched = Date()
                     deadline = touched.addingTimeInterval(Self.lookPatience)
                     continue
