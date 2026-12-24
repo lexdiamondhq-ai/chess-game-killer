@@ -55,6 +55,8 @@ struct BroadcastView: View {
     @AppStorage("sculpted3D") private var sculpted3D = true
     @AppStorage(BoardTilt.storageKey) private var tilt = BoardTilt.tilted
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityDimFlashingLights) private var dimsFlashes
     /// The result's words, a moment after the game ends.
     @State private var showsResult = false
 
@@ -66,7 +68,15 @@ struct BroadcastView: View {
             let board = layout.boardFrame(aspect: BoardView.aspect(theme, setting: sculpted3D, framing: tilt.framing))
             ZStack(alignment: .topLeading) {
                 Color.black
-                scene(layout.sceneFrame)
+                ZStack(alignment: .topLeading) {
+                    scene(layout.sceneFrame)
+                    if let weather = stage.weather {
+                        weatherLayers(weather)
+                            .frame(width: geo.size.width, height: geo.size.height)
+                    }
+                }
+                // Never farther than the film reaches over the screen's edge.
+                .modifier(BroadcastJolt(drop: min(hall.jolt, max(0, -layout.sceneFrame.minY)), stamps: stage.stamps))
                 foot(height: geo.size.height)
                 // No frame and no shadow: the board hangs in the storm.
                 BoardView(match: match, theme: theme, framing: tilt.framing, floating: true)
@@ -90,7 +100,7 @@ struct BroadcastView: View {
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
         .onAppear {
-            stage.begin(match)
+            stage.begin(match, weather: !reduceMotion, flashes: !dimsFlashes)
             showsResult = match.isOver
         }
         .onDisappear { stage.end() }
@@ -101,6 +111,8 @@ struct BroadcastView: View {
             withAnimation(.easeInOut(duration: 0.8).delay(new.over ? 3.5 : 0)) { showsResult = new.over }
         }
         .onChange(of: scenePhase) { _, phase in stage.setPaused(phase != .active) }
+        .onChange(of: reduceMotion) { stage.setWeather(!reduceMotion, flashes: !dimsFlashes) }
+        .onChange(of: dimsFlashes) { stage.setWeather(!reduceMotion, flashes: !dimsFlashes) }
     }
 
     /// The still plate, and over it the King's film, the dragons' wing beats in the sky, and
@@ -126,6 +138,17 @@ struct BroadcastView: View {
         }
         .frame(width: frame.width, height: frame.height)
         .offset(x: frame.minX, y: frame.minY)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    /// What moves behind the players, over the films: first its light on them, then the air itself.
+    private func weatherLayers(_ painter: BroadcastWeatherPainter) -> some View {
+        ZStack {
+            BroadcastWeatherLayer(surface: painter.glow)
+                .blendMode(.colorDodge)
+            BroadcastWeatherLayer(surface: painter.air)
+        }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
@@ -209,6 +232,26 @@ struct BroadcastView: View {
                 .padding(.horizontal, 3)
                 .padding(.vertical, 2)
                 .glassPane(Capsule())
+        }
+    }
+}
+
+/// The ground shakes a little when a hoof comes down: the scene drops and settles, up and down only.
+/// The board holds still.
+private struct BroadcastJolt: ViewModifier {
+    let drop: Double
+    let stamps: Int
+
+    func body(content: Content) -> some View {
+        content.keyframeAnimator(initialValue: 0.0, trigger: stamps) { scene, down in
+            scene.offset(y: down)
+        } keyframes: { _ in
+            KeyframeTrack {
+                LinearKeyframe(drop, duration: 0.05)
+                CubicKeyframe(-drop * 0.45, duration: 0.09)
+                CubicKeyframe(drop * 0.2, duration: 0.10)
+                CubicKeyframe(0, duration: 0.12)
+            }
         }
     }
 }

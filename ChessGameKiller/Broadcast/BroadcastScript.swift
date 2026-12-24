@@ -122,6 +122,39 @@ struct BroadcastClip: Hashable {
         }
     }
 
+    /// Seconds in when an animal's hoof comes down hard, for the films where one does (measured on
+    /// each film): the scene gives a small jolt with it.
+    var stamps: [Double] {
+        switch (hall, name) {
+        case (.berserker, "bull"): return [50.0 / 24]
+        case (.hunter, "horse-stamp"): return [55.0 / 24]
+        case (.hunter, "horse-stomp"): return [38.0 / 24, 54.0 / 24]
+        default: return []
+        }
+    }
+
+    /// The film moves or lights what lies behind the players itself: its camera drifts, or it has
+    /// lightning, fire or a dawn of its own. The weather leaves the sky to it for as long as it plays
+    /// (`BroadcastWeather.ours`). Measured on every film (scripts/broadcast/weather/backdrops.py).
+    var ownsBackdrop: Bool {
+        switch (hall, figure, name) {
+        case (.ashenKing, .king, _): return ownsSky
+        case (.berserker, .king, "lean"): return true
+        case (.hunter, .knight, "lean"), (.hunter, .knight, "nod"), (.hunter, .knight, "pleased"), (.hunter, .knight, "wince"): return true
+        case (.hunter, .king, "lean"), (.hunter, .king, "nod"), (.hunter, .king, "pleased"), (.hunter, .king, "upset"): return true
+        case (.lionheart, .king, "flames"), (.lionheart, .king, "lose"): return true
+        case (.berserker, .king, _), (.hunter, .king, _): return holds
+        default: return false
+        }
+    }
+
+    /// The film brings lightning of its own, so the weather's big strike stays away.
+    var strikesItself: Bool { hall == .ashenKing ? ownsSky : name == "lightning" }
+
+    /// The film's name among the players' shapes (`BroadcastShapes`). The challenger's lit films move
+    /// as the plain ones do.
+    var shapes: String { "\(hall.stem(figure))-\(hall == .ashenKing && figure == .knight ? base : name)" }
+
     /// The film's motion without the storm's light: "strike" for "strike-pawn".
     private var base: String { name.split(separator: "-").first.map(String.init) ?? "" }
 

@@ -1,0 +1,315 @@
+import Metal
+import UIKit
+import XCTest
+@testable import ChessGameKiller
+
+/// The weather behind a game played sideways: its shader and its pictures, the players' shapes it
+/// stays behind, how often it may flash, and how it follows the game. Metal draws each scene with
+/// its weather, and the pictures are saved to SNAPSHOT_DIR as broadcast-weather-*.png.
+@MainActor
+final class BroadcastWeatherTests: XCTestCase {
+    private let tick = 1.0 / 30
+
+    // MARK: What is in the app
+
+    /// The shader is compiled on the phone, so a slip in it wouldn't stop the build.
+    func testEveryScenesWeatherCanBeDrawn() {
+        for hall in BroadcastHall.allCases {
+            XCTAssertNoThrow(try BroadcastWeatherPainter.Kit(hall), hall.rawValue)
+        }
+    }
+
+    func testThePlayersShapesAreThereForEveryFilm() throws {
+        for hall in BroadcastHall.allCases {
+            let shapes = try XCTUnwrap(BroadcastShapes(hall: hall), hall.rawValue)
+            for clip in BroadcastScript.clips(in: hall) {
+                // While the storm comes down on the King he sits still: his shape at rest will do.
+                if clip.ownsSky, !clip.holds { continue }
+                let film = try XCTUnwrap(shapes.films[clip.shapes], clip.resource)
+                XCTAssertLessThanOrEqual(abs(film.frames - clip.frames), 1, clip.resource)
+                XCTAssertEqual(film.keys.first, 0, clip.resource)
+                XCTAssertEqual(film.keys.last, film.frames - 1, clip.resource)
+            }
+        }
+    }
+
+    // MARK: Behind the players
+
+    func testThePlayersSitWhereTheStillHasThem() throws {
+        for hall in BroadcastHall.allCases {
+            let shapes = try XCTUnwrap(BroadcastShapes(hall: hall), hall.rawValue)
+            var laid = shapes.rest
+            // Before any film shows: exactly as in the still.
+            shapes.lay(BroadcastWeather.Films(hall: hall, knight: [], there: 1, rival: []).players, into: &laid)
+            XCTAssertEqual(laid, shapes.rest, hall.rawValue)
+            // Every film starts from the still, so its first shape is the still's, but for a hair.
+            let calm = BroadcastWeather.Films(hall: hall, knight: [film(.knight("think", in: hall), at: 0)], there: 1,
+                                              rival: [film(BroadcastScript.opening(.king, in: hall), at: 0)])
+            shapes.lay(calm.players, into: &laid)
+            let off = zip(laid, shapes.rest).reduce(0) { $0 + abs(Int($1.0) - Int($1.1)) }
+            XCTAssertLessThan(Double(off) / Double(laid.count), 5, hall.rawValue)
+        }
+    }
+
+    /// The rival's ending holds both players, and your challenger's own film stands aside for it.
+    func testYourChallengerIsNotDrawnTwiceInAnEnding() throws {
+        let shapes = try XCTUnwrap(BroadcastShapes(hall: .berserker))
+        var laid = shapes.rest
+        let ending = [film(.king("lose", in: .berserker), at: 3)]
+        shapes.lay(BroadcastWeather.Films(hall: .berserker, knight: [], there: 0, rival: ending).players, into: &laid)
+        let alone = laid
+        shapes.lay(BroadcastWeather.Films(hall: .berserker, knight: [film(.knight("think", in: .berserker), at: 1)], there: 0,
+                                          rival: ending).players, into: &laid)
+        XCTAssertEqual(laid, alone)
+        XCTAssertGreaterThan(alone.enumerated().filter { $0.offset % BroadcastShapes.width < 140 && $0.element > 200 }.count, 500,
+                             "The ending's film has him too")
+    }
+
+    // MARK: Flashes
+
+    /// Never more than three flashes in a second, the most that is safe for everyone's eyes, however
+    /// fast the pieces fall.
+    func testTheSkyNeverFlashesMoreThanThreeTimesInASecond() {
+        for hall in BroadcastHall.allCases {
+            for apart in [nil, 6.1, 2.9, 0.7] as [Double?] {
+                let rises = flashes(over: hall, seconds: 150, captures: apart)
+                let worst = rises.map { first in rises.filter { $0 >= first && $0 < first + 1 }.count }.max() ?? 0
+                XCTAssertLessThanOrEqual(worst, 3, "\(hall), a piece every \(apart ?? 0) s")
+            }
+        }
+    }
+
+    func testLightningStrikesEveryFewSecondsInAStorm() {
+        // A strike flickers, so each is one or two flashes.
+        for (hall, few, many) in [(BroadcastHall.berserker, 9, 42), (.ashenKing, 9, 42), (.lionheart, 5, 24)] {
+            let count = flashes(over: hall, seconds: 60, captures: nil).count
+            XCTAssertTrue((few...many).contains(count), "\(hall): \(count) flashes in a minute")
+        }
+        for hall in [BroadcastHall.hunter, .cub, .apprentice] {
+            XCTAssertEqual(flashes(over: hall, seconds: 60, captures: 5).count, 0, "\(hall) has no lightning")
+        }
+    }
+
+    /// iOS's Dim Flashing Lights: the storm stays, without its lightning.
+    func testDimFlashingLightsTakesTheLightningAway() {
+        for hall in BroadcastHall.allCases {
+            XCTAssertEqual(flashes(over: hall, seconds: 60, captures: 6, dimmed: true), [], hall.rawValue)
+            var weather = BroadcastWeather(hall: hall)
+            weather.flashes = false
+            weather.step(tick)
+            XCTAssertFalse(weather.flying.isEmpty, hall.rawValue)
+            XCTAssertEqual(weather.now(part: whole)[10].z, 0, "No far light in the clouds either: \(hall)")
+        }
+    }
+
+    // MARK: Following the game
+
+    func testTheStormAnswersWhenYouTakeAPiece() {
+        for hall in BroadcastHall.allCases {
+            var weather = BroadcastWeather(hall: hall)
+            run(&weather, 1)
+            XCTAssertEqual(weather.gust, 0)
+            weather.pieceFell(strikes: true)
+            run(&weather, 0.2)
+            let big = weather.now(part: whole)
+            let bolts = [big[2].x, big[6].x].filter { $0 > 0.5 }.count
+            XCTAssertEqual(bolts, hall.bigStrikes.count, "\(hall): his big strike")
+            run(&weather, 0.8)
+            XCTAssertEqual(weather.gust, 1, accuracy: 0.001, "\(hall): the wind has risen")
+            XCTAssertGreaterThan(weather.flying.reduce(0) { $0 + $1.count }, BroadcastWeather(hall: hall).flying.reduce(0) { $0 + $1.count },
+                                 "\(hall): more flies in the air")
+            run(&weather, 7)
+            XCTAssertEqual(weather.gust, 0, accuracy: 0.001, "\(hall): and it is calm again")
+        }
+        XCTAssertEqual(BroadcastHall.berserker.bigStrikes.count, 2)
+        XCTAssertEqual(BroadcastHall.ashenKing.bigStrikes.count, 0, "The King's own films bring the storm down on him")
+    }
+
+    /// A film whose own sky moves keeps it. Once an ending has played out, the weather is back.
+    func testTheWeatherLeavesTheSkyToAFilmThatMovesIt() {
+        func ours(_ rival: BroadcastClip, at seconds: Double) -> (left: Double, right: Double) {
+            BroadcastWeather.Films(hall: rival.hall, knight: [film(.knight("think", in: rival.hall), at: 1)], there: 1,
+                                   rival: [film(rival, at: seconds)]).ours
+        }
+        XCTAssertEqual(ours(.king("think", in: .berserker), at: 1).right, 1)
+        XCTAssertEqual(ours(.king("bull", in: .berserker), at: 1).right, 1)
+        XCTAssertEqual(ours(.king("lean", in: .berserker), at: 1).right, 0)
+        XCTAssertEqual(ours(.king("lean", in: .berserker), at: 1).left, 1, "Your challenger's side goes on")
+        XCTAssertEqual(ours(.king("loss-queen"), at: 1).left, 0, "The King's film is the whole picture")
+        let won = BroadcastClip.king("lose", in: .berserker)
+        XCTAssertEqual(ours(won, at: 2).right, 0)
+        XCTAssertEqual(ours(won, at: Double(won.frames) / 24).right, 1)
+        // And no lightning of ours over a film that has its own.
+        var weather = BroadcastWeather(hall: .ashenKing)
+        let storm = BroadcastWeather.Films(hall: .ashenKing, knight: [], there: 1, rival: [film(.king("loss-queen"), at: 1)])
+        var brightest: Float = 0
+        for i in 0..<600 {
+            weather.step(tick, films: storm)
+            if i > 60 { brightest = max(brightest, weather.now(part: whole)[2].x) }
+        }
+        XCTAssertEqual(brightest, 0)
+    }
+
+    /// Breath leaves a mouth only in the calm film, where the mouth is where it was drawn.
+    func testBreathInTheCold() {
+        func breaths(_ rival: BroadcastClip) -> Int {
+            var weather = BroadcastWeather(hall: .hunter)
+            var seen = Set<Int>()
+            for i in 0..<300 {
+                let at = Double(i) * tick
+                weather.step(tick, films: BroadcastWeather.Films(hall: .hunter, knight: [], there: 1, rival: [film(rival, at: at)]))
+                let now = weather.now(part: whole)[15]
+                if now.y >= 0 { seen.insert(1) }
+                if now.z >= 0 { seen.insert(2) }
+            }
+            return seen.count
+        }
+        XCTAssertEqual(breaths(.king("think", in: .hunter)), 2, "The Hunter's and his horse's")
+        XCTAssertEqual(breaths(.king("strike", in: .hunter)), 0)
+    }
+
+    // MARK: On the screen
+
+    func testThePainterDrawsAndWaits() throws {
+        let painter = BroadcastWeatherPainter(kit: try BroadcastWeatherPainter.Kit(.berserker), flashes: true) { BroadcastWeather.Films() }
+        defer { painter.stop() }
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 874, height: 402)
+        for surface in [painter.glow, painter.air] {
+            surface.frame = window.bounds
+            window.addSubview(surface)
+        }
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let start = painter.weather.time
+        RunLoop.main.run(until: Date().addingTimeInterval(1.5))
+        XCTAssertGreaterThan(painter.weather.time, start + 0.3)
+        XCTAssertEqual(painter.glow.metal.drawableSize, CGSize(width: 437, height: 201), "The light is soft, so it is drawn small")
+        painter.isPaused = true
+        let stopped = painter.weather.time
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        XCTAssertEqual(painter.weather.time, stopped, "It waits while the app is away")
+    }
+
+    /// Each scene's still with its weather over it, as Metal draws it: in the calm, and just after you
+    /// took a piece.
+    func testPicturesOfTheWeather() throws {
+        for hall in BroadcastHall.allCases {
+            let kit = try BroadcastWeatherPainter.Kit(hall)
+            let still = try XCTUnwrap(BroadcastStage.still(for: hall)?.cgImage)
+            let plate = try pixels(of: still)
+            var weather = BroadcastWeather(hall: hall)
+            run(&weather, 2.3)
+            let calm = try picture(of: weather, by: kit, over: plate)
+            try save(calm, "broadcast-weather-\(hall.rawValue)-calm")
+            run(&weather, 4)
+            weather.pieceFell(strikes: true)
+            run(&weather, 0.16)
+            let struck = try picture(of: weather, by: kit, over: plate)
+            try save(struck, "broadcast-weather-\(hall.rawValue)-struck")
+            // It moves, and it isn't a blank or a white picture.
+            XCTAssertGreaterThan(difference(calm, plate), 0.4, "\(hall): something is drawn")
+            XCTAssertGreaterThan(difference(calm, struck), 0.4, "\(hall): and it moves")
+            XCTAssertLessThan(difference(calm, plate), 40, "\(hall): the scene is still there")
+        }
+    }
+
+    // MARK: Help
+
+    private let whole: SIMD4<Float> = [0, 0, 1920, 1080]
+    private static let width = 960
+    private static let height = 540
+
+    private func film(_ clip: BroadcastClip, at seconds: Double) -> BroadcastWeather.Film {
+        BroadcastWeather.Film(clip: clip, seconds: seconds, share: 1)
+    }
+
+    private func run(_ weather: inout BroadcastWeather, _ seconds: Double) {
+        for _ in 0..<Int((seconds / tick).rounded()) { weather.step(tick) }
+    }
+
+    /// When the light over a scene jumped up, as an eye would see it.
+    private func flashes(over hall: BroadcastHall, seconds: Double, captures apart: Double?, dimmed: Bool = false) -> [Double] {
+        var weather = BroadcastWeather(hall: hall)
+        weather.flashes = !dimmed
+        var rises: [Double] = [], last: Float = 0, now = 0.0, next = 3.0
+        while now < seconds {
+            weather.step(tick)
+            now += tick
+            if let apart, now >= next {
+                weather.pieceFell(strikes: true)
+                next += apart
+            }
+            let lines = weather.now(part: whole)
+            let light = max(lines[2].x, lines[6].x)
+            if light - last > 0.1 { rises.append(now) }
+            last = light
+        }
+        return rises
+    }
+
+    /// A picture's numbers, four bytes to a pixel, `width` by `height`.
+    private func pixels(of image: CGImage) throws -> [UInt8] {
+        var out = [UInt8](repeating: 0, count: Self.width * Self.height * 4)
+        let space = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
+        try out.withUnsafeMutableBytes { raw in
+            let context = try XCTUnwrap(CGContext(data: raw.baseAddress, width: Self.width, height: Self.height, bitsPerComponent: 8,
+                                                  bytesPerRow: Self.width * 4, space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+            context.interpolationQuality = .high
+            context.draw(image, in: CGRect(x: 0, y: 0, width: Self.width, height: Self.height))
+        }
+        return out
+    }
+
+    /// Draws the weather as the painter does, and lays it over the still as the screen does.
+    private func picture(of weather: BroadcastWeather, by kit: BroadcastWeatherPainter.Kit, over plate: [UInt8]) throws -> [UInt8] {
+        let plan = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: Self.width, height: Self.height, mipmapped: false)
+        plan.usage = [.renderTarget, .shaderRead]
+        plan.storageMode = .shared
+        let air = try XCTUnwrap(kit.device.makeTexture(descriptor: plan)), glow = try XCTUnwrap(kit.device.makeTexture(descriptor: plan))
+        let commands = try XCTUnwrap(kit.queue.makeCommandBuffer())
+        kit.show(kit.shapes.rest, on: 0)
+        kit.draw(weather, part: whole, shown: 1, who: 0, air: air, glow: glow, with: commands)
+        commands.commit()
+        commands.waitUntilCompleted()
+        XCTAssertNil(commands.error)
+        func bytes(_ texture: MTLTexture) -> [UInt8] {
+            var out = [UInt8](repeating: 0, count: plate.count)
+            texture.getBytes(&out, bytesPerRow: Self.width * 4, from: MTLRegionMake2D(0, 0, Self.width, Self.height), mipmapLevel: 0)
+            return out
+        }
+        let light = bytes(glow), over = bytes(air)
+        var out = plate
+        for i in stride(from: 0, to: out.count, by: 4) {
+            let lit = Float(light[i + 3]) / 255, left = 1 - Float(over[i + 3]) / 255
+            for channel in 0..<3 {
+                let film = Float(plate[i + channel])
+                // A color dodge with half a gray.
+                let glowing = film * (1 - lit) + min(255, film * 2) * lit
+                // Metal keeps blue first.
+                out[i + channel] = UInt8(min(255, glowing * left + Float(over[i + 2 - channel])))
+            }
+        }
+        return out
+    }
+
+    /// How far two pictures are apart, on average, in 256 steps.
+    private func difference(_ a: [UInt8], _ b: [UInt8]) -> Double {
+        var sum = 0
+        for i in stride(from: 1, to: a.count, by: 4) { sum += abs(Int(a[i]) - Int(b[i])) }
+        return Double(sum) / Double(a.count / 4)
+    }
+
+    private func save(_ pixels: [UInt8], _ name: String) throws {
+        guard let folder = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"] else { return }
+        let space = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
+        let data = try XCTUnwrap(CGDataProvider(data: Data(pixels) as CFData))
+        let image = try XCTUnwrap(CGImage(width: Self.width, height: Self.height, bitsPerComponent: 8, bitsPerPixel: 32,
+                                          bytesPerRow: Self.width * 4, space: space,
+                                          bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
+                                          provider: data, decode: nil, shouldInterpolate: false, intent: .defaultIntent))
+        try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        try XCTUnwrap(UIImage(cgImage: image).pngData()).write(to: URL(fileURLWithPath: folder).appendingPathComponent("\(name).png"))
+    }
+}

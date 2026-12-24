@@ -15,8 +15,8 @@ final class BroadcastFilmView: UIView {
     private var showing = 0
     /// The newest film is loaded but its first frame isn't on its screen yet.
     private var arriving = false
-    /// Watches the newest film: its first frame, and its last moments.
-    private var watch: (player: AVPlayer, token: Any)?
+    /// Watches the newest film: its first frame, its last moments, and the hoofs in between.
+    private var watches: [(player: AVPlayer, token: Any)] = []
     private var endWatch: NSObjectProtocol?
     /// The film playing, or about to: its end is the one that counts.
     private var current: AVPlayerItem?
@@ -26,6 +26,12 @@ final class BroadcastFilmView: UIView {
     /// When the fade under way is over. A film asked for during it waits those few frames:
     /// the screen it needs is still showing through.
     private var fadeEnds: CFTimeInterval = 0
+    /// How long that fade takes.
+    private var fadeLasts: CFTimeInterval = 0
+    /// Which film each screen holds.
+    private var clips: [BroadcastClip?] = [nil, nil]
+    /// When the view began to fade aside, and how long that takes. Nil while it is there.
+    private var aside: (began: CFTimeInterval, lasts: CFTimeInterval)?
 
     /// The mask's layers: the figure's own shape, then each strip of table.
     private let maskRoot = CALayer()
@@ -33,6 +39,8 @@ final class BroadcastFilmView: UIView {
 
     /// Called when a film is about to end (see `show`), or has ended.
     var onEnd: (() -> Void)?
+    /// Called when a hoof comes down in the film (`BroadcastClip.stamps`).
+    var onStamp: (() -> Void)?
 
     /// - Parameter masks: the figure's shape first, then any strips that can be added to it.
     ///   Empty shows the whole film.
@@ -77,7 +85,7 @@ final class BroadcastFilmView: UIView {
 
     deinit {
         if let endWatch { NotificationCenter.default.removeObserver(endWatch) }
-        if let watch { watch.player.removeTimeObserver(watch.token) }
+        for watch in watches { watch.player.removeTimeObserver(watch.token) }
     }
 
     private static func maskLayer(_ image: UIImage) -> CALayer {
@@ -98,26 +106,28 @@ final class BroadcastFilmView: UIView {
     }
 
     /// Plays a film from its start, fading it in over the one on show.
-    /// - Parameter handover: seconds into the film when `onEnd` is called, a little before
-    ///   its true end, so the next film is already running as this one finishes and nothing
-    ///   (the rain least of all) ever stands still. Nil for a film that holds its last frame.
-    func show(_ url: URL, fade: CFTimeInterval, handover: Double?) {
+    /// - Parameters:
+    ///   - clip: which film of the script it is, for those who ask what is on show (`shown`).
+    ///   - handover: seconds into the film when `onEnd` is called, a little before
+    ///     its true end, so the next film is already running as this one finishes and nothing
+    ///     (the rain least of all) ever stands still. Nil for a film that holds its last frame.
+    func show(_ url: URL, clip: BroadcastClip? = nil, fade: CFTimeInterval, handover: Double?) {
         showing += 1
         current = nil
         let number = showing
         let wait = fadeEnds - CACurrentMediaTime()
         guard wait > 0 else {
-            start(url, number: number, fade: fade, handover: handover)
+            start(url, clip: clip, number: number, fade: fade, handover: handover)
             return
         }
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(wait + 0.02))
             guard let self, number == self.showing else { return }
-            self.start(url, number: number, fade: fade, handover: handover)
+            self.start(url, clip: clip, number: number, fade: fade, handover: handover)
         }
     }
 
-    private func start(_ url: URL, number: Int, fade: CFTimeInterval, handover: Double?) {
+    private func start(_ url: URL, clip: BroadcastClip?, number: Int, fade: CFTimeInterval, handover: Double?) {
         let back = 1 - front
         let player = players[back]
         resting = false
@@ -127,6 +137,7 @@ final class BroadcastFilmView: UIView {
         arriving = true
         player.replaceCurrentItem(with: item)
         setOpacity(0, of: screens[back], over: 0)
+        clips[back] = clip
         // The film is shown once it is truly playing, never on a frame left over from the last
         // film this screen held.
         let firstFrame = CMTime(value: 1, timescale: 24)
@@ -144,7 +155,18 @@ final class BroadcastFilmView: UIView {
                 }
             }
         }
-        watch = (player, token)
+        watches = [(player, token)]
+        if let stamps = clip?.stamps, !stamps.isEmpty {
+            let token = player.addBoundaryTimeObserver(
+                forTimes: stamps.map { NSValue(time: CMTime(seconds: $0, preferredTimescale: 600)) }, queue: .main
+            ) { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self, number == self.showing else { return }
+                    self.onStamp?()
+                }
+            }
+            watches.append((player, token))
+        }
         if !paused { player.play() }
     }
 
@@ -154,6 +176,7 @@ final class BroadcastFilmView: UIView {
         let old = front
         front = index
         fadeEnds = CACurrentMediaTime() + fade
+        fadeLasts = fade
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         screens[index].zPosition = 1
@@ -173,9 +196,8 @@ final class BroadcastFilmView: UIView {
     }
 
     private func forgetWatch() {
-        guard let watch else { return }
-        watch.player.removeTimeObserver(watch.token)
-        self.watch = nil
+        for watch in watches { watch.player.removeTimeObserver(watch.token) }
+        watches = []
     }
 
     private func setOpacity(_ opacity: Float, of layer: CALayer, over seconds: CFTimeInterval) {
@@ -206,11 +228,13 @@ final class BroadcastFilmView: UIView {
         current = nil
         arriving = false
         guard hidden else {
+            aside = nil
             layer.removeAllAnimations()
             rest()
             alpha = 1
             return
         }
+        if aside == nil { aside = (CACurrentMediaTime(), seconds) }
         UIView.animate(withDuration: seconds, delay: 0, options: [.beginFromCurrentState, .curveEaseInOut]) {
             self.alpha = 0
         } completion: { [weak self] _ in
@@ -246,6 +270,33 @@ final class BroadcastFilmView: UIView {
         }
     }
 
+    // MARK: What is on show
+
+    /// The film on show, and while one fades into the next, both: how far each has played, and
+    /// how much of it is seen.
+    var shown: [BroadcastWeather.Film] {
+        guard !resting else { return [] }
+        let faded = Self.eased(1 - (fadeEnds - CACurrentMediaTime()) / max(fadeLasts, 0.001))
+        return screens.indices.compactMap { i in
+            let share = i == front ? faded : 1 - faded
+            guard let clip = clips[i], screens[i].opacity > 0, share > 0 else { return nil }
+            let seconds = players[i].currentTime().seconds
+            return BroadcastWeather.Film(clip: clip, seconds: seconds.isFinite ? seconds : 0, share: share)
+        }
+    }
+
+    /// How much of the view is there: less while it fades aside, and nothing once it has.
+    var presence: Double {
+        guard let aside else { return 1 }
+        return 1 - Self.eased((CACurrentMediaTime() - aside.began) / max(aside.lasts, 0.001))
+    }
+
+    /// The course of a fade that eases in and out.
+    private static func eased(_ part: Double) -> Double {
+        let x = min(1, max(0, part))
+        return x * x * (3 - 2 * x)
+    }
+
     /// Stops both players and lets go of their films. The view isn't used again.
     func stop() {
         showing += 1
@@ -254,6 +305,7 @@ final class BroadcastFilmView: UIView {
         endWatch = nil
         current = nil
         onEnd = nil
+        onStamp = nil
         for player in players {
             player.pause()
             player.replaceCurrentItem(with: nil)

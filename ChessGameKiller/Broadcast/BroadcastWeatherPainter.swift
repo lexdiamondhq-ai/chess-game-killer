@@ -1,0 +1,345 @@
+import ImageIO
+import Metal
+import QuartzCore
+import SwiftUI
+import UIKit
+
+/// Draws a scene's weather (`BroadcastWeather`) over its films, thirty times a second, in two
+/// layers: one that lightens the films where fire and lightning fall on them, and over it the
+/// sky, the rain, the smoke and everything else that moves. Whatever lies behind the players
+/// stays behind them (`BroadcastShapes`).
+///
+/// It is made away from the main thread and fades in over the films. If it can't be made, the
+/// scene is as it was without it.
+@MainActor
+final class BroadcastWeatherPainter {
+    /// The light on the films: laid over them with a color dodge, which turns half a gray of
+    /// strength a into film x (1 + a). It is soft, so it is drawn small.
+    let glow = BroadcastWeatherSurface(sharpness: 0.5)
+    let air = BroadcastWeatherSurface(sharpness: 2)
+
+    private(set) var weather: BroadcastWeather
+    private let kit: Kit
+    private let films: @MainActor () -> BroadcastWeather.Films
+    private var link: CADisplayLink?
+    private var lastTick: CFTimeInterval?
+    /// How far the weather has faded in.
+    private var shown = 0.0
+    private var held = false
+    /// The players' shape, as last laid.
+    private var who: [UInt8]
+    private var turn = 0
+
+    /// - Parameter films: tells what the films show at this moment. Asked for each picture.
+    init(kit: Kit, flashes: Bool, films: @escaping @MainActor () -> BroadcastWeather.Films) {
+        self.kit = kit
+        self.films = films
+        weather = BroadcastWeather(hall: kit.hall)
+        weather.flashes = flashes
+        who = kit.shapes.rest
+        for surface in [glow, air] { surface.start(on: kit.device) }
+        let link = CADisplayLink(target: Ticker(self), selector: #selector(Ticker.tick))
+        self.link = link
+        setPace()
+        link.add(to: .main, forMode: .common)
+    }
+
+    /// Stops it for good. The painter isn't used again.
+    func stop() {
+        link?.invalidate()
+        link = nil
+    }
+
+    var isPaused: Bool {
+        get { link?.isPaused ?? true }
+        set {
+            link?.isPaused = newValue
+            lastTick = nil
+        }
+    }
+
+    var flashes: Bool {
+        get { weather.flashes }
+        set { weather.flashes = newValue }
+    }
+
+    // MARK: The game
+
+    /// You took a piece. `strikes`: whether the big strike is ours to bring.
+    func pieceFell(strikes: Bool) { weather.pieceFell(strikes: strikes) }
+
+    /// His animal's hoof came down.
+    func hoofFell() { weather.hoofFell() }
+
+    // MARK: Time
+
+    /// Holds the painter weakly: a display link keeps its target.
+    private final class Ticker: NSObject {
+        private weak var painter: BroadcastWeatherPainter?
+        init(_ painter: BroadcastWeatherPainter) { self.painter = painter }
+
+        @objc func tick(_ link: CADisplayLink) {
+            MainActor.assumeIsolated {
+                guard let painter else { return link.invalidate() }
+                painter.tick(at: link.targetTimestamp)
+            }
+        }
+    }
+
+    /// Slower and coarser on a hot phone or in Low Power Mode (`PowerPolicy`).
+    private func setPace() {
+        let rate: Float = held ? 20 : 30
+        link?.preferredFrameRateRange = CAFrameRateRange(minimum: held ? 15 : 24, maximum: rate, preferred: rate)
+        air.sharpness = held ? 1 : 2
+    }
+
+    private func tick(at time: CFTimeInterval) {
+        if held != PowerPolicy.shared.isConstrained {
+            held.toggle()
+            setPace()
+        }
+        let seconds = min(0.1, max(0, time - (lastTick ?? time)))
+        lastTick = time
+        shown = min(1, shown + seconds / 0.9)
+        let films = self.films()
+        weather.step(seconds, films: films)
+        // A phone that can't keep up skips a picture; the app never waits for it.
+        guard air.bounds.width > 1, kit.free.wait(timeout: .now()) == .success else { return }
+        kit.shapes.lay(films.players, into: &who)
+        draw()
+    }
+
+    private func draw() {
+        guard let sky = air.metal.nextDrawable(), let commands = kit.queue.makeCommandBuffer() else {
+            kit.free.signal()
+            return
+        }
+        let light = glow.metal.nextDrawable()
+        turn = (turn + 1) % kit.who.count
+        kit.show(who, on: turn)
+        kit.draw(weather, part: Self.part(of: air.bounds.size), shown: Float(shown), who: turn,
+                 air: sky.texture, glow: light?.texture, with: commands)
+        commands.present(sky)
+        if let light { commands.present(light) }
+        let free = kit.free
+        commands.addCompletedHandler { _ in free.signal() }
+        commands.commit()
+    }
+
+    /// The part of the film a screen of this size shows: x, y, width, height, in the film's pixels.
+    static func part(of size: CGSize) -> SIMD4<Float> {
+        let layout = BroadcastLayout(size: size)
+        let frame = layout.sceneFrame
+        return [Float(-frame.minX / layout.scale), Float(-frame.minY / layout.scale),
+                Float(size.width / layout.scale), Float(size.height / layout.scale)]
+    }
+}
+
+// MARK: - What it takes to draw a scene
+
+extension BroadcastWeatherPainter {
+    enum Failure: Error {
+        case noMetal, noFunction(String), noPicture(String)
+    }
+
+    /// The scene's pictures and Metal's side of the drawing. Making one takes a moment (the
+    /// shader is compiled when the first scene opens), so it is done away from the main thread.
+    final class Kit: @unchecked Sendable {
+        let hall: BroadcastHall
+        let device: MTLDevice
+        let queue: MTLCommandQueue
+        let shapes: BroadcastShapes
+        /// The players' shape, once for each picture that can be under way, and one more.
+        fileprivate let who: [MTLTexture]
+        /// Two pictures may be under way at a time.
+        fileprivate let free = DispatchSemaphore(value: 2)
+        private let airPaint: MTLRenderPipelineState
+        private let glowPaint: MTLRenderPipelineState
+        private let flyingPaint: MTLRenderPipelineState
+        /// In the shader's order: the sky, how much of it is ours, the bolts, what else moves, the fires.
+        private let pictures: [MTLTexture]
+
+        /// Metal and the shader, once for the whole app.
+        private static let shop: Result<(device: MTLDevice, queue: MTLCommandQueue, library: MTLLibrary), Error> = Result {
+            guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() else { throw Failure.noMetal }
+            return (device, queue, try device.makeLibrary(source: BroadcastWeatherShader.source, options: nil))
+        }
+
+        init(_ hall: BroadcastHall) throws {
+            self.hall = hall
+            let (device, queue, library) = try Self.shop.get()
+            self.device = device
+            self.queue = queue
+            guard let shapes = BroadcastShapes(hall: hall) else { throw Failure.noPicture("weather-\(hall.rawValue).shapes") }
+            self.shapes = shapes
+
+            func paint(_ vertex: String, _ fragment: String) throws -> MTLRenderPipelineState {
+                let plan = MTLRenderPipelineDescriptor()
+                plan.vertexFunction = library.makeFunction(name: vertex)
+                plan.fragmentFunction = library.makeFunction(name: fragment)
+                guard plan.vertexFunction != nil, plan.fragmentFunction != nil else { throw Failure.noFunction("\(vertex), \(fragment)") }
+                // A color that is already multiplied by its alpha: with none, it is added light.
+                let target = plan.colorAttachments[0]!
+                target.pixelFormat = .bgra8Unorm
+                target.isBlendingEnabled = true
+                target.sourceRGBBlendFactor = .one
+                target.sourceAlphaBlendFactor = .one
+                target.destinationRGBBlendFactor = .oneMinusSourceAlpha
+                target.destinationAlphaBlendFactor = .oneMinusSourceAlpha
+                return try device.makeRenderPipelineState(descriptor: plan)
+            }
+            airPaint = try paint("weatherScreen", hall.weatherScene + "Air")
+            glowPaint = try paint("weatherScreen", hall.weatherScene + "Glow")
+            flyingPaint = try paint("weatherBit", "weatherBitColor")
+
+            let blank = try Self.gray([0], 1, 1, on: device)
+            func picture(_ part: String) throws -> MTLTexture {
+                let name = "weather-\(hall.rawValue)-\(part)"
+                guard let url = Bundle.main.url(forResource: name, withExtension: "jpg") else { return blank }
+                return try Self.picture(url, mask: shapes.mask(part), small: part == "sky", on: device, queue)
+            }
+            guard let bolts = Bundle.main.url(forResource: "weather-bolts", withExtension: "jpg") else { throw Failure.noPicture("weather-bolts") }
+            pictures = [try picture("sky"),
+                        try shapes.mask("ours").map { try Self.gray($0.pixels, $0.width, $0.height, on: device) } ?? blank,
+                        try Self.picture(bolts, mask: nil, small: false, on: device, queue),
+                        try picture("extra"),
+                        try picture("fires")]
+            who = try (0..<3).map { _ in try Self.gray(shapes.rest, BroadcastShapes.width, BroadcastShapes.height, on: device) }
+        }
+
+        private static func gray(_ pixels: [UInt8], _ width: Int, _ height: Int, on device: MTLDevice) throws -> MTLTexture {
+            let plan = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .r8Unorm, width: width, height: height, mipmapped: false)
+            guard let texture = device.makeTexture(descriptor: plan) else { throw Failure.noMetal }
+            texture.replace(region: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0, withBytes: pixels, bytesPerRow: width)
+            return texture
+        }
+
+        /// A picture's own numbers, with its mask for its alpha. Nothing is color matched: the phone
+        /// shows a film's numbers as they are (measured on a screenshot of the King's hall from Alex's
+        /// phone), and what is laid over a film must match it to the last gray.
+        /// - Parameter small: with its smaller versions, for the clouds' soft light.
+        private static func picture(_ url: URL, mask: (width: Int, height: Int, pixels: [UInt8])?, small: Bool,
+                                    on device: MTLDevice, _ queue: MTLCommandQueue) throws -> MTLTexture {
+            let name = url.lastPathComponent
+            guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+                  let image = CGImageSourceCreateImageAtIndex(source, 0, nil), let space = image.colorSpace else { throw Failure.noPicture(name) }
+            let gray = space.model == .monochrome
+            let width = image.width, height = image.height, bytes = gray ? 1 : 4
+            var pixels = [UInt8](repeating: 255, count: width * height * bytes)
+            let drawn = pixels.withUnsafeMutableBytes { raw -> Bool in
+                let info = gray ? CGImageAlphaInfo.none : CGImageAlphaInfo.noneSkipLast
+                guard let context = CGContext(data: raw.baseAddress, width: width, height: height, bitsPerComponent: 8,
+                                              bytesPerRow: width * bytes, space: space, bitmapInfo: info.rawValue) else { return false }
+                context.interpolationQuality = .none
+                context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+                return true
+            }
+            guard drawn else { throw Failure.noPicture(name) }
+            if gray { return try Self.gray(pixels, width, height, on: device) }
+            if let mask, mask.width == width, mask.height == height {
+                for i in mask.pixels.indices { pixels[i * 4 + 3] = mask.pixels[i] }
+            }
+            let plan = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: width, height: height, mipmapped: small)
+            guard let texture = device.makeTexture(descriptor: plan) else { throw Failure.noMetal }
+            texture.replace(region: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0, withBytes: pixels, bytesPerRow: width * 4)
+            if small, let commands = queue.makeCommandBuffer(), let shrink = commands.makeBlitCommandEncoder() {
+                shrink.generateMipmaps(for: texture)
+                shrink.endEncoding()
+                commands.commit()
+            }
+            return texture
+        }
+
+        /// The players' shape for the next picture.
+        func show(_ shape: [UInt8], on turn: Int) {
+            who[turn].replace(region: MTLRegionMake2D(0, 0, BroadcastShapes.width, BroadcastShapes.height), mipmapLevel: 0,
+                              withBytes: shape, bytesPerRow: BroadcastShapes.width)
+        }
+
+        /// One picture of the weather.
+        func draw(_ weather: BroadcastWeather, part: SIMD4<Float>, shown: Float, who turn: Int,
+                  air: MTLTexture, glow: MTLTexture?, with commands: MTLCommandBuffer) {
+            let now = weather.now(part: part)
+            let size = MemoryLayout<SIMD4<Float>>.stride
+            var shown = shown
+
+            func layer(_ texture: MTLTexture) -> MTLRenderCommandEncoder? {
+                let pass = MTLRenderPassDescriptor()
+                pass.colorAttachments[0].texture = texture
+                pass.colorAttachments[0].loadAction = .clear
+                pass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
+                pass.colorAttachments[0].storeAction = .store
+                guard let paint = commands.makeRenderCommandEncoder(descriptor: pass) else { return nil }
+                paint.setVertexBytes(now, length: size * now.count, index: 0)
+                paint.setFragmentBytes(now, length: size * now.count, index: 0)
+                paint.setFragmentBytes(&shown, length: MemoryLayout<Float>.size, index: 1)
+                return paint
+            }
+
+            if let glow, let paint = layer(glow) {
+                paint.setRenderPipelineState(glowPaint)
+                paint.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+                paint.endEncoding()
+            }
+            guard let paint = layer(air) else { return }
+            for (i, picture) in (pictures + [who[turn]]).enumerated() { paint.setFragmentTexture(picture, index: i) }
+            paint.setRenderPipelineState(airPaint)
+            paint.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            paint.setRenderPipelineState(flyingPaint)
+            for flock in weather.flying {
+                let group = [flock.how, flock.from, flock.go]
+                paint.setVertexBytes(group, length: size * group.count, index: 1)
+                paint.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: flock.count)
+            }
+            paint.endEncoding()
+        }
+    }
+}
+
+// MARK: - On the screen
+
+/// A see-through layer that Metal draws into. It takes no touches.
+final class BroadcastWeatherSurface: UIView {
+    /// How many pixels it draws for each point, at the most.
+    var sharpness: CGFloat {
+        didSet { if sharpness != oldValue { setNeedsLayout() } }
+    }
+
+    override class var layerClass: AnyClass { CAMetalLayer.self }
+    var metal: CAMetalLayer { layer as! CAMetalLayer }
+
+    init(sharpness: CGFloat) {
+        self.sharpness = sharpness
+        super.init(frame: .zero)
+        isUserInteractionEnabled = false
+        isOpaque = false
+        backgroundColor = .clear
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    func start(on device: MTLDevice) {
+        metal.device = device
+        metal.pixelFormat = .bgra8Unorm
+        // The films' numbers and a picture's look the same on the phone, so nothing is converted.
+        metal.colorspace = CGColorSpace(name: CGColorSpace.sRGB)
+        metal.framebufferOnly = true
+        metal.isOpaque = false
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let scale = min(sharpness, max(1, traitCollection.displayScale))
+        let size = CGSize(width: (bounds.width * scale).rounded(), height: (bounds.height * scale).rounded())
+        if size.width >= 1, size.height >= 1, metal.drawableSize != size { metal.drawableSize = size }
+    }
+}
+
+/// One of the weather's layers inside SwiftUI.
+struct BroadcastWeatherLayer: UIViewRepresentable {
+    let surface: BroadcastWeatherSurface
+
+    func makeUIView(context: Context) -> BroadcastWeatherSurface { surface }
+    func updateUIView(_ surface: BroadcastWeatherSurface, context: Context) {}
+}
