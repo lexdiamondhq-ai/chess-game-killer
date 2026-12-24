@@ -453,6 +453,91 @@ test("the owner's report list needs the owner's key", async () => {
   assert.equal((await send(on.env, "POST", "/api/admin/reports", { headers: { authorization: `Bearer ${key}` } })).status, 405);
 });
 
+test("only the owner's key stops a player or picks whose phone rings", async () => {
+  const key = "k".repeat(32);
+  const owner = { authorization: `Bearer ${key}` };
+  const asked = [];
+  const directory = {
+    idFromName: (name) => ({ name }),
+    get: () => ({
+      stop: async (input) => { asked.push(["stop", input]); return { status: 200, body: { stopped: input.on } }; },
+      setOwner: async (input) => { asked.push(["owner", input]); return { status: 200, body: { owner: null } }; },
+    }),
+  };
+  const report = "0123456789ab";
+  const off = fakeEnv();
+  off.env.DIRECTORY = directory;
+  const { env } = fakeEnv({ vars: { ADMIN_KEY: key, DIRECTORY: directory } });
+  for (const [path, body] of [["/api/admin/stop", { report }], ["/api/admin/owner", { username: "alex" }]]) {
+    assert.equal((await send(off.env, "POST", path, { body, headers: owner })).status, 404, "with no key set, the address doesn't exist");
+    assert.equal((await send(env, "POST", path, { body })).status, 401);
+    assert.equal((await send(env, "POST", path, { body, headers: { authorization: "Bearer wrong" } })).status, 401);
+    assert.equal((await send(env, "GET", path, { headers: owner })).status, 405);
+  }
+  assert.deepEqual(asked, []);
+
+  assert.deepEqual((await send(env, "POST", "/api/admin/stop", { body: { report }, headers: owner })).json, { stopped: true });
+  assert.deepEqual((await send(env, "POST", "/api/admin/stop", { body: { report, on: false }, headers: owner })).json, { stopped: false });
+  assert.equal((await send(env, "POST", "/api/admin/owner", { body: { username: " @Alex_K " }, headers: owner })).status, 200);
+  assert.equal((await send(env, "POST", "/api/admin/owner", { body: { username: null }, headers: owner })).status, 200);
+  assert.deepEqual(asked, [
+    ["stop", { report, on: true }], ["stop", { report, on: false }],
+    ["owner", { username: "alex_k" }], ["owner", { username: null }],
+  ]);
+  for (const body of [{}, { report: "nope" }, { report: 7 }]) {
+    assert.equal((await send(env, "POST", "/api/admin/stop", { body, headers: owner })).status, 400);
+  }
+  for (const body of [{}, { username: "a" }, { username: 7 }]) {
+    assert.equal((await send(env, "POST", "/api/admin/owner", { body, headers: owner })).status, 400);
+  }
+  assert.equal(asked.length, 4);
+});
+
+test("a stopped player can't make a game, take a seat, wait in the lobby or take someone there", async () => {
+  const player = "c".repeat(32);
+  const stopped = createHash("sha256").update(player).digest("hex");
+  const message = "Online play is closed for you after reports from other players.";
+  const directory = {
+    idFromName: (name) => ({ name }),
+    get: () => ({
+      refusal: async ({ playerHash }) => (playerHash === stopped ? { status: 403, body: { error: "stopped", message } } : null),
+    }),
+  };
+  const lobbyCalls = [];
+  const lobby = {
+    idFromName: (name) => ({ name }),
+    get: () => ({
+      seek: async () => { lobbyCalls.push("seek"); return { status: 200, body: {} }; },
+      take: async () => { lobbyCalls.push("take"); return { status: 200, body: {} }; },
+    }),
+  };
+  const { env, called } = fakeEnv({ vars: { DIRECTORY: directory, LOBBY: lobby } });
+  const clock = { initial: 600, increment: 0 };
+  const tries = (key) => [
+    ["/api/games", { name: "Eli", side: "white", clock, player: key }],
+    ["/api/games/7KQ2XM/join", { name: "Eli", player: key }],
+    ["/api/lobby/seeks", { name: "Eli", clock, player: key }],
+    ["/api/lobby/seeks/0123456789ab/play", { name: "Eli", player: key }],
+  ];
+  for (const [path, body] of tries(player)) {
+    const answer = await send(env, "POST", path, { body });
+    assert.deepEqual([path, answer.status, answer.json], [path, 403, { error: "stopped", message }]);
+  }
+  assert.equal(called("create").length + called("join").length + lobbyCalls.length, 0, "nothing was asked of a game or the lobby");
+  // The seat they already hold still opens, so a game under way can be played out.
+  assert.equal((await send(env, "POST", "/api/games/7KQ2XM/join", { body: { name: "Eli", player }, headers: bearer })).status, 200);
+  // Everyone else plays, and a Directory that can't answer stops nobody.
+  for (const [path, body] of tries("d".repeat(32))) assert.ok((await send(env, "POST", path, { body })).status < 300, path);
+  env.DIRECTORY = { idFromName: (name) => ({ name }), get: () => ({ refusal: async () => { throw new Error("down"); } }) };
+  const original = console.error;
+  console.error = () => {};
+  try {
+    assert.equal((await send(env, "POST", "/api/games", { body: { name: "Eli", side: "white", clock, player } })).status, 201);
+  } finally {
+    console.error = original;
+  }
+});
+
 // ---------------------------------------------------------------------------
 // Chat for the two players only, versions, and the limit on reads
 

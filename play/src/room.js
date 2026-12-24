@@ -176,8 +176,12 @@ export class GameRoom extends DurableObject {
 
   async action({ token, type, text } = {}) {
     const seat = await this.#seatOf(token);
+    // A player the owner stopped may finish the game, but writes nothing more in it and gets no rematch.
+    const asks = type === "chat" || type === "rematch";
+    const refusal = asks && seat && this.game ? await this.#refusal(rules.seatPlayer(this.game, seat)) : null;
     if (!this.game) return refuse("not_found", NO_GAME);
     if (!seat) return refuse("unauthorized", BAD_TOKEN);
+    if (refusal) return refusal;
     const out = rules.act(this.game, seat, type, Date.now(), { text });
     await this.#settle(out);
     if (!out.ok) return refuse(out.error, out.message, this.#view());
@@ -188,6 +192,7 @@ export class GameRoom extends DurableObject {
       await this.#toDirectory("report", {
         code: out.report.code,
         reason: out.report.reason,
+        by: seat,
         reporter: rules.seatPlayer(this.game, seat),
         reported: rules.seatPlayer(this.game, rules.other(seat)),
         reporterName: out.report.byName,
@@ -210,6 +215,17 @@ export class GameRoom extends DurableObject {
       }
     }
     return reply(200, { game: this.#view() });
+  }
+
+  /** The Directory's answer for a player the owner stopped; null for everyone else, and when it can't be asked. */
+  async #refusal(playerHash) {
+    if (!playerHash || !this.env.DIRECTORY) return null;
+    try {
+      return await this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName("directory")).refusal({ playerHash });
+    } catch (error) {
+      console.error("directory refusal failed:", error && error.message);
+      return null;
+    }
   }
 
   /** Tells the Directory about a report or a block. Never throws: the game goes on either way. */

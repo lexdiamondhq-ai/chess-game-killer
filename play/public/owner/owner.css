@@ -1,0 +1,19 @@
+/* The owner's page for player reports: the legal pages' look (legal.css), with a form and buttons. */
+.card { background: var(--card); border: 1px solid var(--rule); border-radius: 16px; padding: 20px 22px; margin: 16px 0; display: block; }
+.count { margin: 32px 4px 0; }
+label { display: block; color: var(--soft); font-size: 14px; margin: 12px 0 6px; }
+input { width: 100%; min-height: 48px; padding: 10px 14px; border: 1px solid var(--rule); border-radius: 12px; background: var(--ground); color: var(--ink); font: inherit; }
+button { min-height: 48px; margin-top: 12px; padding: 10px 20px; border: 1px solid var(--gold); border-radius: 24px; background: var(--gold); color: var(--card); font: inherit; font-weight: 600; cursor: pointer; }
+button.quiet { background: transparent; color: var(--gold); }
+button.sure { background: #a4322a; border-color: #a4322a; color: #fff; }
+button:disabled { opacity: 0.5; cursor: default; }
+input:focus-visible, button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.note { min-height: 1.6em; margin: 10px 0 0; color: var(--soft); font-size: 15px; }
+.facts { color: var(--soft); font-size: 15px; }
+.chat { list-style: none; margin: 12px 0 0; padding: 12px 14px; border-radius: 12px; background: var(--ground); font-size: 15px; }
+.chat li { margin: 0 0 6px; overflow-wrap: anywhere; }
+.chat li:last-child { margin: 0; }
+.chat b { font-weight: 600; }
+.chat .reported b { color: #b23a30; }
+@media (prefers-color-scheme: dark) { .chat .reported b { color: #f08a7e; } }
+[hidden] { display: none !important; }

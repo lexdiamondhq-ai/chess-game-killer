@@ -443,8 +443,14 @@ final class OnlineGame {
     func abort() async { await act(.abort) }
     func cancelChallenge() async { await act(.cancel) }
 
+    /// Waits until the action under way has been answered: two never run at once.
+    private func whenFree() async {
+        while sending != nil, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(80)) }
+    }
+
     /// Reports the friend's name (hidden at once), cheating, or offensive chat. Each counts once.
     func reportOpponent(_ action: ChallengeAction) async {
+        await whenFree()
         guard action == .reportName || action == .reportCheating || action == .reportChat,
               !reported.contains(action) else { return }
         guard await act(action) else { return }
@@ -461,6 +467,7 @@ final class OnlineGame {
     /// Blocks the other player. Their chat and bubbles are hidden here at once; the server stops
     /// them challenging this player, finding them, or being paired with them online.
     func blockOpponent() async {
+        await whenFree()
         guard canReport, !blockedOpponent else { return }
         guard await act(.block) else { return }
         blockedOpponent = true

@@ -20,6 +20,9 @@ the fair-play rules, the GameState, the REST API, the WebSocket and the limits.
   same CPU in a long game as in a short one; the record keeps the positions since the last capture or pawn move
   for the threefold-repetition rule.
 - `src/util.js`: codes, tokens (only their SHA-256 is stored), names, request bodies and JSON replies.
+- `src/directory.js`: `Directory`, the one Durable Object for @usernames, challenges, blocks, reports and stopped
+  players (their rules are in `src/friends.js` and `src/safety.js`).
+- `public/owner/`: the owner's page for player reports.
 - `public/`: the browser board, served as static files. `public/vendor/chess.js` is
   [chess.js](https://github.com/jhlywa/chess.js) 1.4.0 (BSD-2-Clause), shared by the server and the browser.
 - `src/pages.js`: the HTML for the home and invite pages (owned by the browser board).
@@ -63,3 +66,8 @@ Phone alerts (PROTOCOL.md, "Phone alerts") need three more repository secrets, w
 worker's secrets: `APNS_KEY` (the whole text of the .p8 key file from Apple Developer > Keys, with Apple Push
 Notifications service turned on), `APNS_KEY_ID` (its 10-character Key ID) and `APNS_TEAM_ID` (the team's ID).
 Until they're set, everything works and no alerts are sent.
+
+Player reports (PROTOCOL.md, "Reports") are read at `https://play.chess-game-killer.workers.dev/owner/` with the
+owner's key: the worker secret `ADMIN_KEY`, 24 characters or more (Cloudflare dashboard > Workers & Pages > play >
+Settings > Variables and Secrets > Add, type Secret; a deploy keeps it). There the owner also stops a player, lets one
+back, and picks whose phone rings when someone is reported.

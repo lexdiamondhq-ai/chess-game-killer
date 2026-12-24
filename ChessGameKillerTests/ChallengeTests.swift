@@ -1257,6 +1257,18 @@ final class ChallengeTests: XCTestCase {
         XCTAssertNil(GameAlertNote.make(kind: "move", code: "7KQ2XM", title: " ", body: "", opponent: "Maria"))
     }
 
+    /// "A player was reported" goes to the owner's phone only, and a tap on it opens the page where
+    /// reports are read. It is no game, so it opens none.
+    func testAReportsAlertOpensTheOwnersPage() {
+        let report: [AnyHashable: Any] = ["aps": ["sound": "default"], "kind": "report"]
+        XCTAssertTrue(PhoneAlertLink.isReport(report))
+        XCTAssertNil(PhoneAlertLink.code(in: report))
+        XCTAssertEqual(PhoneAlertLink.reportsPage.absoluteString, "https://play.chess-game-killer.workers.dev/owner/")
+        XCTAssertFalse(PhoneAlertLink.isReport(["aps": ["sound": "default"], "kind": "move", "code": "7KQ2XM"]))
+        XCTAssertFalse(PhoneAlertLink.isReport(["kind": "report"]), "not an alert of the server's")
+        XCTAssertFalse(PhoneAlertLink.isReport([:]))
+    }
+
     func testTheBannerIsNotShownForTheGameOnScreen() async {
         let api = FakeChallengeAPI()
         let state = FriendGameState.sample(moves: ["e2e4"])
@@ -1441,6 +1453,38 @@ final class ChallengeTests: XCTestCase {
         guard case .composer(let waiting)? = center.screen else { return XCTFail("the composer should be up") }
         XCTAssertEqual(waiting.recipient, sam)
         XCTAssertNil(waiting.created)
+        center.dismiss()
+    }
+
+    /// The rules for playing people come first (App Store guideline 1.2). Until the yes, a friend's
+    /// face opens the composer with them picked and nothing leaves the phone; after it, the game goes
+    /// out at once.
+    func testNothingGoesOutBeforeTheYesToTheRules() async throws {
+        let api = FakeChallengeAPI()
+        let waiting = FriendGameState.sample(status: .waiting)
+        api.created = CreatedChallenge(code: waiting.code, url: "https://play.chess-game-killer.workers.dev/c/7KQ2XM",
+                                       appUrl: "chessgamekiller://c/7KQ2XM", seat: .white, token: "token-white", game: waiting)
+        let people = FakeFriendAPI()
+        let center = ChallengeCenter(api: api, store: ChallengeStore(), sounds: nil, defaults: defaults, friendsAPI: people)
+        _ = await center.friends.claim("alex_k", name: "Alex")
+        let sam = FriendPerson(username: "sam", name: "Sam", online: false)
+
+        center.challenge(sam)
+        guard case .composer(let held)? = center.screen else { return XCTFail("the composer should be up") }
+        XCTAssertEqual(held.recipient, sam)
+        XCTAssertFalse(held.sendsStraight, "the form waits, with Sam picked")
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertTrue(api.creates.isEmpty)
+        XCTAssertTrue(people.sent.isEmpty)
+        center.dismiss()
+
+        defaults.set(true, forKey: ChallengeCenter.rulesAgreedKey)
+        center.challenge(sam)
+        guard case .composer(let sending)? = center.screen else { return XCTFail("the composer should be up") }
+        XCTAssertTrue(sending.sendsStraight)
+        await waitUntil("the game is sent") { sending.delivery == .sent(sam) }
+        XCTAssertEqual(api.creates.count, 1)
+        XCTAssertEqual(people.sent.map { $0.to }, ["sam"])
         center.dismiss()
     }
 

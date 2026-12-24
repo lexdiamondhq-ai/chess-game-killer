@@ -75,6 +75,8 @@ async function route(request, env, url) {
   if (path === "/api/lobby" || path.startsWith("/api/lobby/")) return lobbyRequest(request, env, url, path);
   if (path.startsWith("/api/friends/")) return friendsRequest(request, env, path);
   if (path === "/api/admin/reports" || path === "/api/admin/reports/") return reportsRequest(request, env, url);
+  if (path === "/api/admin/stop" || path === "/api/admin/stop/") return stopRequest(request, env);
+  if (path === "/api/admin/owner" || path === "/api/admin/owner/") return ownerRequest(request, env);
   const daily = DAILY_PATH.exec(path);
   if (daily) return dailyRequest(request, env, daily[1]);
   const game = GAME_PATH.exec(path);
@@ -171,6 +173,18 @@ async function alertHash(body) {
   return isToken(body.player) ? hashToken(body.player) : null;
 }
 
+/** The answer for a player the owner stopped from playing online; null for everyone else, and when the Directory can't be asked. */
+async function stopped(env, playerHash) {
+  if (!playerHash || !env.DIRECTORY) return null;
+  try {
+    const refusal = await directory(env).refusal({ playerHash });
+    return refusal ? fromRoom(refusal) : null;
+  } catch (error) {
+    console.error("directory refusal failed:", error && error.message);
+    return null;
+  }
+}
+
 /** POST /api/games: a new game with its creator seated. */
 async function createGame(request, env, url) {
   if (await overLimit(env.CREATE_LIMITER, request)) return rateLimited();
@@ -182,6 +196,8 @@ async function createGame(request, env, url) {
   const token = newToken();
   const tokenHash = await hashToken(token);
   const playerHash = await alertHash(body.value);
+  const refusal = await stopped(env, playerHash);
+  if (refusal) return refusal;
   // A code that already has a game is drawn again. With 887 million codes
   // this almost never happens, but it must never mix two games.
   for (let attempt = 0; attempt < 5; attempt += 1) {
@@ -237,6 +253,9 @@ async function gameRequest(request, env, url, rawCode, part) {
     // A Vault portrait's name, or undefined from an older app (which leaves the seat's as it is).
     const portrait = body.value.portrait === undefined ? undefined : cleanPortrait(body.value.portrait);
     const seat = { token, name, playerHash: await alertHash(body.value) };
+    // A seat taken before the stop can still be played out; a new one can't be taken.
+    const refusal = token === null ? await stopped(env, seat.playerHash) : null;
+    if (refusal) return refusal;
     if (portrait !== undefined) seat.portrait = portrait;
     return fromRoom(await room.join(seat));
   }
@@ -304,9 +323,12 @@ async function lobbyRequest(request, env, url, path) {
     const input = parseSeekInput(body.value, { minClockSeconds: readConfig(env).minClockSeconds, isKey: isToken });
     if (!input.ok) return badRequest(input.message);
     const token = newToken();
+    const playerHash = await hashToken(input.value.player);
+    const refusal = await stopped(env, playerHash);
+    if (refusal) return refusal;
     const answer = await lobby.seek({
       tokenHash: await hashToken(token),
-      playerHash: await hashToken(input.value.player),
+      playerHash,
       name: input.value.name,
       clock: input.value.clock,
       days: input.value.days,
@@ -327,9 +349,12 @@ async function lobbyRequest(request, env, url, path) {
     if (!body.ok) return badRequest(body.message);
     const input = parseSeekInput(body.value, { needsClock: false, isKey: isToken });
     if (!input.ok) return badRequest(input.message);
+    const playerHash = await hashToken(input.value.player);
+    const refusal = await stopped(env, playerHash);
+    if (refusal) return refusal;
     return fromRoom(
       await lobby.take({
-        id: take[1], playerHash: await hashToken(input.value.player), name: input.value.name, look: input.value.look,
+        id: take[1], playerHash, name: input.value.name, look: input.value.look,
         portrait: input.value.portrait,
       }),
     );
@@ -441,15 +466,52 @@ function sameSecret(a, b) {
  * (`wrangler secret put ADMIN_KEY`, at least 24 characters). Without the secret the address doesn't exist.
  */
 async function reportsRequest(request, env, url) {
-  const secret = typeof env.ADMIN_KEY === "string" ? env.ADMIN_KEY.trim() : "";
-  if (secret.length < 24 || !env.DIRECTORY) return errorResponse("not_found", "There's nothing at this address.");
-  if (request.method !== "GET") return wrongMethod("GET");
-  if (await overLimit(env.JOIN_LIMITER, request)) return rateLimited();
-  const given = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
-  if (!sameSecret(given, secret)) return errorResponse("unauthorized", "Send the owner's key as \"Authorization: Bearer {key}\".");
+  const refusal = await ownerOnly(request, env, "GET");
+  if (refusal) return refusal;
   const limit = Number.parseInt(url.searchParams.get("limit") ?? "", 10);
   const answer = await directory(env).reports({ limit: Number.isFinite(limit) ? limit : undefined });
   return jsonResponse(answer.body, answer.status, { "cache-control": "no-store" });
+}
+
+/** Null when the request comes with the owner's key (ADMIN_KEY) and the right method, else the answer to give. */
+async function ownerOnly(request, env, method) {
+  const secret = typeof env.ADMIN_KEY === "string" ? env.ADMIN_KEY.trim() : "";
+  if (secret.length < 24 || !env.DIRECTORY) return errorResponse("not_found", "There's nothing at this address.");
+  if (request.method !== method) return wrongMethod(method);
+  if (await overLimit(env.JOIN_LIMITER, request)) return rateLimited();
+  const given = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+  if (!sameSecret(given, secret)) return errorResponse("unauthorized", "Send the owner's key as \"Authorization: Bearer {key}\".");
+  return null;
+}
+
+/**
+ * POST /api/admin/stop { "report": "{id}", "on": true }: the player that report is about can't play
+ * online any more, and their name and @username go; "on": false lets them back. The id is in
+ * GET /api/admin/reports, and the key is the same.
+ */
+async function stopRequest(request, env) {
+  const refusal = await ownerOnly(request, env, "POST");
+  if (refusal) return refusal;
+  const body = await readJson(request);
+  if (!body.ok) return badRequest(body.message);
+  const { report, on } = body.value;
+  if (typeof report !== "string" || !/^[0-9a-f]{12}$/.test(report)) return badRequest('"report" must be a report\'s id.');
+  return fromRoom(await directory(env).stop({ report, on: on !== false }));
+}
+
+/**
+ * POST /api/admin/owner { "username": "alex" }: that player's phone rings when someone is reported,
+ * and once right away. { "username": null } switches it off. The key is the same.
+ */
+async function ownerRequest(request, env) {
+  const refusal = await ownerOnly(request, env, "POST");
+  if (refusal) return refusal;
+  const body = await readJson(request);
+  if (!body.ok) return badRequest(body.message);
+  if (body.value.username === null) return fromRoom(await directory(env).setOwner({ username: null }));
+  const username = parseUsername(body.value.username);
+  if (!username.ok) return badRequest("That isn't a username.");
+  return fromRoom(await directory(env).setOwner({ username: username.value }));
 }
 
 // ---------------------------------------------------------------------------

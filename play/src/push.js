@@ -91,6 +91,17 @@ export function lastCallAlert({ name }) {
   return { title: "6 hours left to move", body: `Your daily game with ${name} ends if you wait.` };
 }
 
+/** To the owner: a player was reported (Directory.report). The app opens the owner's page (public/owner) on a tap. */
+export function reportAlert({ reason, reportedName, code }) {
+  const what = { name: "Offensive name", chat: "Offensive chat", cheating: "Cheating" }[reason] ?? "A report";
+  return { title: "A player was reported", body: `${what}: ${reportedName || "a player"}, game ${code}. Tap to read it.` };
+}
+
+/** To the owner, once their phone is chosen on the owner's page: proof that it rings. */
+export function ownerAlert() {
+  return { title: "This phone is ready", body: "It rings like this when a player is reported." };
+}
+
 /** The JSON Apple wants: the words, a sound, and the game's code so a tap can open it. */
 export function apnsPayload({ title, body }, { kind, code = null }) {
   const aps = { alert: { title, body }, sound: "default" };

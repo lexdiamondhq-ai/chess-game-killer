@@ -40,6 +40,21 @@ test("the four alerts read as Alex picked them", () => {
   }
 });
 
+test("the owner is told who was reported and why, and how the phone rings", () => {
+  assert.deepEqual(push.reportAlert({ reason: "chat", reportedName: "Sam", code: "7KQ2XM" }), {
+    title: "A player was reported",
+    body: "Offensive chat: Sam, game 7KQ2XM. Tap to read it.",
+  });
+  assert.equal(push.reportAlert({ reason: "name", reportedName: null, code: "7KQ2XM" }).body, "Offensive name: a player, game 7KQ2XM. Tap to read it.");
+  assert.equal(push.reportAlert({ reason: "cheating", reportedName: "Sam", code: "7KQ2XM" }).body, "Cheating: Sam, game 7KQ2XM. Tap to read it.");
+  assert.deepEqual(push.ownerAlert(), { title: "This phone is ready", body: "It rings like this when a player is reported." });
+  // No game code in it: the app opens a game for an alert with one, and the owner's page for this one.
+  assert.deepEqual(push.apnsPayload(push.ownerAlert(), { kind: "report" }), {
+    aps: { alert: push.ownerAlert(), sound: "default" },
+    kind: "report",
+  });
+});
+
 test("the payload carries the game's code so a tap opens it", () => {
   assert.deepEqual(push.apnsPayload({ title: "T", body: "B" }, { kind: "move", code: "7KQ2XM" }), {
     aps: { alert: { title: "T", body: "B" }, sound: "default", "thread-id": "7KQ2XM" },

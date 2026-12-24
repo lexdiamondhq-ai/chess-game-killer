@@ -380,9 +380,12 @@ try {
 
   await scenario("at most 8 sockets per game, and a player can always get in", async () => {
     const game = await newGame();
+    // One after the other: opened together, any of them could reach the server first and be the oldest.
     const watchers = [];
-    for (let i = 0; i < 8; i += 1) watchers.push(live(game.code));
-    await Promise.all(watchers.map((socket) => socket.opened));
+    for (let i = 0; i < 8; i += 1) {
+      watchers.push(live(game.code));
+      await watchers.at(-1).opened;
+    }
     await Promise.all(watchers.map((socket) => socket.state((g) => g.code === game.code, "the state")));
     const ninth = live(game.code);
     await assert.rejects(ninth.opened);
@@ -557,6 +560,92 @@ try {
     assert.deepEqual((await post("phone", { player: maria, phone: "cd".repeat(32), sandbox: true })).json, { phone: true });
     assert.equal((await post("phone", { player: maria, phone: "not a token" })).status, 400);
     assert.deepEqual((await post("phone", { player: maria, phone: null })).json, { phone: false });
+  });
+
+  await scenario("the owner picks a phone, stops a reported player and lets them back", async () => {
+    const own = { "cf-connecting-ip": "203.0.113.77" };
+    const post = (part, body) => api(base, "POST", `/api/friends/${part}`, { body, headers: own });
+    const action = (code, token, body) => api(base, "POST", `/api/games/${code}/action`, { body, token, headers: own });
+    // The owner asks from an address of their own, so the calls here don't use up the players' allowance.
+    const desk = { "cf-connecting-ip": "203.0.113.78" };
+    const admin = (part, body, token = ADMIN_KEY) => api(base, "POST", `/api/admin/${part}`, { body, token, headers: desk });
+    const reports = async () => (await api(base, "GET", "/api/admin/reports", { token: ADMIN_KEY, headers: desk })).json;
+    const fay = "f1".repeat(16);
+    const gus = "a7".repeat(16);
+    const newGame = (name, player) => api(base, "POST", "/api/games", { body: { name, side: "white", clock: null, player }, headers: own });
+    assert.equal((await post("claim", { player: fay, username: "fay", name: "Fay" })).status, 200);
+    assert.equal((await post("claim", { player: gus, username: "gus_r", name: "Gus" })).status, 200);
+
+    // Whose phone rings: a player by username, with word of whether their app shows alerts.
+    assert.equal((await reports()).owner, null);
+    assert.equal((await admin("owner", { username: "nobody_here" })).status, 404);
+    assert.deepEqual((await admin("owner", { username: "@Fay" })).json, { owner: { username: "fay", phone: false } });
+    await post("phone", { player: fay, phone: "ef".repeat(32), sandbox: true });
+    assert.deepEqual((await reports()).owner, { username: "fay", phone: true });
+
+    // Gus is rude to Fay, and she reports it. The owner sees who wrote what.
+    const made = (await newGame("Fay", fay)).json;
+    const joined = (await api(base, "POST", `/api/games/${made.code}/join`, { body: { name: "Gus", player: gus }, headers: own })).json;
+    assert.equal((await action(made.code, made.token, { type: "chat", text: "good luck" })).status, 200);
+    assert.equal((await action(made.code, joined.token, { type: "chat", text: "you play badly" })).status, 200);
+    assert.equal((await action(made.code, made.token, { type: "report_chat" })).status, 200);
+    const report = (await reports()).reports.find((r) => r.code === made.code);
+    assert.equal(report.reported.stopped, false);
+    assert.deepEqual(report.chat.map((line) => [line.by, line.text]), [["reporter", "good luck"], ["reported", "you play badly"]]);
+
+    // He waits in the lobby too, for a daily game.
+    const seek = await api(base, "POST", "/api/lobby/seeks", { body: { name: "Gus", days: 3, player: gus, pair: false }, headers: own });
+    assert.equal(seek.status, 201, seek.text);
+    const waiting = async () => (await api(base, "GET", "/api/lobby?daily=1", { headers: own })).json.players.map((p) => p.name);
+    assert.ok((await waiting()).includes("Gus"));
+
+    assert.equal((await admin("stop", { report: report.id }, "wrong-key-wrong-key-wrong-key-1")).status, 401);
+    assert.equal((await admin("stop", { report: "000000000000" })).status, 404);
+    assert.deepEqual((await admin("stop", { report: report.id })).json, { stopped: true });
+    assert.equal((await reports()).reports.find((r) => r.id === report.id).reported.stopped, true);
+
+    assert.ok(!(await waiting()).includes("Gus"), "a stopped player leaves the lobby");
+
+    // Gus can start nothing new, and can't write.
+    const other = (await newGame("Fay", fay)).json;
+    const refused = {
+      "a new game": await newGame("Gus", gus),
+      "joining a game": await api(base, "POST", `/api/games/${other.code}/join`, { body: { name: "Gus", player: gus }, headers: own }),
+      "the lobby": await api(base, "POST", "/api/lobby/seeks", { body: { name: "Gus", clock: { initial: 300, increment: 0 }, player: gus }, headers: own }),
+      "a new username": await post("claim", { player: gus, username: "gus_two", name: "Gus" }),
+      "chat in the game under way": await action(made.code, joined.token, { type: "chat", text: "still here" }),
+      "a rematch": await action(made.code, joined.token, { type: "rematch" }),
+    };
+    for (const [what, answer] of Object.entries(refused)) {
+      assert.deepEqual([what, answer.status, answer.json.error], [what, 403, "stopped"]);
+      assert.match(answer.json.message, /closed for you/, what);
+    }
+    assert.deepEqual((await post("me", { player: gus })).json, { you: null });
+    assert.deepEqual((await post("search", { player: fay, q: "gus" })).json.players, []);
+
+    // The game under way is played out, and Fay isn't touched.
+    for (const [ply, [token, uci]] of [[made.token, "e2e4"], [joined.token, "e7e5"]].entries()) {
+      const played = await api(base, "POST", `/api/games/${made.code}/move`, { body: { uci, ply }, token, headers: own });
+      assert.equal(played.status, 200, played.text);
+    }
+    const again = await api(base, "POST", `/api/games/${made.code}/join`, { body: { name: "Gus", player: gus }, token: joined.token, headers: own });
+    assert.equal(again.status, 200, "his own seat still opens");
+    await pause(800); // A player's chat lines are a moment apart (CHAT_GAP_MS).
+    assert.equal((await action(made.code, made.token, { type: "chat", text: "good game" })).status, 200);
+
+    // Gus reports back: that report is about the owner, who can't stop themselves by mistake.
+    assert.equal((await action(made.code, joined.token, { type: "report_chat" })).status, 200);
+    const back = (await reports()).reports.find((r) => r.code === made.code && r.id !== report.id);
+    assert.equal((await admin("stop", { report: back.id })).status, 400);
+
+    assert.deepEqual((await admin("stop", { report: report.id, on: false })).json, { stopped: false });
+    assert.equal((await newGame("Gus", gus)).status, 201);
+    assert.equal((await post("claim", { player: gus, username: "gus_r", name: "Gus" })).status, 200);
+    assert.deepEqual((await admin("owner", { username: null })).json, { owner: null });
+
+    const page = await api(base, "GET", "/owner/");
+    assert.equal(page.status, 200);
+    assert.match(page.text, /name="robots" content="noindex/);
   });
 
   await scenario("block, report and delete my account", async () => {

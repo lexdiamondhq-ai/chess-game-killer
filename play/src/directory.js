@@ -4,7 +4,7 @@
 // ("Friends by username").
 //
 // Calls come from the router and get back { status, body }:
-//   me, claim, search, people, invite, inbox, dismiss, phone, forget, reports
+//   me, claim, search, people, invite, inbox, dismiss, phone, forget, reports, stop, setOwner
 // and from game rooms: notify (a phone alert to one player), block, unblock,
 // report; from the lobby: blockedWith. Block, report and forget are in safety.js.
 // Players are known only by the SHA-256 of their app's player key.
@@ -26,6 +26,7 @@ function refuse(error, message) {
 }
 
 const NEEDS_USERNAME = "Pick a username first.";
+const STOPPED = "Online play is closed for you after reports from other players. If that's a mistake, write to us from Settings.";
 
 export class Directory extends DurableObject {
   constructor(ctx, env) {
@@ -70,6 +71,7 @@ export class Directory extends DurableObject {
   /** Takes a username, or changes it. */
   async claim({ playerHash, username, name }) {
     const now = Date.now();
+    if (safety.isStopped(this.sql, playerHash)) return refuse("stopped", STOPPED);
     const holder = this.#byUsername(username);
     if (holder && holder.hash !== playerHash) return refuse("username_taken", "That username is taken. Try another.");
     const clean = cleanName(name ?? "");
@@ -122,6 +124,7 @@ export class Directory extends DurableObject {
   /** Sends a waiting game to another player by username. `game` is the game as it stands. */
   async invite({ playerHash, to, game }) {
     const now = Date.now();
+    if (safety.isStopped(this.sql, playerHash)) return refuse("stopped", STOPPED);
     const me = this.#player(playerHash);
     if (!me || !me.username) return refuse("bad_request", NEEDS_USERNAME);
     const them = this.#byUsername(to);
@@ -220,13 +223,66 @@ export class Directory extends DurableObject {
 
   /** From a game room: keeps a player's report (the game, who, why, the recent chat) for the owner to read. */
   async report(report) {
-    safety.saveReport(this.sql, newToken().slice(0, 12), report, Date.now());
+    const now = Date.now();
+    safety.saveReport(this.sql, newToken().slice(0, 12), report, now);
+    // The owner's phone hears of it at once: the Terms promise a look within 24 hours.
+    const owner = safety.ringForReport(this.sql, now);
+    if (owner) this.#alert(owner, push.reportAlert(report), { kind: "report" });
     return { ok: true };
+  }
+
+  /** From the router and the game rooms: the answer for a player the owner stopped, or null. */
+  async refusal({ playerHash }) {
+    return safety.isStopped(this.sql, playerHash) ? refuse("stopped", STOPPED) : null;
+  }
+
+  /** From the owner (POST /api/admin/stop): stops the player a report is about, or lets them back. */
+  async stop({ report, on = true }) {
+    const hash = safety.reportedIn(this.sql, report);
+    if (!hash) return refuse("not_found", "There's no player to stop: they played in a browser, or deleted their account.");
+    if (on && hash === safety.ownerHash(this.sql)) return refuse("bad_request", "That report is about you.");
+    if (on) {
+      safety.stop(this.sql, hash, Date.now());
+      await this.#leaveLobby(hash);
+    } else {
+      safety.allow(this.sql, hash);
+    }
+    return reply(200, { stopped: on });
+  }
+
+  /** Nobody is paired with a stopped player who was waiting. Never throws: the stop itself is kept already. */
+  async #leaveLobby(playerHash) {
+    if (!this.env.LOBBY) return;
+    try {
+      await this.env.LOBBY.get(this.env.LOBBY.idFromName("lobby")).leave({ playerHash });
+    } catch (error) {
+      console.error("lobby leave failed:", error && error.message);
+    }
+  }
+
+  /**
+   * From the owner (POST /api/admin/owner): the player whose phone rings when someone is reported, by
+   * username; null for nobody. It rings once right away, so the owner sees that it works.
+   */
+  async setOwner({ username }) {
+    const row = username === null ? null : this.#byUsername(username);
+    if (username !== null && !row) return refuse("not_found", "Nobody has that username.");
+    safety.setOwner(this.sql, row ? row.hash : null);
+    if (row) await this.#alert(row.hash, push.ownerAlert(), { kind: "report" });
+    return reply(200, { owner: this.#owner() });
+  }
+
+  /** Whose phone rings for reports: { username, phone } with `phone` false while that player's app has no alerts. */
+  #owner() {
+    const hash = safety.ownerHash(this.sql);
+    if (!hash) return null;
+    const phones = this.sql.exec("SELECT COUNT(*) AS n FROM phones WHERE hash = ?", hash).one().n;
+    return { username: this.#player(hash)?.username ?? null, phone: phones > 0 };
   }
 
   /** The newest reports, for the owner (GET /api/admin/reports). */
   async reports({ limit } = {}) {
-    return reply(200, { reports: safety.listReports(this.sql, Date.now(), limit) });
+    return reply(200, { owner: this.#owner(), reports: safety.listReports(this.sql, Date.now(), limit) });
   }
 
   /** Delete my account: everything kept here about this player goes. */

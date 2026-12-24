@@ -138,6 +138,7 @@ extension View {
 struct ChallengeScreens: View {
     @Environment(ChallengeCenter.self) private var center
     @AppStorage("boardTheme") private var themeID: BoardTheme.ID = .gilded
+    @AppStorage(ChallengeCenter.rulesAgreedKey) private var rulesAgreed = false
     /// The screen last shown: it stays drawn while the cover slides away, so closing never shows an empty page.
     @State private var last: ChallengeCenter.Screen?
 
@@ -146,9 +147,14 @@ struct ChallengeScreens: View {
         let shown = center.screen ?? last
         ZStack {
             TrainingBackdrop(theme: theme)
-            screen(shown, theme)
-                .id(shown?.key)
-                .transition(.opacity)
+            if rulesAgreed {
+                screen(shown, theme)
+                    .id(shown?.key)
+                    .transition(.opacity)
+            } else {
+                OnlineRulesView(theme: theme) { rulesAgreed = true } decline: { center.dismiss() }
+                    .transition(.opacity)
+            }
         }
         // A word about another of the player's games, while one of these screens covers the app.
         .overlay(alignment: .top) {
@@ -177,6 +183,52 @@ struct ChallengeScreens: View {
             OnlineLobbyView(lobby: lobby, theme: theme)
         case nil:
             Color.clear
+        }
+    }
+}
+
+/// Shown once before anything that meets other people: the rules in plain words, and a yes to them.
+struct OnlineRulesView: View {
+    let theme: BoardTheme
+    let agree: () -> Void
+    let decline: () -> Void
+
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Before you play people")
+                    .font(.display(size: 30, weight: .medium))
+                    .foregroundStyle(Color.primary)
+                Text("Hateful, sexual, threatening or bullying names and messages are not tolerated. Players who send them are removed.")
+                Text("You can report or block anyone, from the game's menu and from the chat. We read every report.")
+                Text("You must be 13 or older to play online.")
+                Button("Read the terms of use") { openURL(PremiumStyle.terms) }
+                    .buttonStyle(.plain)
+                    .font(theme.challengeFont(16, .semibold))
+                    .foregroundStyle(theme.challengeAccent)
+            }
+            .font(theme.challengeFont(16))
+            .foregroundStyle(Color.quietInk)
+            .frame(maxWidth: 560, alignment: .leading)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 24)
+            .padding(.top, 72)
+            .padding(.bottom, 24)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: 10) {
+                Button("Agree to the terms and play", action: agree)
+                    .buttonStyle(ChallengeButtonStyle(kind: .primary, theme: theme))
+                Button("Not now", action: decline)
+                    .buttonStyle(ChallengeButtonStyle(kind: .glass, theme: theme, height: 46))
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 10)
+            .padding(.bottom, 8)
+            .frame(maxWidth: 560)
+            .trainingFootBack(theme)
         }
     }
 }
