@@ -89,7 +89,7 @@ final class WordBreakTests: XCTestCase {
                 XCTAssertLessThanOrEqual(lines.count, big ? 2 : 1, "More lines than the button shows")
                 for line in lines {
                     let wide = (line as NSString).size(withAttributes: [.font: font]).width
-                    // The button may shrink its words to half, for longer prices; dollars need far less.
+                    // The button may shrink its words much more, for longer prices; dollars need little.
                     XCTAssertLessThanOrEqual(wide * 0.75, room, "\"\(line)\" would be cut at \(size)")
                 }
             }

@@ -204,7 +204,7 @@ struct PremiumOfferView: View {
                 ZStack {
                     Text(Self.buyLines(words.button, big: big))
                         .lineLimit(big ? 2 : 1)
-                        .minimumScaleFactor(0.5)
+                        .minimumScaleFactor(0.4)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, big ? 24 : 14)
                         .padding(.vertical, big ? 10 : 0)
