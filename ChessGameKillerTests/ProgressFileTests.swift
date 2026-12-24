@@ -41,6 +41,24 @@ final class ProgressFileTests: XCTestCase {
         XCTAssertNil(ProgressFile.read(ThinkProgress.self, at: nil))
     }
 
+    /// Bad permissions on an unlocked phone: the file is kept aside, and the app still starts. Only
+    /// a phone nobody has unlocked since it restarted may keep the app shut, and a test can't lock one.
+    func testAFileThatWontOpenIsKeptAsideAndNeverShutsThePlayerOut() throws {
+        let files = FileManager.default
+        let url = folder.appendingPathComponent("army.json"), check = folder.appendingPathComponent("unlock-check")
+        try JSONEncoder().encode(ArmyStore.Army()).write(to: url)
+        try files.setAttributes([.posixPermissions: 0o000], ofItemAtPath: url.path)
+        XCTAssertNil(ProgressFile.read(ArmyStore.Army.self, at: url))
+        XCTAssertEqual(ProgressFile.asides(for: url).count, 1)
+        XCTAssertFalse(ProgressFile.phoneNeverUnlocked(in: folder))
+        try files.setAttributes([.posixPermissions: 0o000], ofItemAtPath: check.path)
+        XCTAssertFalse(ProgressFile.phoneNeverUnlocked(in: folder), "made anew")
+        try files.removeItem(at: check)
+        try files.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder.path)
+        defer { try? files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path) }
+        XCTAssertFalse(ProgressFile.phoneNeverUnlocked(in: folder), "the folder is the trouble, not the lock")
+    }
+
     func testAnUnreadableFileIsSetAsideAndNeverWrittenOver() throws {
         let url = try file("think-progress.json", "this is not json")
         let store = ThinkStore(progress: ThinkStore.load(from: url) ?? ThinkProgress(), fileURL: url)

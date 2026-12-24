@@ -406,7 +406,7 @@ The stream is `application/x-ndjson`:
   one move. For a `mistake` the app shows the position before the move with the engine's move from its own
   grades; for the others, the position after it. `label` names the chapter: parts next to each other can share one.
 - One `voice` line per part follows, **in any order**; each names its `part`. `unavailable` is
-  `not_configured` or `upstream`, and the app reads that part with the device's voice. With `voice: false`
+  `not_configured` or `upstream`, and the app shows that part's words in silence. With `voice: false`
   there are none.
 - `done` ends it. If Claude fails, the only line is `{"type": "error", "error": "upstream" | "timeout" | "internal"}`:
   there is no fallback wording for a review, and the app doesn't count it against the player's allowance.

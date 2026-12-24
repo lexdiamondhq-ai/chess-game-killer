@@ -158,7 +158,6 @@ actor AppCheck {
     private static func attest(server: String, session: URLSession) async -> String? {
         guard let base = URL(string: server) else { return nil }
         do {
-            let keyID = try await DCAppAttestService.shared.generateKey()
             var ask = URLRequest(url: base.appending(path: "app/challenge"))
             ask.httpMethod = "POST"
             ask.timeoutInterval = 15
@@ -169,6 +168,8 @@ actor AppCheck {
             guard (askedResponse as? HTTPURLResponse)?.statusCode == 200 else { return nil }
             let challenge = try JSONDecoder().decode(Challenge.self, from: asked).challenge
 
+            // Made only for a server that asks for it: one that isn't set up says no before this.
+            let keyID = try await DCAppAttestService.shared.generateKey()
             let hash = Data(SHA256.hash(data: Data(challenge.utf8)))
             let attestation = try await DCAppAttestService.shared.attestKey(keyID, clientDataHash: hash)
 

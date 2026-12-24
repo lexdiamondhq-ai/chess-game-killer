@@ -30,11 +30,12 @@ struct TrophyHallRecords: Equatable {
     var longestRun: Int
 
     init(games: [SavedGame], ladder: RivalLadder) {
-        // Only games played in the app against a rival: not friends' games, not imported ones.
-        let own = games.filter { $0.level != nil && !$0.isImported }.sorted { $0.date < $1.date }
+        // Only games played in the app against a rival, from the start: not friends' games, not
+        // imported ones, not practice from a set-up position.
+        let own = games.filter { $0.level != nil && !$0.isImported && !$0.isPractice }.sorted { $0.date < $1.date }
         let won = own.filter { $0.result == .win }
         rivals = MatchController.Level.allCases.map { level in
-            let first = won.first { $0.level == level.rawValue }
+            let first = won.first { $0.level == level.rawValue && $0.countsAsBeatingRival }
             return RivalTrophy(level: level, beaten: ladder.beaten(level.rival),
                                firstWin: first?.date, firstWinMoves: first?.moveCount)
         }
@@ -47,7 +48,8 @@ struct TrophyHallRecords: Equatable {
             best = max(best, run)
         }
         longestRun = best
-        bestWins = won
+        // Every row says "Beat …", so a win with the coach's moves doesn't hang here.
+        bestWins = won.filter(\.countsAsBeatingRival)
             .sorted { a, b in
                 if (a.level ?? 0) != (b.level ?? 0) { return (a.level ?? 0) > (b.level ?? 0) }
                 return (a.accuracy ?? 0) > (b.accuracy ?? 0)

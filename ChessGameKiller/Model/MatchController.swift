@@ -264,6 +264,9 @@ final class MatchController {
     /// one. A win with such a move in it moves the rating half as far and doesn't open the
     /// next rival (`SavedGame.helped`). A hint that was showing but not followed isn't this.
     private(set) var playedHint = false
+    /// The coach's moves this game has shown, by the position they were for: the one lit on the
+    /// board, and any read in his open list. One looked at and put away was still seen.
+    @ObservationIgnored private var shownMoves: [String: Set<String>] = [:]
     /// The game began from a set-up position ("Play from here"): it is practice, and counts
     /// for no rating and no rival beaten (`SavedGame.setUp`).
     var isFromSetUp: Bool { startPosition.fen != Position.standard.fen }
@@ -271,6 +274,10 @@ final class MatchController {
     /// The game had help of any kind: a move taken back, a move from the coach, the engine's
     /// lines looked at, or hints on the board.
     var hadHelp: Bool { wasAssisted || sawHints }
+
+    /// This game's win counts as beating the rival: no move of the coach's in it, and not from a
+    /// set-up position. The saved game's own rule (`SavedGame.countsAsBeatingRival`).
+    var winBeatsRival: Bool { winner == setup.playerColor && !playedHint && !isFromSetUp }
 
     /// What this game is worth to the army.
     var armyStakes: GameStakes {
@@ -427,7 +434,7 @@ final class MatchController {
             guard !Welcome.isUnderTest else { return .zero }
             return MatchController.naturalPause(firstReply: first, timed: match?.clock != nil, roll: Double.random(in: 0..<1))
         }
-        match.crowdBook = LichessCrowdBook.shared
+        match.crowdBook = BundledCrowdBook.shared
         match.rivalAsksBeforeResigning = true
         return match
     }
@@ -479,6 +486,7 @@ final class MatchController {
         yieldRefused = false
         sawHints = false
         playedHint = false
+        shownMoves = [:]
         drawDeclinedAtPly = nil
         gradeLog = [:]
         reelLog = [:]
@@ -1142,8 +1150,8 @@ final class MatchController {
             rivalWay = nil
             if rivalAsksToYield { refuseYield() }
             clearVerdictLine()
-            // The coach's move, or the very move a hint on the board was showing.
-            if byCoach || hints.contains(where: { $0.uci == played.uci }) { playedHint = true }
+            // The coach's move, or one he showed for this very position.
+            if byCoach || shownMoves[played.fenBefore]?.contains(played.uci) == true { playedHint = true }
             if !byCoach {
                 pendingReviews.append(PersonMove(
                     move: played, fenAfter: game.fen,
@@ -1213,7 +1221,17 @@ final class MatchController {
 
     private func refreshHints() {
         hints = showBestMoves && setup.level.allowsHelp ? Array(cachedHints.prefix(showSecondBest ? 2 : 1)) : []
-        if !hints.isEmpty, hasStarted, !isOver { sawHints = true }
+        guard !hints.isEmpty, hasStarted, !isOver else { return }
+        sawHints = true
+        // Only the best move is lit on the board (`bestHint`).
+        if let lit = hints.first(where: { $0.rank == 0 }) { noteShown(lit) }
+    }
+
+    /// The player has this move of the coach's in front of them: lit on the board, or read in his
+    /// open list, where the runner-up stands too.
+    func noteShown(_ hint: MoveHint) {
+        guard hasStarted, !isOver else { return }
+        shownMoves[game.fen, default: []].insert(hint.uci)
     }
 
     /// Starts the work owed for the position on the board, or leaves it owed while the board is out of sight.

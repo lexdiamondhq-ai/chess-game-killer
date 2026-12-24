@@ -272,11 +272,20 @@ enum CloudMerge {
             let early = aDay > bDay ? b : a
             merged = late
             if let lateIndex = dayIndex(late.lastDay), let earlyIndex = dayIndex(early.lastDay), early.current > 0 {
-                let lateStart = lateIndex - max(late.current - 1, 0)
-                let rests = [early.restDay, late.restDay].compactMap { dayIndex($0) }
+                let rests = Set([early.restDay, late.restDay].compactMap { dayIndex($0) })
+                // A forgiven day is not a day of the run (`Trainer.streak` adds one after it, not
+                // two), so a run with one in it began a day earlier than its count says.
+                let restInLate = dayIndex(late.restDay).map { $0 < lateIndex && $0 >= lateIndex - late.current } ?? false
+                let lateStart = lateIndex - max(late.current - 1, 0) - (restInLate ? 1 : 0)
                 if lateStart <= earlyIndex + 1 {
                     // The later run began no later than the day after the earlier one ended.
-                    merged.current = max(late.current, early.current + (lateIndex - earlyIndex))
+                    let forgiven = rests.filter { $0 > earlyIndex && $0 < lateIndex }.count
+                    let sum = early.current + (lateIndex - earlyIndex) - forgiven
+                    // Only the last rest day is kept, and rest days are six days apart or more. A
+                    // later count that is short of the sum by no more than the others that fit in
+                    // between is the same run, further on.
+                    let unseen = rests.filter { $0 > earlyIndex && $0 < lateIndex }.max().map { ($0 - earlyIndex - 1) / 6 } ?? 0
+                    merged.current = late.current >= sum - unseen ? late.current : sum
                     merged.restDay = [early.restDay, late.restDay].compactMap { $0 }.max()
                 } else if lateStart == earlyIndex + 2, rests.allSatisfy({ lateStart - $0 >= 7 }) {
                     // One day missed between them, and the week's rest day was free.

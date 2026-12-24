@@ -133,6 +133,32 @@ final class RivalsTests: XCTestCase {
         XCTAssertEqual(book.asked.count, 1)
     }
 
+    /// Lichess's explorer refuses questions about its players' games without a key (401 since 2026), so
+    /// every rival's opening comes with the app. The Ashen King asks Lichess only past the shipped lines.
+    func testEveryRivalOpensFromTheShippedBook() async throws {
+        let live = FakeCrowdBook(["8/8/8/8/8/8/8/K6k w - - 0 1": opening])
+        let book = BundledCrowdBook(stats: .load(), masters: live)
+        for level in MatchController.Level.allCases {
+            var plies = 0
+            let game = GameModel()
+            while plies < 4, let position = await book.position(fen: game.fen, source: level.crowdSource),
+                  let vote = CrowdBook.vote(from: position, source: level.crowdSource, pick: 0) {
+                XCTAssertTrue(game.playEngineMove(vote.uci), "\(level) \(vote.uci)")
+                XCTAssertEqual(game.moves.last, vote.san, "\(level)")
+                plies += 1
+            }
+            XCTAssertEqual(plies, 4, "\(level) knows the first moves")
+        }
+        XCTAssertEqual(live.asked, [], "nobody is asked while the shipped book goes on")
+
+        let past = await book.position(fen: "8/8/8/8/8/8/8/K6k w - - 0 1", source: .masters)
+        XCTAssertEqual(past, opening, "past it, Lichess's masters go on")
+        let unknown = await book.position(fen: "8/8/8/8/8/8/8/K6k w - - 0 1", source: .lichess(ratings: [1600]))
+        XCTAssertNil(unknown)
+        XCTAssertEqual(live.asked.count, 1, "and only for the King")
+        XCTAssertTrue(MatchController.live().crowdBook is BundledCrowdBook, "the app itself plays from it")
+    }
+
     func testSavedNamesFindTheirRivals() {
         XCTAssertNil(Rival.named("grudge"), "Your Grudge is gone (2026-11-11)")
         XCTAssertEqual(Rival.named("1000s")?.level, .beginner)

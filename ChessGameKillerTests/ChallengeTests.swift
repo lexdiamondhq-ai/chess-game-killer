@@ -655,6 +655,50 @@ final class ChallengeTests: XCTestCase {
         XCTAssertEqual(game.boardMoves, ["e2e4", "e7e5", "g1f3"])
     }
 
+    /// A move made just before its game is closed, with no signal at that moment: the server still
+    /// gets it, and only then hears that the player left.
+    func testAMoveOnItsWayStillArrivesWhenItsGameIsClosed() async throws {
+        let api = FakeChallengeAPI()
+        api.offersLive = false
+        let start = FriendGameState.sample(clock: nil)
+        api.games[start.code] = start
+        let center = ChallengeCenter(api: api, store: ChallengeStore(games: [.sample(start, seat: .white)]),
+                                     sounds: nil, defaults: defaults)
+        center.open(code: start.code)
+        guard case .game(let game)? = center.screen else { return XCTFail("the game should be up") }
+        await waitUntil("the game is on the board") { game.phase == .playing && game.isMyTurn }
+
+        var tries = 0
+        api.moveReply = { request in
+            tries += 1
+            if tries == 1 { throw ChallengeError.unreachable }
+            return start.playing(request.uci)
+        }
+        game.match.tap(.e2)
+        game.match.tap(.e4)
+        await waitUntil("the first try fails") { tries == 1 }
+        center.dismiss()
+        await waitUntil("the move is tried again though its game is closed") { api.games[start.code]?.moves == ["e2e4"] }
+        XCTAssertEqual(api.moves.map(\.uci), ["e2e4", "e2e4"])
+        await waitUntil("then the server hears the player left") { api.actions.last?.action == .away }
+    }
+
+    /// The player goes to Messages to send the link. The server must hear it, or "Sam accepted" is never sent.
+    func testLeavingTheWaitingScreenIsTold() async throws {
+        let api = FakeChallengeAPI()
+        let waiting = FriendGameState.sample(status: .waiting)
+        api.games[waiting.code] = waiting
+        // Only this game is told. Said to the whole app, it leaves every later test's drawings empty.
+        let signals = NotificationCenter()
+        let game = OnlineGame(record: .sample(waiting, seat: .white), api: api, sounds: nil, initial: waiting,
+                              signals: signals)
+        game.activate()
+        signals.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+        // Closed in the same breath: this test's own app is still in front, which reads as a quick return.
+        game.deactivate()
+        await waitUntil("the server hears the player left") { api.actions.contains { $0.action == .away } }
+    }
+
     func testConfirmMovesIsOnUnlessTurnedOff() {
         UserDefaults.standard.removeObject(forKey: OnlineGame.confirmMovesKey)
         XCTAssertTrue(OnlineGame.confirmsMoves)
@@ -1671,7 +1715,7 @@ final class ChallengeTests: XCTestCase {
         await waitUntil("first failed send attempt ran") { api.moves.count >= 1 }
         XCTAssertNotNil(game.pending)
 
-        // Deactivate clears the retry task; clearing failure and activating must re-dispatch `pending`.
+        // Put away, the move goes on being sent for a moment. Back on screen, it is still sent, and once.
         game.deactivate()
         api.failure = nil
         var after = initial

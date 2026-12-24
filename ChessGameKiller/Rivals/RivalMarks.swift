@@ -48,12 +48,12 @@ enum RivalMarks {
     }
 
     /// The marks earned against `level`. Beating him is read off the rivals beaten
-    /// (`RivalLadder`), so a win from before the marks existed has its first mark already.
+    /// (`RivalLadder`), so a win from before the marks existed has its first mark already, and
+    /// no mark stands on a rival who was never beaten (a win with the coach's moves beats nobody).
     static func earned(_ level: MatchController.Level, defaults: UserDefaults = .standard,
                        ladder: RivalLadder? = nil) -> Set<RivalMark> {
-        var marks = Set(saved(defaults)[level.rival.slug, default: []].compactMap(RivalMark.init(rawValue:)))
-        if (ladder ?? RivalLadder(defaults: defaults)).beaten(level.rival) { marks.insert(.beat) }
-        return marks
+        guard (ladder ?? RivalLadder(defaults: defaults)).beaten(level.rival) else { return [] }
+        return Set(saved(defaults)[level.rival.slug, default: []].compactMap(RivalMark.init(rawValue:))).union([.beat])
     }
 
     /// Every mark earned, all rivals together: up to fifteen.

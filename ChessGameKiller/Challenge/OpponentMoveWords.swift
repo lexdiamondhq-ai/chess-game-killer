@@ -2,12 +2,12 @@ import ChessKit
 import Foundation
 
 /// What VoiceOver hears when the other player moves in a friend, online or daily game:
-/// "Maria played knight to f3", "Maria played queen takes the rook, check", "Maria castled
+/// "Maria played knight to f3", "Maria played queen takes the rook on a8, check", "Maria castled
 /// kingside". The move's words are the coach's (`HintWords`), as against a rival.
 enum OpponentMoveWords {
     /// The move alone, after the player's name.
     static func move(by name: String, san: String, mover: Piece.Kind?, taken: Piece.Kind?) -> String {
-        let phrase = HintWords.phrase(san: san, mover: mover, taken: taken)
+        let phrase = HintWords.phrase(san: san, mover: mover, taken: taken, spoken: true)
         let castle = "Castle "
         if phrase.hasPrefix(castle) {
             return "\(name) castled \(phrase.dropFirst(castle.count))"

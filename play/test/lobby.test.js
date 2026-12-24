@@ -4,6 +4,7 @@ import { act, createPairedGame, needsRatingReport, rematchRecord, setRatingsAfte
 import {
   addSeek,
   bestOpponent,
+  DAILY_PER_ADDRESS,
   eloAfter,
   emptyLobby,
   listView,
@@ -235,4 +236,31 @@ test("daily seeks pair only at the same days, and a player keeps one of each kin
   lobby.seeks.two.match = { code: "D4ILY1", seat: "white", token: KEY, at: T0 };
   sweep(lobby, T0 + MATCH_KEEP_MS + 1);
   assert.ok(lobby.seeks.two);
+});
+
+test("daily games already found never fill the lobby", () => {
+  const lobby = emptyLobby();
+  const DAY = 24 * 60 * 60 * 1000;
+  for (let day = 0; day < 7; day += 1) {
+    for (let i = 0; i < 29; i += 1) {
+      const at = T0 + day * DAY;
+      sweep(lobby, at);
+      const added = seek(lobby, `d${day}-${i}`, { clock: null, days: 3, at });
+      assert.equal(added.ok, true, `day ${day}, game ${i}`);
+      added.seek.match = { code: "D4ILY1", seat: "white", token: KEY, at };
+    }
+  }
+  assert.equal(seek(lobby, "blitz", { at: T0 + 6 * DAY }).ok, true);
+});
+
+test("one address can't leave more than its share of daily searches", () => {
+  const lobby = emptyLobby();
+  const daily = (id, from, at = T0) => addSeek(lobby, { id, tokenHash: `t-${id}`, playerHash: id, name: id, rating: 1200, games: 0, clock: null, days: 1, look: null, from }, at);
+  for (let i = 0; i < DAILY_PER_ADDRESS; i += 1) assert.equal(daily(`s${i}`, "one").ok, true);
+  assert.equal(daily("more", "one").error, "daily_full");
+  assert.equal(daily("other", "two").ok, true);
+  // Refused, a player keeps the search they already had.
+  assert.equal(daily("s0", "one").error, "daily_full");
+  assert.ok(lobby.seeks.s0);
+  assert.equal(daily("tomorrow", "one", T0 + 24 * 60 * 60 * 1000).ok, true);
 });

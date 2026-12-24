@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import UIKit
 
 /// Plays one game's deep review: asks the coach's server for it (or takes the one kept with the
 /// game), then reads it part by part while the screen moves the board to each part's move.
@@ -86,7 +87,21 @@ final class DeepReviewPlayer {
             return
         }
         let events = transport.review(request)
+        // Leaving the app must not cut the voices off, they are asked for only once: iOS grants a
+        // little time for them to arrive.
+        let app = UIApplication.shared
+        var background: UIBackgroundTaskIdentifier = .invalid
+        let giveBack: @MainActor () -> Void = {
+            guard background != .invalid else { return }
+            let id = background
+            background = .invalid
+            app.endBackgroundTask(id)
+        }
+        background = app.beginBackgroundTask(withName: "Deep review") {
+            MainActor.assumeIsolated { giveBack() }
+        }
         loading = Task { [weak self] in
+            defer { giveBack() }
             do {
                 for try await event in events {
                     guard let self, !Task.isCancelled else { return }
@@ -127,9 +142,16 @@ final class DeepReviewPlayer {
         }
     }
 
-    /// Ends it for good: the request, the voice, everything.
+    /// Ends it: the voice at once, and the request too, unless its recordings are still coming.
     func close() {
-        stopEverything()
+        guard review != nil, !streamEnded, let loading else { return stopEverything() }
+        stopReading()
+        // The words are kept already. The recordings still on their way are kept too, or the
+        // review would be silent for good from here on. This holds the player until they are in.
+        Task { [self] in
+            await loading.value
+            self.loading = nil
+        }
     }
 
     // MARK: The stream

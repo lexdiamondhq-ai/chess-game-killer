@@ -580,6 +580,43 @@ final class SculptedBoardTests: XCTestCase {
         window.isHidden = true
     }
 
+    /// A pawn becomes a queen in a friend's game with Confirm moves on: the queen is lifted, waiting
+    /// for the tick, while she is still fading in. She must be seen.
+    func testThePieceAPawnBecomesShowsWhileItWaitsForItsTick() throws {
+        let scene = SculptedBoardScene()
+        let window = try hostWindow(for: scene.view, side: 390)
+        let kings = [PlacedPiece(id: 1, piece: Piece(.king, color: .white, square: .e1)),
+                     PlacedPiece(id: 2, piece: Piece(.king, color: .black, square: .h4))]
+        let pawn = PlacedPiece(id: 3, piece: Piece(.pawn, color: .white, square: .a8))
+        let queen = PlacedPiece(id: 4, piece: Piece(.queen, color: .white, square: .a8))
+        let last = LastMove(from: .a7, to: .a8)
+        scene.apply(SculptedBoardState(pieces: kings + [pawn], lastMove: last), animated: false)
+        scene.apply(SculptedBoardState(pieces: kings + [queen], lastMove: last), animated: true)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+        scene.apply(SculptedBoardState(pieces: kings + [queen], selected: .a8, lastMove: last), animated: true)
+        RunLoop.main.run(until: Date().addingTimeInterval(1.2))
+        XCTAssertEqual(scene.hiddenPieceSquares, [])
+        window.isHidden = true
+    }
+
+    /// Back tapped quickly in a review: a piece still fading in that is moved on must not stay unseen.
+    func testQuickStepsBackLeaveNoPieceUnseen() throws {
+        let scene = SculptedBoardScene()
+        let window = try hostWindow(for: scene.view, side: 390)
+        // 1. e4 d5 2. exd5 Qxd5, and back twice.
+        let steps = ["rnb1kbnr/ppp1pppp/8/3q4/8/8/PPPP1PPP/RNBQKBNR w KQkq - 0 3",
+                     "rnbqkbnr/ppp1pppp/8/3P4/8/8/PPPP1PPP/RNBQKBNR b KQkq - 0 2",
+                     "rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2"]
+        for (index, fen) in steps.enumerated() {
+            let pieces = try XCTUnwrap(Position(fen: fen)).pieces.map { PlacedPiece(id: 0, piece: $0) }
+            scene.apply(SculptedBoardState(pieces: pieces, matchesPieces: true), animated: index > 0)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.15))
+        }
+        RunLoop.main.run(until: Date().addingTimeInterval(1.2))
+        XCTAssertEqual(scene.hiddenPieceSquares, [])
+        window.isHidden = true
+    }
+
     /// Looking back through a game: each piece keeps its id, so it walks back rather than fading.
     func testPiecesKeepTheirIdentityWhenLookingBack() {
         var next = 1000

@@ -120,7 +120,7 @@ jobs:
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       # The app check's own secrets (see scanner/wrangler.toml), when the repository has them.
-      # Without them iPhones are still checked; Android and the debug token wait for the secrets.
+      # iPhones can't be checked without APNS_TEAM_ID, the Apple team ID the game server uses too.
       - name: App-check secrets
         if: steps.secrets.outputs.ready == 'true'
         continue-on-error: true
@@ -128,11 +128,12 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ env.CF_ACCOUNT_ID }}
+          APNS_TEAM_ID: ${{ secrets.APNS_TEAM_ID }}
           GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
           APP_CHECK_DEBUG_TOKEN: ${{ secrets.APP_CHECK_DEBUG_TOKEN }}
         shell: bash
         run: |
-          for name in GOOGLE_SERVICE_ACCOUNT_JSON APP_CHECK_DEBUG_TOKEN; do
+          for name in APNS_TEAM_ID GOOGLE_SERVICE_ACCOUNT_JSON APP_CHECK_DEBUG_TOKEN; do
             value="${!name}"
             if [ -n "$value" ]; then
               printf '%s' "$value" | npx --yes wrangler@4.152.0 secret put "$name"

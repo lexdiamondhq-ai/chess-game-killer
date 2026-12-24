@@ -519,6 +519,28 @@ final class TrafficLightTests: XCTestCase {
         XCTAssertTrue(scan.red.contains { $0.contains("checkmate") }, "\(scan.red)")
     }
 
+    func testTwoAttackersAgainstOneGuardIsAThreat() throws {
+        // After 8...Bc5 the knight on d4 is attacked twice and guarded once.
+        let scan = try XCTUnwrap(TrafficLightScan(
+            fen: "r2qk1nr/1b1p1ppp/p1n1p3/1pb5/3NP3/2N3P1/PPP2PBP/R1BQ1RK1 w kq - 1 9",
+            lastMove: LastMove(from: .f8, to: .c5)))
+        XCTAssertTrue(scan.red.contains { $0.contains("knight on d4") }, "\(scan.red)")
+    }
+
+    func testAPawnThatTakesOnTheLastRankIsAThreat() throws {
+        // ...exf1=Q wins the rook for the pawn, whatever takes back.
+        let scan = try XCTUnwrap(TrafficLightScan(
+            fen: "r1b2r1k/pp3p2/5n2/4N3/3P4/5R2/P1B1p1PP/5RK1 w - - 0 21", lastMove: nil))
+        XCTAssertTrue(scan.red.contains { $0.contains("rook on f1") }, "\(scan.red)")
+    }
+
+    func testAPieceGuardedFromBehindIsNotFree() throws {
+        // Qxc5 opens the file for the queen on e7: she takes back through d6.
+        let scan = try XCTUnwrap(TrafficLightScan(
+            fen: "5k1r/p3qppp/3Q4/2pp4/5B2/5P2/PP3P1P/6K1 w - - 0 24", lastMove: nil))
+        XCTAssertFalse(scan.yellow.contains { $0.contains("Qxc5 (free") }, "\(scan.yellow)")
+    }
+
     func testAQuietPositionHasNoThreats() throws {
         let scan = try XCTUnwrap(TrafficLightScan(fen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", lastMove: nil))
         XCTAssertEqual(scan.red.count, 1)
@@ -561,6 +583,36 @@ final class DrillRunnerTests: XCTestCase {
         try await started(runner)
         move(runner, "a1a8")
         XCTAssertEqual(runner.outcome, .firstTry)
+    }
+
+    /// The engine names four moves. A fifth that is just as good is right too: it is asked about.
+    func testAGoodMoveOutsideTheFourLinesIsRight() async throws {
+        let mistake = GameMistake(id: "m", fen: Position.standard.fen, best: "a2a3", played: "f2f3",
+                                  skill: "", title: "", created: .now, due: .now)
+        let runner = try XCTUnwrap(DrillRunner(item: SessionItem(content: .mistake(mistake), role: .review),
+                                               library: nil, engine: FakeEngine(), playsSounds: false))
+        try await started(runner)
+        // `FakeEngine` lists the first four legal moves and scores everything level.
+        move(runner, "e2e4")
+        for _ in 0..<60 where runner.outcome == nil && runner.mistakes == 0 {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        XCTAssertEqual(runner.outcome, .firstTry)
+    }
+
+    /// The move the card calls the mistake is never right, however level the engine finds it.
+    func testTheMistakeItselfIsNeverRight() async throws {
+        let mistake = GameMistake(id: "m", fen: Position.standard.fen, best: "a2a3", played: "f2f3",
+                                  skill: "", title: "", created: .now, due: .now)
+        let runner = try XCTUnwrap(DrillRunner(item: SessionItem(content: .mistake(mistake), role: .review),
+                                               library: nil, engine: FakeEngine(), playsSounds: false))
+        try await started(runner)
+        move(runner, "f2f3")
+        for _ in 0..<60 where runner.outcome == nil && runner.mistakes == 0 {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        XCTAssertNil(runner.outcome)
+        XCTAssertEqual(runner.mistakes, 1)
     }
 
     /// On the 3D board a move is heard as its piece touches down, as in a game; on the flat

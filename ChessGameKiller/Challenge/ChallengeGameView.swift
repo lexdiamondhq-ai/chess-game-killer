@@ -100,19 +100,15 @@ struct ChallengeGameView: View {
     }
 
     /// VoiceOver hears the other player's move as it lands, and how the game ended: "Maria played
-    /// knight to f3", "Maria resigned. You win". Against a rival the plate says the same
-    /// (`ExecutivePlate`); a friend game has no plate, so the screen says it. A move and an
-    /// ending that arrive together are one announcement, so neither cuts the other off.
+    /// knight to f3", "Maria resigned. You win". Against a rival `ContentView` says the same. A move
+    /// and an ending that arrive together are one announcement, so neither cuts the other off.
     private func announceToVoiceOver() {
         let model = game.match.game
         let ply = model.plyCount
         var move: String?
         if ply > spokenPly, game.phase != .loading, game.phase != .waiting,
-           let played = model.lastPlayed, played.color == game.opponentSeat.color,
-           let squares = Notation.squares(of: played.uci) {
-            let mover: Piece.Kind? = played.uci.count == 5 ? .pawn : model.piece(at: squares.to)?.kind
-            let taken: Piece.Kind? = played.isCapture ? model.captureEvents.last?.piece.kind : nil
-            move = OpponentMoveWords.move(by: game.opponentName, san: played.san, mover: mover, taken: taken)
+           let played = model.lastPlayed, played.color == game.opponentSeat.color {
+            move = OpponentMoveWords.move(by: game.opponentName, san: played.san, mover: played.mover, taken: played.taken)
         }
         spokenPly = ply
         var result: String?
@@ -123,9 +119,8 @@ struct ChallengeGameView: View {
             // A rematch on the same screen starts a new game to tell.
             spokenOver = false
         }
-        guard UIAccessibility.isVoiceOverRunning,
-              let words = OpponentMoveWords.announcement(move: move, result: result) else { return }
-        AccessibilityNotification.Announcement(words).post()
+        guard let words = OpponentMoveWords.announcement(move: move, result: result) else { return }
+        Spoken.now(words)
     }
 
     /// A warning buzz with a notice that matters, such as a screenshot.
@@ -216,7 +211,7 @@ struct ChallengeGameView: View {
                     // Your clock still runs while the move waits, so it stays in sight beside
                     // the bar (Alex's pick 7A, screen review 2026-11-19).
                     HStack(spacing: 10) {
-                        PlayMoveBar(san: held.san, theme: theme,
+                        PlayMoveBar(san: held.san, spoken: words(of: held), theme: theme,
                                     play: { game.playHeld() }, takeBack: { game.takeBackHeld() })
                         if game.clock != nil {
                             FriendClockBox(game: game, seat: game.seat, theme: theme)
@@ -228,6 +223,12 @@ struct ChallengeGameView: View {
                 }
             }
             .animation(.snappy(duration: 0.25), value: game.held)
+    }
+
+    /// The waiting move in words, as the other player's moves are said. It already stands on the board.
+    private func words(of held: OnlineGame.PendingMove) -> String {
+        guard let played = game.match.game.lastPlayed, played.uci == held.uci else { return held.san }
+        return HintWords.phrase(for: played)
     }
 
     private var loading: some View {
@@ -919,11 +920,14 @@ struct ChallengeGameView: View {
 /// words) plays it. The board itself takes a move back too, with a tap anywhere on it.
 struct PlayMoveBar: View {
     let san: String
+    /// The move in words ("Knight to f3"), for VoiceOver.
+    var spoken: String?
     let theme: BoardTheme
     let play: () -> Void
     let takeBack: () -> Void
 
     @AppStorage("haptics") private var hapticsOn = true
+    @AccessibilityFocusState private var onPlay: Bool
 
     private static let ink = Color(red: 0.10, green: 0.08, blue: 0.04)
 
@@ -940,8 +944,13 @@ struct PlayMoveBar: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Play \(san)")
+            .accessibilityLabel("Play \(spoken ?? san)")
+            .accessibilityValue("Not sent yet")
+            .accessibilityInputLabels(["Play", "Play \(san)"])
+            .accessibilityFocused($onPlay)
+            // The words beside it are the same button: one element, not two.
             round("checkmark", label: "Play \(san)", action: confirm)
+                .accessibilityHidden(true)
         }
         .padding(.horizontal, 6)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -951,6 +960,12 @@ struct PlayMoveBar: View {
                 .shadow(color: theme.trainingFill.opacity(0.35), radius: 10, y: 2)
         }
         .padding(.vertical, 2)
+        .task(id: san) {
+            // VoiceOver is still on the square: it goes to the bar once the bar is there.
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled else { return }
+            onPlay = true
+        }
     }
 
     private func round(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {

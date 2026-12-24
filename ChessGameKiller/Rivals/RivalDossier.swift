@@ -11,9 +11,11 @@ struct RivalRecord: Equatable {
     let lost: Int
     let drawn: Int
 
-    /// Nil before a first finished game against him.
+    /// Nil before a first finished game against him. Practice from a set-up position is no game of theirs.
     static func of(_ level: MatchController.Level, in games: [SavedGame]) -> RivalRecord? {
-        let played = games.filter { $0.level == level.rawValue && !$0.isImported && $0.result != .unfinished }
+        let played = games.filter {
+            $0.level == level.rawValue && !$0.isImported && !$0.isPractice && $0.result != .unfinished
+        }
         guard !played.isEmpty else { return nil }
         let won = played.filter { $0.result == .win }.count
         let lost = played.filter { $0.result == .loss }.count

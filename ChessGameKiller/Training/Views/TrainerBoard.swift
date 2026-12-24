@@ -29,6 +29,10 @@ struct TrainerBoard: View {
     /// Drawn over the flat board only (with 3D pieces off), for a screen whose own marks follow
     /// the flat board's squares, like Board scan's rings. The 3D board takes `marks` instead.
     var flatOverlay: AnyView?
+    /// The other side's moves are said by VoiceOver. Off while a lesson shows moves: Leo tells those.
+    var saysReplies = true
+    /// Both sides' moves are said: an answer is being shown.
+    var saysBothSides = false
 
     @AppStorage("sculpted3D") private var sculpted3D = true
     @AppStorage(BoardTilt.storageKey) private var tilt = BoardTilt.tilted
@@ -50,6 +54,20 @@ struct TrainerBoard: View {
             }
             .frame(width: side)
         }
+        // Going back a move plays the game again up to there: that is no news.
+        .onChange(of: game.moveCount) { old, new in if new > old { sayReply() } }
+    }
+
+    /// The other side's move: "Black: Knight takes the pawn on e4, check". Every trainer turns the
+    /// board to the learner's side, so the far side's moves are the other player's. On a board that
+    /// is only watched (Famous games, Board scan, Candidate moves), and while an answer is shown,
+    /// both sides' moves are said. The coach's words come before the move here and matter as much,
+    /// so the move waits for their end.
+    private func sayReply() {
+        let far: Piece.Color = flipped ? .white : .black
+        guard saysReplies, let played = game.lastPlayed,
+              played.color == far || onPromote == nil || saysBothSides else { return }
+        Spoken.next("\(played.color == .white ? "White" : "Black"): \(HintWords.phrase(for: played))")
     }
 
     @ViewBuilder

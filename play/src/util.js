@@ -24,6 +24,7 @@ export const ERROR_STATUS = {
   bad_chat: 422,
   too_fast: 429,
   pairing: 409,
+  daily_full: 409,
   username_taken: 409,
   illegal_move: 422,
   rate_limited: 429,

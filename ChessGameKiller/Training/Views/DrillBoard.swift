@@ -24,7 +24,7 @@ struct DrillBoard: View {
                      arrows: runner.arrows, marks: runner.marks, labels: runner.labels,
                      onTap: runner.acceptsTaps ? { (square: Square) in runner.tap(square) } : nil,
                      onPromote: { kind in runner.promote(to: kind) },
-                     turn: runner.learner, showsTurn: showsTurn)
+                     turn: runner.learner, showsTurn: showsTurn, saysBothSides: runner.showsAnswer)
             // A right answer is felt as a happy buzz, a wrong one as a short error buzz.
             .sensoryFeedback(trigger: runner.tone) { _, tone in
                 guard hapticsOn else { return nil }

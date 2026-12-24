@@ -369,5 +369,6 @@ struct RoomMessage: View {
         .trainingCard(theme, tint: tint, cornerRadius: 18)
         .animation(.easeInOut(duration: 0.2), value: text)
         .accessibilityElement(children: .combine)
+        .onChange(of: text, initial: true) { _, line in Spoken.next(line) }
     }
 }

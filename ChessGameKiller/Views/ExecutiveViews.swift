@@ -62,7 +62,6 @@ struct ExecutivePlate: View {
             guard !Task.isCancelled else { return }
             checkLandedAfter = move
         }
-        .onChange(of: match.game.plyCount) { _, _ in announceRivalMove() }
     }
 
     /// The move count of the check this side is in, for as long as it is in it.
@@ -404,17 +403,6 @@ struct ExecutivePlate: View {
     private var hintPhrase: String? {
         guard !isComputer, isActive, !match.isOver, let best = match.bestHint else { return nil }
         return HintWords.phrase(for: best, in: match.game)
-    }
-
-    /// VoiceOver hears the rival's move as it is played: "The Hunter: Knight takes the pawn, check".
-    private func announceRivalMove() {
-        guard !inDock, isComputer, UIAccessibility.isVoiceOverRunning,
-              let played = match.game.lastPlayed, played.color == color,
-              let squares = Notation.squares(of: played.uci) else { return }
-        let mover: Piece.Kind? = played.uci.count == 5 ? .pawn : match.game.piece(at: squares.to)?.kind
-        let taken: Piece.Kind? = played.isCapture ? match.game.captureEvents.last?.piece.kind : nil
-        let words = HintWords.phrase(san: played.san, mover: mover, taken: taken)
-        AccessibilityNotification.Announcement("\(match.setup.rival.name): \(words)").post()
     }
 
     /// The status is the rival's taunt, waiting for your move.

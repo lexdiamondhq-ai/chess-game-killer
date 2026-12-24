@@ -355,8 +355,8 @@ async function runReview(game, env, deps, writer) {
 }
 
 /**
- * One part's voice line: the coach's MP3, or why there's none so the app reads
- * the part with the device's voice. A review's parts are new words every time,
+ * One part's voice line: the coach's MP3, or why there's none (the app then shows
+ * the part's words in silence). A review's parts are new words every time,
  * so they aren't kept in the recordings, and the review's own daily allowance
  * covers their cost.
  */
@@ -367,13 +367,18 @@ async function partVoice(parts, index, env, deps, coach) {
     before: parts.slice(0, index).map((part) => part.text).join(" "),
     after: parts.slice(index + 1).map((part) => part.text).join(" "),
   };
+  // Two tries: a part whose voice fails here stays silent on the phone for good.
   let audio = null;
-  try {
-    audio = await deps.speak(env, parts[index].text, undefined, coach, around);
-  } catch {
-    audio = null;
+  for (let tries = 0; tries < 2 && !audio; tries += 1) {
+    if (tries > 0) await new Promise((done) => setTimeout(done, 600));
+    try {
+      const made = await deps.speak(env, parts[index].text, undefined, coach, around);
+      if (made instanceof Uint8Array && made.length > 0) audio = made;
+    } catch {
+      audio = null;
+    }
   }
-  if (!(audio instanceof Uint8Array) || audio.length === 0) return { ...line, unavailable: "upstream" };
+  if (!audio) return { ...line, unavailable: "upstream" };
   return { ...line, format: "mp3", audio: toBase64(audio) };
 }
 

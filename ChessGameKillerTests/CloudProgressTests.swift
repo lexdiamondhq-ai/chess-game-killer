@@ -110,6 +110,29 @@ final class CloudProgressTests: XCTestCase {
         }
     }
 
+    /// One phone, a rest day inside its own run: the copy kept with iCloud (or on the phone, with
+    /// iCloud off) must not count the day nobody played.
+    func testARestDayInsideTheRunIsNotCounted() {
+        let stored = Streak(current: 5, best: 5, lastDay: "2026-12-22")
+        let phone = Streak(current: 6, best: 6, lastDay: "2026-12-24", restDay: "2026-12-23")
+        for merged in [CloudMerge.streak(stored, phone), CloudMerge.streak(phone, stored)] {
+            XCTAssertEqual(merged.current, 6)
+            XCTAssertEqual(merged.best, 6)
+            XCTAssertEqual(merged.restDay, "2026-12-23")
+        }
+    }
+
+    /// An old phone opened a month later: the run went on elsewhere, with three rest days in it, of
+    /// which only the last is still known. The count the newer phone kept is the right one.
+    func testRestDaysNobodyRemembersAreNotCountedEither() {
+        let old = Streak(current: 100, best: 100, lastDay: "2026-08-01")
+        let new = Streak(current: 127, best: 127, lastDay: "2026-08-31", restDay: "2026-08-27")
+        for merged in [CloudMerge.streak(old, new), CloudMerge.streak(new, old)] {
+            XCTAssertEqual(merged.current, 127)
+            XCTAssertEqual(merged.best, 127)
+        }
+    }
+
     func testOneMissedDayBetweenTwoPhonesIsTheRestDay() {
         let old = Streak(current: 40, best: 40, lastDay: "2026-12-16")
         let new = Streak(current: 1, best: 1, lastDay: "2026-12-18")

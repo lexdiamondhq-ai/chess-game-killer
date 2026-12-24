@@ -247,6 +247,22 @@ test("without the team ID the server says it isn't set up, rather than trusting 
 
 // --- The debug token --------------------------------------------------------------
 
+test("the team ID the phone alerts use is enough for an iPhone to pass", async (t) => {
+  const w = world(t, { APPLE_TEAM_ID: "", APNS_TEAM_ID: "TEAM123456", APP_CHECK: "enforce" });
+  const { sign } = await attestedPhone(t, w, w.ca);
+  assert.equal((await w.post("/talk", TALK, await sign("/talk", TALK))).status, 200);
+  assert.equal((await w.post("/talk", TALK)).status, 401);
+});
+
+test("without a team ID an iPhone is told at once, before it makes a key", async (t) => {
+  const w = world(t, { APPLE_TEAM_ID: "" });
+  const asked = await w.post("/app/challenge", {}, { "x-app-platform": "ios" });
+  assert.equal(asked.status, 503);
+  assert.equal(asked.json.error, "not_configured");
+  // Android doesn't need Apple's team ID.
+  assert.equal((await w.post("/app/challenge", {}, { "x-app-platform": "android" })).status, 200);
+});
+
 test("test builds and CI pass with the debug token, and only with the right one", async (t) => {
   const { post } = setup(t, { APP_CHECK: "enforce", APP_CHECK_DEBUG_TOKEN: DEBUG_TOKEN, MIN_VERSION: "9.0" });
   const ok = await post("/talk", TALK, { "x-app-debug": DEBUG_TOKEN });

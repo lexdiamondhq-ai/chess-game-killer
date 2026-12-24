@@ -175,12 +175,14 @@ struct PendingDailySeek: Codable, Equatable, Sendable {
         do {
             let reply = try await api.checkSeek(pending.id, token: pending.token)
             guard let match = reply.match else { return }
-            save(nil, defaults)
-            var record = FriendGame(code: match.code, token: match.token, seat: match.seat, isCreator: false, status: .active)
-            if let state = try? await api.game(match.code, token: match.token) {
-                record = FriendGame(code: match.code, token: match.token, seat: match.seat, state: state)
+            // The seat is kept before anything else is asked or forgotten: this token is the only way to it.
+            if store.game(code: match.code) == nil {
+                store.add(FriendGame(code: match.code, token: match.token, seat: match.seat, isCreator: false, status: .active))
             }
-            store.add(record)
+            save(nil, defaults)
+            if let state = try? await api.game(match.code, token: match.token) {
+                store.update(code: match.code, from: state)
+            }
         } catch let error as ChallengeError where error.isNotFound {
             // The lobby let it go (a week passed, or it was cancelled).
             save(nil, defaults)
@@ -361,18 +363,18 @@ final class OnlineLobby {
         if let id = seekID, let token = seekToken {
             do {
                 let reply = try await api.checkSeek(id, token: token)
-                guard !isStopped, !Task.isCancelled else { return }
                 if let match = reply.match {
                     await open(match)
                     return
                 }
+                guard !isStopped, !Task.isCancelled else { return }
             } catch let error as ChallengeError where error.isNotFound {
                 guard !isStopped, !Task.isCancelled else { return }
                 // The lobby lost the seek (the server restarted, say): wait again.
                 if case .searching(let clock, let days, _) = phase {
                     seekID = nil
                     seekToken = nil
-                    PendingDailySeek.save(nil, defaults)
+                    forgetDaily(id)
                     await find(clock: clock, days: days, name: center?.playerName ?? "")
                 }
             } catch {}
@@ -409,7 +411,6 @@ final class OnlineLobby {
             let reply = try await center.api.seek(name: ChallengeName.clean(name), clock: clock, days: days, player: player)
             if let you = reply.you { self.you = you }
             if let match = reply.match {
-                guard !isStopped, !Task.isCancelled else { return }
                 await open(match)
             } else if let seek = reply.seek, let token = reply.token {
                 // Closed while the seek was being made: leave at once.
@@ -421,6 +422,8 @@ final class OnlineLobby {
                 seekToken = token
                 if let days {
                     PendingDailySeek.save(PendingDailySeek(id: seek.id, token: token, days: days, since: .now), defaults)
+                    // The app will usually be closed when someone takes it on: the iPhone asks once to allow alerts.
+                    PhoneAlerts.askIfNeeded()
                 }
                 if let waiting = reply.waiting { self.waiting = waiting }
             } else {
@@ -447,10 +450,19 @@ final class OnlineLobby {
         seekID = nil
         seekToken = nil
         phase = .browsing
-        PendingDailySeek.save(nil, defaults)
-        if let reply = try? await center.api.cancelSeek(id, token: token), let match = reply.match {
-            await open(match)
-        }
+        do {
+            let reply = try await center.api.cancelSeek(id, token: token)
+            if let match = reply.match { await open(match) }
+            forgetDaily(id)
+        } catch let error as ChallengeError {
+            // Not heard, or taken in this very moment: the token is kept, the only way to its game.
+            if error.isNotFound { forgetDaily(id) } else { problem = error.message }
+        } catch {}
+    }
+
+    /// Lets go of the daily seek `id`, and of no other.
+    private func forgetDaily(_ id: String) {
+        if PendingDailySeek.load(defaults)?.id == id { PendingDailySeek.save(nil, defaults) }
     }
 
     /// Takes on one waiting player: challenging the online player.
@@ -490,7 +502,13 @@ final class OnlineLobby {
 
     /// Opens the game the lobby started.
     private func open(_ match: LobbyMatch) async {
-        guard !isStopped, phase != .starting, let center else { return }
+        guard let center else { return }
+        // The seat is kept before anything else is asked or forgotten, as in `PendingDailySeek.collect`:
+        // if the page has closed meanwhile, the game waits with the player's games.
+        if center.store.game(code: match.code) == nil {
+            center.store.add(FriendGame(code: match.code, token: match.token, seat: match.seat, isCreator: false, status: .active))
+        }
+        guard !isStopped, phase != .starting else { return }
         found = nil
         phase = .starting
         if let pending = PendingDailySeek.load(defaults), pending.id == seekID { PendingDailySeek.save(nil, defaults) }
@@ -503,8 +521,7 @@ final class OnlineLobby {
             }
         }
         guard let state else {
-            // Kept anyway, so the seat isn't lost: the friend games list opens it once the server answers.
-            center.store.add(FriendGame(code: match.code, token: match.token, seat: match.seat, isCreator: false, status: .active))
+            // The friend games list opens it once the server answers.
             phase = .browsing
             problem = "Your game started, but couldn't be opened yet. It's in your games with friends."
             return

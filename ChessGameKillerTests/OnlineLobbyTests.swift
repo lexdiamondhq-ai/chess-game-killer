@@ -209,6 +209,35 @@ final class OnlineLobbyTests: XCTestCase {
         XCTAssertNil(PendingDailySeek.load(defaults))
     }
 
+    /// Its alert says "Your move against Sam". A tap must open the board, not "This challenge was taken".
+    func testTheAlertForADailyGameFoundWhileClosedOpensItsBoard() async throws {
+        let api = FakeChallengeAPI()
+        let center = center(api)
+        center.playOnline()
+        let lobby = try lobby(of: center)
+        await lobby.find(clock: nil, days: 1, name: "Alex")
+        center.dismiss()
+
+        var state = FriendGameState.sample(code: "DAY5G2", moves: ["e2e4"], clock: nil, creator: .white,
+                                           white: "Sam", black: "Alex")
+        state.days = 1
+        state.deadline = Date.now.timeIntervalSince1970 * 1000 + 86_400_000
+        api.games[state.code] = state
+        api.checkReplies = [LobbyReply(match: LobbyMatch(code: state.code, seat: .black, token: "token-black"))]
+        center.open(code: "DAY5G2")
+        let clock = ContinuousClock()
+        let deadline = clock.now + .seconds(5)
+        while shownGame(center) == nil, clock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        let game = try XCTUnwrap(shownGame(center), "the board should be up")
+        XCTAssertEqual(game.code, "DAY5G2")
+        XCTAssertEqual(game.seat, .black)
+        XCTAssertEqual(center.store.game(code: "DAY5G2")?.token, "token-black")
+        XCTAssertNil(PendingDailySeek.load(defaults))
+        center.dismiss()
+    }
+
     func testDailyWords() throws {
         XCTAssertEqual(DailyDays.label(1), "1 day")
         XCTAssertEqual(DailyDays.phrase(3), "3 days a move")

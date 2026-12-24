@@ -49,7 +49,7 @@ enum TrainingChess {
     }
 
     static func fen(after moves: [String], from fen: String) -> String? {
-        board(after: moves, from: fen)?.position.fen
+        board(after: moves, from: fen).map { CastlingRights.cleaned($0.position.fen) }
     }
 
     /// Plays one move, finishing a promotion with the piece the move names (a queen if none).

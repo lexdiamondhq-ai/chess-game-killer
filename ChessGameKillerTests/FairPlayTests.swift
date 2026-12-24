@@ -112,6 +112,68 @@ final class FairPlayTests: XCTestCase {
         XCTAssertFalse(match.playedHint)
     }
 
+    /// Only the best move is lit on the board. The coach's second choice is never shown there, so a
+    /// player who finds it alone was not helped.
+    func testTheUnlitSecondChoiceIsNotHelp() async throws {
+        let match = MatchController(engine: FakeEngine(), sounds: nil)
+        match.startTapping()
+        await waitUntil("hints appear") { match.hints.count == 2 }
+        let second = try XCTUnwrap(match.hints.first { $0.rank == 1 && $0.uci.count == 4 })
+        tapMove(match, second.uci)
+        XCTAssertEqual(match.game.plyCount, 1)
+        XCTAssertFalse(match.playedHint, "nothing on the board showed that move")
+    }
+
+    /// His open list shows the runner-up too: read there, it was his.
+    func testTheSecondChoiceReadInTheListIsHelp() async throws {
+        let match = MatchController(engine: FakeEngine(), sounds: nil)
+        match.startTapping()
+        await waitUntil("hints appear") { match.hints.count == 2 }
+        let second = try XCTUnwrap(match.hints.first { $0.rank == 1 && $0.uci.count == 4 })
+        match.noteShown(second) // what its row in the open list does
+        tapMove(match, second.uci)
+        XCTAssertEqual(match.game.plyCount, 1)
+        XCTAssertTrue(match.playedHint)
+    }
+
+    /// The summary offers the next rival, and his page its marks, after a win on the player's own moves.
+    func testAWinBeatsTheRivalOnTheirOwnMovesOnly() async throws {
+        let match = MatchController(engine: FakeEngine(), sounds: nil)
+        match.showBestMoves = false
+        match.startTapping()
+        for move in ["b1c3", "e7e5", "e2e4", "a7a6", "d1h5", "b8c6", "f1c4", "g8f6"] { tapMove(match, move) }
+        XCTAssertFalse(match.winBeatsRival, "not over yet")
+        tapMove(match, "h5f7")
+        XCTAssertEqual(match.winner, .white)
+        XCTAssertTrue(match.winBeatsRival)
+
+        // The same win, with one move that was lit on the board.
+        match.showBestMoves = true
+        match.startTapping()
+        await waitUntil("hints appear") { !match.hints.isEmpty }
+        let lit = try XCTUnwrap(match.hints.first { $0.rank == 0 })
+        XCTAssertTrue(lit.uci.hasPrefix("b1"), "the knight's own move leaves the mate as it is")
+        tapMove(match, lit.uci)
+        match.showBestMoves = false
+        for move in ["e7e5", "e2e4", "a7a6", "d1h5", "b8c6", "f1c4", "g8f6", "h5f7"] { tapMove(match, move) }
+        XCTAssertEqual(match.winner, .white)
+        XCTAssertFalse(match.winBeatsRival)
+        XCTAssertEqual(match.savedGame()?.helped, true)
+    }
+
+    /// Hints on, look, hints off, play it: the move was still the coach's.
+    func testAHintPutAwayBeforeTheMoveIsStillHelp() async throws {
+        let match = MatchController(engine: FakeEngine(), sounds: nil)
+        match.startTapping()
+        await waitUntil("hints appear") { !match.hints.isEmpty }
+        let hint = try XCTUnwrap(match.hints.first { $0.rank == 0 })
+        match.showBestMoves = false
+        XCTAssertTrue(match.hints.isEmpty)
+        tapMove(match, hint.uci)
+        XCTAssertEqual(match.game.plyCount, 1)
+        XCTAssertTrue(match.playedHint)
+    }
+
     func testLettingTheCoachPlayIsHelp() async throws {
         let match = MatchController(engine: FakeEngine(), sounds: nil)
         match.startTapping()
@@ -122,6 +184,22 @@ final class FairPlayTests: XCTestCase {
     }
 
     // MARK: Q2: games from a set-up position
+
+    /// The Trophy Hall, the score and the rival's memory follow the ladder: a win with the coach's
+    /// moves in it beats nobody there either, and practice isn't a game against him at all.
+    func testHelpedAndPracticeWinsHangNowhere() {
+        let ladder = RivalLadder(beatenNames: [])
+        for games in [[game(.win, helped: true)], [game(.win, setUp: true)]] {
+            let hall = TrophyHallRecords(games: games, ladder: ladder)
+            XCTAssertTrue(hall.bestWins.isEmpty)
+            XCTAssertNil(hall.rivals.first { $0.level == .beginner }?.firstWin)
+        }
+        let practice = [game(.win, setUp: true)]
+        XCTAssertEqual(TrophyHallRecords(games: practice, ladder: ladder).wins, 0)
+        XCTAssertNil(RivalRecord.of(.beginner, in: practice))
+        XCTAssertNil(RivalMemory.of(.beginner, in: practice))
+        XCTAssertEqual(TrophyHallRecords(games: [game(.win)], ladder: ladder).bestWins.count, 1)
+    }
 
     func testAGameFromASetUpPositionIsPractice() throws {
         // White mates in one: Ra8#.
@@ -135,6 +213,8 @@ final class FairPlayTests: XCTestCase {
         XCTAssertEqual(saved.setUp, true)
         XCTAssertTrue(saved.isPractice)
         XCTAssertFalse(saved.countsAsBeatingRival, "the Ashen King stays shut")
+        XCTAssertEqual(match.winner, match.setup.playerColor)
+        XCTAssertFalse(match.winBeatsRival, "so the summary has nobody new to offer")
         XCTAssertEqual(RivalBoardsEarned.beaten(in: [saved]), [])
 
         let fromTheStart = MatchController(engine: nil, sounds: nil)

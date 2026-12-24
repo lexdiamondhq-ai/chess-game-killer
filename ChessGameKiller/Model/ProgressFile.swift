@@ -55,6 +55,37 @@ enum ProgressFile {
         }
     }
 
+    // MARK: Before the phone is unlocked
+
+    /// Whether iOS started the app before the first unlock after a restart, which it does when a
+    /// Live Activity was up. Nothing the player has saved can be read then, so nothing may run.
+    /// The app leaves on a yes, so a yes has to be certain: only the lock refuses a protected
+    /// file and still lets an unprotected one be made beside it.
+    static func phoneNeverUnlocked(in folder: URL? = url("unlock-check")?.deletingLastPathComponent()) -> Bool {
+        guard let folder else { return false }
+        let check = folder.appendingPathComponent("unlock-check")
+        if (try? Data(contentsOf: check)) != nil { return false }
+        do {
+            // Not made yet, or it won't open: made anew.
+            try Data([1]).write(to: check, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            return false
+        } catch {
+            guard isRefused(error) else { return false }
+        }
+        return (try? Data([1]).write(to: folder.appendingPathComponent("unlock-check-open"), options: .noFileProtection)) != nil
+    }
+
+    /// The system said no to opening or making a file, for want of permission.
+    private static func isRefused(_ error: Error) -> Bool {
+        let error = error as NSError
+        if error.domain == NSCocoaErrorDomain,
+           error.code == CocoaError.fileReadNoPermission.rawValue || error.code == CocoaError.fileWriteNoPermission.rawValue {
+            return true
+        }
+        guard let cause = error.userInfo[NSUnderlyingErrorKey] as? NSError, cause.domain == NSPOSIXErrorDomain else { return false }
+        return cause.code == Int(EPERM) || cause.code == Int(EACCES)
+    }
+
     // MARK: Files put aside
 
     /// Every file put aside for `url`, oldest first: `<name>.unreadable-<date>.json`, and

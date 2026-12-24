@@ -37,6 +37,8 @@ const MAX_SOCKETS_PER_SEAT = 3;
 const WATCHER = "watcher";
 const OPEN = 1; // WebSocket.readyState for an open socket
 const CLOSED = 3; // ... and for one whose closing handshake is done
+/** A page or app showing the game says "ping" every 20 s: quiet for longer than this, and nobody is looking. */
+const LOOKING_MS = 45 * 1000;
 
 function reply(status, body) {
   return { status, body };
@@ -282,7 +284,7 @@ export class GameRoom extends DurableObject {
       return Response.json(errorBody("rate_limited", "Too many people are connected to this game."), { status: 429 });
     }
 
-    const wasOnline = seat !== null && this.#openSockets(seat).length > 0;
+    const wasOnline = seat !== null && this.#isLooking(seat);
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
     const now = Date.now();
@@ -332,6 +334,14 @@ export class GameRoom extends DurableObject {
   /** The open sockets of a seat, leaving out `except` (a socket that is closing). */
   #openSockets(seat, except = null) {
     return this.ctx.getWebSockets(seat).filter((ws) => ws !== except && ws.readyState === OPEN);
+  }
+
+  /** Someone has the game on screen at this seat: a phone put away keeps its socket for a while, but goes quiet. */
+  #isLooking(seat, now = Date.now()) {
+    return this.#openSockets(seat).some((ws) => {
+      const pinged = this.ctx.getWebSocketAutoResponseTimestamp(ws);
+      return now - Math.max(infoOf(ws).openedAt ?? 0, pinged ? pinged.getTime() : 0) < LOOKING_MS;
+    });
   }
 
   async webSocketMessage() {
@@ -461,7 +471,7 @@ export class GameRoom extends DurableObject {
     const player = this.game && this.game[seat];
     const playerHash = this.game ? rules.seatPlayer(this.game, seat) : null;
     if (!player || !playerHash || !this.env.DIRECTORY) return;
-    if (this.#openSockets(seat).length > 0 && player.away === null) return;
+    if (player.away === null && this.#isLooking(seat)) return;
     const directory = this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName("directory"));
     directory
       .notify({ playerHash, alert, kind, code })
@@ -473,7 +483,7 @@ export class GameRoom extends DurableObject {
     return rules.view(
       this.game,
       Date.now(),
-      { white: this.#openSockets("white").length > 0, black: this.#openSockets("black").length > 0 },
+      { white: this.#isLooking("white"), black: this.#isLooking("black") },
       { chat: seated },
     );
   }

@@ -108,12 +108,15 @@ enum GameImportBuilder {
         -> (uci: [String], positions: [String], endsInMate: Bool)? {
         guard let position = Position(fen: start) else { return nil }
         var board = Board(position: position)
-        var positions = [board.position.fen]
+        var positions = [CastlingRights.cleaned(board.position.fen)]
         var ucis: [String] = []
         for san in sanMoves {
             guard let uci = uci(forSAN: san, on: board), TrainingChess.play(uci, on: &board) != nil else { return nil }
             ucis.append(uci)
-            positions.append(board.position.fen)
+            let fen = CastlingRights.cleaned(board.position.fen)
+            // A right lost with its rook stays lost, also when the other rook comes to that corner.
+            if fen != board.position.fen, let position = Position(fen: fen) { board = Board(position: position) }
+            positions.append(fen)
         }
         return (ucis, positions, TrainingChess.isCheckmate(board))
     }

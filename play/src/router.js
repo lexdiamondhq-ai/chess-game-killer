@@ -128,10 +128,24 @@ function unauthorized() {
   return errorResponse("unauthorized", "Send your seat's token as \"Authorization: Bearer {token}\".");
 }
 
+/** The caller's address for a limit: IPv6 by its /64, since one phone or script has the whole of it (as in coach/src/guard.js). */
+function addressKey(request) {
+  const address = request.headers.get("cf-connecting-ip") || "unknown";
+  if (!address.includes(":")) return address;
+  const [head, tail = ""] = address.toLowerCase().split("::");
+  const groups = head.split(":").filter(Boolean);
+  if (address.includes("::")) {
+    const rest = tail.split(":").filter(Boolean);
+    while (groups.length + rest.length < 8) groups.push("0");
+    groups.push(...rest);
+  }
+  return `${groups.slice(0, 4).map((group) => group.replace(/^0+(?=.)/, "")).join(":")}::/64`;
+}
+
 /** True when this address has used up its allowance on this limiter. */
 async function overLimit(limiter, request) {
   if (!limiter) return false;
-  const key = request.headers.get("cf-connecting-ip") || "unknown";
+  const key = addressKey(request);
   try {
     const { success } = await limiter.limit({ key });
     return !success;
@@ -299,6 +313,7 @@ async function lobbyRequest(request, env, url, path) {
       look: input.value.look,
       portrait: input.value.portrait,
       pair: body.value.pair !== false,
+      from: (await hashToken(addressKey(request))).slice(0, 16),
     });
     // A seek's own token comes back only to the player who made it.
     if (answer.status === 201) answer.body.token = token;

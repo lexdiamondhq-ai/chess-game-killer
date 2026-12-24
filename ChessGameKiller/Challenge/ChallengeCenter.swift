@@ -52,6 +52,9 @@ final class ChallengeCenter {
     @ObservationIgnored var holdsStill = false
     /// A link opened during a timed game: it opens once that game is closed.
     @ObservationIgnored private(set) var heldCode: String?
+    /// A game just closed whose move is still on its way. Opened again, it is this same game: a new one
+    /// would show the move taken back while this one still sends it. It keeps itself alive while it sends.
+    @ObservationIgnored private weak var closing: OnlineGame?
 
     /// The list is fetched again at most this often, unless asked.
     static let refreshInterval: TimeInterval = 15
@@ -160,6 +163,7 @@ final class ChallengeCenter {
     /// Opens one of the player's friend games.
     func play(_ record: FriendGame, initial: FriendGameState? = nil) {
         if case .game(let game)? = screen, game.code == record.code { return }
+        if let closing, closing.code == record.code, closing.pending != nil { return show(closing) }
         show(makeGame(record, initial: initial))
     }
 
@@ -185,6 +189,11 @@ final class ChallengeCenter {
         }
         game.onFinish = { [weak self] record, state in
             self?.keep(record, state)
+        }
+        game.onMoveLost = { [weak self] record, san in
+            self?.announce(GameAlertNote(code: record.code, title: "\(san) may not have been sent",
+                                         detail: "No connection in your game with \(record.opponentName ?? "your friend"). Tap to look.",
+                                         symbol: "wifi.exclamationmark"))
         }
         if let initial { game.apply(initial) }
         return game
@@ -224,6 +233,7 @@ final class ChallengeCenter {
     private func leaveScreen(keeping kept: OnlineGame?) {
         switch screen {
         case .game(let game)? where game !== kept:
+            if game.pending != nil { closing = game }
             game.deactivate()
         case .composer(let composer)?:
             if let waiting = composer.game, waiting !== kept { waiting.deactivate() }
@@ -315,6 +325,17 @@ final class ChallengeCenter {
         if case .invite(let invite)? = screen, invite.code == rematch.record.code {
             play(rematch.record, initial: rematch.state)
         }
+        return true
+    }
+
+    /// A code that isn't in the list can still be the player's own game: the one someone started with the daily
+    /// seek left up while the app was closed (its alert was tapped, say). Picks it up from the lobby and opens
+    /// the board. False when it isn't that, and the invite screen carries on.
+    func openDailyMatch(_ code: String) async -> Bool {
+        await PendingDailySeek.collect(api: api, store: store, defaults: defaults)
+        guard let record = store.game(code: code) else { return false }
+        // Still on that invite: on to the board. Otherwise the game waits in the list.
+        if case .invite(let invite)? = screen, invite.code == code { play(record) }
         return true
     }
 
@@ -488,6 +509,7 @@ final class ChallengeInvite {
     func load() async {
         guard let center else { return }
         stage = .loading
+        if await center.openDailyMatch(code) { return }
         do {
             // No seat yet: the invite shows the game without its chat.
             let state = try await center.api.game(code, token: nil)

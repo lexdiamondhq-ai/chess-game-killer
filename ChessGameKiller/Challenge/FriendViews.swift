@@ -215,6 +215,7 @@ struct FriendInviteBanner: View {
 struct GameAlertBannerSlot: View {
     let theme: BoardTheme
     @Environment(ChallengeCenter.self) private var center: ChallengeCenter?
+    @Environment(\.scenePhase) private var scenePhase
 
     /// How long a banner stays when it is neither opened nor closed.
     static let seconds: Double = 6
@@ -229,7 +230,9 @@ struct GameAlertBannerSlot: View {
             }
             .transition(.move(edge: .top).combined(with: .opacity))
             .id(note.id)
-            .task(id: note.id) {
+            .task(id: scenePhase) {
+                // Its seconds are counted while somebody can see it.
+                guard scenePhase == .active else { return }
                 try? await Task.sleep(for: .seconds(Self.seconds))
                 guard !Task.isCancelled else { return }
                 center.dismissGameAlert(note)

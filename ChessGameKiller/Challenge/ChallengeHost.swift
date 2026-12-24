@@ -111,17 +111,17 @@ struct ChallengeHost: ViewModifier {
         guard !blockedByOnboarding else { return }
         guard !shown else { return }
         presentTask = Task { @MainActor in
-            await ScreenCovers.settled()
-            guard !Task.isCancelled else { return }
-            presentTask = nil
-            guard !blockedByOnboarding, center?.isPresenting == true else { return }
-            guard !ScreenCovers.anyUp, !ChallengePresenter.isTransitioning else {
-                // One more settle pass if a nested dismissal was still unwinding.
+            // Something that can't be closed from here (a question, a share sheet) may stay up for
+            // as long as the player likes: the friend's screen waits for it and never gives up.
+            repeat {
                 await ScreenCovers.settled()
-                guard !Task.isCancelled, !blockedByOnboarding, center?.isPresenting == true, !ScreenCovers.anyUp else { return }
-                shown = true
-                return
-            }
+                guard !Task.isCancelled else { return }
+                guard !blockedByOnboarding, center?.isPresenting == true else {
+                    presentTask = nil
+                    return
+                }
+            } while ScreenCovers.anyUp || ChallengePresenter.isTransitioning
+            presentTask = nil
             shown = true
         }
     }

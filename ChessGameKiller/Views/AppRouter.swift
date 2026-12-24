@@ -217,8 +217,12 @@ final class AppRouter {
     private func scheduleSettle() {
         settleTask?.cancel()
         settleTask = Task { [weak self] in
-            await ScreenCovers.settled()
-            guard !Task.isCancelled, let self else { return }
+            // What waits here opens however long the screen over it stays up.
+            repeat {
+                await ScreenCovers.settled()
+                guard !Task.isCancelled else { return }
+            } while ScreenCovers.anyUp || ChallengePresenter.isTransitioning
+            guard let self else { return }
             self.settleTask = nil
             guard self.cover == nil, self.sheet == nil else { return }
             if let action = self.afterDismiss {

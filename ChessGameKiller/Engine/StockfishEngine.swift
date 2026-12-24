@@ -248,6 +248,8 @@ actor StockfishEngine: ChessEngine {
         wanted: Int = 1,
         quiet: Bool = false
     ) async -> SearchResult {
+        // Every search goes through here, so a right without its rook can never reach Stockfish.
+        let fen = CastlingRights.cleaned(fen)
         guard let position = Position(fen: fen), await startIfNeeded() else {
             return SearchResult(bestMove: nil, lines: [])
         }

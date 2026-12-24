@@ -184,11 +184,16 @@ export async function challengeHolds(env, challenge, now = Date.now()) {
 // ---------------------------------------------------------------------------
 // Settings
 
-/** Our app IDs for App Attest: IOS_APP_IDS ("TEAMID.bundle, ..."), or APPLE_TEAM_ID with the bundle ID. */
+/**
+ * Our app IDs for App Attest: IOS_APP_IDS ("TEAMID.bundle, ..."), or the Apple team ID with the bundle ID.
+ * The team ID is APPLE_TEAM_ID, or the APNS_TEAM_ID secret the game server's phone alerts already use.
+ */
 function appIds(env) {
   const listed = String(env.IOS_APP_IDS || "").split(",").map((id) => id.trim()).filter(Boolean);
   if (listed.length > 0) return listed;
-  const team = String(env.APPLE_TEAM_ID || "").trim();
+  const team = [env.APPLE_TEAM_ID, env.APNS_TEAM_ID]
+    .map((id) => String(id || "").trim().toUpperCase())
+    .find((id) => /^[A-Z0-9]{10}$/.test(id));
   return team ? [`${team}.${env.IOS_BUNDLE_ID || BUNDLE_ID}`] : [];
 }
 
@@ -377,6 +382,10 @@ export async function appCheckRoutes(request, env, url, deps = {}) {
   const now = deps.now ? deps.now() : Date.now();
 
   if (url.pathname === "/app/challenge") {
+    // No team ID: an iPhone could never pass, so it isn't sent through a handshake for nothing.
+    if (header(request, "x-app-platform").toLowerCase() === "ios" && appIds(env).length === 0) {
+      return json({ error: "not_configured" }, 503);
+    }
     const challenge = await newChallenge(env, now);
     if (!challenge) return json({ error: "not_configured" }, 503);
     return json({ challenge, expires: now + CHALLENGE_LIFE_MS });

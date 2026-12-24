@@ -54,6 +54,8 @@ final class DeepReviewTestTransport: DeepReviewTransport, @unchecked Sendable {
         case fail(Error)
         /// Nothing more comes until the request is stopped.
         case hang
+        /// The next line takes this long, like a voice still being made.
+        case wait(Duration)
     }
 
     private let lock = NSLock()
@@ -86,6 +88,9 @@ final class DeepReviewTestTransport: DeepReviewTransport, @unchecked Sendable {
                         return
                     case .hang:
                         try? await Task.sleep(for: .seconds(30))
+                        if Task.isCancelled { return }
+                    case .wait(let time):
+                        try? await Task.sleep(for: time)
                         if Task.isCancelled { return }
                     }
                 }
@@ -408,6 +413,25 @@ final class DeepReviewPlayerTests: XCTestCase {
         XCTAssertEqual(store.review(for: game.id), DeepReviewSample.review)
         XCTAssertEqual(store.voice(part: 3, for: game.id), DeepReviewSample.mp3)
         XCTAssertNil(store.voice(part: 2, for: game.id))
+    }
+
+    /// The player leaves while the voices are still coming. The words are kept, and nothing asks for
+    /// the voices again, so the ones on their way must be kept too.
+    func testLeavingEarlyKeepsTheVoicesStillOnTheirWay() async {
+        let store = DeepReviewSample.store()
+        let game = RewindSample.game()
+        let voice = { (part: Int) in DeepReviewTestTransport.Step.event(.voice(part: part, mp3: DeepReviewSample.mp3)) }
+        let (player, _, speaker) = make([.event(.review(DeepReviewSample.review)), voice(0), .wait(.milliseconds(300)),
+                                         voice(1), voice(2), voice(3), voice(4), .event(.done)], store: store, game: game)
+        speaker.holds = true
+        player.start()
+        await wait("the first part is read") { !speaker.lines.isEmpty }
+        player.close()
+        try? await Task.sleep(for: .seconds(1))
+        XCTAssertNotNil(store.review(for: game.id))
+        for part in 0..<5 {
+            XCTAssertNotNil(store.voice(part: part, for: game.id), "part \(part) would stay silent for good")
+        }
     }
 
     func testAReviewKeptWithTheGameIsFreeToHearAgain() async {
