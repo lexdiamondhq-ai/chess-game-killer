@@ -312,6 +312,9 @@ class TapTestCase: XCTestCase {
     /// answers as many as are asked of it. And while a film starts, the simulator can stand still for
     /// a minute: a plain question fails the test there and then ("Timed out while evaluating UI
     /// query"), a look is simply taken again.
+    ///
+    /// What stands on a half-height sheet is not in it, only the page under the sheet (seen
+    /// 2026-12-24): ask for that with a question of its own.
     struct Look {
         let screen: CGRect
         let things: [Thing]
@@ -338,12 +341,6 @@ class TapTestCase: XCTestCase {
         }
         walk(tree)
         return Look(screen: tree.frame, things: things)
-    }
-
-    /// TEMPORARY
-    var shooting: Bool { true }
-    func stamped(_ name: String) -> String {
-        name.filter { $0.isLetter } + "-\(Int(Date().timeIntervalSince1970) % 86_400)"
     }
 
     /// How long a look may have to show something. Longer than `patience`: the Mac may stand still for a minute of it.
@@ -405,7 +402,6 @@ class TapTestCase: XCTestCase {
                     if touches > 0 { print("TAPNOTE \(name) was still as it was after a touch, so it is touched again") }
                     touch(thing, name)
                     touches += 1
-                    if shooting { Thread.sleep(forTimeInterval: 1.5); shoot(stamped(name)) } // TEMPORARY
                     touched = Date()
                     deadline = touched.addingTimeInterval(Self.lookPatience)
                     continue

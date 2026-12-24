@@ -97,10 +97,8 @@ final class BroadcastWeatherPainter {
         let seconds = min(0.1, max(0, time - (lastTick ?? time)))
         lastTick = time
         shown = min(1, shown + seconds / 0.9)
-        let films = FilmProbe.timed("films") { self.films() }
+        let films = self.films()
         weather.step(seconds, films: films)
-        FilmProbe.tick()
-        FilmProbe.pace(films, weather)
         guard air.bounds.width > 1 else { return }
         kit.paint(weather, players: films.players, part: Self.part(of: air.bounds.size), shown: Float(shown),
                   air: air.metal, glow: glow.metal)
@@ -199,17 +197,12 @@ extension BroadcastWeatherPainter {
                    air: CAMetalLayer, glow: CAMetalLayer) {
             guard free.wait(timeout: .now()) == .success else { return }
             desk.async { [self] in
-                let a = CACurrentMediaTime()
                 shapes.lay(players, into: &shape)
-                let b = CACurrentMediaTime()
                 guard let sky = air.nextDrawable(), let commands = queue.makeCommandBuffer() else {
                     free.signal()
-                    FilmProbe.note(String(format: "NO CANVAS after %.2f s", CACurrentMediaTime() - b))
                     return
                 }
                 let light = glow.nextDrawable()
-                let waited = CACurrentMediaTime() - b
-                if waited > 0.25 { FilmProbe.note(String(format: "DESK waited %.2f s for its canvases", waited)) }
                 turn = (turn + 1) % who.count
                 show(shape, on: turn)
                 draw(weather, part: part, shown: shown, who: turn, air: sky.texture, glow: light?.texture, with: commands)
@@ -217,8 +210,6 @@ extension BroadcastWeatherPainter {
                 if let light { commands.present(light) }
                 commands.addCompletedHandler { [free] _ in free.signal() }
                 commands.commit()
-                let c = CACurrentMediaTime()
-                DispatchQueue.main.async { FilmProbe.drew(lay: b - a, draw: c - b) }
             }
         }
 

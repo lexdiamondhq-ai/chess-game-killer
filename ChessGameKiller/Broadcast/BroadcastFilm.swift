@@ -140,40 +140,25 @@ final class BroadcastFilmView: UIView {
         let player = players[back]
         resting = false
         forgetWatch()
-        let item = FilmProbe.timed("AVPlayerItem") { AVPlayerItem(url: url) }
+        let item = AVPlayerItem(url: url)
         current = item
         arriving = true
         asked = 0
-        FilmProbe.timed("replaceCurrentItem") { player.replaceCurrentItem(with: item) }
+        player.replaceCurrentItem(with: item)
         setOpacity(0, of: screens[back], over: 0)
         clips[back] = clip
         ahead = (onShow, clip?.stamps ?? [], handover.flatMap { $0.isFinite && $0 > 0.05 ? $0 : nil })
         // Asked frame by frame how far it is, rather than told at a few moments: a busy phone can
         // step over a moment, and an ending, which waited for its first one only, then never came up.
-        let token = FilmProbe.timed("addPeriodicTimeObserver") { player.addPeriodicTimeObserver(forInterval: Self.frame, queue: .main) { [weak self, weak item] _ in
+        let token = player.addPeriodicTimeObserver(forInterval: Self.frame, queue: .main) { [weak self, weak item] _ in
             MainActor.assumeIsolated {
                 guard let self, let item, number == self.showing else { return }
-                self.played(FilmProbe.timed("item.currentTime") { item.currentTime().seconds }, on: back, number: number, fade: fade)
+                self.played(item.currentTime().seconds, on: back, number: number, fade: fade)
             }
-        } }
+        }
         watch = (player, token)
-        if !paused { FilmProbe.timed("play") { player.play() } }
-        // TEMPORARY
-        let who = clip?.resource ?? "sky"
-        FilmProbe.note("ASK \(who) #\(number) on \(back) paused \(paused)")
-        let probe = player.addBoundaryTimeObserver(forTimes: [NSValue(time: Self.frame)], queue: .main) {
-            MainActor.assumeIsolated { FilmProbe.note("BOUNDARY \(who) #\(number)") }
-        }
-        probes.append((player, probe))
-        Task { @MainActor [weak self] in
-            for _ in 0..<60 {
-                guard let self, number == self.showing, self.arriving else { return }
-                FilmProbe.note("WAIT \(who) #\(number) " + FilmProbe.state(player, self.screens[back]))
-                try? await Task.sleep(for: .milliseconds(250))
-            }
-        }
+        if !paused { player.play() }
     }
-    private var probes: [(player: AVPlayer, token: Any)] = []
 
     private static let frame = CMTime(value: 1, timescale: 24)
 
@@ -185,8 +170,7 @@ final class BroadcastFilmView: UIView {
         guard seconds > 0.04 else { return }
         if arriving {
             asked += 1
-            guard FilmProbe.timed("isReadyForDisplay", { screens[index].isReadyForDisplay }) || asked > 48 else { return }
-            FilmProbe.note("SHOW \(clips[index]?.resource ?? "sky") #\(number) " + FilmProbe.state(players[index], screens[index]))
+            guard screens[index].isReadyForDisplay || asked > 48 else { return }
             reveal(index, number: number, fade: fade)
             let onShow = ahead.onShow
             ahead.onShow = nil
@@ -229,10 +213,8 @@ final class BroadcastFilmView: UIView {
     }
 
     private func forgetWatch() {
-        if let watch { FilmProbe.timed("removeTimeObserver") { watch.player.removeTimeObserver(watch.token) } }
+        if let watch { watch.player.removeTimeObserver(watch.token) }
         watch = nil
-        for probe in probes { probe.player.removeTimeObserver(probe.token) }
-        probes = []
         ahead = (nil, [], nil)
     }
 
@@ -318,7 +300,7 @@ final class BroadcastFilmView: UIView {
         return screens.indices.compactMap { i in
             let share = i == front ? faded : 1 - faded
             guard let clip = clips[i], screens[i].opacity > 0, share > 0 else { return nil }
-            let seconds = FilmProbe.timed("player.currentTime") { players[i].currentTime().seconds }
+            let seconds = players[i].currentTime().seconds
             return BroadcastWeather.Film(clip: clip, seconds: seconds.isFinite ? seconds : 0, share: share)
         }
     }
