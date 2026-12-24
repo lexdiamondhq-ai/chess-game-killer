@@ -25,6 +25,51 @@ final class WeatherLookTests: TapTestCase {
     func testKingLost() { lost("masters") }
     func testHunterLost() { lost("hunter") }
 
+    func testBerserkerHelp() { help("berserker") }
+    func testHunterHelp() { help("hunter") }
+    func testCubHelp() { help("cub") }
+    func testApprenticeHelp() { help("apprentice") }
+    func testLionheartHelp() { help("lionheart") }
+    func testKingHelp() { help("masters") }
+
+    /// Hints on, the knight on d5 taken, the move taken back at once, then Flat.
+    private func help(_ rival: String) {
+        open(rival, ["-hintsHidden", "NO"])
+        turn()
+        let taken = spots("c4", "d5")
+        guard rival != "masters" else {
+            shot("\(rival)-help-none", full: true)
+            say("King: \(app.buttons["Undo"].exists) \(app.buttons["Hints"].exists)")
+            return
+        }
+        let hints = spots("Hints"), undo = spots("Undo"), flat = spots("Flat"), three = spots("3D")
+        if square("Hints").firstMatch.value as? String == "On" { tap(hints) }
+        start("\(rival)-help")
+        wait(3)
+        tap(hints)
+        say("\(rival) hints")
+        wait(4)
+        shot("\(rival)-help-hint", full: true)
+        tap(taken)
+        say("\(rival) took")
+        wait(1.5)
+        tap(undo)
+        say("\(rival) undo")
+        wait(4)
+        shot("\(rival)-help-undone", full: true)
+        tap(taken)
+        say("\(rival) took again")
+        wait(9)
+        shot("\(rival)-help-answered")
+        stop("\(rival)-help")
+        tap(flat)
+        wait(3)
+        shot("\(rival)-help-flat", full: true)
+        tap(three)
+        tap(hints)
+        wait(2)
+    }
+
     /// A quiet stretch, then you take the knight on d5, then the rival answers.
     private func play(_ rival: String) {
         open(rival, [])
