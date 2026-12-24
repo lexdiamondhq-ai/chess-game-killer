@@ -295,6 +295,118 @@ class TapTestCase: XCTestCase {
         expectPage(title, after: "Going back", file: file, line: line)
     }
 
+    // MARK: One look at the whole screen
+
+    /// Something on the screen, as one look shows it.
+    struct Thing {
+        let kind: XCUIElement.ElementType
+        let label: String
+        let identifier: String
+        let value: String
+        let frame: CGRect
+    }
+
+    /// The whole screen, read in one go.
+    ///
+    /// On CI's Macs every question to the app takes seconds, now and then half a minute, and a look
+    /// answers as many as are asked of it. And while a film starts, the simulator can stand still for
+    /// a minute: a plain question fails the test there and then ("Timed out while evaluating UI
+    /// query"), a look is simply taken again.
+    struct Look {
+        let screen: CGRect
+        let things: [Thing]
+
+        /// The last one with this label. A screen opened over another comes after it in the tree.
+        func last(_ label: String) -> Thing? { things.last { $0.label == label } }
+        func last(startingWith words: String) -> Thing? { things.last { $0.label.hasPrefix(words) } }
+        func last(identifier: String) -> Thing? { things.last { $0.identifier == identifier } }
+    }
+
+    /// Nil when the app gave no answer.
+    func look() -> Look? {
+        guard let tree = try? app.snapshot() else {
+            print("TAPNOTE The app gave no answer to a look at the screen")
+            return nil
+        }
+        var things: [Thing] = []
+        func walk(_ node: XCUIElementSnapshot) {
+            if !node.label.isEmpty || !node.identifier.isEmpty {
+                things.append(Thing(kind: node.elementType, label: node.label, identifier: node.identifier,
+                                    value: node.value as? String ?? "", frame: node.frame))
+            }
+            node.children.forEach(walk)
+        }
+        walk(tree)
+        return Look(screen: tree.frame, things: things)
+    }
+
+    /// How long a look may have to show something. Longer than `patience`: the Mac may stand still for a minute of it.
+    static let lookPatience: TimeInterval = 90
+
+    /// Looks until the screen shows it; nil when it never did.
+    func glimpse<Found>(for patience: TimeInterval = TapTestCase.lookPatience, _ find: (Look) -> Found?) -> Found? {
+        let deadline = Date().addingTimeInterval(patience)
+        repeat {
+            if let seen = look(), let found = find(seen) { return found }
+            Thread.sleep(forTimeInterval: 0.3)
+        } while Date() < deadline
+        return nil
+    }
+
+    /// Fails unless the screen comes to show it.
+    @discardableResult
+    func see(_ message: String, file: StaticString = #filePath, line: UInt = #line, _ shows: (Look) -> Bool) -> Look? {
+        let seen = glimpse { shows($0) ? $0 : nil }
+        if seen == nil { fail(message, file: file, line: line) }
+        return seen
+    }
+
+    /// Touches the middle of something a look has shown.
+    func touch(_ thing: Thing, _ name: String) {
+        lastTap = "\(name) at \(Int(thing.frame.midX)),\(Int(thing.frame.midY))"
+        app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: thing.frame.midX, dy: thing.frame.midY)).tap()
+    }
+
+    /// Touches something, then looks until the screen shows what the touch was for.
+    ///
+    /// CI's simulator loses a touch now and then: the system takes back about one in 24, in the
+    /// middle of it, and the app rightly does nothing (measured 2026-12-23). So while `find` still
+    /// finds the thing as it was before (a switch still off, a card still there), it is touched
+    /// again after eight seconds, twice at most, and the log says so. What is really dead still fails.
+    /// - Parameter scrolls: first moves the page until the thing is well clear of the bars at the
+    ///   screen's top and bottom.
+    func press(_ name: String, _ find: (Look) -> Thing?, scrolls: Bool = false, until done: (Look) -> Bool, else message: String,
+               file: StaticString = #filePath, line: UInt = #line) {
+        var touches = 0
+        var touched = Date.distantPast
+        var height: CGFloat?
+        var deadline = Date().addingTimeInterval(Self.lookPatience)
+        repeat {
+            if let seen = look() {
+                if touches > 0, done(seen) { return }
+                if touches < 3, Date().timeIntervalSince(touched) > 8, let thing = find(seen) {
+                    let before = height
+                    let now = (thing.frame.midY - seen.screen.minY) / max(seen.screen.height, 1)
+                    height = now
+                    // At the page's end it stays where it is, and is touched there.
+                    if scrolls, now != before, !(0.18...0.78).contains(now) {
+                        drag(from: now > 0.5 ? 0.62 : 0.38, to: now > 0.5 ? 0.38 : 0.62)
+                        continue
+                    }
+                    if touches > 0 { print("TAPNOTE \(name) was still as it was after a touch, so it is touched again") }
+                    touch(thing, name)
+                    touches += 1
+                    touched = Date()
+                    deadline = touched.addingTimeInterval(Self.lookPatience)
+                    continue
+                }
+            }
+            Thread.sleep(forTimeInterval: 0.3)
+        } while Date() < deadline
+        fail(touches == 0 ? "\(name) can't be touched" : message, file: file, line: line)
+    }
+
     // MARK: Expecting
 
     /// Fails unless the page with this title in its navigation bar arrives.

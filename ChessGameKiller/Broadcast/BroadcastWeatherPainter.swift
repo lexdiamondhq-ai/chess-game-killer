@@ -9,8 +9,8 @@ import UIKit
 /// sky, the rain, the smoke and everything else that moves. Whatever lies behind the players
 /// stays behind them (`BroadcastShapes`).
 ///
-/// It is made away from the main thread and fades in over the films. If it can't be made, the
-/// scene is as it was without it.
+/// It is made away from the main thread, and so is each picture: the game never waits for the
+/// weather. It fades in over the films. If it can't be made, the scene is as it was without it.
 @MainActor
 final class BroadcastWeatherPainter {
     /// The light on the films: laid over them with a color dodge, which turns half a gray of
@@ -26,9 +26,6 @@ final class BroadcastWeatherPainter {
     /// How far the weather has faded in.
     private var shown = 0.0
     private var held = false
-    /// The players' shape, as last laid.
-    private var who: [UInt8]
-    private var turn = 0
 
     /// - Parameter films: tells what the films show at this moment. Asked for each picture.
     init(kit: Kit, flashes: Bool, films: @escaping @MainActor () -> BroadcastWeather.Films) {
@@ -36,7 +33,6 @@ final class BroadcastWeatherPainter {
         self.films = films
         weather = BroadcastWeather(hall: kit.hall)
         weather.flashes = flashes
-        who = kit.shapes.rest
         for surface in [glow, air] { surface.start(on: kit.device) }
         let link = CADisplayLink(target: Ticker(self), selector: #selector(Ticker.tick))
         self.link = link
@@ -105,30 +101,9 @@ final class BroadcastWeatherPainter {
         weather.step(seconds, films: films)
         FilmProbe.tick()
         FilmProbe.pace(films, weather)
-        // A phone that can't keep up skips a picture; the app never waits for it.
-        guard air.bounds.width > 1, kit.free.wait(timeout: .now()) == .success else { return }
-        let a = CACurrentMediaTime()
-        FilmProbe.timed("lay") { kit.shapes.lay(films.players, into: &who) }
-        let b = CACurrentMediaTime()
-        draw()
-        FilmProbe.drew(lay: b - a, draw: CACurrentMediaTime() - b)
-    }
-
-    private func draw() {
-        guard let sky = FilmProbe.timed("nextDrawable air", { air.metal.nextDrawable() }), let commands = FilmProbe.timed("makeCommandBuffer", { kit.queue.makeCommandBuffer() }) else {
-            kit.free.signal()
-            return
-        }
-        let light = FilmProbe.timed("nextDrawable glow") { glow.metal.nextDrawable() }
-        turn = (turn + 1) % kit.who.count
-        FilmProbe.timed("kit.show") { kit.show(who, on: turn) }
-        kit.draw(weather, part: Self.part(of: air.bounds.size), shown: Float(shown), who: turn,
-                 air: sky.texture, glow: light?.texture, with: commands)
-        commands.present(sky)
-        if let light { commands.present(light) }
-        let free = kit.free
-        commands.addCompletedHandler { _ in free.signal() }
-        FilmProbe.timed("commit") { commands.commit() }
+        guard air.bounds.width > 1 else { return }
+        kit.paint(weather, players: films.players, part: Self.part(of: air.bounds.size), shown: Float(shown),
+                  air: air.metal, glow: glow.metal)
     }
 
     /// The part of the film a screen of this size shows: x, y, width, height, in the film's pixels.
@@ -155,9 +130,15 @@ extension BroadcastWeatherPainter {
         let queue: MTLCommandQueue
         let shapes: BroadcastShapes
         /// The players' shape, once for each picture that can be under way, and one more.
-        fileprivate let who: [MTLTexture]
+        private let who: [MTLTexture]
         /// Two pictures may be under way at a time.
-        fileprivate let free = DispatchSemaphore(value: 2)
+        private let free = DispatchSemaphore(value: 2)
+        /// Where the pictures are painted, one after the other. Never on the main thread: a busy
+        /// screen can keep the next picture's canvas waiting, for up to a second at a time.
+        private let desk = DispatchQueue(label: "broadcast.weather", qos: .userInteractive, autoreleaseFrequency: .workItem)
+        /// The desk's own: the players' shape as last laid, and which of `who` holds it.
+        private var shape: [UInt8]
+        private var turn = 0
         private let airPaint: MTLRenderPipelineState
         private let glowPaint: MTLRenderPipelineState
         private let flyingPaint: MTLRenderPipelineState
@@ -210,6 +191,35 @@ extension BroadcastWeatherPainter {
                         try picture("extra"),
                         try picture("fires")]
             who = try (0..<3).map { _ in try Self.gray(shapes.rest, BroadcastShapes.width, BroadcastShapes.height, on: device) }
+            shape = shapes.rest
+        }
+
+        /// Paints the next picture and brings it up. A phone that can't keep up skips one.
+        func paint(_ weather: BroadcastWeather, players: [BroadcastShapes.Player], part: SIMD4<Float>, shown: Float,
+                   air: CAMetalLayer, glow: CAMetalLayer) {
+            guard free.wait(timeout: .now()) == .success else { return }
+            desk.async { [self] in
+                let a = CACurrentMediaTime()
+                shapes.lay(players, into: &shape)
+                let b = CACurrentMediaTime()
+                guard let sky = air.nextDrawable(), let commands = queue.makeCommandBuffer() else {
+                    free.signal()
+                    FilmProbe.note(String(format: "NO CANVAS after %.2f s", CACurrentMediaTime() - b))
+                    return
+                }
+                let light = glow.nextDrawable()
+                let waited = CACurrentMediaTime() - b
+                if waited > 0.25 { FilmProbe.note(String(format: "DESK waited %.2f s for its canvases", waited)) }
+                turn = (turn + 1) % who.count
+                show(shape, on: turn)
+                draw(weather, part: part, shown: shown, who: turn, air: sky.texture, glow: light?.texture, with: commands)
+                commands.present(sky)
+                if let light { commands.present(light) }
+                commands.addCompletedHandler { [free] _ in free.signal() }
+                commands.commit()
+                let c = CACurrentMediaTime()
+                DispatchQueue.main.async { FilmProbe.drew(lay: b - a, draw: c - b) }
+            }
         }
 
         private static func gray(_ pixels: [UInt8], _ width: Int, _ height: Int, on device: MTLDevice) throws -> MTLTexture {
