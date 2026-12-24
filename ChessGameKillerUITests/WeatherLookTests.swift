@@ -6,7 +6,6 @@ import XCTest
 /// workflow films the simulator between `<name>.start` and `<name>.stop`.
 final class WeatherLookTests: TapTestCase {
     private let folder = URL(fileURLWithPath: "/tmp/tour")
-    private var began = Date()
 
     func testBerserker() { play("berserker") }
     func testKing() { play("masters") }
@@ -22,35 +21,57 @@ final class WeatherLookTests: TapTestCase {
     func testCubMate() { mate("cub") }
     func testApprenticeMate() { mate("apprentice") }
 
+    func testBerserkerLost() { lost("berserker") }
+    func testKingLost() { lost("masters") }
+    func testHunterLost() { lost("hunter") }
+
     /// A quiet stretch, then you take the knight on d5, then the rival answers.
     private func play(_ rival: String) {
         open(rival, [])
-        shot("\(rival)-calm-1", full: true)
+        turn()
+        let spots = spots("c4", "d5")
         start(rival)
-        wait(6)
-        shot("\(rival)-calm-2")
-        wait(1)
-        move("c4", "d5")
+        wait(8)
+        shot("\(rival)-calm", full: true)
+        tap(spots)
         say("\(rival) took")
-        for i in 1...4 { shot("\(rival)-took-\(i)", full: i == 2) }
-        wait(9)
-        shot("\(rival)-after")
+        for i in 1...3 { shot("\(rival)-took-\(i)") }
+        wait(12)
+        shot("\(rival)-after", full: true)
         stop(rival)
     }
 
     /// The scholar's mate: a pawn falls, and with it the game.
     private func mate(_ rival: String) {
         open(rival, ["-showcaseMoves", "e2e4-e7e5-d1h5-b8c6-f1c4-g8f6"])
+        turn()
+        let spots = spots("h5", "f7")
         start("\(rival)-mate")
         wait(2)
-        move("h5", "f7")
+        tap(spots)
         say("\(rival) mated")
-        for i in 1...3 { shot("\(rival)-mate-\(i)", full: i == 2) }
-        wait(3)
-        shot("\(rival)-mate-4")
+        shot("\(rival)-mate-1")
+        wait(5)
+        shot("\(rival)-mate-2")
+        wait(5)
+        shot("\(rival)-mate-3", full: true)
         wait(7)
-        shot("\(rival)-mate-5", full: true)
+        shot("\(rival)-mate-4")
         stop("\(rival)-mate")
+    }
+
+    /// The fool's mate, already played: the phone is turned after the game, and the rival has won.
+    private func lost(_ rival: String) {
+        open(rival, ["-showcaseMoves", "f2f3-e7e5-g2g4-d8h4"])
+        start("\(rival)-lost")
+        turn()
+        say("\(rival) turned")
+        shot("\(rival)-lost-1")
+        wait(6)
+        shot("\(rival)-lost-2", full: true)
+        wait(6)
+        shot("\(rival)-lost-3")
+        stop("\(rival)-lost")
     }
 
     private func open(_ rival: String, _ more: [String]) {
@@ -59,15 +80,24 @@ final class WeatherLookTests: TapTestCase {
         launch(["-showcase", "game", "-showcase3D", "YES", "-showcaseRival", rival, "-showcaseClock", "none"] + more)
         _ = square("e1").firstMatch.waitForExistence(timeout: 40)
         wait(1)
-        XCUIDevice.shared.orientation = .landscapeLeft
-        wait(4)
-        note("\(rival) \(app.frame)")
+        say("\(rival) open")
     }
 
-    private func move(_ from: String, _ to: String) {
-        let spots = [from, to].map { square($0).firstMatch.frame }
+    private func turn() {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        wait(4)
+    }
+
+    /// Looked up before the filming starts: it takes this Mac a minute.
+    private func spots(_ names: String...) -> [CGPoint] {
+        let frames = names.map { square($0).firstMatch.frame }
+        say("spots \(frames)")
+        return frames.map { CGPoint(x: $0.midX, y: $0.midY) }
+    }
+
+    private func tap(_ spots: [CGPoint]) {
         for spot in spots {
-            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: spot.midX, dy: spot.midY)).tap()
+            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: spot.x, dy: spot.y)).tap()
         }
     }
 
@@ -77,20 +107,22 @@ final class WeatherLookTests: TapTestCase {
 
     private func wait(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
 
+    /// With the day's seconds, as the app's own notes have them (FilmProbe).
     private func say(_ words: String) {
-        print("TAPNOTE \(String(format: "%.2f", Date().timeIntervalSince(began))) \(words)")
+        print("TAPNOTE \(String(format: "%.2f", Date().timeIntervalSince1970.truncatingRemainder(dividingBy: 86400))) \(words)")
     }
 
     private func start(_ name: String) {
         try? Data().write(to: folder.appendingPathComponent("\(name).start"))
-        wait(3)
-        began = Date()
+        let log = folder.appendingPathComponent("\(name).log")
+        for _ in 0..<60 where !((try? String(contentsOf: log, encoding: .utf8)) ?? "").contains("started") { wait(0.25) }
+        say("\(name) filming")
     }
 
     private func stop(_ name: String) {
         try? Data().write(to: folder.appendingPathComponent("\(name).stop"))
         let filmed = folder.appendingPathComponent("\(name).filmed").path
-        for _ in 0..<60 where !FileManager.default.fileExists(atPath: filmed) { wait(0.5) }
+        for _ in 0..<80 where !FileManager.default.fileExists(atPath: filmed) { wait(0.5) }
         say("\(name) filmed: \(FileManager.default.fileExists(atPath: filmed))")
     }
 

@@ -155,7 +155,22 @@ final class BroadcastFilmView: UIView {
         }
         watch = (player, token)
         if !paused { player.play() }
+        // TEMPORARY
+        let who = clip?.resource ?? "sky"
+        FilmProbe.note("ASK \(who) #\(number) on \(back) paused \(paused)")
+        let probe = player.addBoundaryTimeObserver(forTimes: [NSValue(time: Self.frame)], queue: .main) {
+            MainActor.assumeIsolated { FilmProbe.note("BOUNDARY \(who) #\(number)") }
+        }
+        probes.append((player, probe))
+        Task { @MainActor [weak self] in
+            for _ in 0..<60 {
+                guard let self, number == self.showing, self.arriving else { return }
+                FilmProbe.note("WAIT \(who) #\(number) " + FilmProbe.state(player, self.screens[back]))
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+        }
     }
+    private var probes: [(player: AVPlayer, token: Any)] = []
 
     private static let frame = CMTime(value: 1, timescale: 24)
 
@@ -165,6 +180,7 @@ final class BroadcastFilmView: UIView {
         // film this screen held.
         guard seconds > 0.04 else { return }
         if arriving {
+            FilmProbe.note("SHOW \(clips[index]?.resource ?? "sky") #\(number) " + FilmProbe.state(players[index], screens[index]))
             reveal(index, number: number, fade: fade)
             let onShow = ahead.onShow
             ahead.onShow = nil
@@ -209,6 +225,8 @@ final class BroadcastFilmView: UIView {
     private func forgetWatch() {
         if let watch { watch.player.removeTimeObserver(watch.token) }
         watch = nil
+        for probe in probes { probe.player.removeTimeObserver(probe.token) }
+        probes = []
         ahead = (nil, [], nil)
     }
 

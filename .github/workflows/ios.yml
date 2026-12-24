@@ -404,10 +404,13 @@ jobs:
               for s in /tmp/tour/*.start; do
                 [ -f "$s" ] || continue
                 n=$(basename "$s" .start); rm -f "$s"
-                xcrun simctl io "${{ steps.sim.outputs.udid }}" recordVideo --codec=h264 --force "/tmp/tour/$n.mov" > "/tmp/tour/$n.log" 2>&1 &
+                # A job in the background is deaf to INT unless told otherwise, and simctl ends its film on INT only.
+                python3 -c 'import os,signal,sys; signal.signal(signal.SIGINT, signal.SIG_DFL); os.execvp("xcrun", ["xcrun", "simctl", "io", sys.argv[1], "recordVideo", "--codec=h264", "--force", sys.argv[2]])' "${{ steps.sim.outputs.udid }}" "/tmp/tour/$n.mov" > "/tmp/tour/$n.log" 2>&1 &
                 p=$!
-                for i in $(seq 1 900); do [ -f "/tmp/tour/$n.stop" ] && break; sleep 0.1; done
-                kill -INT $p; wait $p 2>/dev/null
+                for i in $(seq 1 1800); do [ -f "/tmp/tour/$n.stop" ] && break; sleep 0.1; done
+                kill -INT $p
+                for i in $(seq 1 300); do kill -0 $p 2>/dev/null || break; sleep 0.1; done
+                kill -9 $p 2>/dev/null && echo "had to be killed" >> "/tmp/tour/$n.log"
                 rm -f "/tmp/tour/$n.stop"; touch "/tmp/tour/$n.filmed"
               done
               sleep 0.1
@@ -442,11 +445,13 @@ jobs:
           # The screen tour's files.
           touch /tmp/tour/all.done
           ls -la /tmp/tour 2>/dev/null
-          cat /tmp/tour/*.log 2>/dev/null | head -40 || true
+          head -5 /tmp/tour/*.log 2>/dev/null || true
+          sed 's/^/PROBE /' /tmp/tour/probe.txt 2>/dev/null | cut -c1-420 || true
+          grep -E "^ +t = " taps.log | cut -c1-170 | sed 's/^/STEP /' | head -700 || true
           for f in /tmp/tour/*.mov; do
             [ -f "$f" ] || continue
             ffprobe -v error -show_entries stream=width,height,nb_frames,avg_frame_rate,duration "$f" 2>&1 | tr '\n' ' '; echo "$f"
-            ffmpeg -v error -y -i "$f" -an -vf "scale=iw/2:-2" -c:v libx264 -preset fast -crf 23 -pix_fmt yuv420p "${f%.mov}.mp4" < /dev/null || tail -5 /tmp/brew.log
+            ffmpeg -v error -y -i "$f" -an -vf "fps=30,scale=1310:-2" -c:v libx264 -preset fast -crf 25 -pix_fmt yuv420p "${f%.mov}.mp4" < /dev/null || tail -5 /tmp/brew.log
           done || true
           for f in /tmp/tour/*.jpg /tmp/tour/*.mp4; do
             [ -f "$f" ] || continue

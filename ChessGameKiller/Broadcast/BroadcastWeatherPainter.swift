@@ -103,10 +103,15 @@ final class BroadcastWeatherPainter {
         shown = min(1, shown + seconds / 0.9)
         let films = self.films()
         weather.step(seconds, films: films)
+        FilmProbe.tick()
+        FilmProbe.pace(films, weather)
         // A phone that can't keep up skips a picture; the app never waits for it.
         guard air.bounds.width > 1, kit.free.wait(timeout: .now()) == .success else { return }
+        let a = CACurrentMediaTime()
         kit.shapes.lay(films.players, into: &who)
+        let b = CACurrentMediaTime()
         draw()
+        FilmProbe.drew(lay: b - a, draw: CACurrentMediaTime() - b)
     }
 
     private func draw() {
