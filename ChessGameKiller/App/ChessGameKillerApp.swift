@@ -17,6 +17,7 @@ struct ChessGameKillerApp: App {
     @State private var router = AppRouter()
 
     init() {
+        FilmProbe.listen() // TEMPORARY
         // After a restart iOS starts the app for its Live Activity before the phone was ever
         // unlocked. Nothing saved can be read then and nothing may be written over it, so the
         // app leaves at once and starts afresh when the player opens it.

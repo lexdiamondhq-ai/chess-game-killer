@@ -101,29 +101,34 @@ final class BroadcastWeatherPainter {
         let seconds = min(0.1, max(0, time - (lastTick ?? time)))
         lastTick = time
         shown = min(1, shown + seconds / 0.9)
-        let films = self.films()
+        let films = FilmProbe.timed("films") { self.films() }
         weather.step(seconds, films: films)
+        FilmProbe.tick()
+        FilmProbe.pace(films, weather)
         // A phone that can't keep up skips a picture; the app never waits for it.
         guard air.bounds.width > 1, kit.free.wait(timeout: .now()) == .success else { return }
-        kit.shapes.lay(films.players, into: &who)
+        let a = CACurrentMediaTime()
+        FilmProbe.timed("lay") { kit.shapes.lay(films.players, into: &who) }
+        let b = CACurrentMediaTime()
         draw()
+        FilmProbe.drew(lay: b - a, draw: CACurrentMediaTime() - b)
     }
 
     private func draw() {
-        guard let sky = air.metal.nextDrawable(), let commands = kit.queue.makeCommandBuffer() else {
+        guard let sky = FilmProbe.timed("nextDrawable air", { air.metal.nextDrawable() }), let commands = FilmProbe.timed("makeCommandBuffer", { kit.queue.makeCommandBuffer() }) else {
             kit.free.signal()
             return
         }
-        let light = glow.metal.nextDrawable()
+        let light = FilmProbe.timed("nextDrawable glow") { glow.metal.nextDrawable() }
         turn = (turn + 1) % kit.who.count
-        kit.show(who, on: turn)
+        FilmProbe.timed("kit.show") { kit.show(who, on: turn) }
         kit.draw(weather, part: Self.part(of: air.bounds.size), shown: Float(shown), who: turn,
                  air: sky.texture, glow: light?.texture, with: commands)
         commands.present(sky)
         if let light { commands.present(light) }
         let free = kit.free
         commands.addCompletedHandler { _ in free.signal() }
-        commands.commit()
+        FilmProbe.timed("commit") { commands.commit() }
     }
 
     /// The part of the film a screen of this size shows: x, y, width, height, in the film's pixels.

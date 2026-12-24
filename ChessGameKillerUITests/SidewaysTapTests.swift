@@ -27,7 +27,7 @@ final class SidewaysTapTests: TapTestCase {
     /// Opens a game seven moves in, yours to move, and turns the phone on its side.
     private func sitDown(with rival: String, file: StaticString = #filePath, line: UInt = #line) {
         launch(["-showcase", "game", "-showcase3D", "YES", "-showcaseRival", rival, "-showcaseClock", "none",
-                "-showcaseDNA", "YES", "-showcaseArmy", "fresh"])
+                "-showcaseDNA", "YES", "-showcaseArmy", "fresh", "-hintsHidden", "NO"])
         expect(buttons("e6, black King").firstMatch, "The game is not on the screen", file: file, line: line)
         XCUIDevice.shared.orientation = .landscapeLeft
         expect(texts("WOLF KNIGHT").firstMatch, "On its side the phone does not show the rival's scene", file: file, line: line)

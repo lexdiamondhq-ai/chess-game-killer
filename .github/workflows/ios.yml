@@ -58,10 +58,22 @@ on:
         description: Run only these tap tests and no other job, like "LearnTapTests/testTheVineOpens ChessDNATapTests" (spaces between)
         type: string
         default: ""
+      mac:
+        description: The Mac the taps run on
+        type: string
+        default: "macos-15"
+      device:
+        description: The phone the taps run on
+        type: string
+        default: "iPhone 17 Pro"
+      part:
+        description: Any word, so two runs of one tone don't wait for each other
+        type: string
+        default: ""
 
 concurrency:
   # A run by hand in another tone waits for nothing and replaces nothing.
-  group: ios-${{ github.ref }}-${{ inputs.tone || 'light' }}
+  group: ios-${{ github.ref }}-${{ inputs.tone || 'light' }}-${{ inputs.part }}
   # A newer push to a pull request replaces the run still going; runs on main always finish.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
@@ -70,7 +82,7 @@ jobs:
     # Alex builds on the newest Xcode, whose type checker gives up sooner on long
     # SwiftUI expressions. This build flags any expression slower than 150 ms.
     # It runs on main and by hand, not on every pull request push.
-    if: github.event_name != 'pull_request' && !inputs.only
+    if: false
     runs-on: macos-26
     timeout-minutes: 45
     steps:
@@ -153,6 +165,7 @@ jobs:
             -project ChessGameKiller.xcodeproj \
             -scheme ChessGameKiller \
             -destination "id=${{ steps.sim.outputs.udid }}" \
+            ${{ startsWith(inputs.part, 'layers') && '-only-testing:ChessGameKillerTests/PreviewLayersTests' || '' }} \
             CODE_SIGNING_ALLOWED=NO > build.log 2>&1 || status=$?
           # Failures first, so they are never cut off by a long list of passes.
           grep -E "error:|Test Case .* failed|\*\* " build.log | head -80 || true
@@ -331,8 +344,8 @@ jobs:
     # The Mac with the Xcode the phone's build is made with and the newest iOS a runner offers:
     # as near the phone as a runner gets. (No runner has the phone's own iOS.) The dead vine
     # showed the same on macos-15, which is a quarter quicker, should the minutes matter more.
-    runs-on: macos-26
-    timeout-minutes: 85
+    runs-on: ${{ inputs.mac || 'macos-15' }}
+    timeout-minutes: 200
     steps:
       - uses: actions/checkout@v4
       - name: Cache Stockfish networks
@@ -342,22 +355,38 @@ jobs:
           key: nnue-1111cefa1111-37f18f62d772
       - name: Generate Xcode project
         run: |
-          brew install xcodegen
-          xcodegen
+          # TEMPORARY for the screen tour: Homebrew builds it from source on an Intel Mac (10 minutes).
+          if [ "$(uname -m)" = "x86_64" ]; then
+            curl -sSL -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+            unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+            "$RUNNER_TEMP/xcodegen/bin/xcodegen"
+          else
+            brew install xcodegen
+            xcodegen
+          fi
       - name: Pick an iPhone simulator
         id: sim
+        env:
+          DEVICE: ${{ inputs.device || 'iPhone 17 Pro' }}
         run: |
+          XCODE=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          [ -n "$XCODE" ] && sudo xcode-select -s "$XCODE"
           xcodebuild -version | tr '\n' ' '; echo
           # The newest iOS, on an iPhone 17 Pro when the runner has one (as build-and-test picks).
           DEVICES=$(xcrun simctl list devices available -j \
             | jq -c '[.devices | to_entries[] | select(.key | contains("iOS")) | .key as $rt | .value[] | select(.name | startswith("iPhone")) | {udid, name, rt: $rt}] | sort_by(.rt) | reverse')
-          UDID=$(echo "$DEVICES" | jq -r '([.[] | select(.name == "iPhone 17 Pro")] + .)[0].udid')
-          echo "$DEVICES" | jq -r '.[] | select(.udid == "'"$UDID"'") | "\(.name) \(.rt)"'
-          echo "Using simulator $UDID"
+          UDID=$(echo "$DEVICES" | jq -r --arg d "$DEVICE" '([.[] | select(.name == $d)])[0].udid // empty')
+          if [ -z "$UDID" ]; then
+            RT=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.isAvailable and (.identifier | contains("iOS")))] | sort_by(.version) | last | .identifier')
+            TYPE=$(xcrun simctl list devicetypes -j | jq -r --arg d "$DEVICE" '[.devicetypes[] | select(.name == $d)][0].identifier')
+            echo "Making a $DEVICE ($TYPE) on $RT"
+            UDID=$(xcrun simctl create "$DEVICE" "$TYPE" "$RT")
+          fi
+          echo "Using simulator $UDID ($DEVICE)"
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
       - name: Tap through the app
         # Stopped before the job is, so the next step can still say what ran.
-        timeout-minutes: 75
+        timeout-minutes: 185
         env:
           ONLY_TESTS: ${{ inputs.only }}
         run: |
@@ -367,6 +396,40 @@ jobs:
           # All of them, or the few asked for by name.
           only=()
           for name in $ONLY_TESTS; do only+=("-only-testing:ChessGameKillerUITests/$name"); done
+          # TEMPORARY: films the simulator between a test's start and stop files.
+          mkdir -p /tmp/tour
+          sudo spctl --status 2>&1 | head -1; sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize | tr '\n' ' '; echo
+          # TEMPORARY: what the app's main thread does while it gives no answer.
+          (
+            set +e
+            while [ ! -f /tmp/tour/all.done ]; do
+              for s in /tmp/tour/*.ask; do
+                [ -f "$s" ] || continue
+                n=$(basename "$s" .ask); pid=$(cat "$s"); rm -f "$s"
+                (date -u +%T; ps -Ao pid,pcpu,rss,comm -r | head -14; vm_stat | head -14; sysctl vm.swapusage vm.loadavg) > "/tmp/tour/$n.mac" 2>&1 &
+                sudo sample "$pid" 2 2 -mayDie -file "/tmp/tour/$n.sample" > "/tmp/tour/$n.said" 2>&1
+              done
+              sleep 0.1
+            done
+          ) > /dev/null 2>&1 &
+          (
+            set +e
+            while [ ! -f /tmp/tour/all.done ]; do
+              for s in /tmp/tour/*.start; do
+                [ -f "$s" ] || continue
+                n=$(basename "$s" .start); rm -f "$s"
+                # A job in the background is deaf to INT unless told otherwise, and simctl ends its film on INT only.
+                python3 -c 'import os,signal,sys; signal.signal(signal.SIGINT, signal.SIG_DFL); os.execvp("xcrun", ["xcrun", "simctl", "io", sys.argv[1], "recordVideo", "--codec=h264", "--force", sys.argv[2]])' "${{ steps.sim.outputs.udid }}" "/tmp/tour/$n.mov" > "/tmp/tour/$n.log" 2>&1 &
+                p=$!
+                for i in $(seq 1 1800); do [ -f "/tmp/tour/$n.stop" ] && break; sleep 0.1; done
+                kill -INT $p
+                for i in $(seq 1 300); do kill -0 $p 2>/dev/null || break; sleep 0.1; done
+                kill -9 $p 2>/dev/null && echo "had to be killed" >> "/tmp/tour/$n.log"
+                rm -f "/tmp/tour/$n.stop"; touch "/tmp/tour/$n.filmed"
+              done
+              sleep 0.1
+            done
+          ) > /dev/null 2>&1 &
           # A test that fails is tried once more: a slow runner can time out a launch or a look
           # at the screen. A tap that is really dead fails both times (the vine did, every time,
           # on two Macs). Both tries are in the results below, so a first failure is never hidden.
@@ -375,11 +438,10 @@ jobs:
             -scheme ChessGameKillerTaps \
             -destination "id=${{ steps.sim.outputs.udid }}" \
             "${only[@]}" \
-            -retry-tests-on-failure \
-            -test-iterations 2 \
+            -test-iterations ${{ startsWith(inputs.part, 'stall') && '4' || '1' }} \
             -test-timeouts-enabled YES \
-            -default-test-execution-time-allowance 300 \
-            -maximum-test-execution-time-allowance 300 \
+            -default-test-execution-time-allowance 900 \
+            -maximum-test-execution-time-allowance 900 \
             CODE_SIGNING_ALLOWED=NO > taps.log 2>&1
       - name: What the taps found
         # Last in the log, whether the taps passed, failed or ran out of time.
@@ -394,6 +456,34 @@ jobs:
             echo "BEGIN-SCREEN tap-$name.jpg"
             echo "$data" | fold -w 3000
             echo "END-SCREEN"
+          done || true
+          # The screen tour's files.
+          touch /tmp/tour/all.done
+          ls -la /tmp/tour 2>/dev/null
+          head -5 /tmp/tour/*.log 2>/dev/null || true
+          sed 's/^/PROBE /' /tmp/tour/probe.txt 2>/dev/null | cut -c1-420 || true
+          for f in /tmp/tour/*.said; do
+            [ -f "$f" ] || continue
+            b="${f%.said}"; echo "STACK $(basename "$b") BEGIN"
+            sed 's/^/MAC /' "$b.mac" 2>/dev/null | cut -c1-200 || true
+            if [ -f "$b.sample" ]; then
+              sudo cat "$b.sample" | awk '/com.apple.main-thread/{p=1;print;next} p&&/^    [0-9]+ Thread_/{p=0} p' | head -150 | cut -c1-240 | sed 's/^/MAIN /' || true
+              sudo cat "$b.sample" | awk '/^Sort by top of stack/{p=1} /^Binary Images/{p=0} p' | head -30 | cut -c1-200 | sed 's/^/TOPS /' || true
+            else
+              cat "$f"
+            fi
+            echo "STACK $(basename "$b") END"
+          done || true
+          grep -E "^ +t = " taps.log | cut -c1-170 | sed 's/^/STEP /' | head -700 || true
+          for f in /tmp/tour/*.mov; do
+            [ -f "$f" ] || continue
+            ffprobe -v error -show_entries stream=width,height,nb_frames,avg_frame_rate,duration "$f" 2>&1 | tr '\n' ' '; echo "$f"
+            ffmpeg -v error -y -i "$f" -an -vf "fps=30,scale=1310:-2" -c:v libx264 -preset fast -crf 25 -pix_fmt yuv420p "${f%.mov}.mp4" < /dev/null || tail -5 /tmp/brew.log
+          done || true
+          for f in /tmp/tour/*.jpg /tmp/tour/*.mp4; do
+            [ -f "$f" ] || continue
+            echo "BEGIN-SCREEN $(basename "$f")"; base64 -i "$f" | fold -w 3000; echo; echo "END-SCREEN"
+            t="${f%.jpg}.txt"; [ -f "$t" ] && { echo "BEGIN-TREE $(basename "$t")"; cat "$t"; echo; echo "END-TREE"; }
           done || true
           # Each test, with how long it took. One that failed and was tried again is here twice.
           grep -E "Test Case .* (passed|failed|skipped)" taps.log | head -90 || true
@@ -444,7 +534,12 @@ jobs:
           sed -n "${first},$(( first + per - 1 ))p" all.txt > mine.txt
           echo "Part ${{ matrix.part }}: $(wc -l < mine.txt) of $total pictures"
           while read -r f; do
-            convert "$f" -resize x1100 -quality 72 /tmp/small.jpg
+            # TEMPORARY: the preview film's layers, whole.
+            case "$f" in
+              *layer-*-black.png|*layer-*-white.png) cp "$f" /tmp/small.jpg ;;
+              *layer-full*) convert "$f" -quality 95 /tmp/small.jpg ;;
+              *) convert "$f" -resize x1100 -quality 72 /tmp/small.jpg ;;
+            esac
             echo "BEGIN-SCREEN $(basename "$f")"
             base64 -w 3000 /tmp/small.jpg
             echo "END-SCREEN"
