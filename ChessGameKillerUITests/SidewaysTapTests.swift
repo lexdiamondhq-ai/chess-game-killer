@@ -42,10 +42,11 @@ final class SidewaysTapTests: TapTestCase {
         if !hint.waitForExistence(timeout: Self.patience * 3) { fail("Hints is on, and no hint hangs under the board") }
         note("A hint: \(hint.exists ? hint.label : "none")")
 
-        // The queen's check and his king's step both go back.
+        // The queen's check and his king's step both go back. The next hint is on one of your own
+        // squares, and its name goes on with it: "d1, white Queen, hint: Queen to f3, check".
         tap(buttons("Undo"), "Undo", scrolls: false)
-        expect(buttons("f7, black King").firstMatch, "Undo did not put his king back")
-        expect(buttons("d1, white Queen").firstMatch, "Undo did not put your queen back")
+        expect(buttons(startingWith: "f7, black King").firstMatch, "Undo did not put his king back")
+        expect(buttons(startingWith: "d1, white Queen").firstMatch, "Undo did not put your queen back")
 
         tap(hints, "Hints, off again", scrolls: false)
         let gone = Date().addingTimeInterval(Self.patience)
