@@ -96,7 +96,8 @@ struct ContentView: View {
         let trainingStore = Showcase.training() ?? TrainingStore.live()
         _training = State(initialValue: trainingStore)
         // The training streak carries over into the daily one the first time.
-        _daily = State(initialValue: DailyStore.live(trainingStreak: trainingStore.progress.streak))
+        // The tap tests bring a day whose Move is played (`-showcaseMovePlayed YES`).
+        _daily = State(initialValue: Showcase.daily() ?? DailyStore.live(trainingStreak: trainingStore.progress.streak))
         if let match { _match = State(initialValue: match) }
         let home = startsAtHome ?? (startsWithNewGame && HomeScreen.isOn())
         let welcome = startsWithNewGame && !Welcome.isUnderTest && Welcome.shouldShow()

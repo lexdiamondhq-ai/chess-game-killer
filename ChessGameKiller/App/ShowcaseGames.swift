@@ -63,6 +63,16 @@ extension Showcase {
         defaults.string(forKey: "showcaseArmy")?.lowercased() == "fresh" ? ArmyStore() : nil
     }
 
+    /// Today's Move already played today, kept in memory and never saved (`-showcaseMovePlayed YES`):
+    /// for the tap test of what Home asks after it.
+    @MainActor
+    static func daily(_ defaults: UserDefaults = .standard) -> DailyStore? {
+        guard asked("showcaseMovePlayed", defaults) else { return nil }
+        let daily = DailyStore()
+        daily.recordTodaysMove(.firstTry)
+        return daily
+    }
+
     /// The moves the showcase game opens on, when `-showcaseMoves` names its own: engine
     /// notation with a dash, a comma or a space between moves ("e2e4-e7e5-d1h5").
     static func line(_ defaults: UserDefaults = .standard) -> [String]? {
