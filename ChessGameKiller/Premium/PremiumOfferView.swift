@@ -13,7 +13,7 @@ struct PremiumOfferView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var plan: PremiumPlan = .yearly
-    @State private var trial = false
+    @State private var trial = UserDefaults.standard.bool(forKey: "auditTrial")
     /// Apple's page for the plan, for a subscriber who came here from You.
     @State private var managing = false
     @AppStorage("haptics") private var hapticsOn = true
@@ -91,7 +91,7 @@ struct PremiumOfferView: View {
             premium.problem = nil
             premium.start()
             if premium.products.isEmpty { await premium.loadProducts() }
-            trial = await premium.hasTrial(.yearly)
+            trial = await premium.hasTrial(.yearly) || UserDefaults.standard.bool(forKey: "auditTrial")
         }
         .onChange(of: premium.isPremium) { _, now in
             guard now else { return }

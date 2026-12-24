@@ -13,6 +13,7 @@ final class OnlineRulesTapTests: TapTestCase {
         launch(["-resetState", "YES"])
         tap(friend, "Play a friend on Home")
         expect(rules, "The rules did not come before the first game with a friend")
+        shoot("rules")
         close(buttons("Not now"), backTo: friend, "the rules")
 
         // A no is not a yes: they come again.
@@ -21,6 +22,7 @@ final class OnlineRulesTapTests: TapTestCase {
         tap(buttons("Agree to the terms and play"), "Agree", scrolls: false)
         expectTouchable(buttons("Close"), "Agreeing did not open Play a friend")
         if !leaves(rules) { fail("The rules stayed over Play a friend") }
+        shoot("after-the-yes")
         close(buttons("Close"), backTo: friend, "Play a friend")
 
         // Said once, it is remembered, on the next launch too.

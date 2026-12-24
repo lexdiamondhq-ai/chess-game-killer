@@ -13,6 +13,7 @@ final class DailyReminderTapTests: TapTestCase {
     func testHomeAsksOnceAndIOSOnlyAfterAYes() {
         launch(["-resetState", "YES"] + played)
         expect(question, "Home did not ask about a reminder after Today's Move")
+        shoot("reminder")
         question.buttons["Not now"].tap()
         if !leaves(question) { fail("Not now did not close the question") }
 
@@ -27,6 +28,7 @@ final class DailyReminderTapTests: TapTestCase {
         let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let allow = system.alerts.buttons["Allow"]
         expect(allow, "Remind me did not bring iOS's own question")
+        shoot("reminder-ios")
         allow.tap()
     }
 }
