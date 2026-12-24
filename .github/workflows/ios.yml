@@ -507,7 +507,12 @@ jobs:
           sed -n "${first},$(( first + per - 1 ))p" all.txt > mine.txt
           echo "Part ${{ matrix.part }}: $(wc -l < mine.txt) of $total pictures"
           while read -r f; do
-            convert "$f" -resize x1100 -quality 72 /tmp/small.jpg
+            # TEMPORARY: the preview film's layers, whole.
+            case "$f" in
+              *layer-*-black.png|*layer-*-white.png) cp "$f" /tmp/small.jpg ;;
+              *layer-full*) convert "$f" -quality 95 /tmp/small.jpg ;;
+              *) convert "$f" -resize x1100 -quality 72 /tmp/small.jpg ;;
+            esac
             echo "BEGIN-SCREEN $(basename "$f")"
             base64 -w 3000 /tmp/small.jpg
             echo "END-SCREEN"
