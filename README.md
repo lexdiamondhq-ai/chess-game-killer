@@ -23,7 +23,7 @@ One beautiful iOS chess game, with every feature easy to reach and easy to under
 - SwiftUI, iOS 17+, iPhone only for now (iPad once it has a layout of its own)
 - Xcode project generated with [XcodeGen](https://github.com/yonaskolb/XcodeGen)
 - [ChessKit](https://github.com/chesskit-app/chesskit-swift) for the rules
-- [ChessKitEngine](https://github.com/chesskit-app/chesskit-engine) to run Stockfish on the device
+- [ChessKitEngine](https://github.com/chesskit-app/chesskit-engine) to run Stockfish on the device, as our own copy in `Packages/chesskit-engine` (its README says why)
 
 ## Run it
 ```sh

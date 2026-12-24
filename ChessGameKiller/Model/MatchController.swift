@@ -85,12 +85,12 @@ final class MatchController {
             case .novice: return 30
             case .beginner: return 50
             case .casual: return 100
-            case .club: return 200
-            case .expert: return 300
-            // The Ashen King thinks longest, about a second and a half (Alex, 2026-12-10: "make
-            // the Ashen King more difficult"). Two cores for that long cost about as much
-            // battery as a few seconds of video.
-            case .grandmaster: return 1500
+            case .club: return 150
+            case .expert: return 200
+            // The Ashen King thinks longest. With the faster engine a quarter of a second sees as
+            // far as the second and a half he had (Alex, 2026-12-10: "make the Ashen King more
+            // difficult").
+            case .grandmaster: return 250
             }
         }
 
