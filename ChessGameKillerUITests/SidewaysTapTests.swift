@@ -12,6 +12,12 @@ final class SidewaysTapTests: TapTestCase {
         app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Hint: '")).firstMatch
     }
 
+    /// A switch to VoiceOver, and so to the test: it is not among the plain buttons.
+    private var hints: XCUIElementQuery {
+        app.descendants(matching: .any).matching(
+            NSPredicate(format: "label == 'Hints' AND elementType != %lu", XCUIElement.ElementType.staticText.rawValue))
+    }
+
     override func tearDown() {
         // The tests after this one find the phone upright.
         XCUIDevice.shared.orientation = .portrait
@@ -29,7 +35,6 @@ final class SidewaysTapTests: TapTestCase {
 
     func testAHintAndATakeBackInARivalsScene() {
         sitDown(with: "berserker")
-        let hints = buttons("Hints")
         // The simulator remembers the switch from test to test.
         if waitTouchable(hints)?.value as? String == "On" { tap(hints, "Hints, to turn them off", scrolls: false) }
         tap(hints, "Hints", scrolls: false)
@@ -51,6 +56,6 @@ final class SidewaysTapTests: TapTestCase {
     func testTheAshenKingGivesNoHelpInHisHall() {
         sitDown(with: "masters")
         if buttons("Undo").firstMatch.exists { fail("The Ashen King allows no takebacks") }
-        if buttons("Hints").firstMatch.exists { fail("The Ashen King allows no hints") }
+        if hints.firstMatch.exists { fail("The Ashen King allows no hints") }
     }
 }
