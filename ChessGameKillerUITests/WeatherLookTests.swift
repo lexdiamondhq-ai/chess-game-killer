@@ -43,7 +43,7 @@ final class WeatherLookTests: TapTestCase {
             return
         }
         let hints = spots("Hints"), undo = spots("Undo"), flat = spots("Flat"), three = spots("3D")
-        if square("Hints").firstMatch.value as? String == "On" { tap(hints) }
+        if reached("Hints").value as? String == "On" { tap(hints) }
         start("\(rival)-help")
         wait(3)
         tap(hints)
@@ -135,7 +135,7 @@ final class WeatherLookTests: TapTestCase {
 
     /// Looked up before the filming starts: it takes this Mac a minute.
     private func spots(_ names: String...) -> [CGPoint] {
-        let frames = names.map { square($0).firstMatch.frame }
+        let frames = names.map { $0.count == 2 && $0 != "3D" ? square($0).firstMatch.frame : reached($0).frame }
         say("spots \(frames)")
         return frames.map { CGPoint(x: $0.midX, y: $0.midY) }
     }
@@ -147,7 +147,20 @@ final class WeatherLookTests: TapTestCase {
     }
 
     private func square(_ name: String) -> XCUIElementQuery {
-        app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", name, name + ","))
+        guard name != "Hints" else {
+            // A switch, not a plain button; and the upright game's own lies under the scene.
+            let all = app.descendants(matching: .any).matching(
+                NSPredicate(format: "label == 'Hints' AND elementType != %lu", XCUIElement.ElementType.staticText.rawValue))
+            for i in 0..<all.count { say("hints \(i) type \(all.element(boundBy: i).elementType.rawValue) \(all.element(boundBy: i).frame) \(all.element(boundBy: i).isHittable) \(all.element(boundBy: i).value ?? "-")") }
+            return all
+        }
+        return app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", name, name + ","))
+    }
+
+    /// The one of these that a finger reaches: the upright game lies under the scene.
+    private func reached(_ name: String) -> XCUIElement {
+        let all = square(name)
+        return all.allElementsBoundByIndex.first { $0.isHittable } ?? all.firstMatch
     }
 
     private func wait(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
