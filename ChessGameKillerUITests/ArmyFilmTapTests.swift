@@ -66,4 +66,27 @@ final class ArmyFilmTapTests: TapTestCase {
         shoot(stamped("plate button"))
         plates("after button")
     }
+
+    // TEMPORARY: the quest's button, with the board's stone as it was and as it is now.
+    private func questProbe(_ how: String, _ arguments: [String]) {
+        launch(["-showcaseOpen", "army", "-showcaseArmy", "seasoned"] + arguments)
+        guard let quest = glimpse({ page in
+            page.last(startingWith: "TODAY'S QUEST") == nil ? nil : page.things.last { $0.kind == .button && $0.label.hasPrefix("Play the ") }
+        }) else { return fail("no quest") }
+        Thread.sleep(forTimeInterval: 2)
+        shoot(stamped("quest " + how))
+        guard let page = look() else { return fail("no look") }
+        let board = page.things.filter { $0.identifier.hasPrefix("armySquare-") }.map(\.frame)
+        print("TAPNOTE QUEST \(how): button \(quest.label) \(quest.frame), board from \(board.map(\.minY).min() ?? -1) to \(board.map(\.maxY).max() ?? -1), square \(board.first?.width ?? -1)")
+        var left = false
+        for (place, x) in [("middle", quest.frame.midX), ("edge", quest.frame.minX + 6)] where !left {
+            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: quest.frame.midY)).tap()
+            left = glimpse(for: 10) { $0.last("Every piece remembers.") == nil ? true : nil } ?? false
+            print("TAPNOTE QUEST \(how): a touch on its \(place) left the page: \(left)")
+        }
+        shoot(stamped("after quest " + how))
+    }
+
+    func testQuestProbeWithTheOldBoard() { questProbe("old", ["-noirBlocks", "YES"]) }
+    func testQuestProbeWithTheNewBoard() { questProbe("new", ["-noirBlocks", "NO"]) }
 }

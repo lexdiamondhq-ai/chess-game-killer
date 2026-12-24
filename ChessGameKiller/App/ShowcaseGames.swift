@@ -58,9 +58,20 @@ extension Showcase {
     /// An army that has fought no game, kept in memory and never saved (`-showcaseArmy fresh`).
     /// What a game earns it is then the same every time: for the tap test and CI's picture of
     /// the prizes a game ends with, where a queen that mates earns her name.
+    /// `-showcaseArmy seasoned` has twelve games behind it, and so a quest for today.
     @MainActor
     static func army(_ defaults: UserDefaults = .standard) -> ArmyStore? {
-        defaults.string(forKey: "showcaseArmy")?.lowercased() == "fresh" ? ArmyStore() : nil
+        switch defaults.string(forKey: "showcaseArmy")?.lowercased() {
+        case "fresh":
+            return ArmyStore()
+        case "seasoned":
+            var record = PieceRecord()
+            record.games = 12
+            record.xp = 14
+            return ArmyStore(army: .init(records: Dictionary(uniqueKeysWithValues: ArmySlot.allCases.map { ($0, record) })))
+        default:
+            return nil
+        }
     }
 
     /// Today's Move already played today, kept in memory and never saved (`-showcaseMovePlayed YES`):
