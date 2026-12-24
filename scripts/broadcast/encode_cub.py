@@ -6,7 +6,9 @@ Usage: python3 encode_cub.py OUT_DIR [job ...]
 The forest is one painted scene with both players in it: the Wolf Knight on the left, the Cub on the right.
 The Cub's films are the whole picture; the knight's are laid over them, cut to the left of the board's middle
 (SPLIT, feathered), and kept black outside that, so the bytes go where the mask shows. Every film was made
-with the other player holding still, so the two never meet."""
+with the other player holding still, so the two never meet.
+
+Then run recut_answers.py: it cuts the Cub's upset to time."""
 import sys,subprocess,os,numpy as np
 from PIL import Image
 P='/mnt/project-files/cub-hall/'
