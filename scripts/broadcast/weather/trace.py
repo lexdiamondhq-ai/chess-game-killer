@@ -114,7 +114,7 @@ def differs(a, b):
 
 def trace(film, cutter, masters):
     keys, count = moments(film)
-    shapes = []
+    shapes, horses = [], []
     for picture in film.pictures(only=keys):
         sure = cutter.cut(picture, film.boxes)
         if film.hall == 'hunter' and not film.knight:
@@ -125,15 +125,15 @@ def trace(film, cutter, masters):
             bull = cutter.cut(picture, BULL)
             bull[:, :1440] = 0
             sure = np.maximum(sure, bull)
-        shape = ramp(sure)
+        shapes.append(ramp(sure))
         if film.hall == 'hunter' and film.both:
             # The horse steps aside in his endings, and our forest still has it where it stood.
             horse = (cutter.cut(picture, WHOLE_HORSE) > 0.3).astype(np.uint8)
             horse[:, :1400] = 0
             cv2.fillPoly(horse, [np.int32(HORSE_AT_REST)], 1)
-            shape = np.maximum(shape, ramp(cv2.morphologyEx(horse, cv2.MORPH_CLOSE, np.ones((17, 17), np.uint8))))
-        shapes.append(shape)
-    return keys, count, mend(film, keys, np.stack(shapes), masters)
+            horses.append(ramp(cv2.morphologyEx(horse, cv2.MORPH_CLOSE, np.ones((17, 17), np.uint8))))
+    shapes = mend(film, keys, np.stack(shapes), masters)
+    return keys, count, np.maximum(shapes, np.stack(horses)) if horses else shapes
 
 
 def mend(film, keys, shapes, masters):
