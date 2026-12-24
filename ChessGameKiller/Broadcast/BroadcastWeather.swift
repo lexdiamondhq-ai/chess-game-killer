@@ -63,6 +63,7 @@ struct BroadcastWeather {
         /// The part of the film it lives in or is born in: x, y, width, height.
         let from: SIMD4<Float>
         /// Sparks: how far they fly to the right (at least, and up to so much more), how far up.
+        /// Leaves: 1 in front of the players, 0 behind them. Dust: 1 by a fire, 0 in the moonlight.
         let go: SIMD4<Float>
 
         init(_ kind: Kind, _ count: Double, first: Float, strength: Double = 1, size: Float = 1,
@@ -484,9 +485,10 @@ extension BroadcastHall {
                     .init(.spark, 34, first: 4000, from: [950, 660, 70, 24], go: [-60, 130, 120, 260]),
                     .init(.spark, 60, first: 4500, strength: gust, size: 1.2, from: [940, 640, 90, 40], go: [-200, 330, 160, 380])]
         case .cub:
+            // They sink behind the two players; only a gust sweeps a few past in front of them (`go`).
             return [.init(.farLeaf, 20, first: 0), .init(.leaf, 13, first: 1000), .init(.nearLeaf, 5, first: 2000),
                     .init(.farLeaf, 22, first: 3000, strength: gust), .init(.leaf, 26, first: 4000, strength: gust),
-                    .init(.nearLeaf, 9, first: 5000, strength: gust)]
+                    .init(.nearLeaf, 9, first: 5000, strength: gust, go: [1, 0, 0, 0])]
         case .apprentice:
             // Dust in the moonlight, and by the lantern and the stove (`go`), and the stove's sparks.
             return [.init(.dust, 70, first: 0, strength: 0.9, size: 1.1, from: [1010, 150, 460, 420]),

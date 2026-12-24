@@ -295,16 +295,19 @@ enum BroadcastWeatherShader {
 
     /// A banner on a wall: the bare wall behind it, and the cloth over it in the draught. at: its
     /// corner in the film and on the sheet; size: how large, and its wall's corner on the sheet.
-    float4 banner(TEX cloth, float2 p, float4 at, float4 size, float run, float gust) {
+    /// held: 1 where something stands in front of its lower end. It is tied down there, swells in the
+    /// middle instead, and leaves the end to the film.
+    float4 banner(TEX cloth, float2 p, float4 at, float4 size, float run, float gust, float held) {
         float2 q = p - at.xy;
         if (q.x < 0.0 || q.y < 0.0 || q.x > size.x || q.y > size.y) { return float4(0.0); }
         float4 wall = LOOKSOFT(cloth, (size.zw + clamp(q, float2(1.0), size.xy - 1.0)) / 1024.0, 0.0);
         float down = (q.y + 50.0) / (size.y + 50.0); float fold = run * 2.0 - down * 3.4 - q.x * 0.014;
         float2 d = float2(sin(fold) * 9.0 + sin(run * 1.2 - down * 2.2 + 1.0) * 6.0, sin(run * 1.6 - down * 2.7 - q.x * 0.02) * 3.0);
-        q -= d * (0.55 + 1.0 * gust) * down * sqrt(down);
+        float loose = mix(1.0, 1.7 * smoothstep(0.76, 0.46, down), held);
+        q -= d * (0.55 + 1.0 * gust) * down * sqrt(down) * loose;
         float4 k = LOOKSOFT(cloth, (at.zw + clamp(q, float2(1.0), size.xy - 1.0)) / 1024.0, 0.0);
-        k.rgb *= 1.0 + 0.24 * cos(fold + 0.6) * down;
-        return float4(mix(wall.rgb, k.rgb, k.a), 1.0) * max(wall.a, k.a);
+        k.rgb *= 1.0 + 0.24 * cos(fold + 0.6) * down * min(1.0, loose);
+        return float4(mix(wall.rgb, k.rgb, k.a), 1.0) * max(wall.a, k.a) * (1.0 - held * smoothstep(0.74, 0.86, down));
     }
 
     // Lionheart's hall: torches that burn, his gold banners in the draught, and the storm's cold
@@ -313,12 +316,13 @@ enum BroadcastWeatherShader {
         float t = now[0].x; float run = now[11].y; float gust = now[0].z; float flare = now[0].w;
         float4 o = float4(0.0);
         if (p.y < 460.0) {
-            o = banner(cloth, p, float4(164.0, 0.0, 0.0, 0.0), float4(186.0, 452.0, 186.0, 0.0), run, gust)
-              + banner(cloth, p, float4(440.0, 70.0, 372.0, 0.0), float4(120.0, 270.0, 492.0, 0.0), run + 2.0, gust)
+            o = banner(cloth, p, float4(164.0, 0.0, 0.0, 0.0), float4(186.0, 452.0, 186.0, 0.0), run, gust, 0.0)
+              // your knight's head and a torch come before the end of this one
+              + banner(cloth, p, float4(440.0, 70.0, 372.0, 0.0), float4(120.0, 270.0, 492.0, 0.0), run + 2.0, gust, 1.0)
               // this one hangs behind a torch, whose iron stays in front
-              + banner(cloth, p, float4(1396.0, 0.0, 612.0, 0.0), float4(116.0, 404.0, 728.0, 0.0), run + 4.0, gust)
+              + banner(cloth, p, float4(1396.0, 0.0, 612.0, 0.0), float4(116.0, 404.0, 728.0, 0.0), run + 4.0, gust, 0.0)
                 * (1.0 - smoothstep(228.0, 234.0, p.y) * smoothstep(-1.5, 1.5, p.x - 1477.0 - clamp((p.y - 236.0) * 0.32, 0.0, 22.0)))
-              + banner(cloth, p, float4(1646.0, 0.0, 0.0, 456.0), float4(176.0, 300.0, 176.0, 456.0), run + 7.0, gust);
+              + banner(cloth, p, float4(1646.0, 0.0, 0.0, 456.0), float4(176.0, 300.0, 176.0, 456.0), run + 7.0, gust, 0.0);
         }
         if (p.y < 580.0) {
             float4 f = burning(fires, p, float4(106.0, 90.0, 0.0, 0.0), float2(102.0, 180.0), t, 1.0, flare)
@@ -347,7 +351,9 @@ enum BroadcastWeatherShader {
         float4 o = float4(0.0);
         if (open > 0.003) {
             float2 sway = float2(sin(run * 1.1 + p.x * 0.006 + p.y * 0.010) + 0.6 * sin(run * 2.3 + p.x * 0.017), 0.35 * sin(run * 1.7 + p.x * 0.020));
-            float3 c = LOOKSOFT(sky, (p + sway * (1.4 + 4.6 * gust) * saturate(1.0 - p.y / 620.0)) / film, 0.0).rgb;
+            // his horse, his bow and his arrows are in this picture too, and they stand still
+            float hold = max(smoothstep(1560.0, 1600.0, p.x), smoothstep(1350.0, 1420.0, p.x) * smoothstep(215.0, 262.0, p.y));
+            float3 c = LOOKSOFT(sky, (p + sway * (1.4 + 4.6 * gust) * saturate(1.0 - p.y / 620.0) * (1.0 - hold)) / film, 0.0).rgb;
             // three wolves watch from the dark
             float2 a = float2(264.3, 352.7); float2 b = float2(277.9, 352.7); float seed = 0.0;
             if (p.x > 430.0) { a = float2(600.5, 572.0); b = float2(620.6, 572.0); seed = 0.37; }
@@ -438,6 +444,7 @@ enum BroadcastWeatherShader {
     // how:  which kind, where its numbers start, how strong, how large (1 as drawn here)
     // from: the part of the film it lives in or is born in: x, y, width, height
     // go:   sparks: how far they fly to the right (at least, and up to so much more), how far up (the same)
+    //       leaves: 1 in front of the people, 0 behind them
     void bit(WITH int number, int corner, float4 how, float4 from, float4 go, OUT(float2) place, OUT(float4) look, OUT(float4) tint) {
         float i = float(number) + how.y; float t = now[0].x; float gust = now[0].z;
         float2 c = float2(float(corner & 1) * 2.0 - 1.0, float(corner / 2) * 2.0 - 1.0);
@@ -510,7 +517,9 @@ enum BroadcastWeatherShader {
             color *= 0.84 + 0.30 * (flip * 0.5 + 0.5);
             color = mix(color, float3(0.95, 0.80, 0.64), k < 0.5 ? 0.42 : 0.0);
             // the far ones, behind everyone, land far away: higher up in the picture
-            tint = float4(color, 1.0) * (k < 0.5 ? 0.80 * (1.0 - smoothstep(500.0, 590.0, at.y)) : 0.94) * how.z; look.z = k < 0.5 ? 1.0 : 0.0;
+            tint = float4(color, 1.0) * (k < 0.5 ? 0.80 * (1.0 - smoothstep(500.0, 590.0, at.y)) : 0.94) * how.z;
+            // only what a gust carries quickly past may cross a face
+            look.z = 1.0 - go.x;
         } else if (how.x < 12.5) {
             // dust in the light. go.x: 0 in the moonbeam, 1 by the lantern and the stove
             float own = 0.5 + chance(i + 10.3); float a = now[11].y * (0.21 + 0.20 * chance(i + 1.0)) + i;

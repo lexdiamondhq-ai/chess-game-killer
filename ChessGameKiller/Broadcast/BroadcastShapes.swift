@@ -2,9 +2,9 @@ import Accelerate
 import Foundation
 
 /// Where the two players are in every film of a scene, so that the weather stays behind them: far
-/// rain, rolling clouds and falling snow pass behind a head, never over a face, also while it
-/// moves. The shapes were traced from the films (scripts/broadcast/weather/trace.py) and packed,
-/// one file for each scene (`weather-<scene>.shapes`), with the other masks its weather needs.
+/// rain, rolling clouds, far snow and falling leaves pass behind a head, never over a face, also
+/// while it moves. The shapes were traced from the films (scripts/broadcast/weather/trace.py) and
+/// packed, one file for each scene (`weather-<scene>.shapes`), with the other masks its weather needs.
 ///
 /// The file: the length of its table of contents (four bytes, the lowest first), the table (JSON),
 /// then the pictures, one byte to a pixel, deflated in blocks: a mask is one, a film's shapes are
