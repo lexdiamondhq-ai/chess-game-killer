@@ -11,7 +11,9 @@ knight's are laid over them, cut to the left of SPLIT (feathered) and black outs
 Every film plays as five seconds (120 frames), but for the ten-second "think" (the whole scene breathing).
 Small moves were filmed open-ended and played forward then back (ping-pong), so some masters run 4 to 8
 seconds: they are sped up or slowed to five. A few masters under stab/ were held still first (the camera drifted
-in the open-ended take; OpenCV similarity warp back onto frame 0), so the two halves meet cleanly."""
+in the open-ended take; OpenCV similarity warp back onto frame 0), so the two halves meet cleanly.
+
+Then run recut_answers.py: it cuts the Berserker's bull and the Apprentice's and the Lionheart's upset to time."""
 import sys,subprocess,os,numpy as np
 from PIL import Image
 P='/mnt/project-files/rival-landscapes/'

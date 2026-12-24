@@ -1,3 +1,4 @@
+import AVFoundation
 import ChessKit
 import SceneKit
 import SwiftUI
@@ -55,7 +56,7 @@ final class BroadcastTests: XCTestCase {
             XCTAssertEqual(cue.reach, .knight("strike-\(storm)"), "\(kind)")
             XCTAssertEqual(cue.then, .knight("pleased-\(storm)"), "\(kind)")
             XCTAssertEqual(cue.storm, .king("loss-\(storm)"), "\(kind)")
-            XCTAssertEqual(cue.kingWaits, BroadcastScript.stormDelay + BroadcastScript.stormSettles, accuracy: 0.001)
+            XCTAssertEqual(cue.kingWaits, BroadcastScript.stormDelay + 3.6, accuracy: 0.001, "The sky is quiet again")
         }
     }
 
@@ -182,7 +183,7 @@ final class BroadcastTests: XCTestCase {
         XCTAssertEqual(cue.storm, .king("upset", in: .cub), "No storm in the forest: the Cub's face answers")
         let touch = try? XCTUnwrap(cue.reach.touch)
         XCTAssertEqual(cue.stormAfter, touch ?? -1, accuracy: 0.001, "He is upset as the piece goes down")
-        XCTAssertEqual(cue.kingWaits, (touch ?? 0) + BroadcastScript.upsetSettles, accuracy: 0.001)
+        XCTAssertEqual(cue.kingWaits, (touch ?? 0) + BroadcastClip.king("upset", in: .cub).settles, accuracy: 0.001)
         let quiet = BroadcastScript.playerMoved(uci: "e2e4", color: .white, captured: nil, endsGame: false, in: .cub)
         XCTAssertEqual(quiet.reach, .knight("near", in: .cub))
         XCTAssertNil(quiet.storm)
@@ -335,6 +336,73 @@ final class BroadcastTests: XCTestCase {
                 }
             }
         }
+    }
+
+    // MARK: The answers are over before the rival moves
+
+    /// Each film is as long as the script takes it to be, or the next one would come late, over a still picture.
+    func testEveryFilmIsAsLongAsTheScriptSays() async throws {
+        for hall in BroadcastHall.allCases {
+            for clip in BroadcastScript.clips(in: hall) {
+                let film = try XCTUnwrap(Bundle.main.url(forResource: clip.resource, withExtension: "mp4"), clip.resource)
+                let seconds = try await AVURLAsset(url: film).load(.duration).seconds
+                XCTAssertEqual(seconds, Double(clip.frames) / 24, accuracy: 0.06, clip.resource)
+            }
+        }
+    }
+
+    /// The rival's own move fades in over his answer to a lost piece, so by then the answer is over, and he
+    /// doesn't keep you waiting for it either. The Berserker's bull used to vanish in the middle of his stamp
+    /// (Alex, 2026-12-24).
+    func testTheRivalsAnswerIsOverWhenHeMoves() async throws {
+        for hall in BroadcastHall.allCases where hall != .ashenKing {
+            for name in Set(hall.answers).sorted() {
+                let clip = BroadcastClip.king(name, in: hall)
+                let cue = BroadcastScript.playerMoved(uci: "e4d5", color: .white, captured: .knight, endsGame: false,
+                                                      in: hall, answer: name)
+                XCTAssertEqual(cue.storm, clip)
+                XCTAssertEqual(cue.kingWaits, cue.stormAfter + clip.settles, accuracy: 0.001, clip.resource)
+                XCTAssertLessThanOrEqual(clip.settles, clip.handover, clip.resource)
+                XCTAssertLessThanOrEqual(clip.settles, 3.6, "\(clip.resource) keeps you waiting")
+
+                // How much of his side of the picture is not yet as the film leaves it.
+                let moves = Int(clip.settles * 24)
+                let film = try await Self.pictures(of: clip, at: [clip.frames - 1, moves] + stride(from: 12, to: moves, by: 6))
+                let busiest = try XCTUnwrap(film.dropFirst(2).map { Self.changed($0, film[0]) }.max())
+                XCTAssertGreaterThan(busiest, 0.005, "\(clip.resource) shows nothing")
+                XCTAssertLessThan(Self.changed(film[1], film[0]), busiest * 0.4, "\(clip.resource) is still going when he moves")
+            }
+        }
+    }
+
+    private static let small = (width: 192, height: 108)
+
+    /// Small grey pictures of a film at these frames.
+    private static func pictures(of clip: BroadcastClip, at frames: [Int]) async throws -> [[UInt8]] {
+        let url = try XCTUnwrap(Bundle.main.url(forResource: clip.resource, withExtension: "mp4"), clip.resource)
+        let film = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+        film.requestedTimeToleranceBefore = .zero
+        film.requestedTimeToleranceAfter = .zero
+        film.maximumSize = CGSize(width: small.width, height: small.height)
+        var pictures: [[UInt8]] = []
+        for frame in frames {
+            let image = try await film.image(at: CMTime(value: CMTimeValue(frame), timescale: 24)).image
+            var grey = [UInt8](repeating: 0, count: small.width * small.height)
+            grey.withUnsafeMutableBytes { bytes in
+                let context = CGContext(data: bytes.baseAddress, width: small.width, height: small.height, bitsPerComponent: 8,
+                                        bytesPerRow: small.width, space: CGColorSpaceCreateDeviceGray(),
+                                        bitmapInfo: CGImageAlphaInfo.none.rawValue)
+                context?.draw(image, in: CGRect(x: 0, y: 0, width: small.width, height: small.height))
+            }
+            pictures.append(grey)
+        }
+        return pictures
+    }
+
+    /// The share of the picture's right half, where the rival sits, that plainly differs between two pictures.
+    private static func changed(_ one: [UInt8], _ other: [UInt8]) -> Double {
+        let half = one.indices.filter { $0 % small.width >= small.width / 2 }
+        return Double(half.filter { abs(Int(one[$0]) - Int(other[$0])) > 24 }.count) / Double(half.count)
     }
 
     // MARK: The layout

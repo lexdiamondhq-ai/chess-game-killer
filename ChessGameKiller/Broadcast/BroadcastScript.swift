@@ -37,8 +37,18 @@ struct BroadcastClip: Hashable {
     var resource: String { "broadcast-\(hall.stem(figure))-\(name)" }
 
     /// Its length in frames, at 24 a second: five seconds, but for a painted scene's ten-second
-    /// breath.
-    var frames: Int { hall != .ashenKing && name == "think" ? 240 : 120 }
+    /// breath and the answers cut to time (scripts/broadcast/recut_answers.py).
+    var frames: Int {
+        switch (hall, figure, name) {
+        case (.ashenKing, _, _): return 120
+        case (_, _, "think"): return 240
+        case (.cub, .king, "upset"): return 108
+        case (.apprentice, .king, "upset"): return 84
+        case (.berserker, .king, "bull"): return 97
+        case (.lionheart, .king, "upset"): return 92
+        default: return 120
+        }
+    }
 
     /// Seconds in when the next film is started: eight frames before the end (see
     /// `BroadcastScript.handover`).
@@ -89,6 +99,26 @@ struct BroadcastClip: Hashable {
         case (.lionheart, .knight, "near"): return 1.75
         case (.lionheart, .knight, "far"), (.lionheart, .knight, "strike"): return 1.9
         default: return nil
+        }
+    }
+
+    /// Seconds into a rival's answer to a lost piece when it is over and he sits as he did before
+    /// (measured on each film). His own move waits for it: the next film fades in within a blink,
+    /// so a move that came sooner made the bull vanish in the middle of his stamp (Alex, 2026-12-24).
+    var settles: Double {
+        switch (hall, name) {
+        // The sky over the King's hall is quiet again.
+        case (.ashenKing, "loss-pawn"), (.ashenKing, "loss-piece"), (.ashenKing, "loss-queen"): return 3.6
+        case (.cub, "upset"): return 3.2
+        case (.apprentice, "upset"): return 3.1
+        case (.hunter, "horse-shake"): return 2.1
+        case (.hunter, "horse-stamp"): return 3.0
+        case (.hunter, "horse-stomp"): return 3.4
+        case (.berserker, "bull"): return 2.9
+        case (.lionheart, "upset"), (.lionheart, "flames"): return 3.2
+        // Both sides of the hall are dark again.
+        case (.lionheart, "lightning"): return 3.6
+        default: return handover
         }
     }
 
@@ -173,8 +203,6 @@ struct BroadcastScript {
     /// down. The light baked into the challenger's lit films is timed to this (67 frames at
     /// 24 a second; see scripts/broadcast/encode.py).
     static let stormDelay: Double = 67.0 / 24.0
-    /// Seconds into a storm film when the sky has settled and the King may move again.
-    static let stormSettles: Double = 3.6
     /// How long one film cross-fades into the next.
     static let fade: Double = 0.22
     /// Seconds into a loop when the next film is started: eight frames before its end, so the
@@ -191,12 +219,6 @@ struct BroadcastScript {
     static let skyShare: Double = 352.0 / 1080.0
     /// The challenger's flinch when the King takes one of the player's pieces.
     static let wince = BroadcastClip.knight("wince")
-
-    /// The lightning through the Lionheart's roof has struck and faded this long into its film.
-    static let lightningSettles: Double = 3.6
-
-    /// The Cub's upset face when he loses a piece takes about this long to settle.
-    static let upsetSettles: Double = 3.0
 
     let hall: BroadcastHall
     private var kingTurn = 0
@@ -255,20 +277,20 @@ struct BroadcastScript {
         if hall != .ashenKing {
             let strike = BroadcastClip.knight("strike", in: hall)
             let touch = strike.touch ?? 0
-            let answer = answer ?? hall.answers.first ?? "upset"
-            if hall.answersOnBothSides.contains(answer) {
+            let answer = BroadcastClip.king(answer ?? hall.answers.first ?? "upset", in: hall)
+            if hall.answersOnBothSides.contains(answer.name) {
                 // Just before his strike hands over, so his own film never moves on first.
                 let after = Double(strike.frames - 10) / 24
-                return BroadcastCue(reach: strike, storm: .king(answer, in: hall), stormAfter: after,
-                                    knightStorm: .knight(answer, in: hall), kingWaits: after + lightningSettles)
+                return BroadcastCue(reach: strike, storm: answer, stormAfter: after,
+                                    knightStorm: .knight(answer.name, in: hall), kingWaits: after + answer.settles)
             }
-            return BroadcastCue(reach: strike, then: .knight("pleased", in: hall), storm: .king(answer, in: hall),
-                                stormAfter: touch, stormThen: answer == "upset" ? nil : .king("upset", in: hall),
-                                kingWaits: touch + upsetSettles)
+            return BroadcastCue(reach: strike, then: .knight("pleased", in: hall), storm: answer,
+                                stormAfter: touch, stormThen: answer.name == "upset" ? nil : .king("upset", in: hall),
+                                kingWaits: touch + answer.settles)
         }
         let loss = BroadcastLoss(captured)
         return BroadcastCue(reach: loss.strike, then: loss.after, storm: loss.storm,
-                            kingWaits: stormDelay + stormSettles)
+                            kingWaits: stormDelay + loss.storm.settles)
     }
 
     /// The King has chosen his move: the film his hand makes it with. After a capture he
