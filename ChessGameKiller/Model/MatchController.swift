@@ -74,7 +74,11 @@ final class MatchController {
             // someone new (Alex, 2026-12-06).
             case .novice: return 1
             case .beginner: return 3
-            case .casual, .club, .expert: return 5
+            // Each of these three looks one step further than the one before. All at 5, they were
+            // nearly the same rival, whatever their skill (Alex, 2026-12-24; scripts/rival-bench).
+            case .casual: return 5
+            case .club: return 6
+            case .expert: return 7
             case .grandmaster: return nil
             }
         }

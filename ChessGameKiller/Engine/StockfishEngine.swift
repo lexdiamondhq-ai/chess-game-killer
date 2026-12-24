@@ -216,7 +216,7 @@ actor StockfishEngine: ChessEngine {
         let go: EngineCommand = depth.map { .go(depth: $0, movetime: thinkTimeMs) } ?? .go(movetime: thinkTimeMs)
         let result = await search(
             fen: fen,
-            options: [("Skill Level", "\(max(0, min(20, skill)))"), ("MultiPV", "1")],
+            options: Self.moveOptions(skill: skill, lines: 1),
             go: go,
             // Room for a search the engine is still winding down before this one runs.
             timeout: .milliseconds(thinkTimeMs + 1500)
@@ -228,7 +228,7 @@ actor StockfishEngine: ChessEngine {
         let go: EngineCommand = depth.map { .go(depth: $0, movetime: thinkTimeMs) } ?? .go(movetime: thinkTimeMs)
         let result = await search(
             fen: fen,
-            options: [("Skill Level", "\(max(0, min(20, skill)))"), ("MultiPV", "\(max(1, lines))")],
+            options: Self.moveOptions(skill: skill, lines: max(1, lines)),
             go: go,
             timeout: .milliseconds(thinkTimeMs + 1500),
             wanted: max(1, lines)
@@ -237,11 +237,22 @@ actor StockfishEngine: ChessEngine {
         return EngineChoice(move: move, lines: result.lines)
     }
 
+    /// How the engine is set for a rival's move. Everyone shares one Stockfish, and what it learned
+    /// while the coach looked at this very position would let a rival who sees five half moves play
+    /// what the coach found at fourteen. So a rival below full strength starts from an empty memory
+    /// (Alex, 2026-12-24). At skill 20, the Ashen King and the endgame drills, it keeps everything.
+    static func moveOptions(skill: Int, lines: Int) -> [(name: String, value: String?)] {
+        let level = max(0, min(20, skill))
+        var settings: [(name: String, value: String?)] = [("Skill Level", "\(level)"), ("MultiPV", "\(lines)")]
+        if level < 20 { settings.append((name: "Clear Hash", value: nil)) }
+        return settings
+    }
+
     // MARK: Searching
 
     private func search(
         fen: String,
-        options: [(String, String)],
+        options: [(name: String, value: String?)],
         go: EngineCommand,
         timeout: Duration,
         progress: (@Sendable ([EngineLine], Int) -> Void)? = nil,
