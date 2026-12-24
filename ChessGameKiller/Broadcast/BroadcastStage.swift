@@ -36,12 +36,13 @@ final class BroadcastStage {
         }
 
         /// Whether the film played. A film missing from the bundle leaves the last one on show.
+        /// - Parameter onShow: called as it comes up (`BroadcastFilmView.show`).
         @discardableResult
-        func play(_ clip: BroadcastClip) -> Bool {
+        func play(_ clip: BroadcastClip, onShow: (() -> Void)? = nil) -> Bool {
             guard let url = Bundle.main.url(forResource: clip.resource, withExtension: "mp4") else { return false }
             self.clip = clip
             startedAt = CACurrentMediaTime()
-            view.show(url, clip: clip, fade: BroadcastScript.fade, handover: clip.holds ? nil : clip.handover)
+            view.show(url, clip: clip, fade: BroadcastScript.fade, handover: clip.holds ? nil : clip.handover, onShow: onShow)
             return true
         }
     }
@@ -270,7 +271,6 @@ final class BroadcastStage {
         run += 1
         ended = false
         kingFreeAt = 0
-        knight?.view.clearStrips()
         king?.upNext = nil
         knight?.upNext = nil
         // Back from an ending that the rival's film played alone.
@@ -296,7 +296,7 @@ final class BroadcastStage {
             if knight.busyFor > 0 {
                 knight.upNext = wince
             } else {
-                play(wince, on: knight)
+                knight.play(wince)
             }
         }
     }
@@ -306,7 +306,7 @@ final class BroadcastStage {
         guard let knight else { return }
         let now = CACurrentMediaTime()
         knight.upNext = cue.then
-        play(cue.reach, on: knight)
+        knight.play(cue.reach)
         kingFreeAt = now + cue.kingWaits
         guard let storm = cue.storm else { return }
         let run = self.run
@@ -319,7 +319,7 @@ final class BroadcastStage {
             // Lightning over both sides: the challenger's half of it, from the same moment.
             if let knightStorm = cue.knightStorm, let knight = self.knight {
                 knight.upNext = nil
-                self.play(knightStorm, on: knight)
+                knight.play(knightStorm)
             }
         }
     }
@@ -382,12 +382,14 @@ final class BroadcastStage {
             guard let self, self.run == run, let king = self.king, let knight = self.knight else { return }
             guard let knightEnding = ending.knight else {
                 // The rival's ending holds both of them: it starts on the still pose, the same
-                // picture the knight's film rests on, and his film fades away over it.
-                self.play(ending.king, onKing: king)
-                knight.view.setAside(true, over: 0.5)
+                // picture the knight's film rests on, and his film fades away over it, but not
+                // before it is there: the rival's other films know nothing of him.
+                self.play(ending.king, onKing: king) { [weak knight] in
+                    knight?.view.setAside(true, over: 0.5)
+                }
                 return
             }
-            self.play(knightEnding, on: knight)
+            knight.play(knightEnding)
             if kingAfter > 0 { await BroadcastStage.pause(kingAfter) }
             guard self.run == run else { return }
             self.play(ending.king, onKing: king)
@@ -401,7 +403,7 @@ final class BroadcastStage {
         let next = track.upNext ?? script.idle(track.figure)
         track.upNext = nil
         if track.figure == .knight {
-            play(next, on: track)
+            track.play(next)
         } else {
             play(next, onKing: track)
         }
@@ -411,8 +413,8 @@ final class BroadcastStage {
     /// ones where the sky is his own (the storms, the endings): for those they stand aside,
     /// and they come back with the film after, which starts as theirs does, on the still pose.
     @discardableResult
-    private func play(_ clip: BroadcastClip, onKing king: Track) -> Bool {
-        guard king.play(clip) else { return false }
+    private func play(_ clip: BroadcastClip, onKing king: Track, onShow: (() -> Void)? = nil) -> Bool {
+        guard king.play(clip, onShow: onShow) else { return false }
         setSky(shown: !clip.ownsSky)
         return true
     }
@@ -428,26 +430,6 @@ final class BroadcastStage {
     private func skyLoops() {
         guard skyShown, let sky, let url = Self.skyURL else { return }
         sky.show(url, fade: BroadcastScript.fade, handover: BroadcastScript.handover)
-    }
-
-    /// Plays one of the challenger's films, widening his mask over the table while his arm
-    /// is out.
-    private func play(_ clip: BroadcastClip, on knight: Track) {
-        knight.view.clearStrips()
-        guard knight.play(clip), let strip = clip.strip else { return }
-        let run = self.run
-        let index = strip.wide ? 1 : 0
-        let started = knight.startedAt
-        Task { @MainActor [weak self, weak knight] in
-            if strip.from > 0 { await BroadcastStage.pause(strip.from) }
-            // Still this showing of this film: a newer one cleared the strips and set its own.
-            guard let self, self.run == run, let knight, knight.startedAt == started else { return }
-            knight.view.setStrip(index, on: true)
-            guard let to = strip.to else { return }
-            await BroadcastStage.pause(to - strip.from)
-            guard self.run == run, knight.startedAt == started else { return }
-            knight.view.setStrip(index, on: false)
-        }
     }
 
     /// Waits, in short steps, for as long as `going` holds.

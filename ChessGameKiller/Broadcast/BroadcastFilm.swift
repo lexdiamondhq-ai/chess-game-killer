@@ -15,9 +15,12 @@ final class BroadcastFilmView: UIView {
     private var showing = 0
     /// The newest film is loaded but its first frame isn't on its screen yet.
     private var arriving = false
-    /// Watches the newest film: its first frame, its last moments, and the hoofs in between.
-    private var watches: [(player: AVPlayer, token: Any)] = []
+    /// Follows the newest film, frame by frame (`played`).
+    private var watch: (player: AVPlayer, token: Any)?
     private var endWatch: NSObjectProtocol?
+    /// What is still to come in the newest film: the moment it comes up, the hoofs, and the moment
+    /// the next film is due.
+    private var ahead: (onShow: (() -> Void)?, stamps: [Double], handover: Double?) = (nil, [], nil)
     /// The film playing, or about to: its end is the one that counts.
     private var current: AVPlayerItem?
     private var paused = false
@@ -36,6 +39,8 @@ final class BroadcastFilmView: UIView {
     /// The mask's layers: the figure's own shape, then each strip of table.
     private let maskRoot = CALayer()
     private var strips: [CALayer] = []
+    /// The strips that are part of his shape just now, by their number.
+    private(set) var openStrips: Set<Int> = []
 
     /// Called when a film is about to end (see `show`), or has ended.
     var onEnd: (() -> Void)?
@@ -85,7 +90,7 @@ final class BroadcastFilmView: UIView {
 
     deinit {
         if let endWatch { NotificationCenter.default.removeObserver(endWatch) }
-        for watch in watches { watch.player.removeTimeObserver(watch.token) }
+        if let watch { watch.player.removeTimeObserver(watch.token) }
     }
 
     private static func maskLayer(_ image: UIImage) -> CALayer {
@@ -111,23 +116,24 @@ final class BroadcastFilmView: UIView {
     ///   - handover: seconds into the film when `onEnd` is called, a little before
     ///     its true end, so the next film is already running as this one finishes and nothing
     ///     (the rain least of all) ever stands still. Nil for a film that holds its last frame.
-    func show(_ url: URL, clip: BroadcastClip? = nil, fade: CFTimeInterval, handover: Double?) {
+    ///   - onShow: called as the film comes up, unless a newer one is asked for before that.
+    func show(_ url: URL, clip: BroadcastClip? = nil, fade: CFTimeInterval, handover: Double?, onShow: (() -> Void)? = nil) {
         showing += 1
         current = nil
         let number = showing
         let wait = fadeEnds - CACurrentMediaTime()
         guard wait > 0 else {
-            start(url, clip: clip, number: number, fade: fade, handover: handover)
+            start(url, clip: clip, number: number, fade: fade, handover: handover, onShow: onShow)
             return
         }
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(wait + 0.02))
             guard let self, number == self.showing else { return }
-            self.start(url, clip: clip, number: number, fade: fade, handover: handover)
+            self.start(url, clip: clip, number: number, fade: fade, handover: handover, onShow: onShow)
         }
     }
 
-    private func start(_ url: URL, clip: BroadcastClip?, number: Int, fade: CFTimeInterval, handover: Double?) {
+    private func start(_ url: URL, clip: BroadcastClip?, number: Int, fade: CFTimeInterval, handover: Double?, onShow: (() -> Void)?) {
         let back = 1 - front
         let player = players[back]
         resting = false
@@ -138,36 +144,41 @@ final class BroadcastFilmView: UIView {
         player.replaceCurrentItem(with: item)
         setOpacity(0, of: screens[back], over: 0)
         clips[back] = clip
+        ahead = (onShow, clip?.stamps ?? [], handover.flatMap { $0.isFinite && $0 > 0.05 ? $0 : nil })
+        // Asked frame by frame how far it is, rather than told at a few moments: a busy phone can
+        // step over a moment, and an ending, which waited for its first one only, then never came up.
+        let token = player.addPeriodicTimeObserver(forInterval: Self.frame, queue: .main) { [weak self, weak item] _ in
+            MainActor.assumeIsolated {
+                guard let self, let item, number == self.showing else { return }
+                self.played(item.currentTime().seconds, on: back, number: number, fade: fade)
+            }
+        }
+        watch = (player, token)
+        if !paused { player.play() }
+    }
+
+    private static let frame = CMTime(value: 1, timescale: 24)
+
+    /// The newest film has come this far.
+    private func played(_ seconds: Double, on index: Int, number: Int, fade: CFTimeInterval) {
         // The film is shown once it is truly playing, never on a frame left over from the last
         // film this screen held.
-        let firstFrame = CMTime(value: 1, timescale: 24)
-        var times = [NSValue(time: firstFrame)]
-        if let handover, handover.isFinite, handover > 0.05 {
-            times.append(NSValue(time: CMTime(seconds: handover, preferredTimescale: 600)))
+        guard seconds > 0.04 else { return }
+        if arriving {
+            reveal(index, number: number, fade: fade)
+            let onShow = ahead.onShow
+            ahead.onShow = nil
+            onShow?()
         }
-        let token = player.addBoundaryTimeObserver(forTimes: times, queue: .main) { [weak self, weak player] in
-            MainActor.assumeIsolated {
-                guard let self, player != nil, number == self.showing else { return }
-                if self.arriving {
-                    self.reveal(back, number: number, fade: fade)
-                } else {
-                    self.onEnd?()
-                }
-            }
+        setStrips(at: seconds)
+        while let hoof = ahead.stamps.first, seconds >= hoof {
+            ahead.stamps.removeFirst()
+            onStamp?()
         }
-        watches = [(player, token)]
-        if let stamps = clip?.stamps, !stamps.isEmpty {
-            let token = player.addBoundaryTimeObserver(
-                forTimes: stamps.map { NSValue(time: CMTime(seconds: $0, preferredTimescale: 600)) }, queue: .main
-            ) { [weak self] in
-                MainActor.assumeIsolated {
-                    guard let self, number == self.showing else { return }
-                    self.onStamp?()
-                }
-            }
-            watches.append((player, token))
+        if let handover = ahead.handover, seconds >= handover {
+            ahead.handover = nil
+            onEnd?()
         }
-        if !paused { player.play() }
     }
 
     private func reveal(_ index: Int, number: Int, fade: CFTimeInterval) {
@@ -196,8 +207,9 @@ final class BroadcastFilmView: UIView {
     }
 
     private func forgetWatch() {
-        for watch in watches { watch.player.removeTimeObserver(watch.token) }
-        watches = []
+        if let watch { watch.player.removeTimeObserver(watch.token) }
+        watch = nil
+        ahead = (nil, [], nil)
     }
 
     private func setOpacity(_ opacity: Float, of layer: CALayer, over seconds: CFTimeInterval) {
@@ -209,14 +221,16 @@ final class BroadcastFilmView: UIView {
         CATransaction.commit()
     }
 
-    /// Adds a strip of table to the figure's shape, or takes it away.
-    func setStrip(_ index: Int, on: Bool) {
-        guard strips.indices.contains(index) else { return }
-        setOpacity(on ? 1 : 0, of: strips[index], over: 0.18)
-    }
-
-    func clearStrips() {
-        for index in strips.indices { setStrip(index, on: false) }
+    /// Adds the strip of table his arm goes out over to the figure's shape, and takes it away again
+    /// (`BroadcastClip.strip`). By the film's own time: his other films are black there.
+    private func setStrips(at seconds: Double) {
+        let strip = clips[front]?.strip
+        for index in strips.indices {
+            let on = strip.map { $0.wide == (index == 1) && seconds >= $0.from && seconds < ($0.to ?? .infinity) } ?? false
+            guard on != openStrips.contains(index) else { continue }
+            if on { openStrips.insert(index) } else { openStrips.remove(index) }
+            setOpacity(on ? 1 : 0, of: strips[index], over: 0.18)
+        }
     }
 
     /// Fades the whole view out and rests its films, or brings it back empty, ready for a

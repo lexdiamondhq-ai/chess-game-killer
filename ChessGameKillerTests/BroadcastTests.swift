@@ -520,6 +520,72 @@ final class BroadcastTests: XCTestCase {
         XCTAssertEqual(match.game.plyCount, 0, "The old game's move never lands in the new one")
     }
 
+    // MARK: The films on the screen
+
+    /// No film follows an ending, so it has one chance to come up. When a busy Mac made it miss that,
+    /// your challenger stepped aside for a film that wasn't there, and the sky was drawn over his head.
+    func testAnEndingComesUpAndHolds() throws {
+        let (view, window) = try filmView()
+        defer {
+            view.stop()
+            window.isHidden = true
+        }
+        let ending = BroadcastClip.king("lose", in: .berserker)
+        var came = 0
+        view.show(try url(of: ending), clip: ending, fade: 0.1, handover: nil) { came += 1 }
+        XCTAssertTrue(view.shown.isEmpty, "Nothing is on show before it plays")
+        wait(until: { came > 0 }, "The ending never came up")
+        XCTAssertEqual(view.shown.map(\.clip), [ending])
+        // One that is called off before it plays says nothing.
+        view.show(try url(of: ending), clip: ending, fade: 0.1, handover: nil) { came += 1 }
+        view.setAside(true, over: 0)
+        RunLoop.main.run(until: Date().addingTimeInterval(1))
+        XCTAssertEqual(came, 1)
+    }
+
+    /// His other films are black where the strip of table is, so it opens by the clock of the film
+    /// that has his arm out, however late that one comes up.
+    func testTheTableStripFollowsTheFilmsOwnClock() throws {
+        let (view, window) = try filmView(masks: [UIImage(), UIImage(), UIImage()])
+        defer {
+            view.stop()
+            window.isHidden = true
+        }
+        let reach = BroadcastClip.knight("near")
+        let strip = try XCTUnwrap(reach.strip)
+        view.show(try url(of: reach), clip: reach, fade: 0.1, handover: nil)
+        XCTAssertEqual(view.openStrips, [])
+        wait(until: {
+            let seconds = view.shown.last?.seconds ?? 0
+            if seconds < strip.from - 0.1 { XCTAssertEqual(view.openStrips, [], "At \(seconds)") }
+            return seconds > strip.from + 0.3
+        }, "The film never played")
+        XCTAssertEqual(view.openStrips, [0])
+    }
+
+    private func filmView(masks: [UIImage] = []) throws -> (BroadcastFilmView, UIWindow) {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 384, height: 216)
+        let view = BroadcastFilmView(masks: masks)
+        view.frame = window.bounds
+        window.addSubview(view)
+        window.isHidden = false
+        return (view, window)
+    }
+
+    private func url(of clip: BroadcastClip) throws -> URL {
+        try XCTUnwrap(Bundle.main.url(forResource: clip.resource, withExtension: "mp4"), clip.resource)
+    }
+
+    private func wait(until done: () -> Bool, _ trouble: String, file: StaticString = #filePath, line: UInt = #line) {
+        let deadline = Date().addingTimeInterval(30)
+        while !done() {
+            guard Date() < deadline else { return XCTFail(trouble, file: file, line: line) }
+            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+        }
+    }
+
     // MARK: Turning the phone
 
     func testAScreenOverTheGameKeepsThePhoneUpright() {
