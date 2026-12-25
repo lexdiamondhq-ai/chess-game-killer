@@ -1,0 +1,329 @@
+import Foundation
+
+// The living painting's link to the game. Nothing here knows UIKit, Metal or the match: it reads
+// the game's own notation (FEN and UCI), keeps the little table in step with it, and says when
+// things happen on the scene's clock. The stage (`BroadcastStage`) hands it the game's news and
+// the painter (`PuppetPainter`) draws what the scene then shows.
+
+/// A chess move as the hands at the little table need it: which piece goes where, what it takes
+/// (for en passant the pawn's own square), the rook that comes along when castling, and what a
+/// pawn becomes.
+struct PuppetMove: Equatable {
+    var from: String
+    var to: String
+    var capture: String?
+    var rookFrom: String?
+    var rookTo: String?
+    var promote: Character?
+
+    /// The castling rook's way, as `PuppetScene.play` takes it.
+    var rook: (from: String, to: String)? {
+        guard let rookFrom, let rookTo else { return nil }
+        return (from: rookFrom, to: rookTo)
+    }
+}
+
+/// Reads the game's notation for the table: a position (FEN) as the pieces standing on it
+/// ("e4": "wP"), and an engine move (UCI, "e2e4", "e7e8q") as what a hand does.
+enum PuppetNotation {
+    /// A square's name from its file (0 for a) and rank (1 to 8).
+    static func square(_ file: Int, _ rank: Int) -> String {
+        "\(Character(UnicodeScalar(UInt8(97 + file))))\(rank)"
+    }
+
+    /// A square's file (0 for a) and rank (1 to 8). Nil for anything that is no square.
+    static func coords(_ square: String) -> (file: Int, rank: Int)? {
+        let text = Array(square.utf8)
+        guard text.count == 2, (97...104).contains(text[0]), (49...56).contains(text[1]) else { return nil }
+        return (Int(text[0]) - 97, Int(text[1]) - 48)
+    }
+
+    /// Every piece of a FEN's first field, by its square: "e1": "wK".
+    static func placement(fen: String) -> [String: String] {
+        var out: [String: String] = [:]
+        guard let board = fen.split(separator: " ").first else { return out }
+        var rank = 8
+        for row in board.split(separator: "/", omittingEmptySubsequences: false) {
+            var file = 0
+            for sign in row {
+                if let gap = sign.wholeNumberValue {
+                    file += gap
+                } else if sign.isLetter, file < 8, rank >= 1 {
+                    out[square(file, rank)] = (sign.isUppercase ? "w" : "b") + sign.uppercased()
+                    file += 1
+                }
+            }
+            rank -= 1
+        }
+        return out
+    }
+
+    /// What a hand does for the move `uci` in a position. Nil when no piece stands where it starts.
+    /// Castling is read both ways engines write it: the king's two steps ("e1g1"), or the king
+    /// "taking" his own rook ("e1h1").
+    static func move(uci: String, on placement: [String: String]) -> PuppetMove? {
+        let signs = Array(uci)
+        guard signs.count >= 4 else { return nil }
+        let from = String(signs[0...1]), to = String(signs[2...3])
+        guard let start = coords(from), let end = coords(to),
+              let mover = placement[from], let color = mover.first, let kind = mover.last else { return nil }
+        var move = PuppetMove(from: from, to: to)
+        if kind == "K", start.rank == end.rank {
+            let ontoHisRook = placement[to] == "\(color)R"
+            if abs(end.file - start.file) == 2 || ontoHisRook {
+                let kingside = end.file > start.file
+                move.to = square(kingside ? 6 : 2, start.rank)
+                move.rookFrom = ontoHisRook ? to : square(kingside ? 7 : 0, start.rank)
+                move.rookTo = square(kingside ? 5 : 3, start.rank)
+                return move
+            }
+        }
+        if placement[to] != nil {
+            move.capture = to
+        } else if kind == "P", start.file != end.file {
+            // En passant: the pawn that was passed stands beside where this one started.
+            move.capture = square(end.file, start.rank)
+        }
+        if kind == "P", signs.count >= 5, let piece = String(signs[4]).uppercased().first, "QRBN".contains(piece) {
+            move.promote = piece
+        }
+        return move
+    }
+
+    /// The position once `move` is made.
+    static func apply(_ move: PuppetMove, to placement: [String: String]) -> [String: String] {
+        var out = placement
+        guard let piece = out[move.from], let color = piece.first else { return out }
+        if let capture = move.capture { out[capture] = nil }
+        out[move.from] = nil
+        var rook: String?
+        if let rookFrom = move.rookFrom {
+            rook = out[rookFrom]
+            out[rookFrom] = nil
+        }
+        out[move.to] = move.promote.map { "\(color)\($0)" } ?? piece
+        if let rook, let rookTo = move.rookTo { out[rookTo] = rook }
+        return out
+    }
+}
+
+/// The scene's own time. It runs with the phone's clock and stands still while the game is out
+/// of sight, so a hand that was halfway to a piece is halfway there when the game comes back.
+struct PuppetClock: Equatable {
+    /// The scene's time when it last stopped, or started running.
+    private var base: Double
+    /// The phone's time it has run from. Nil while it stands still.
+    private var since: Double?
+
+    /// - Parameter host: the phone's clock now (`CACurrentMediaTime()`).
+    init(at host: Double, paused: Bool = false) {
+        base = 0
+        since = paused ? nil : host
+    }
+
+    var isPaused: Bool { since == nil }
+
+    /// The scene's time at the phone's time `host`.
+    func now(at host: Double) -> Double {
+        base + (since.map { max(0, host - $0) } ?? 0)
+    }
+
+    mutating func setPaused(_ paused: Bool, at host: Double) {
+        guard paused != isPaused else { return }
+        base = now(at: host)
+        since = paused ? nil : host
+    }
+
+    /// Jumps ahead: for a scene that opens on something already done (a game that is over).
+    mutating func skip(_ seconds: Double) {
+        base += max(0, seconds)
+    }
+}
+
+/// What the director asks of the scene. `PuppetScene` does all of it (`PuppetSceneStage`); a test
+/// can stand in for it.
+protocol PuppetStaging: AnyObject {
+    func setPosition(_ placement: [String: String])
+    func play(at t: Double, mover: PuppetSide, from: String, to: String, capture: String?,
+              rook: (from: String, to: String)?, promote: Character?, tempo: Double) -> (lift: Double, land: Double, done: Double)
+    func resetTo(at t: Double, placement: [String: String])
+    func end(at t: Double, loser: PuppetSide?)
+}
+
+/// The real scene, as the director asks for it. It stands beside `PuppetScene`, not on it, so the
+/// scene stays free to hand back the times its Python gives for `resetTo` and `end`.
+final class PuppetSceneStage: PuppetStaging {
+    let scene: PuppetScene
+
+    init(_ scene: PuppetScene) {
+        self.scene = scene
+    }
+
+    func setPosition(_ placement: [String: String]) {
+        scene.setPosition(placement)
+    }
+
+    func play(at t: Double, mover: PuppetSide, from: String, to: String, capture: String?,
+              rook: (from: String, to: String)?, promote: Character?, tempo: Double) -> (lift: Double, land: Double, done: Double) {
+        scene.play(at: t, mover: mover, from: from, to: to, capture: capture, rook: rook, promote: promote, tempo: tempo)
+    }
+
+    func resetTo(at t: Double, placement: [String: String]) {
+        Self.done(scene.resetTo(at: t, placement: placement))
+    }
+
+    func end(at t: Double, loser: PuppetSide?) {
+        Self.done(scene.end(at: t, loser: loser))
+    }
+
+    /// Takes whatever the scene hands back, nothing or its times: the director needs neither.
+    private static func done<Answer>(_ answer: Answer) {}
+}
+
+/// Keeps the little table in step with the game.
+///
+/// - Your move is on the big board at once; the Wolf Knight's hand then makes it on the table.
+/// - The rival's move is acted out first: his hand sets out as soon as the move is chosen, and
+///   the big board is told when to play it so that its piece touches down as the hand sets the
+///   table's piece down (`rivalChose`).
+/// - Whatever else happens to the game (a move taken back, a new game, a move that came some
+///   other way), the table is simply put where the game is: the engine brings the hands home
+///   from wherever they are and the pieces glide to their squares (`PuppetScene.resetTo`).
+///
+/// It remembers one thing: what the table will show once every hand is done (`expected`). Each
+/// piece of news from the game is measured against that, so the two can never drift apart.
+final class PuppetDirector {
+    /// What following the game came to.
+    enum Followed: Equatable {
+        /// The table already shows it: the rival's move, which his hand made before it landed.
+        case same
+        /// A hand makes the move now. `lift` and `land`: when the piece leaves its square and
+        /// when it stands on its new one, on the scene's clock.
+        case played(byPlayer: Bool, capture: Bool, lift: Double, land: Double)
+        /// The pieces were put where the game has them.
+        case reset
+    }
+
+    /// The rival's move that his hand is making, or has made, before the game has it.
+    struct Staged: Equatable {
+        let ply: Int
+        let uci: String
+        let land: Double
+    }
+
+    private let scene: PuppetStaging
+    /// False with iOS's Reduce Motion: no hand moves, the pieces simply stand where the game has them.
+    private(set) var handsMove: Bool
+    /// What the table shows once every hand is done.
+    private(set) var expected: [String: String] = [:]
+    private(set) var staged: Staged?
+    /// The position the staged move was chosen in.
+    private var stagedFrom: [String: String]?
+    private(set) var isOver = false
+
+    init(scene: PuppetStaging, handsMove: Bool = true) {
+        self.scene = scene
+        self.handsMove = handsMove
+    }
+
+    /// For the real scene.
+    convenience init(scene: PuppetScene, handsMove: Bool = true) {
+        self.init(scene: PuppetSceneStage(scene), handsMove: handsMove)
+    }
+
+    /// The scene opens on this position.
+    func open(fen: String) {
+        expected = PuppetNotation.placement(fen: fen)
+        staged = nil
+        stagedFrom = nil
+        isOver = false
+        scene.setPosition(expected)
+    }
+
+    /// A new game begins on the same table: the pieces go back to where it starts, and a king
+    /// that was laid down stands up again.
+    func newGame(fen: String, at t: Double) {
+        isOver = false
+        put(PuppetNotation.placement(fen: fen), at: t)
+    }
+
+    /// The rival chose `uci` in the position `fen`; it will be the game's move number `ply`.
+    /// His hand sets out for the piece.
+    /// - Parameter flight: how long the big board takes to bring a piece down once the move is played.
+    /// - Returns: when to play the move on the big board, on the scene's clock, so that both
+    ///   pieces come down together. Never before `t`.
+    func rivalChose(_ uci: String, fen: String, ply: Int, flight: Double, at t: Double) -> Double {
+        guard handsMove, !isOver else { return t }
+        // Asked again for the same move (the app left the screen and came back): his hand is on its way.
+        if let staged, staged.ply == ply, staged.uci == uci { return max(t, staged.land - flight) }
+        let before = PuppetNotation.placement(fen: fen)
+        // Another move was acted out, or the table is not where the game is: that is put right first.
+        if staged != nil || before != expected { put(before, at: t) }
+        guard let move = PuppetNotation.move(uci: uci, on: before) else { return t }
+        let times = scene.play(at: t, mover: .rival, from: move.from, to: move.to, capture: move.capture,
+                               rook: move.rook, promote: move.promote, tempo: 1)
+        expected = PuppetNotation.apply(move, to: before)
+        staged = Staged(ply: ply, uci: uci, land: times.land)
+        stagedFrom = before
+        return max(t, times.land - flight)
+    }
+
+    /// The game stands at `fen` after `ply` moves.
+    /// - Parameter last: the move that brought it there, when the game went one move forward.
+    func follow(fen: String, ply: Int, last: (uci: String, fenBefore: String, byPlayer: Bool)?, at t: Double) -> Followed {
+        let actual = PuppetNotation.placement(fen: fen)
+        if actual == expected {
+            if let staged, staged.ply <= ply {
+                self.staged = nil
+                stagedFrom = nil
+            }
+            return .same
+        }
+        // The game's news of your move, come late: his reply was chosen in this very position and
+        // his hand is already making it. The table is a move ahead of the game, and rightly so.
+        if let staged, let last, last.byPlayer, ply == staged.ply, actual == stagedFrom { return .same }
+        if handsMove, staged == nil, let last, PuppetNotation.placement(fen: last.fenBefore) == expected,
+           let move = PuppetNotation.move(uci: last.uci, on: expected),
+           PuppetNotation.apply(move, to: expected) == actual {
+            let times = scene.play(at: t, mover: last.byPlayer ? .player : .rival, from: move.from, to: move.to,
+                                   capture: move.capture, rook: move.rook, promote: move.promote, tempo: 1)
+            expected = actual
+            return .played(byPlayer: last.byPlayer, capture: move.capture != nil, lift: times.lift, land: times.land)
+        }
+        put(actual, at: t)
+        return .reset
+    }
+
+    /// The game is over. The loser lays his king down; after a draw both sit on. Without motion
+    /// (`handsMove` false) the scene is asked all the same, and whoever keeps its clock jumps
+    /// ahead, so the king simply lies there (`PuppetShow`).
+    func gameEnded(loser: PuppetSide?, at t: Double) {
+        guard !isOver else { return }
+        isOver = true
+        scene.end(at: t, loser: loser)
+    }
+
+    /// iOS's Reduce Motion was switched: without motion the pieces stand where the game has them at once.
+    func setHandsMove(_ on: Bool, fen: String) {
+        guard on != handsMove else { return }
+        handsMove = on
+        if !on {
+            expected = PuppetNotation.placement(fen: fen)
+            staged = nil
+            stagedFrom = nil
+            scene.setPosition(expected)
+        }
+    }
+
+    /// Puts the table where the game is: gliding when hands may move, at once when they may not.
+    private func put(_ placement: [String: String], at t: Double) {
+        if handsMove {
+            scene.resetTo(at: t, placement: placement)
+        } else {
+            scene.setPosition(placement)
+        }
+        expected = placement
+        staged = nil
+        stagedFrom = nil
+    }
+}

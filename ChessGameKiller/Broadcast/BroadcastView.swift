@@ -71,6 +71,13 @@ struct BroadcastView: View {
                 Color.black
                 ZStack(alignment: .topLeading) {
                     scene(layout.sceneFrame)
+                    if let puppet = stage.puppet {
+                        // The living painting, where the films were: it draws the hall and both players itself.
+                        PuppetLayer(surface: puppet.surface)
+                            .frame(width: geo.size.width, height: geo.size.height)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
                     if let weather = stage.weather {
                         weatherLayers(weather)
                             .frame(width: geo.size.width, height: geo.size.height)
