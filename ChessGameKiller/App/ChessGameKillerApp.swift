@@ -179,7 +179,8 @@ enum HintsIntroduction {
 /// `-showcaseHome YES` (the home, with that game under way), `-showcaseMoves e2e4-e7e5-d1h5`
 /// (the game's moves so far, in place of the usual fourteen), `-showcaseArmy fresh` (an army
 /// that has fought no game, kept in memory), `-showcaseYield YES` (the rival asks to give up
-/// after your second turn, whatever the position: the tap tests answer him).
+/// after your second turn, whatever the position: the tap tests answer him), `-showcaseHints NO`
+/// (hints there, and switched off).
 /// `-showcaseGames YES`, with or without `-showcase game`, lists a few friend and online games
 /// on the home's Current games.
 /// The look and the 3D switch are saved as settings, so the screen draws exactly as it would for a player.
@@ -201,6 +202,12 @@ struct Showcase {
         defaults.set(look.rawValue, forKey: "boardTheme")
         defaults.set(flag("showcase3D", in: defaults) ?? true, forKey: "sculpted3D")
         defaults.set(false, forKey: "matchRival")
+        // The Hints button there, lit or not, whatever the simulator's last game left behind (a
+        // game started with hints off takes the button away).
+        if let hints = flag("showcaseHints", in: defaults) {
+            defaults.set(hints, forKey: "showBestMoves")
+            defaults.set(false, forKey: "hintsHidden")
+        }
 
         var setup = MatchController.Setup()
         let rival = defaults.string(forKey: "showcaseRival")?.lowercased()

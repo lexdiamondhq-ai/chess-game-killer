@@ -44,8 +44,9 @@ struct BroadcastLayout: Equatable {
 /// The King's hall: the game against the Ashen King with the phone on its side (and, the same
 /// way, the Cub's forest: `BroadcastHall`). His films and
 /// your challenger's play behind the real board, which is played on as always and floats in the
-/// sky with no frame around it; each clock sits by its player's name, and 3D / Flat by your
-/// challenger. Turning the phone upright brings back the game screen with everything else.
+/// sky with no frame around it; each clock sits by its player's name, and 3D / Flat, Undo and
+/// Hints by your challenger. Turning the phone upright brings back the game screen with
+/// everything else.
 struct BroadcastView: View {
     let match: MatchController
     let theme: BoardTheme
@@ -55,6 +56,8 @@ struct BroadcastView: View {
     @AppStorage("sculpted3D") private var sculpted3D = true
     @AppStorage(BoardTilt.storageKey) private var tilt = BoardTilt.tilted
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityDimFlashingLights) private var dimsFlashes
     /// The result's words, a moment after the game ends.
     @State private var showsResult = false
 
@@ -66,12 +69,23 @@ struct BroadcastView: View {
             let board = layout.boardFrame(aspect: BoardView.aspect(theme, setting: sculpted3D, framing: tilt.framing))
             ZStack(alignment: .topLeading) {
                 Color.black
-                scene(layout.sceneFrame)
+                ZStack(alignment: .topLeading) {
+                    scene(layout.sceneFrame)
+                    if let weather = stage.weather {
+                        weatherLayers(weather)
+                            .frame(width: geo.size.width, height: geo.size.height)
+                    }
+                }
+                // Never farther than the film reaches over the screen's edge.
+                .modifier(BroadcastJolt(drop: min(hall.jolt, max(0, -layout.sceneFrame.minY)), stamps: stage.stamps))
                 foot(height: geo.size.height)
                 // No frame and no shadow: the board hangs in the storm.
                 BoardView(match: match, theme: theme, framing: tilt.framing, floating: true)
                     .frame(width: board.width, height: board.height)
                     .offset(x: board.minX, y: board.minY)
+                BroadcastHintWords(match: match)
+                    .frame(width: geo.size.width)
+                    .offset(x: board.midX - geo.size.width / 2, y: board.maxY + 8)
                 if showsResult, match.isOver {
                     result
                         .frame(width: geo.size.width)
@@ -90,7 +104,7 @@ struct BroadcastView: View {
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
         .onAppear {
-            stage.begin(match)
+            stage.begin(match, weather: !reduceMotion, flashes: !dimsFlashes)
             showsResult = match.isOver
         }
         .onDisappear { stage.end() }
@@ -101,6 +115,8 @@ struct BroadcastView: View {
             withAnimation(.easeInOut(duration: 0.8).delay(new.over ? 3.5 : 0)) { showsResult = new.over }
         }
         .onChange(of: scenePhase) { _, phase in stage.setPaused(phase != .active) }
+        .onChange(of: reduceMotion) { stage.setWeather(!reduceMotion, flashes: !dimsFlashes) }
+        .onChange(of: dimsFlashes) { stage.setWeather(!reduceMotion, flashes: !dimsFlashes) }
     }
 
     /// The still plate, and over it the King's film, the dragons' wing beats in the sky, and
@@ -130,6 +146,17 @@ struct BroadcastView: View {
         .accessibilityHidden(true)
     }
 
+    /// What moves behind the players, over the films: first its light on them, then the air itself.
+    private func weatherLayers(_ painter: BroadcastWeatherPainter) -> some View {
+        ZStack {
+            BroadcastWeatherLayer(surface: painter.glow)
+                .blendMode(.colorDodge)
+            BroadcastWeatherLayer(surface: painter.air)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
     /// A little shade along the foot, so the names and the switch read over the flagstones.
     private func foot(height: CGFloat) -> some View {
         LinearGradient(colors: [.clear, .black.opacity(0.5)], startPoint: .top, endPoint: .bottom)
@@ -151,7 +178,9 @@ struct BroadcastView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 7)
-        .glassPane(Capsule())
+        // Smoked: the Hunter's campfire burns right behind it, and glass alone turns its yellow green.
+        .background(Color(hex: 0x0D0E11).opacity(0.75), in: Capsule())
+        .glassPane(Capsule(), tint: .black)
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
     }
@@ -160,14 +189,21 @@ struct BroadcastView: View {
         hall.result(playerWon: match.winner.map { match.game.humanColors.contains($0) }, beatsRival: match.winBeatsRival)
     }
 
-    /// Lower left, by your challenger: 3D / Flat, his name and your clock. Lower right: the
-    /// rival's clock and his name. The clocks were under the board, in the room it now takes.
+    /// Lower left, by your challenger: 3D / Flat, Undo and Hints, his name and your clock. Lower
+    /// right: the rival's clock and his name. The clocks were under the board, in the room it now takes.
     private func corners(safe: EdgeInsets) -> some View {
         let you = match.setup.playerColor
         return HStack(alignment: .bottom, spacing: 0) {
             VStack(alignment: .leading, spacing: 5) {
-                BoardViewSwitch(theme: theme)
-                    .frame(height: 32)
+                HStack(spacing: 8) {
+                    BoardViewSwitch(theme: theme)
+                    if match.setup.level.allowsHelp, !match.isOver {
+                        BroadcastHelp(match: match)
+                            .transition(.opacity)
+                    }
+                }
+                .frame(height: 32)
+                .animation(Motion.change, value: match.isOver)
                 HStack(spacing: 11) {
                     name("Wolf Knight")
                     clock(of: you, owner: "Your clock")
@@ -209,6 +245,26 @@ struct BroadcastView: View {
                 .padding(.horizontal, 3)
                 .padding(.vertical, 2)
                 .glassPane(Capsule())
+        }
+    }
+}
+
+/// The ground shakes a little when a hoof comes down: the scene drops and settles, up and down only.
+/// The board holds still.
+private struct BroadcastJolt: ViewModifier {
+    let drop: Double
+    let stamps: Int
+
+    func body(content: Content) -> some View {
+        content.keyframeAnimator(initialValue: 0.0, trigger: stamps) { scene, down in
+            scene.offset(y: down)
+        } keyframes: { _ in
+            KeyframeTrack {
+                LinearKeyframe(drop, duration: 0.05)
+                CubicKeyframe(-drop * 0.45, duration: 0.09)
+                CubicKeyframe(drop * 0.2, duration: 0.10)
+                CubicKeyframe(0, duration: 0.12)
+            }
         }
     }
 }

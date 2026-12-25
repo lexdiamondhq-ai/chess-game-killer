@@ -47,6 +47,9 @@ struct ArmyNoirBoard: View {
                     .offset(y: -cell * 6)
                     .frame(width: geo.size.width, height: cell * CGFloat(rows.count), alignment: .topLeading)
                     .clipped()
+                    // The six ranks cut away are out of sight only: they would still take the touches
+                    // meant for what stands above the board, the quest's button.
+                    .allowsHitTesting(false)
                 VStack(spacing: 0) {
                     ForEach(rows.indices, id: \.self) { row in
                         HStack(spacing: 0) {

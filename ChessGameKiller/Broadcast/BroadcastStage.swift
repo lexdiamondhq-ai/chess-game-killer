@@ -35,13 +35,21 @@ final class BroadcastStage {
             return max(0, BroadcastScript.handover - (CACurrentMediaTime() - startedAt))
         }
 
+        /// Seconds until his hand is home again, if it is out over the board: a film cut sooner makes
+        /// it jump. Only a move taken back can ask for that.
+        var handIsHomeIn: Double {
+            guard let home = clip?.home else { return 0 }
+            return max(0, home - (CACurrentMediaTime() - startedAt))
+        }
+
         /// Whether the film played. A film missing from the bundle leaves the last one on show.
+        /// - Parameter onShow: called as it comes up (`BroadcastFilmView.show`).
         @discardableResult
-        func play(_ clip: BroadcastClip) -> Bool {
+        func play(_ clip: BroadcastClip, onShow: (() -> Void)? = nil) -> Bool {
             guard let url = Bundle.main.url(forResource: clip.resource, withExtension: "mp4") else { return false }
             self.clip = clip
             startedAt = CACurrentMediaTime()
-            view.show(url, fade: BroadcastScript.fade, handover: clip.holds ? nil : clip.handover)
+            view.show(url, clip: clip, fade: BroadcastScript.fade, handover: clip.holds ? nil : clip.handover, onShow: onShow)
             return true
         }
     }
@@ -50,9 +58,14 @@ final class BroadcastStage {
     /// pictures, where the still plate stands in.
     private(set) var king: Track?
     private(set) var knight: Track?
-    /// The dragons' wing beats, laid over the top of the King's films. Nil before the scene
-    /// runs, and if its film or mask is missing: the dragons then hold still, as painted.
+    /// The weather over the films, which follows the game (`BroadcastWeather`). Nil until it is
+    /// ready, and for as long as iOS is asked to reduce motion: the scene is then as it was filmed.
+    private(set) var weather: BroadcastWeatherPainter?
+    /// The dragons' wing beats, laid over the top of the King's films when there is no weather: it
+    /// draws them itself. Nil if its film or mask is missing: the dragons then hold still, as painted.
     private(set) var sky: BroadcastFilmView?
+    /// How many hoofs have come down hard: the view gives the scene a small jolt with each.
+    private(set) var stamps = 0
 
     /// Whose scene this is, from the game's rival.
     @ObservationIgnored private(set) var hall: BroadcastHall = .ashenKing
@@ -63,10 +76,17 @@ final class BroadcastStage {
     /// When the King may next put his hand out: after the challenger's move is down, and
     /// after the storm has had its moment.
     @ObservationIgnored private var kingFreeAt: CFTimeInterval = 0
+    /// When the answer to your capture breaks, while it is still to come. A move taken back takes
+    /// it along.
+    @ObservationIgnored private var stormAt: CFTimeInterval?
     /// The endings are playing, or waiting on the last move's film.
     @ObservationIgnored private var ended = false
     /// The dragons' film is on show: not during a storm or an ending, where the sky is the King's.
     @ObservationIgnored private var skyShown = false
+    /// Whether the scene should have its weather, and whether that may flash.
+    @ObservationIgnored private var wantsWeather = false
+    @ObservationIgnored private var flashes = true
+    @ObservationIgnored private var paused = false
 
     /// The King's hall's still, shown until the films are playing.
     static var plate: UIImage? { still(for: .ashenKing) }
@@ -91,7 +111,10 @@ final class BroadcastStage {
     // MARK: On and off the screen
 
     /// The scene came on screen for this game.
-    func begin(_ match: MatchController) {
+    /// - Parameters:
+    ///   - weather: whether what lies behind the players moves (`setWeather`).
+    ///   - flashes: whether lightning may flash.
+    func begin(_ match: MatchController, weather: Bool = true, flashes: Bool = true) {
         guard king == nil, !Welcome.isUnderTest, let hall = BroadcastHall(match.setup.level) else { return }
         let masks = Self.masks(hall)
         // Without his mask the challenger's film would cover the King: better the King alone.
@@ -112,14 +135,12 @@ final class BroadcastStage {
             guard let self, let knight else { return }
             self.filmEnded(knight)
         }
+        king.view.onStamp = { [weak self] in self?.hoofFell() }
         self.king = king
         self.knight = knight
-        if hall.hasSky, let mask = Self.image("broadcast-sky-mask", "png"), Self.skyURL != nil {
-            let sky = BroadcastFilmView(masks: [mask])
-            sky.onEnd = { [weak self] in self?.skyLoops() }
-            self.sky = sky
-        }
         skyShown = false
+        setWeather(weather, flashes: flashes)
+        if !wantsWeather { bringDragons() }
         // The King's move waits for his hand.
         match.rivalStage = { [weak self] uci in
             await self?.kingActs(uci)
@@ -150,18 +171,83 @@ final class BroadcastStage {
         match = nil
         king?.view.stop()
         knight?.view.stop()
-        sky?.stop()
         king = nil
         knight = nil
-        sky = nil
-        skyShown = false
+        dropDragons()
+        weather?.stop()
+        weather = nil
+        wantsWeather = false
     }
 
     /// The app left the screen or came back: the films wait with it.
     func setPaused(_ paused: Bool) {
+        self.paused = paused
         king?.view.setPaused(paused)
         knight?.view.setPaused(paused)
         sky?.setPaused(paused)
+        weather?.isPaused = paused
+    }
+
+    // MARK: The weather
+
+    /// Brings the weather over the films, or takes it away again (iOS's Reduce Motion).
+    func setWeather(_ on: Bool, flashes: Bool) {
+        self.flashes = flashes
+        weather?.flashes = flashes
+        guard let king, on != wantsWeather else { return }
+        wantsWeather = on
+        guard on else {
+            weather?.stop()
+            weather = nil
+            bringDragons()
+            return
+        }
+        let hall = self.hall
+        Task { @MainActor [weak self, weak king] in
+            let kit = await Task.detached(priority: .userInitiated) { try? BroadcastWeatherPainter.Kit(hall) }.value
+            // Unless the scene is gone, or the weather unwanted, by now.
+            guard let self, let king, self.king === king, self.wantsWeather, self.weather == nil else { return }
+            guard let kit else {
+                self.bringDragons()
+                return
+            }
+            let weather = BroadcastWeatherPainter(kit: kit, flashes: self.flashes) { [weak self] in
+                self?.films ?? BroadcastWeather.Films()
+            }
+            weather.isPaused = self.paused
+            self.weather = weather
+            self.dropDragons()
+        }
+    }
+
+    /// What the films show just now, for the weather.
+    private var films: BroadcastWeather.Films {
+        guard let king, let knight else { return BroadcastWeather.Films() }
+        return BroadcastWeather.Films(hall: hall, knight: knight.view.shown, there: knight.view.presence, rival: king.view.shown)
+    }
+
+    /// A hoof came down in the rival's film.
+    private func hoofFell() {
+        guard let weather else { return }
+        weather.hoofFell()
+        stamps += 1
+    }
+
+    /// The dragons' own film over the King's, for a scene without the weather.
+    private func bringDragons() {
+        guard hall.hasSky, sky == nil, let mask = Self.image("broadcast-sky-mask", "png"), Self.skyURL != nil else { return }
+        let sky = BroadcastFilmView(masks: [mask])
+        sky.onEnd = { [weak self] in self?.skyLoops() }
+        sky.setPaused(paused)
+        self.sky = sky
+        skyShown = false
+        if let clip = king?.clip { setSky(shown: !clip.ownsSky) }
+    }
+
+    private func dropDragons() {
+        sky?.stop()
+        sky = nil
+        skyShown = false
     }
 
     // MARK: Following the game
@@ -187,6 +273,8 @@ final class BroadcastStage {
             newGame()
         } else if new.ply > old.ply, let played = match.game.lastPlayed {
             moveLanded(played, in: match)
+        } else if new.ply < old.ply {
+            moveTakenBack()
         }
         if new.over, !old.over || new.game != old.game { gameEnded() }
     }
@@ -195,7 +283,7 @@ final class BroadcastStage {
         run += 1
         ended = false
         kingFreeAt = 0
-        knight?.view.clearStrips()
+        stormAt = nil
         king?.upNext = nil
         knight?.upNext = nil
         // Back from an ending that the rival's film played alone.
@@ -221,29 +309,47 @@ final class BroadcastStage {
             if knight.busyFor > 0 {
                 knight.upNext = wince
             } else {
-                play(wince, on: knight)
+                knight.play(wince)
             }
         }
+    }
+
+    /// You took a move back. A hand that is out goes home and an animal that has begun finishes, so
+    /// nothing is cut off in the middle, but nothing more comes of it.
+    private func moveTakenBack() {
+        knight?.upNext = nil
+        guard let king else { return }
+        king.upNext = nil
+        if stormAt != nil {
+            stormAt = nil
+            kingFreeAt = 0
+        }
+        kingFreeAt = max(kingFreeAt, CACurrentMediaTime() + king.handIsHomeIn)
     }
 
     /// The challenger makes the player's move, and the storm answers a capture.
     private func perform(_ cue: BroadcastCue) {
         guard let knight else { return }
         let now = CACurrentMediaTime()
+        let cue = cue.after(busy: kingFreeAt - now)
         knight.upNext = cue.then
-        play(cue.reach, on: knight)
+        // Still out for a move that was taken back, his hand makes this one too.
+        if knight.handIsHomeIn == 0 { knight.play(cue.reach) }
         kingFreeAt = now + cue.kingWaits
         guard let storm = cue.storm else { return }
-        let run = self.run
+        let run = self.run, breaks = now + cue.stormAfter
+        stormAt = breaks
         Task { @MainActor [weak self] in
             await BroadcastStage.pause(cue.stormAfter)
-            guard let self, self.run == run, !self.ended, let king = self.king else { return }
+            guard let self, self.run == run, self.stormAt == breaks, !self.ended, let king = self.king else { return }
+            self.stormAt = nil
             king.upNext = cue.stormThen
             self.play(storm, onKing: king)
+            self.weather?.pieceFell(strikes: !storm.strikesItself)
             // Lightning over both sides: the challenger's half of it, from the same moment.
             if let knightStorm = cue.knightStorm, let knight = self.knight {
                 knight.upNext = nil
-                self.play(knightStorm, on: knight)
+                knight.play(knightStorm)
             }
         }
     }
@@ -306,12 +412,14 @@ final class BroadcastStage {
             guard let self, self.run == run, let king = self.king, let knight = self.knight else { return }
             guard let knightEnding = ending.knight else {
                 // The rival's ending holds both of them: it starts on the still pose, the same
-                // picture the knight's film rests on, and his film fades away over it.
-                self.play(ending.king, onKing: king)
-                knight.view.setAside(true, over: 0.5)
+                // picture the knight's film rests on, and his film fades away over it, but not
+                // before it is there: the rival's other films know nothing of him.
+                self.play(ending.king, onKing: king) { [weak knight] in
+                    knight?.view.setAside(true, over: 0.5)
+                }
                 return
             }
-            self.play(knightEnding, on: knight)
+            knight.play(knightEnding)
             if kingAfter > 0 { await BroadcastStage.pause(kingAfter) }
             guard self.run == run else { return }
             self.play(ending.king, onKing: king)
@@ -325,7 +433,7 @@ final class BroadcastStage {
         let next = track.upNext ?? script.idle(track.figure)
         track.upNext = nil
         if track.figure == .knight {
-            play(next, on: track)
+            track.play(next)
         } else {
             play(next, onKing: track)
         }
@@ -335,8 +443,8 @@ final class BroadcastStage {
     /// ones where the sky is his own (the storms, the endings): for those they stand aside,
     /// and they come back with the film after, which starts as theirs does, on the still pose.
     @discardableResult
-    private func play(_ clip: BroadcastClip, onKing king: Track) -> Bool {
-        guard king.play(clip) else { return false }
+    private func play(_ clip: BroadcastClip, onKing king: Track, onShow: (() -> Void)? = nil) -> Bool {
+        guard king.play(clip, onShow: onShow) else { return false }
         setSky(shown: !clip.ownsSky)
         return true
     }
@@ -352,26 +460,6 @@ final class BroadcastStage {
     private func skyLoops() {
         guard skyShown, let sky, let url = Self.skyURL else { return }
         sky.show(url, fade: BroadcastScript.fade, handover: BroadcastScript.handover)
-    }
-
-    /// Plays one of the challenger's films, widening his mask over the table while his arm
-    /// is out.
-    private func play(_ clip: BroadcastClip, on knight: Track) {
-        knight.view.clearStrips()
-        guard knight.play(clip), let strip = clip.strip else { return }
-        let run = self.run
-        let index = strip.wide ? 1 : 0
-        let started = knight.startedAt
-        Task { @MainActor [weak self, weak knight] in
-            if strip.from > 0 { await BroadcastStage.pause(strip.from) }
-            // Still this showing of this film: a newer one cleared the strips and set its own.
-            guard let self, self.run == run, let knight, knight.startedAt == started else { return }
-            knight.view.setStrip(index, on: true)
-            guard let to = strip.to else { return }
-            await BroadcastStage.pause(to - strip.from)
-            guard self.run == run, knight.startedAt == started else { return }
-            knight.view.setStrip(index, on: false)
-        }
     }
 
     /// Waits, in short steps, for as long as `going` holds.

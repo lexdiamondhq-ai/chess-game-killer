@@ -102,6 +102,10 @@ struct BroadcastClip: Hashable {
         }
     }
 
+    /// Seconds in when the hand is home again and the film can be cut (measured on each film: none
+    /// takes longer from the board).
+    var home: Double? { touch.map { $0 + 1.7 } }
+
     /// Seconds into a rival's answer to a lost piece when it is over and he sits as he did before
     /// (measured on each film). His own move waits for it: the next film fades in within a blink,
     /// so a move that came sooner made the bull vanish in the middle of his stamp (Alex, 2026-12-24).
@@ -121,6 +125,39 @@ struct BroadcastClip: Hashable {
         default: return handover
         }
     }
+
+    /// Seconds in when an animal's hoof comes down hard, for the films where one does (measured on
+    /// each film): the scene gives a small jolt with it.
+    var stamps: [Double] {
+        switch (hall, name) {
+        case (.berserker, "bull"): return [50.0 / 24]
+        case (.hunter, "horse-stamp"): return [55.0 / 24]
+        case (.hunter, "horse-stomp"): return [38.0 / 24, 54.0 / 24]
+        default: return []
+        }
+    }
+
+    /// The film moves or lights what lies behind the players itself: its camera drifts, or it has
+    /// lightning, fire or a dawn of its own. The weather leaves the sky to it for as long as it plays
+    /// (`BroadcastWeather.ours`). Measured on every film.
+    var ownsBackdrop: Bool {
+        switch (hall, figure, name) {
+        case (.ashenKing, .king, _): return ownsSky
+        case (.berserker, .king, "lean"): return true
+        case (.hunter, .knight, "lean"), (.hunter, .knight, "nod"), (.hunter, .knight, "pleased"), (.hunter, .knight, "wince"): return true
+        case (.hunter, .king, "lean"), (.hunter, .king, "nod"), (.hunter, .king, "pleased"), (.hunter, .king, "upset"): return true
+        case (.lionheart, .king, "flames"), (.lionheart, .king, "lose"): return true
+        case (.berserker, .king, _), (.hunter, .king, _): return holds
+        default: return false
+        }
+    }
+
+    /// The film brings lightning of its own, so the weather's big strike stays away.
+    var strikesItself: Bool { hall == .ashenKing ? ownsSky : name == "lightning" }
+
+    /// The film's name among the players' shapes (`BroadcastShapes`). The challenger's lit films move
+    /// as the plain ones do.
+    var shapes: String { "\(hall.stem(figure))-\(hall == .ashenKing && figure == .knight ? base : name)" }
 
     /// The film's motion without the storm's light: "strike" for "strike-pawn".
     private var base: String { name.split(separator: "-").first.map(String.init) ?? "" }
@@ -196,6 +233,20 @@ struct BroadcastCue: Equatable {
     var knightStorm: BroadcastClip?
     /// Seconds from now until the King is free to make his own move.
     var kingWaits: Double = 0
+
+    /// The same cue for a rival who is busy for so many seconds yet, with what a move you have since
+    /// taken back set going: his answer waits until it is over, and so does his own move.
+    func after(busy: Double) -> BroadcastCue {
+        var cue = self
+        if storm == nil {
+            cue.kingWaits = max(kingWaits, busy)
+        } else {
+            let late = max(0, busy - stormAfter)
+            cue.stormAfter += late
+            cue.kingWaits += late
+        }
+        return cue
+    }
 }
 
 struct BroadcastScript {
