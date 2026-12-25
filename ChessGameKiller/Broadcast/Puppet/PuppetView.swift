@@ -48,6 +48,12 @@ final class PuppetPainter {
     /// The scene this draws.
     var scene: PuppetScene { kit.scene }
 
+    /// The part of the painting the game is played in, in its pixels (`PuppetScene.playArea`).
+    var playArea: CGRect {
+        let area = kit.scene.playArea()
+        return CGRect(x: area.x, y: area.y, width: area.w, height: area.h)
+    }
+
     /// The scene's time now. It never runs back.
     var now: Double { time(at: CACurrentMediaTime()) }
 

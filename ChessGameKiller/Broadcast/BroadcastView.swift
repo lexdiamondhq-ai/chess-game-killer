@@ -39,6 +39,11 @@ struct BroadcastLayout: Equatable {
         let height = width / max(aspect, 0.01)
         return CGRect(x: sceneFrame.minX + limits.middle * scale - width / 2, y: top, width: width, height: height)
     }
+
+    /// The room under the board where the hint's words and the result hang.
+    static func words(under board: CGRect) -> CGRect {
+        CGRect(x: board.midX - 180, y: board.maxY, width: 360, height: 58)
+    }
 }
 
 /// The King's hall: the game against the Ashen King with the phone on its side (and, the same
@@ -60,6 +65,9 @@ struct BroadcastView: View {
     @Environment(\.accessibilityDimFlashingLights) private var dimsFlashes
     /// The result's words, a moment after the game ends.
     @State private var showsResult = false
+    /// Where your corner and the rival's lie on the screen, as measured.
+    @State private var corner = [CGRect.zero, .zero]
+    private static let screen = "broadcast"
 
     private static let gold = Color(hex: 0xE8C27A)
 
@@ -67,6 +75,8 @@ struct BroadcastView: View {
         GeometryReader { geo in
             let layout = BroadcastLayout(size: geo.size, hall: hall)
             let board = layout.boardFrame(aspect: BoardView.aspect(theme, setting: sculpted3D, framing: tilt.framing))
+            // What lands on the glass keeps off the board, the words under it and both corners.
+            let clear: [CGRect] = [board, BroadcastLayout.words(under: board)] + corner
             ZStack(alignment: .topLeading) {
                 Color.black
                 ZStack(alignment: .topLeading) {
@@ -105,6 +115,8 @@ struct BroadcastView: View {
             // The film is taller than the screen: everything hangs from the top, not the middle.
             .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
             .clipped()
+            .coordinateSpace(.named(Self.screen))
+            .onChange(of: clear, initial: true) { _, clear in stage.keepClear(clear) }
         }
         .ignoresSafeArea()
         .environment(\.colorScheme, .dark)
@@ -227,12 +239,14 @@ struct BroadcastView: View {
                 }
                 .frame(height: Self.nameRow)
             }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.screen)) } action: { corner[0] = $0 }
             Spacer(minLength: 0)
             HStack(spacing: 11) {
                 clock(of: you.opposite, owner: "\(match.setup.rival.name)'s clock")
                 name(match.setup.rival.name)
             }
             .frame(height: Self.nameRow)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.screen)) } action: { corner[1] = $0 }
         }
         .padding(.leading, max(safe.leading, 16) + 4)
         .padding(.trailing, max(safe.trailing, 16) + 4)

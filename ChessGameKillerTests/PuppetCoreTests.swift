@@ -358,6 +358,8 @@ final class PuppetCoreTests: XCTestCase {
                     XCTAssertNotNil(find("puppet-\(hall)-\(name)", "png"), "puppet-\(hall)-\(name).png is missing")
                 }
                 var drawn = 0
+                let area = scene.playArea()
+                XCTAssertTrue(area.x > 300 && area.y > 400 && area.x + area.w < 1_620 && area.y + area.h < 1_000, "\(hall): \(area)")
 
                 func look(from a: Double, to b: Double, _ what: String) {
                     for step in 0...16 {
@@ -368,6 +370,11 @@ final class PuppetCoreTests: XCTestCase {
                             switch item {
                             case let .mesh(name, _, _, _, _), let .sprite(name, _, _, _, _, _):
                                 XCTAssertTrue(known.contains(name), "\(hall) \(color), \(what): \(name) is no picture of the kit")
+                            }
+                            // every piece, standing or taken, is in the part that is kept clear of drops
+                            if case let .sprite(name, x, y, _, _, turn) = item, info.sprites[name] != nil, turn == 0 {
+                                XCTAssertTrue(x > area.x && x < area.x + area.w && y > area.y && y < area.y + area.h,
+                                              "\(hall) \(color), \(what) at \(t): \(name) at \(x), \(y) is outside \(area)")
                             }
                         }
                         drawn += items.count

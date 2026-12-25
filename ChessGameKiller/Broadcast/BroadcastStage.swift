@@ -93,6 +93,8 @@ final class BroadcastStage {
     @ObservationIgnored private var wantsWeather = false
     @ObservationIgnored private var flashes = true
     @ObservationIgnored private var paused = false
+    /// The parts of the screen that nothing lands on (`BroadcastGlass`).
+    @ObservationIgnored private var clear: [CGRect] = []
     /// Runs the living painting for this game, in place of everything the films do (`PuppetShow`).
     @ObservationIgnored private var show: PuppetShow?
     /// The living painting's kit could not be read: this scene plays its films after all.
@@ -237,9 +239,17 @@ final class BroadcastStage {
                 self?.films ?? BroadcastWeather.Films()
             }
             weather.isPaused = self.paused
+            weather.clear = self.clear
             self.weather = weather
             self.dropDragons()
         }
+    }
+
+    /// The view says where the board, the words under it, the buttons, the names and the clocks
+    /// lie: whatever lands on the glass (`BroadcastGlass`) keeps off them.
+    func keepClear(_ boxes: [CGRect]) {
+        clear = boxes
+        weather?.clear = boxes
     }
 
     /// What the films show just now, for the weather.
@@ -284,6 +294,7 @@ final class BroadcastStage {
         show.onReady = { [weak self, weak show] painter in
             guard let self, let show, self.show === show else { return }
             self.puppet = painter
+            self.weather?.table = painter.playArea
         }
         show.onFailure = { [weak self, weak show] in
             // The kit could not be read: the films, as ever.
@@ -323,6 +334,10 @@ final class BroadcastStage {
                 BroadcastWeather.Films(hall: hall, knight: [], there: 1, rival: [])
             }
             weather.isPaused = self.paused
+            // What lands on the glass keeps off the board, the buttons and the names, and off the
+            // real game on the little table with the hands that play it.
+            weather.clear = self.clear
+            weather.table = self.puppet?.playArea
             self.weather = weather
         }
     }

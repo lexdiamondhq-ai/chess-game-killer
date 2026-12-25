@@ -1314,6 +1314,41 @@ final class PuppetScene {
         return P(q.x, q.y - height * pieceScale.1 * squarePx(i, j) * PuppetScene.grab)
     }
 
+    /// The part of the painting the game is played in, in its pixels: the board with whatever can
+    /// stand on it, the places beside it for the pieces that are taken, and where both hands rest.
+    /// What lands on the glass in front of the scene (`BroadcastGlass`) keeps off all of it. The
+    /// workshop's engine has no use for this: it is the app's own.
+    func playArea() -> (x: Double, y: Double, w: Double, h: Double) {
+        var left = Double.infinity, top = Double.infinity, right = -Double.infinity, foot = -Double.infinity
+
+        func hold(_ x0: Double, _ y0: Double, _ x1: Double, _ y1: Double) {
+            left = min(left, x0)
+            top = min(top, y0)
+            right = max(right, x1)
+            foot = max(foot, y1)
+        }
+
+        func stand(_ i: Double, _ j: Double) {
+            let q = footPoint(i, j), s = squarePx(i, j)
+            hold(q.x - 0.5 * s, q.y - PuppetScene.height["K"]! * pieceScale.1 * s, q.x + 0.5 * s, q.y + 0.2 * s)
+        }
+
+        for i in 0..<8 {
+            for j in 0..<8 { stand(Double(i), Double(j)) }
+        }
+        for side in PuppetSide.allCases {
+            if !spots[side]!.isEmpty {
+                for k in 0..<16 {
+                    let s = spotAt(side, k)
+                    stand(s.x, s.y)
+                }
+            }
+            let hand = figs[side]!.hT
+            hold(hand.x, hand.y, hand.x, hand.y)
+        }
+        return (left, top, right - left, foot - top)
+    }
+
     // -- moves
 
     private func data(_ piece: PuppetPiece?, _ i: Double, _ j: Double) -> StepData {

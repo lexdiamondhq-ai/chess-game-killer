@@ -439,6 +439,22 @@ enum BroadcastWeatherShader {
         return o * (1.0 - people(who, p));
     }
 
+    /// A leaf at q (x across it, y along it, 1 at its tips): broad below, pointed at both ends.
+    float leaf(float2 q, float soft) {
+        float broad = 0.86 * pow(max(0.0, 1.0 - q.y * q.y), 0.75) * (0.80 - 0.30 * q.y);
+        return smoothstep(soft, -soft, abs(q.x) - broad) * step(abs(q.y), 0.985);
+    }
+    /// How much darker its vein down the middle and its ribs make it.
+    float veins(float2 q) {
+        float ribs = 0.5 + 0.5 * cos((q.y + abs(q.x) * 0.9) * 22.0);
+        return 1.0 - 0.26 * smoothstep(0.11, 0.02, abs(q.x)) - 0.07 * ribs + 0.10 * q.x;
+    }
+    /// An autumn leaf's color, by a number of its own (0 to 1).
+    float3 autumn(float kind) {
+        float3 color = mix(float3(0.80, 0.40, 0.13), float3(0.93, 0.64, 0.22), smoothstep(0.25, 0.75, kind));
+        return kind > 0.86 ? float3(0.62, 0.27, 0.12) : color;
+    }
+
     // Everything small that flies: rain, splashes, sparks, snow, leaves, dust. One small quad each,
     // placed by its number and the time, so that nothing has to be remembered from picture to picture.
     // how:  which kind, where its numbers start, how strong, how large (1 as drawn here)
@@ -512,9 +528,7 @@ enum BroadcastWeatherShader {
             float flip = sin(now[11].y * (0.9 + 1.2 * chance(i + 4.0)) + i * 2.0);
             float2 ax = float2(cos(turn), sin(turn)); float2 ay = float2(-ax.y, ax.x);
             place = at + ax * c.x * r * 0.72 * (0.20 + 0.80 * abs(flip)) + ay * c.y * r;
-            float kind = chance(i + 5.0);
-            float3 color = mix(float3(0.80, 0.40, 0.13), float3(0.93, 0.64, 0.22), smoothstep(0.25, 0.75, kind)); color = kind > 0.86 ? float3(0.62, 0.27, 0.12) : color;
-            color *= 0.84 + 0.30 * (flip * 0.5 + 0.5);
+            float3 color = autumn(chance(i + 5.0)) * (0.84 + 0.30 * (flip * 0.5 + 0.5));
             color = mix(color, float3(0.95, 0.80, 0.64), k < 0.5 ? 0.42 : 0.0);
             // the far ones, behind everyone, land far away: higher up in the picture
             tint = float4(color, 1.0) * (k < 0.5 ? 0.80 * (1.0 - smoothstep(500.0, 590.0, at.y)) : 0.94) * how.z;
@@ -553,20 +567,152 @@ enum BroadcastWeatherShader {
         } else if (look.w > 11.5) {
             float d = dot(look.xy, look.xy); a = max(exp(-d * 3.6) - 0.027, 0.0) * (1.0 - people(who, p) * look.z);
         } else {
-            // a leaf: broad below, pointed at both ends, a vein down the middle and a stalk
-            float y = look.y; float broad = 0.86 * pow(max(0.0, 1.0 - y * y), 0.75) * (0.80 - 0.30 * y); float soft = look.w > 10.5 ? 0.16 : 0.10;
-            a = smoothstep(soft, -soft, abs(look.x) - broad) * step(abs(y), 0.985);
-            float ribs = 0.5 + 0.5 * cos((y * 1.0 + abs(look.x) * 0.9) * 22.0);
-            tint.rgb *= 1.0 - 0.26 * smoothstep(0.11, 0.02, abs(look.x)) - 0.07 * ribs + 0.10 * look.x;
-            a *= 1.0 - people(who, p) * look.z;
+            a = leaf(look.xy, look.w > 10.5 ? 0.16 : 0.10) * (1.0 - people(who, p) * look.z);
+            tint.rgb *= veins(look.xy);
         }
         return tint * a;
+    }
+
+    // What lands on the glass in front of it all (`BroadcastGlass`): beads of water, snowflakes, a leaf, dust,
+    // embers, mist. One small quad each. Its clock says where each is and how much of it is left.
+    // a: x, y in the film; its size there (a bead's radius); its kind: 0 a bead, 1 a snowflake that melts into
+    //    one, 2 a leaf, 3 dust, 4 an ember, 5 mist, 6 the wet line behind a bead that runs down
+    // b: how much of it is there (0 to 1); a bead: how its light comes and goes, a flake: how far it has melted,
+    //    an ember: how hot it still is, a line: how far it has dried; a number of its own; a leaf: its turn,
+    //    a line: its length
+    // c: the light it catches; and how far from its middle it is drawn, for each pixel of its size
+    void pane(int corner, float4 a, float4 b, float4 c, OUT(float2) place) {
+        float2 k = float2(float(corner & 1) * 2.0 - 1.0, float(corner / 2) * 2.0 - 1.0);
+        place = a.xy + k * a.z * c.w;
+        // a line hangs from where its bead began, down to the bead
+        if (a.w > 5.5) { place.y = a.y + (k.y > 0.0 ? b.w : -a.z * c.w); }
+    }
+
+    /// The scene as a bead of water shows it: upside down, small and soft. d: the place in the bead, 0 in its
+    /// middle and 1 at its rim. The scene is the still, which is close enough for something so small.
+    float3 lens(TEX plate, float2 at, float2 d, float size) {
+        float2 from = at - d * size * (2.4 + 4.6 * dot(d, d));
+        return LOOKSOFT(plate, clamp(from / float2(1920.0, 1080.0), 0.003, 0.997), 1.5).rgb;
+    }
+
+    /// A bead of water: a small lens, dark round its upper rim, bright low down where the light gathers, with a
+    /// glint and a small shadow. Lightning shows in it.
+    float4 bead(WITH TEX plate, float2 at, float2 d, float size, float own, float3 light, float glitter) {
+        float r = length(d); float2 n = d / max(r, 0.001);
+        // never quite round: each has its own squash, and hangs a little heavy
+        float rim = 1.0 + 0.07 * ((n.x * n.x - n.y * n.y) * cos(own * 0.9) + 2.0 * n.x * n.y * sin(own * 0.9)) + 0.05 * n.y;
+        float q = r / rim; float cover = smoothstep(1.0, 0.84, q); float edge = smoothstep(0.40, 1.0, q);
+        float flash = min(1.0, now[2].x + now[6].x);
+        float shine = 1.0 + glitter * (0.6 * sin(now[0].x * 2.3 + own * 3.0) + 0.4 * sin(now[0].x * 5.9 + own * 7.0));
+        // darker than the scene, most of all high up: a bead holds the dark of what is above it
+        float3 c = lens(plate, at, d / rim, size) * (0.58 + 0.32 * smoothstep(-0.7, 0.9, d.y)) * (1.0 + 0.5 * flash);
+        c *= 1.0 - 0.50 * edge * saturate(0.60 - 0.60 * dot(n, float2(0.45, 0.89)));
+        // light gathers low in it, and a little runs round its rim
+        c += light * shine * (0.30 * edge * edge * saturate(dot(n, float2(0.42, 0.91))) + 0.07 * smoothstep(0.72, 0.98, q));
+        float2 g = d + float2(0.34, 0.40); float2 low = d - float2(0.26, 0.44);
+        c += light * shine * ((0.80 + 0.80 * flash) * exp(-dot(g, g) * 22.0) + 0.16 * exp(-dot(low, low) * 60.0));
+        float shade = 0.20 * smoothstep(1.42, 0.80, length(d - float2(0.10, 0.17)) / rim) * (1.0 - cover);
+        return float4(c * cover, cover + shade);
+    }
+
+    /// A snowflake that has landed: six small arms with their barbs, turned its own way, and a soft white
+    /// heart. One arm is drawn; folding the place over twice makes the six.
+    float4 tuft(float2 d, float own) {
+        float turn = own * 1.7; float r = length(d);
+        float2 f = abs(float2(d.x * cos(turn) - d.y * sin(turn), d.x * sin(turn) + d.y * cos(turn)));
+        float2 fold = float2(-0.866, 0.5);
+        f -= 2.0 * min(dot(fold, f), 0.0) * fold; f.x = abs(f.x);
+        // the arm up the middle, and two barbs that leave it sideways
+        float2 side = float2(0.866, 0.5); float2 upper = f - float2(0.0, 0.54); float2 lower = f - float2(0.0, 0.28);
+        float line = min(max(f.x, f.y - 0.92), min(length(upper - side * clamp(dot(upper, side), 0.0, 0.26)), length(lower - side * clamp(dot(lower, side), 0.0, 0.15))));
+        float star = smoothstep(0.13, 0.03, line);
+        return float4(0.90, 0.94, 1.0, 1.0) * saturate(max(star, smoothstep(0.34, 0.0, r)) * 0.94 + 0.30 * smoothstep(1.0, 0.15, r));
+    }
+
+    /// A small leaf stuck to the glass, turned its own way.
+    float4 stuck(float2 d, float turn, float own) {
+        float2 across = float2(cos(turn), sin(turn));
+        float2 q = float2(dot(d, across) / 0.62, dot(d, float2(-across.y, across.x)));
+        return float4(autumn(chance(own + 5.0)) * veins(q), 1.0) * leaf(q, 0.12) * 0.94;
+    }
+
+    /// A speck of dust: it glints as the light catches it.
+    float4 mote(WITH float2 d, float own, float3 light) {
+        float r = dot(d, d);
+        float shine = 0.30 + 0.70 * abs(sin(now[0].x * (0.5 + 0.8 * chance(own + 4.0)) + own * 6.0));
+        // at its brightest it throws four thin rays
+        float rays = exp(-(d.x * d.x * 46.0 + d.y * d.y * 1.1)) + exp(-(d.y * d.y * 46.0 + d.x * d.x * 1.1));
+        return float4(light * shine * (exp(-r * 3.4) + 0.22 * exp(-r * 1.3) + 0.55 * shine * shine * rays), 0.0);
+    }
+
+    /// A bit of ash or a spark that has landed: it glows, cools, and is a gray speck.
+    float4 ember(WITH float2 d, float heat, float own, float3 light) {
+        float r = dot(d, d);
+        float cold = smoothstep(1.0, 0.35, sqrt(r) / 0.8) * 0.60 * (1.0 - 0.7 * heat);
+        float3 hot = light * heat * (0.75 + 0.25 * flicker(now[0].x * 2.0, own)) * (exp(-r * 3.0) + 0.40 * exp(-r * 1.3));
+        return float4(float3(0.30, 0.29, 0.30) * cold + hot, cold);
+    }
+
+    /// A breath of mist on the glass, soft and uneven: behind it the scene goes soft and milky. p: the place
+    /// in the film.
+    float4 fogged(WITH TEX plate, float2 p, float2 d, float own, float3 light) {
+        float lump = 0.70 + 0.55 * billow(d * 1.6 + own * 1.3);
+        float a = smoothstep(1.0, 0.35, length(d) / lump) * (0.60 + 0.40 * billow(d * 3.1 + float2(own * 0.7, now[0].x * 0.05)));
+        float3 soft = LOOKSOFT(plate, clamp(p / float2(1920.0, 1080.0), 0.003, 0.997), 3.6).rgb;
+        return float4(mix(soft, light, 0.36), 1.0) * a * 0.80;
+    }
+
+    /// The wet a bead leaves as it runs down: a thin film of water, uneven as water is, that dries from where
+    /// the bead began, and the small beads it breaks into, which stay as long as their bead does.
+    float4 wet(float2 p, float4 a, float4 b, float3 light) {
+        float along = (p.y - a.y) / max(b.w, 1.0);
+        float wide = a.z * (0.20 + 0.16 * along) * (0.55 + 0.90 * noise(float2(p.y * 0.17, b.z)));
+        float x = (p.x - a.x) / wide;
+        // it does not hold together: here it stands, there the glass is dry again
+        float film = smoothstep(1.0, 0.25, abs(x)) * smoothstep(-0.03, 0.04, along) * step(along, 1.0)
+            * smoothstep(b.y * 1.3 - 0.30, b.y * 1.3, along) * (1.0 - b.y)
+            * smoothstep(0.30, 0.62, noise(float2(p.y * 0.08, b.z + 3.0)) + 0.35 * along);
+        float4 o = float4(light * 0.25 * saturate(0.45 + 0.55 * x), 0.14) * film;
+        for (int k = 0; k < 3; k++) {
+            float n = b.z + float(k) * 7.1;
+            // each a few of its bead's sizes below the last, once the bead has gone past
+            float down = a.z * (1.3 + 2.7 * float(k) + 1.5 * chance(n));
+            float size = a.z * (0.19 + 0.13 * chance(n + 3.0));
+            float2 e = (p - float2(a.x + (chance(n + 5.0) - 0.5) * 0.22 * a.z, a.y + down)) / size;
+            float there = smoothstep(1.0, 0.55, length(e)) * smoothstep(down + a.z * 1.2, down + a.z * 2.0, b.w);
+            float2 g = e + float2(0.30, 0.36);
+            float3 c = light * (0.07 + 0.24 * saturate(0.25 + 0.75 * e.y) + 0.80 * exp(-dot(g, g) * 7.0));
+            o = o * (1.0 - 0.55 * there) + float4(c, 0.55) * there;
+        }
+        return o;
+    }
+
+    float4 glass(WITH TEX plate, float2 p, float4 a, float4 b, float4 c) {
+        float2 d = (p - a.xy) / max(a.z, 0.01); float4 o;
+        if (a.w < 0.5) {
+            o = bead(PASS plate, a.xy, d, a.z, b.z, c.rgb, b.y);
+        } else if (a.w < 1.5) {
+            // the flake goes as its bead comes, smaller than it was
+            float4 white = tuft(d, b.z) * (1.0 - smoothstep(0.0, 0.85, b.y));
+            o = white + bead(PASS plate, a.xy, d / 0.58, a.z * 0.58, b.z, c.rgb, 0.0) * smoothstep(0.15, 1.0, b.y) * (1.0 - white.a);
+        } else if (a.w < 2.5) {
+            o = stuck(d, b.w, b.z);
+        } else if (a.w < 3.5) {
+            o = mote(PASS d, b.z, c.rgb);
+        } else if (a.w < 4.5) {
+            o = ember(PASS d, b.y, b.z, c.rgb);
+        } else if (a.w < 5.5) {
+            o = fogged(PASS plate, p, d, b.z, c.rgb);
+        } else {
+            o = wet(p, a, b, c.rgb);
+        }
+        return o * b.x;
     }
     """
     // </common>
 
     /// The entry points Metal calls: for each scene one that lays its weather over the films, and one
-    /// for the layer that lightens them; and the small things that fly.
+    /// for the layer that lightens them; the small things that fly; and what lands on the glass.
     private static let metal = #"""
 
     struct Screen { float4 at [[position]]; float2 p; };
@@ -602,6 +748,18 @@ enum BroadcastWeatherShader {
     }
     fragment float4 weatherBitColor(Flying in [[stage_in]], constant float &shown [[buffer(1)]], TEX who [[texture(5)]]) {
         return solid(bitColor(who, in.p, in.look, in.tint)) * shown;
+    }
+
+    struct Landed { float4 at [[position]]; float2 p; float4 a [[flat]]; float4 b [[flat]]; float4 c [[flat]]; };
+    vertex Landed weatherGlass(uint number [[instance_id]], uint corner [[vertex_id]], constant float4 *now [[buffer(0)]], constant float4 *things [[buffer(1)]]) {
+        Landed o; o.a = things[number * 3]; o.b = things[number * 3 + 1]; o.c = things[number * 3 + 2];
+        pane(int(corner), o.a, o.b, o.c, o.p);
+        float2 q = (o.p - now[1].xy) / now[1].zw;
+        o.at = float4(q.x * 2.0 - 1.0, 1.0 - q.y * 2.0, 0.0, 1.0);
+        return o;
+    }
+    fragment float4 weatherGlassColor(Landed in [[stage_in]], constant float4 *now [[buffer(0)]], constant float &shown [[buffer(1)]], TEX plate [[texture(6)]]) {
+        return solid(glass(now, plate, in.p, in.a, in.b, in.c)) * shown;
     }
     """#
 }
