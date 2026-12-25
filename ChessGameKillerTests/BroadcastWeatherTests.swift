@@ -5,7 +5,8 @@ import XCTest
 
 /// The weather behind a game played sideways: its shader and its pictures, the players' shapes it
 /// stays behind, how often it may flash, and how it follows the game. Metal draws each scene with
-/// its weather, and the pictures are saved to SNAPSHOT_DIR as broadcast-weather-*.png.
+/// its weather, and the pictures are saved to SNAPSHOT_DIR as broadcast-weather-*.png; with what
+/// lies on the glass in front of it (`BroadcastGlass`), as broadcast-glass-*.png.
 @MainActor
 final class BroadcastWeatherTests: XCTestCase {
     private let tick = 1.0 / 30
@@ -215,6 +216,48 @@ final class BroadcastWeatherTests: XCTestCase {
         }
     }
 
+    /// What lies on the glass in front of each scene (`BroadcastGlass`), as Metal draws it: a little,
+    /// round the board and never on it.
+    func testPicturesOfTheGlass() throws {
+        // The whole film on a screen as wide as a phone's, with the standing board where a phone has it.
+        let screen = CGSize(width: 874, height: 874 * 9 / 16)
+        let board = CGRect(x: 267, y: 17, width: 290, height: 232)
+        // A pixel of the picture for each point of that screen.
+        let scale = CGFloat(Self.width) / screen.width
+        for hall in BroadcastHall.allCases {
+            let kit = try BroadcastWeatherPainter.Kit(hall)
+            let still = try XCTUnwrap(BroadcastStage.still(for: hall)?.cgImage)
+            let plate = try pixels(of: still)
+            var weather = BroadcastWeather(hall: hall)
+            run(&weather, 2.3)
+            let pane = BroadcastGlass.Pane(size: screen, film: CGRect(origin: .zero, size: screen), hall: hall, clear: [board])
+            var glass = BroadcastGlass(hall: hall, seed: 5)
+            // Until a few lie there plainly.
+            var plain = 0
+            for _ in 0..<900 where plain < 4 {
+                glass.step(tick, on: pane)
+                plain = glass.drops.filter { $0.strength(at: glass.time) > 0.85 }.count
+            }
+            XCTAssertEqual(plain, 4, "\(hall): a few lie there")
+            let dry = try picture(of: weather, by: kit, over: plate)
+            let wet = try picture(of: weather, glass: glass.lines(part: whole), by: kit, over: plate)
+            try save(wet, "broadcast-glass-\(hall.rawValue)")
+            var changed = 0, onBoard = 0
+            for y in 0..<Self.height {
+                for x in 0..<Self.width {
+                    let i = (y * Self.width + x) * 4
+                    let apart = max(abs(Int(wet[i]) - Int(dry[i])), abs(Int(wet[i + 1]) - Int(dry[i + 1])), abs(Int(wet[i + 2]) - Int(dry[i + 2])))
+                    guard apart > 6 else { continue }
+                    changed += 1
+                    if board.contains(CGPoint(x: CGFloat(x) / scale, y: CGFloat(y) / scale)) { onBoard += 1 }
+                }
+            }
+            XCTAssertGreaterThan(changed, 20, "\(hall): something lies on the glass")
+            XCTAssertLessThan(changed, Self.width * Self.height / 25, "\(hall): and only a little")
+            XCTAssertEqual(onBoard, 0, "\(hall): nothing on the board")
+        }
+    }
+
     // MARK: Help
 
     private let whole: SIMD4<Float> = [0, 0, 1920, 1080]
@@ -262,15 +305,17 @@ final class BroadcastWeatherTests: XCTestCase {
         return out
     }
 
-    /// Draws the weather as the painter does, and lays it over the still as the screen does.
-    private func picture(of weather: BroadcastWeather, by kit: BroadcastWeatherPainter.Kit, over plate: [UInt8]) throws -> [UInt8] {
+    /// Draws the weather as the painter does, with what lies on the glass in front of it, and lays
+    /// it over the still as the screen does.
+    private func picture(of weather: BroadcastWeather, glass: [SIMD4<Float>] = [], by kit: BroadcastWeatherPainter.Kit,
+                         over plate: [UInt8]) throws -> [UInt8] {
         let plan = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: Self.width, height: Self.height, mipmapped: false)
         plan.usage = [.renderTarget, .shaderRead]
         plan.storageMode = .shared
         let air = try XCTUnwrap(kit.device.makeTexture(descriptor: plan)), glow = try XCTUnwrap(kit.device.makeTexture(descriptor: plan))
         let commands = try XCTUnwrap(kit.queue.makeCommandBuffer())
         kit.show(kit.shapes.rest, on: 0)
-        kit.draw(weather, part: whole, shown: 1, who: 0, air: air, glow: glow, with: commands)
+        kit.draw(weather, glass: glass, part: whole, shown: 1, who: 0, air: air, glow: glow, with: commands)
         commands.commit()
         commands.waitUntilCompleted()
         XCTAssertNil(commands.error)
