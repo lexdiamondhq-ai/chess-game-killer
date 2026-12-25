@@ -51,6 +51,12 @@ writes down every call and every number that comes back:
     endfar, endfar2    a king on the far row: over the far edge
     endshut, endnone   a king shut in on both sides; a table with no such king
     endback  a move taken back after the king is laid down, and mate again
+    odd      the rare ways through a position put back: a jump while a taken piece, still leaning,
+             is in the hand; a takeback as a pawn becomes a rook in the hand; a jump in the middle
+             of a hurried hand's fastest hop (it coasts on, held to 1500 px a second)
+    bareback the rig with no place beside the board: a quiet move goes back by hand, a take cannot
+             (the taken piece fades back in from the hand, or comes out of nothing once it is put
+             away); a jump to two bare kings (29 pieces fade) and to a full table (30 appear)
 
 The Python must be the engine the Swift was ported from (`puppet-engine2`, 25 December 2026). The
 set of the engine before it (`/home/user/halls/puppet`) no longer fits: the watcher's life and the
@@ -74,13 +80,15 @@ folder. `--game NAME` runs one game,
 `--tolerance X` sets how far apart two numbers may be (1e-6 unless given). It ends with `OK` and
 exit code 0, or says where the first differences are and ends with 1.
 
-On the Cub's kit (25 December 2026): 31 games, 485 moves, 54 positions put back (26 by the hands,
-28 by glide), 1,099 events, 27,212 frames, 178,950,704 numbers. The lists of items are the same in
-every frame; 99.9% of the numbers are the same to the last bit and the worst difference is 1.7e-11
-of a pixel (the two languages' maths libraries round the last digit of a sine or a square root
-differently). The five other halls' kits as they stood that morning pass the same games.
+On the Cub's kit (25 December 2026): 33 games, 506 moves, 65 positions put back (28 by the hands,
+37 by glide), 1,159 events, 28,937 frames, 190,128,505 numbers. The lists of items are the same in
+every frame; 99.9% of the numbers are the same to the last bit and the worst difference is 8.7e-11
+of a pixel (the two languages' maths libraries round the last digit of a sine, a square root or an
+exponential differently). The five other halls' kits as they stood that morning pass the same games.
 
-Line coverage (it was last measured on the engine before this one; worth doing again):
+Run with line coverage, these games go through every line of the engine but the Swift's own extras
+(`isSound`, a scale given to `init`, the guards against nonsense, which `PuppetCoreTests` tries)
+and one tie-break for two pieces on the very same spot:
 
     swift build -c debug --product PuppetCheck -Xswiftc -profile-generate -Xswiftc -profile-coverage-mapping --scratch-path /tmp/cov
     LLVM_PROFILE_FILE=/tmp/cov/check.profraw /tmp/cov/debug/PuppetCheck /scenes/out/golden

@@ -4,7 +4,7 @@ import XCTest
 /// The living painting's engine (PuppetCore.swift) against the workshop's Python it was ported
 /// from, on the Cub's kit as it is packed in the app.
 ///
-/// The whole proof runs on Linux (scripts/broadcast/puppet/README.md: 31 games, 179 million numbers,
+/// The whole proof runs on Linux (scripts/broadcast/puppet/README.md: 33 games, 190 million numbers,
 /// each one compared). This is its twin on the phone's own arithmetic: one short game from
 /// puppet-golden-cub.json (ten moves, with a castling and a take), every item of every frame, and
 /// small scenes for what came later: moves taken back by the hands and by glide, the king laid
