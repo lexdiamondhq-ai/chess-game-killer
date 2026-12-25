@@ -29,6 +29,11 @@ struct PuppetArt: Equatable {
     /// Where the triangles of a mesh's painted cells are in the kit's list of corners' numbers.
     var indexStart = 0
     var indexCount = 0
+    /// The corner of the painting a mesh's picture was cut from, in the painting's pixels.
+    var left = 0.0
+    var top = 0.0
+    /// How it hides the weather behind it.
+    var hides = PuppetCover.nothing
 }
 
 /// One drawing: a picture, and the triangles that show it.
@@ -39,6 +44,20 @@ struct PuppetDraw: Equatable {
     var indexCount: Int
     /// The item's first corner among all the corners of this moment.
     var baseVertex: Int
+    /// Only in the players' shape (`PuppetDrawList.buildShape`): the part of the painting this
+    /// picture was cut from (x, y, width, height, the whole painting being 1 by 1), where the
+    /// still's own mask says what of it is in front. Nil when all of the picture is.
+    var cut: SIMD4<Float>?
+}
+
+extension PuppetItem {
+    /// Which picture it shows.
+    var name: String {
+        switch self {
+        case let .mesh(name, _, _, _, _): return name
+        case let .sprite(name, _, _, _, _, _): return name
+        }
+    }
 }
 
 enum PuppetDrawList {
@@ -110,55 +129,89 @@ enum PuppetDrawList {
                       vertices: inout [Float], draws: inout [PuppetDraw]) {
         vertices.removeAll(keepingCapacity: true)
         draws.removeAll(keepingCapacity: true)
-
-        func corner(_ x: Double, _ y: Double, _ u: Double, _ v: Double, _ alpha: Float) {
-            vertices.append(Float(x))
-            vertices.append(Float(y))
-            vertices.append(Float(u))
-            vertices.append(Float(v))
-            vertices.append(alpha)
-        }
-
-        if let plate {
-            corner(0, 0, 0, 0, 1)
-            corner(sceneWidth, 0, 1, 0, 1)
-            corner(sceneWidth, sceneHeight, 1, 1, 1)
-            corner(0, sceneHeight, 0, 1, 1)
-            draws.append(PuppetDraw(texture: plate, indexStart: 0, indexCount: quad.count, baseVertex: 0))
-        }
-
+        if let plate { draws.append(whole(plate, sceneWidth, sceneHeight, &vertices)) }
         for item in items {
-            switch item {
-            case let .mesh(name, cols, rows, corners, alpha):
-                guard alpha > 0, let picture = art[name], picture.indexCount > 0, picture.width > 0, picture.height > 0,
-                      picture.cols == cols, picture.rows == rows, corners.count == (cols + 1) * (rows + 1) * 2 else { continue }
-                let base = vertices.count / floatsPerVertex
-                let solid = Float(min(1, alpha))
-                var at = 0
-                for row in 0...rows {
-                    let v = (Double(row) * picture.cell + half) / picture.height
-                    for col in 0...cols {
-                        corner(corners[at] + half, corners[at + 1] + half, (Double(col) * picture.cell + half) / picture.width, v, solid)
-                        at += 2
-                    }
-                }
-                draws.append(PuppetDraw(texture: picture.texture, indexStart: picture.indexStart, indexCount: picture.indexCount, baseVertex: base))
+            guard let picture = art[item.name], let draw = drawing(of: item, as: picture, &vertices) else { continue }
+            draws.append(draw)
+        }
+    }
 
-            case let .sprite(name, x, y, scale, alpha, turn):
-                guard alpha > 0, scale > 0, let picture = art[name], picture.width > 0, picture.height > 0 else { continue }
-                let base = vertices.count / floatsPerVertex
-                let solid = Float(min(1, alpha))
-                let c = cos(turn) * scale, s = sin(turn) * scale
-                // The picture's own corners, counted from the middles of its pixels, from its anchor.
-                let left = -half - picture.anchorX, right = picture.width - half - picture.anchorX
-                let top = -half - picture.anchorY, bottom = picture.height - half - picture.anchorY
-                // Turned clockwise on the screen (y runs down), then put at (x, y).
-                corner(x + c * left - s * top + half, y + s * left + c * top + half, 0, 0, solid)
-                corner(x + c * right - s * top + half, y + s * right + c * top + half, 1, 0, solid)
-                corner(x + c * right - s * bottom + half, y + s * right + c * bottom + half, 1, 1, solid)
-                corner(x + c * left - s * bottom + half, y + s * left + c * bottom + half, 0, 1, solid)
-                draws.append(PuppetDraw(texture: picture.texture, indexStart: 0, indexCount: quad.count, baseVertex: base))
+    /// What of one moment hides the weather behind it, back to front: what never moves first, then
+    /// both players, their hands and their animals (`PuppetCover`). For the small picture that the
+    /// weather keeps behind (`PuppetShape`).
+    /// - Parameters:
+    ///   - still: the texture of what never moves.
+    ///   - pieces: whether the pieces on the table hide it too: only where the weather's own picture
+    ///     would lie over the table.
+    static func buildShape(_ items: [PuppetItem], art: [String: PuppetArt], still: Int, pieces: Bool,
+                           sceneWidth: Double = 1920, sceneHeight: Double = 1080,
+                           vertices: inout [Float], draws: inout [PuppetDraw]) {
+        vertices.removeAll(keepingCapacity: true)
+        draws.removeAll(keepingCapacity: true)
+        draws.append(whole(still, sceneWidth, sceneHeight, &vertices))
+        for item in items {
+            guard let picture = art[item.name], picture.hides != .nothing, picture.hides != .piece || pieces,
+                  var draw = drawing(of: item, as: picture, &vertices) else { continue }
+            if picture.hides == .painted {
+                draw.cut = SIMD4(Float(picture.left / sceneWidth), Float(picture.top / sceneHeight),
+                                 Float(picture.width / sceneWidth), Float(picture.height / sceneHeight))
             }
+            draws.append(draw)
+        }
+    }
+
+    /// A corner's five numbers.
+    private static func corner(_ x: Double, _ y: Double, _ u: Double, _ v: Double, _ alpha: Float, _ vertices: inout [Float]) {
+        vertices.append(Float(x))
+        vertices.append(Float(y))
+        vertices.append(Float(u))
+        vertices.append(Float(v))
+        vertices.append(alpha)
+    }
+
+    /// A picture that fills the whole painting.
+    private static func whole(_ texture: Int, _ width: Double, _ height: Double, _ vertices: inout [Float]) -> PuppetDraw {
+        let base = vertices.count / floatsPerVertex
+        corner(0, 0, 0, 0, 1, &vertices)
+        corner(width, 0, 1, 0, 1, &vertices)
+        corner(width, height, 1, 1, 1, &vertices)
+        corner(0, height, 0, 1, 1, &vertices)
+        return PuppetDraw(texture: texture, indexStart: 0, indexCount: quad.count, baseVertex: base)
+    }
+
+    /// One item: its corners, and how it is drawn. Nil, and no corners, when there is nothing of it
+    /// to see or its grid is not the kit's.
+    private static func drawing(of item: PuppetItem, as picture: PuppetArt, _ vertices: inout [Float]) -> PuppetDraw? {
+        guard picture.width > 0, picture.height > 0 else { return nil }
+        let base = vertices.count / floatsPerVertex
+        switch item {
+        case let .mesh(_, cols, rows, corners, alpha):
+            guard alpha > 0, picture.indexCount > 0, picture.cols == cols, picture.rows == rows,
+                  corners.count == (cols + 1) * (rows + 1) * 2 else { return nil }
+            let solid = Float(min(1, alpha))
+            var at = 0
+            for row in 0...rows {
+                let v = (Double(row) * picture.cell + half) / picture.height
+                for col in 0...cols {
+                    corner(corners[at] + half, corners[at + 1] + half, (Double(col) * picture.cell + half) / picture.width, v, solid, &vertices)
+                    at += 2
+                }
+            }
+            return PuppetDraw(texture: picture.texture, indexStart: picture.indexStart, indexCount: picture.indexCount, baseVertex: base)
+
+        case let .sprite(_, x, y, scale, alpha, turn):
+            guard alpha > 0, scale > 0 else { return nil }
+            let solid = Float(min(1, alpha))
+            let c = cos(turn) * scale, s = sin(turn) * scale
+            // The picture's own corners, counted from the middles of its pixels, from its anchor.
+            let left = -half - picture.anchorX, right = picture.width - half - picture.anchorX
+            let top = -half - picture.anchorY, bottom = picture.height - half - picture.anchorY
+            // Turned clockwise on the screen (y runs down), then put at (x, y).
+            corner(x + c * left - s * top + half, y + s * left + c * top + half, 0, 0, solid, &vertices)
+            corner(x + c * right - s * top + half, y + s * right + c * top + half, 1, 0, solid, &vertices)
+            corner(x + c * right - s * bottom + half, y + s * right + c * bottom + half, 1, 1, solid, &vertices)
+            corner(x + c * left - s * bottom + half, y + s * left + c * bottom + half, 0, 1, solid, &vertices)
+            return PuppetDraw(texture: picture.texture, indexStart: 0, indexCount: quad.count, baseVertex: base)
         }
     }
 

@@ -5,6 +5,9 @@
 masters: one folder for each hall, named as in the app (ashenKing, cub, apprentice, hunter, berserker,
          lionheart), with the pictures it has:
            sky.png    the backdrop without what moves in it (the painted bolts, rain, dragons)
+           sky-living.png  the same for a living painting (Broadcast/Puppet), where that has more to
+                      leave out: the Hunter's horse tosses its head there, so its head, the bow and
+                      the arrows on its back are not painted into the forest behind it
            extra.png  what else moves: the Berserker's banner, the King's dragons, the Lionheart's
                       gold banners, the Cub's lantern, the Apprentice's wall behind the smoke
            fires.png  the flames, cut out; for the Apprentice his stove's smoke, 105 pictures of
@@ -16,7 +19,7 @@ masters: one folder for each hall, named as in the app (ashenKing, cub, apprenti
 traces:  the players' shapes in every film, from trace.py (one .npz for each film).
          They are kept there too: rival-landscapes/weather/traces.
 
-Writes weather-bolts.jpg, weather-<hall>-<sky|extra|fires>.jpg and weather-<hall>.shapes into
+Writes weather-bolts.jpg, weather-<hall>-<sky|sky-living|extra|fires>.jpg and weather-<hall>.shapes into
 ChessGameKiller/Broadcast/Weather. What is in a .shapes file: BroadcastShapes.swift.
 """
 import glob, json, os, sys, zlib
@@ -102,14 +105,14 @@ def pack(hall, masters, traces):
 
     mask('rest', cv2.imread(f'{folder}/rest.png', cv2.IMREAD_GRAYSCALE))
     mask('ours', cv2.imread(f'{folder}/ours.png', cv2.IMREAD_GRAYSCALE))
-    for part in ('sky', 'extra', 'fires'):
+    for part in ('sky', 'sky-living', 'extra', 'fires'):
         if not os.path.exists(f'{folder}/{part}.png'):
             continue
         picture = cv2.imread(f'{folder}/{part}.png', cv2.IMREAD_UNCHANGED)
         if picture.ndim == 3 and picture.shape[2] == 4:
             mask(part, picture[..., 3])
             picture = spread(picture[..., :3], picture[..., 3])
-        sizes[part] = jpeg(f'weather-{hall}-{part}', picture, 90 if part != 'extra' or picture.ndim == 3 else 86, sharp=part != 'sky')
+        sizes[part] = jpeg(f'weather-{hall}-{part}', picture, 90 if part != 'extra' or picture.ndim == 3 else 86, sharp=not part.startswith('sky'))
     # Everywhere a player comes while the game goes on: where the two sit at rest, and wherever a
     # film has one of them but an ending, in which he rises or falls. What lands on the glass in
     # front of the scene (BroadcastGlass) keeps off all of it, so that nothing is wiped off a

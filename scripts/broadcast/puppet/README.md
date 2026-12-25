@@ -1,8 +1,9 @@
 # The living painting's engine, tried without Xcode
 
 The sideways scenes are paintings that move: a rival and the player sit at a little table and move
-the game's own pieces by hand. What moves, and where every corner of every picture is at every
-moment, is worked out by `ChessGameKiller/Broadcast/Puppet/PuppetCore.swift`. That file is a port
+the game's own pieces by hand; while they wait they breathe, blink, look about and take it to heart
+when a piece is taken, and the animals around them stir. What moves, and where every corner of every
+picture is at every moment, is worked out by `ChessGameKiller/Broadcast/Puppet/PuppetCore.swift`. That file is a port
 of the workshop's Python engine (`puppet/core.py`), where the look is made and judged.
 
 This folder proves that the two are the same engine. Nothing here is a copy: the package compiles
@@ -18,7 +19,7 @@ the app's own files through links.
 The workshop's `tools/golden.py` plays scripted games on a hall's kit with the Python engine and
 writes down every call and every number that comes back:
 
-    python3 tools/golden.py --engine <workshop>/puppet-engine4 [--hall DIR] --out out/golden-next
+    python3 tools/golden.py --engine <workshop>/puppet-engine7 [--hall DIR] --out out/golden-next
 
     film20   the preview film's 20 moves with its own timing (castling both ways, en passant, takes)
     black20  the same moves with the player on the black side
@@ -62,10 +63,16 @@ writes down every call and every number that comes back:
              (the taken piece fades back in from the hand, or comes out of nothing once it is put
              away); a jump to two bare kings (29 pieces fade) and to a full table (30 appear)
 
-The Python must be the engine the Swift was ported from (`puppet-engine4`, 25 December 2026). A set
-made with an earlier one no longer fits: a king that would lie hidden is carried to a clear square,
-a lying piece has a shadow along it, a position the table already shows is left alone, and a piece
-a hand sets back down is announced.
+    idle     nobody plays for two minutes: the breath, the habits, the blinks, the wind, the animals
+    alive    a rig with everything set that the acting and the animals can have (acts of its own, a
+             share for each thing he does, wind, a hand at the face that goes with the head, an animal
+             with every key and an answer to a taken piece), opened in the middle of a habit
+             (`idleFrom`): takes on both sides, moves taken back while both still act, a jump, an
+             ending, a draw
+
+The Python must be the engine the Swift was ported from (`puppet-engine7`, 25 December 2026: the hands
+go out, carry and come home in one sweep each, and their fingers bend). A set made with an earlier
+engine does not fit: its hands take other ways at other times.
 
 A frame is taken every 0.05 to 0.25 seconds and at every start, middle and end of every step of
 a hand (in the long game: every start and end). `PuppetCheck` replays the same calls on the Swift
@@ -81,25 +88,24 @@ kinds, names and sizes of its items and every one of their numbers:
 With `--kit <repo>/ChessGameKiller/Broadcast/Puppet/Kits --hall cub` the rig and the pieces are
 read from the kit as packed for the app (the golden set must then have been made on that kit:
 `golden.py --kit ...`), and the check also fails when a picture the engine can name is not in that
-folder. `--game NAME` runs one game,
+folder (shut eyes and animals it only names: a kit may do without them). `--game NAME` runs one game,
 `--tolerance X` sets how far apart two numbers may be (1e-6 unless given). It ends with `OK` and
 exit code 0, or says where the first differences are and ends with 1.
 
-On the kits as packed (25 December 2026), 34 games each: 515 moves, 73 positions put back or asked
-for again (29 by the hands, 38 by glide, 6 already there). The lists of items are the same in every
-frame, and 99.9% of the numbers are the same to the last bit (the two languages' maths libraries
-round the last digit of a sine, a square root or an exponential differently):
+On the six kits as they are packed in the app (25 December 2026), 36 games each:
 
-    hall         frames       numbers    worst difference, in pixels
-    cub          29,987   196,724,129    2.0e-11
-    apprentice   29,634   190,416,489    2.5e-11
-    hunter       30,056   217,409,001    6.5e-11
-    berserker    30,008   211,507,693    1.0e-11
-    lionheart    30,210   254,211,576    2.3e-11
-    ashenKing    30,718   230,406,986    1.4e-12
+    hall             frames    numbers compared   the same to the last bit   largest difference (px)
+    the Cub          29,420         491,867,372                   99.97 %                   1.2e-12
+    the Apprentice   29,108         198,720,578                   99.95 %                   1.1e-12
+    the Hunter       29,524         361,400,828                   99.97 %                   1.1e-12
+    the Berserker    29,493         313,927,003                   99.96 %                   1.4e-12
+    Lionheart        29,686         307,185,944                   99.93 %                   1.1e-12
+    the Ashen King   30,321         319,046,655                   99.94 %                   1.4e-12
 
+Together 2.0 billion numbers, none further apart than 1.4e-12 of a pixel: what the two
+machines' cosines round differently in the last digit.
 Run with line coverage, these games go through every line of the engine but the Swift's own extras
-(`isSound`, a scale given to `init`, the guards against nonsense, which `PuppetCoreTests` tries)
+(`isSound`, `playArea`, a scale given to `init`, the guards against nonsense, which `PuppetCoreTests` tries)
 and one tie-break for two pieces on the very same spot:
 
     swift build -c debug --product PuppetCheck -Xswiftc -profile-generate -Xswiftc -profile-coverage-mapping --scratch-path /tmp/cov
@@ -114,10 +120,13 @@ and one tie-break for two pieces on the very same spot:
 small scenes for moves taken back (by the hands, in the air, six at once, with the hands not
 allowed), a position the table already shows, the king laid down (over the edge, on the board,
 carried to a clear square first, not at all after a draw), hands that hurry and the table with
-life off, a whole game on every hall's kit, and what must always be true of the table. The fixture
+life off, a whole game on every hall's kit, and what must always be true of the table; and, on the
+Cub's rig with a life of the test's own, that both blink, that an animal answers what the player
+takes and nothing else, that acting gives way to a hand that goes out, that a taken piece is felt,
+and that a rig that makes no sense is refused. The fixture
 is made on the kit that is packed in the app, so make it again whenever the Cub's kit is packed again:
 
-    python3 tools/golden.py --engine <workshop>/puppet-engine4 --kit <repo>/ChessGameKiller/Broadcast/Puppet/Kits \
+    python3 tools/golden.py --engine <workshop>/puppet-engine7 --kit <repo>/ChessGameKiller/Broadcast/Puppet/Kits \
             --fixture <repo>/ChessGameKillerTests/puppet-golden-cub.json --fixture-only
 
 It runs here as it is:
@@ -133,11 +142,15 @@ It runs here as it is:
     python3 tools/kit_pack.py <hall dir> <hall's name in the app> <repo>/ChessGameKiller/Broadcast/Puppet/Kits
 
 writes `puppet-<hall>-rig.json`, `-pieces.json`, `-plate.jpg` and one PNG for every picture the
-rig names (bodies, arms, hands, the 24 pieces, the shadow), and prints every size and the total.
+rig names (bodies, arms, hands, the 24 pieces, the shadow; and where the hall has its life, both
+players' shut eyes `<side>-lids`, `mover-<name>` and `mover-<name>-lids`), and prints every size and
+the total. A mover without see-through parts is written as a JPEG when that is smaller.
 Pictures are not cropped or shrunk: a mesh's corner (0, 0) is its picture's top-left pixel.
-The Cub's kit is 41 files, 2.40 MB. The cut-outs carry the painting's own colour under all their
-see-through pixels, which is a third of that; `--trim 6` blacks it out beyond 6 pixels from the
-painted part (1.51 MB, nothing seen changes). It is off unless asked for.
+The cut-outs carry the painting's own colour under all their see-through pixels, which is a third of
+their size; `--trim 4` blacks it out beyond 4 pixels from the painted part (nothing seen changes). It
+is off unless asked for, except for the shut eyes and the movers, where it is always on. The six kits
+in the app are packed with `--trim 4`: 314 files, 12.1 MB together, the Cub's the biggest (61 files,
+2.61 MB) and the Apprentice's the smallest (46 files, 1.59 MB).
 
 ## When the engine changes
 

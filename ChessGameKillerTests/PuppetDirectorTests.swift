@@ -159,6 +159,22 @@ final class PuppetDirectorTests: XCTestCase {
         XCTAssertEqual(clock.now(at: 61), 1, accuracy: 1e-9)
     }
 
+    func testAClockForAFilmRunsSlowly() {
+        var clock = PuppetClock(at: 100, pace: 0.125)
+        XCTAssertEqual(clock.now(at: 108), 1, accuracy: 1e-9)
+        clock.setPaused(true, at: 116)
+        XCTAssertEqual(clock.now(at: 200), 2, accuracy: 1e-9)
+        clock.setPaused(false, at: 300)
+        XCTAssertEqual(clock.now(at: 324), 5, accuracy: 1e-9)
+    }
+
+    func testThePaintingPlaysAtItsOwnPaceUnlessAFilmAsksForLess() {
+        XCTAssertEqual(PuppetPace.current, 1, "nothing asked for another pace")
+        XCTAssertEqual(PuppetPace.asked(nil), 1)
+        XCTAssertEqual(PuppetPace.asked("0.125"), 0.125)
+        for nonsense in ["", "slow", "0", "-1", "8", "0.001"] { XCTAssertEqual(PuppetPace.asked(nonsense), 1, nonsense) }
+    }
+
     // MARK: - The director
 
     func testTheSceneOpensOnTheGamesPosition() {

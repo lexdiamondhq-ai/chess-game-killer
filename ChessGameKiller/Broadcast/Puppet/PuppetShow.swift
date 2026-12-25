@@ -57,6 +57,10 @@ final class PuppetShow {
         guard let match else { return }
         run += 1
         let run = self.run
+        #if DEBUG
+        // Played slowly for a film: the big board's pieces fly as slowly as the hands move.
+        if PuppetPace.current != 1 { SculptedBoardScene.motionScale = 1 / PuppetPace.current }
+        #endif
         match.rivalStage = { [weak self] uci in
             await self?.rivalActs(uci)
         }
@@ -78,6 +82,8 @@ final class PuppetShow {
                 self.onFailure?()
                 return
             }
+            // No two games open on the same moment of everybody's habits (the horse grazes, the owl looks about).
+            kit.scene.idleFrom = .random(in: 0..<600)
             let painter = PuppetPainter(kit: kit)
             let director = PuppetDirector(scene: kit.scene, handsMove: self.handsMove)
             director.open(fen: match.game.fen)
@@ -198,7 +204,8 @@ final class PuppetShow {
             await painter.wait(until: replyNotBefore) { [weak self] in self?.run == run && self?.promises == promise }
             return
         }
-        let flight = Self.boardFlight(of: uci, in: match.game)
+        // In the scene's seconds, as everything the director is told.
+        let flight = Self.boardFlight(of: uci, in: match.game) * PuppetPace.current
         let playAt = director.rivalChose(uci, fen: match.game.fen, ply: match.game.plyCount, flight: flight, at: painter.now)
         painter.stir()
         // Until his hand is nearly down, or until the move is taken back: then nothing is owed to

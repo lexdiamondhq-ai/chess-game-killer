@@ -27,6 +27,9 @@ final class BroadcastWeatherPainter {
     /// The board on the table, in the film's pixels, where it is not the still's (a living painting):
     /// nothing lands there either.
     var table: CGRect?
+    /// A living painting's players, as its latest picture has them. Nil for films, whose shapes are
+    /// known beforehand, and until the painting is up: then they sit as in the still.
+    var figures: (@MainActor () -> PuppetFigures?)?
     private let kit: Kit
     private let films: @MainActor () -> BroadcastWeather.Films
     private var link: CADisplayLink?
@@ -93,8 +96,8 @@ final class BroadcastWeatherPainter {
 
     /// Slower and coarser on a hot phone or in Low Power Mode (`PowerPolicy`).
     private func setPace() {
-        let rate: Float = held ? 20 : 30
-        link?.preferredFrameRateRange = CAFrameRateRange(minimum: held ? 15 : 24, maximum: rate, preferred: rate)
+        let least = PuppetPace.pictures(held ? 15 : 24), rate = PuppetPace.pictures(held ? 20 : 30)
+        link?.preferredFrameRateRange = CAFrameRateRange(minimum: least, maximum: rate, preferred: rate)
         air.sharpness = held ? 1 : 2
     }
 
@@ -103,7 +106,7 @@ final class BroadcastWeatherPainter {
             held.toggle()
             setPace()
         }
-        let seconds = min(0.1, max(0, time - (lastTick ?? time)))
+        let seconds = min(0.1, max(0, time - (lastTick ?? time)) * PuppetPace.current)
         lastTick = time
         shown = min(1, shown + seconds / 0.9)
         let films = self.films()
@@ -111,7 +114,7 @@ final class BroadcastWeatherPainter {
         guard air.bounds.width > 1 else { return }
         glass.step(seconds, on: pane(films.players), gust: weather.gust, few: held)
         let part = Self.part(of: air.bounds.size)
-        kit.paint(weather, glass: glass.lines(part: part), players: films.players, part: part, shown: Float(shown),
+        kit.paint(weather, glass: glass.lines(part: part), players: films.players, figures: figures?(), part: part, shown: Float(shown),
                   air: air.metal, glow: glow.metal)
     }
 
@@ -156,6 +159,9 @@ extension BroadcastWeatherPainter {
         /// The desk's own: the players' shape as last laid, and which of `who` holds it.
         private var shape: [UInt8]
         private var turn = 0
+        /// The desk's own: draws a living painting's players. Made with the first picture that has them.
+        private var living: PuppetShape?
+        private var livingFailed = false
         private let airPaint: MTLRenderPipelineState
         private let glowPaint: MTLRenderPipelineState
         private let flyingPaint: MTLRenderPipelineState
@@ -167,11 +173,13 @@ extension BroadcastWeatherPainter {
 
         /// Metal and the shader, once for the whole app.
         private static let shop: Result<(device: MTLDevice, queue: MTLCommandQueue, library: MTLLibrary), Error> = Result {
-            guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() else { throw Failure.noMetal }
+            guard let device = PuppetKit.chip, let queue = device.makeCommandQueue() else { throw Failure.noMetal }
             return (device, queue, try device.makeLibrary(source: BroadcastWeatherShader.source, options: nil))
         }
 
-        init(_ hall: BroadcastHall) throws {
+        /// - Parameter living: for a living painting, not for films. There more of the two moves (the
+        ///   Hunter's horse tosses its head), so less of them may be painted into what lies behind.
+        init(_ hall: BroadcastHall, living: Bool = false) throws {
             self.hall = hall
             let (device, queue, library) = try Self.shop.get()
             self.device = device
@@ -202,7 +210,8 @@ extension BroadcastWeatherPainter {
             let blank = try Self.gray([0], 1, 1, on: device)
             func picture(_ part: String) throws -> MTLTexture {
                 let name = "weather-\(hall.rawValue)-\(part)"
-                guard let url = Bundle.main.url(forResource: name, withExtension: "jpg") else { return blank }
+                guard let url = (living ? Bundle.main.url(forResource: name + "-living", withExtension: "jpg") : nil)
+                        ?? Bundle.main.url(forResource: name, withExtension: "jpg") else { return blank }
                 return try Self.picture(url, mask: shapes.mask(part), small: part == "sky", on: device, queue)
             }
             plate = try Bundle.main.url(forResource: hall.plate, withExtension: "jpg").map {
@@ -219,25 +228,45 @@ extension BroadcastWeatherPainter {
         }
 
         /// Paints the next picture and brings it up. A phone that can't keep up skips one.
-        /// - Parameter glass: what lies on the glass (`BroadcastGlass.lines`).
-        func paint(_ weather: BroadcastWeather, glass: [SIMD4<Float>], players: [BroadcastShapes.Player], part: SIMD4<Float>,
-                   shown: Float, air: CAMetalLayer, glow: CAMetalLayer) {
+        /// - Parameters:
+        ///   - glass: what lies on the glass (`BroadcastGlass.lines`).
+        ///   - players: where the two are, by their films.
+        ///   - figures: where the two are in a living painting, instead.
+        func paint(_ weather: BroadcastWeather, glass: [SIMD4<Float>], players: [BroadcastShapes.Player], figures: PuppetFigures? = nil,
+                   part: SIMD4<Float>, shown: Float, air: CAMetalLayer, glow: CAMetalLayer) {
             guard free.wait(timeout: .now()) == .success else { return }
             desk.async { [self] in
-                shapes.lay(players, into: &shape)
+                let living = figures.flatMap { drawer(of: $0.kit) }
+                if living == nil { shapes.lay(players, into: &shape) }
                 guard let sky = air.nextDrawable(), let commands = queue.makeCommandBuffer() else {
                     free.signal()
                     return
                 }
                 let light = glow.nextDrawable()
                 turn = (turn + 1) % who.count
-                show(shape, on: turn)
-                draw(weather, glass: glass, part: part, shown: shown, who: turn, air: sky.texture, glow: light?.texture, with: commands)
+                var people: MTLTexture?
+                if let living, let figures {
+                    people = living.draw(figures.items, with: commands)
+                    if people == nil { show(shapes.rest, on: turn) }
+                } else {
+                    show(shape, on: turn)
+                }
+                draw(weather, glass: glass, part: part, shown: shown, who: turn, people: people, air: sky.texture, glow: light?.texture, with: commands)
                 commands.present(sky)
                 if let light { commands.present(light) }
                 commands.addCompletedHandler { [free] _ in free.signal() }
                 commands.commit()
             }
+        }
+
+        /// Draws this painting's players. Only on the desk. Nil if it can't be made: then they count
+        /// as sitting where the still has them.
+        private func drawer(of painting: PuppetKit) -> PuppetShape? {
+            if living?.kit !== painting, !livingFailed {
+                living = try? PuppetShape(kit: painting, shapes: shapes)
+                livingFailed = living == nil
+            }
+            return living
         }
 
         private static func gray(_ pixels: [UInt8], _ width: Int, _ height: Int, on device: MTLDevice) throws -> MTLTexture {
@@ -299,8 +328,11 @@ extension BroadcastWeatherPainter {
         }
 
         /// One picture of the weather, and of what lies on the glass in front of it.
+        /// - Parameters:
+        ///   - turn: which of `who` has the players' shape.
+        ///   - people: a living painting's players (`PuppetShape`), in place of that one.
         func draw(_ weather: BroadcastWeather, glass: [SIMD4<Float>] = [], part: SIMD4<Float>, shown: Float, who turn: Int,
-                  air: MTLTexture, glow: MTLTexture?, with commands: MTLCommandBuffer) {
+                  people: MTLTexture? = nil, air: MTLTexture, glow: MTLTexture?, with commands: MTLCommandBuffer) {
             let now = weather.now(part: part)
             let size = MemoryLayout<SIMD4<Float>>.stride
             var shown = shown
@@ -324,7 +356,7 @@ extension BroadcastWeatherPainter {
                 paint.endEncoding()
             }
             guard let paint = layer(air) else { return }
-            for (i, picture) in (pictures + [who[turn]]).enumerated() { paint.setFragmentTexture(picture, index: i) }
+            for (i, picture) in (pictures + [people ?? who[turn]]).enumerated() { paint.setFragmentTexture(picture, index: i) }
             paint.setRenderPipelineState(airPaint)
             paint.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
             paint.setRenderPipelineState(flyingPaint)

@@ -498,6 +498,8 @@ enum BroadcastWeatherShader {
             float r = (2.0 + 2.4 * chance(i + 6.0)) * how.w; place = at + c * r * 2.4;
             float on = sin(3.14159 * min(1.0, u * 1.15)) * (0.55 + 0.45 * flicker(t, i));
             tint = float4(float3(1.0, 0.52, 0.18) * on * how.z, 0.0);
+            // 4: before everyone; a little more than that: from a fire behind them
+            look.z = step(4.1, how.x);
         } else if (how.x < 8.5) {
             // snow: 5 far, 6 in the middle, 7 near, 8 so near that it is a blur. from.xy: the fire that lights it
             float k = how.x - 5.0; float own = 0.75 + 0.50 * chance(i + 10.3);
@@ -559,8 +561,10 @@ enum BroadcastWeatherShader {
             a = smoothstep(0.17, 0.02, d) * 0.8;
             float2 k = float2(abs(look.x) - 0.10 - 0.34 * u, look.y - 0.45 + 1.15 * u * (1.25 - u));
             a += smoothstep(0.16, 0.02, length(k)) * 0.9 + smoothstep(0.13, 0.02, length(k + float2(0.10, 0.22 * u))) * 0.6;
+            // it bursts on the ground or the table: a hand held out over them hides it
+            a *= 1.0 - people(who, p);
         } else if (look.w < 4.5) {
-            float d = length(look.xy); a = smoothstep(0.42, 0.10, d) + 0.35 * exp(-d * d * 5.0);
+            float d = length(look.xy); a = (smoothstep(0.42, 0.10, d) + 0.35 * exp(-d * d * 5.0)) * (1.0 - people(who, p) * look.z);
         } else if (look.w < 8.5) {
             float d = dot(look.xy, look.xy); a = exp(-d * 4.2) - 0.015;
             a = max(a, 0.0) * (1.0 - people(who, p) * look.z);

@@ -49,5 +49,32 @@ enum PuppetShader {
         constexpr sampler soft(filter::linear, mip_filter::linear, address::clamp_to_zero);
         return picture.sample(soft, seen.at, bias(-0.5)) * seen.solid;
     }
+
+    // The players' shape, for the weather behind them (PuppetShape): how much of a place is hidden,
+    // laid over what hides it already. Each picture is far smaller here than it was painted.
+
+    // What never moves: the chairs, the legs under the table.
+    fragment float4 puppetHidesStill(PuppetSeen seen [[stage_in]], texture2d<float> mask [[texture(0)]]) {
+        constexpr sampler even(filter::linear, address::clamp_to_edge);
+        return float4(mask.sample(even, seen.at).r);
+    }
+
+    // A body, an arm as painted, an animal: what the still's own mask has in front at the place its
+    // picture was cut from, wherever that picture is now. cut: that place, x, y, width and height,
+    // the whole painting being 1 by 1.
+    fragment float4 puppetHidesPainted(PuppetSeen seen [[stage_in]], texture2d<float> picture [[texture(0)]],
+                                       texture2d<float> mask [[texture(1)]], constant float4 &cut [[buffer(0)]]) {
+        constexpr sampler soft(filter::linear, mip_filter::linear, address::clamp_to_zero);
+        constexpr sampler even(filter::linear, address::clamp_to_edge);
+        // The mask draws the edge. The picture only says what is his.
+        float own = saturate(picture.sample(soft, seen.at).a * 2.0);
+        return float4(mask.sample(even, cut.xy + seen.at * cut.zw).r * own * seen.solid);
+    }
+
+    // An arm that is out, its hand, a piece: all of the picture.
+    fragment float4 puppetHidesWhole(PuppetSeen seen [[stage_in]], texture2d<float> picture [[texture(0)]]) {
+        constexpr sampler soft(filter::linear, mip_filter::linear, address::clamp_to_zero);
+        return float4(picture.sample(soft, seen.at).a * seen.solid);
+    }
     """
 }

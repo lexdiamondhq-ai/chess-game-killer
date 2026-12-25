@@ -88,6 +88,18 @@ enum PuppetMath {
         return PuppetPoint(x, y + bulge * vdist(a, b) * sin(Double.pi * t))
     }
 
+    /// A low arch from here to there, as a hand makes it that lifts something and sets it down: straight up
+    /// at first, over, straight down at the end. q: the share of the way, wide and high: how far it goes
+    /// across and how high it rises, in pixels. Gives how far across and how high, each as a share. The
+    /// way is gone at an even pace, so a q that swells and dies once is a hand that speeds up and slows
+    /// down once.
+    static func arch(_ q: Double, _ wide: Double, _ high: Double) -> (across: Double, up: Double) {
+        let r = 2.0 * high / max(wide, 1e-6)
+        let k = clamp((r < 1.0 ? 0.33 : 0.50) * (1.0 - r), -0.55, 0.33)
+        let a = Double.pi * q + 0.5 * k * sin(2 * Double.pi * q)
+        return (0.5 - 0.5 * cos(a), sin(a))
+    }
+
     static func radians(_ degrees: Double) -> Double {
         degrees * (Double.pi / 180.0)
     }
@@ -113,6 +125,220 @@ enum PuppetMath {
     }
 }
 
+// MARK: - Curves, eyelids, wind
+
+/// A smooth curve through keys [[time, value], ...], in the order of time: the first value before
+/// them, the last one after. It never goes past a key's value, so a hold is a hold and a peak is
+/// where it was asked for. No keys: nothing, all the time.
+struct PuppetTrack {
+    let times: [Double]
+    let values: [Double]
+    /// How steep it runs at each key: flat at both ends, at a peak and along a hold.
+    private let slopes: [Double]
+
+    init(_ keys: [[Double]]?) {
+        let keys = keys ?? []
+        times = keys.map { $0[0] }
+        values = keys.map { $0[1] }
+        var slopes = [Double](repeating: 0.0, count: keys.count)
+        if keys.count > 2 {
+            for i in 1..<(keys.count - 1) {
+                let a = (keys[i][1] - keys[i - 1][1]) / (keys[i][0] - keys[i - 1][0])
+                let b = (keys[i + 1][1] - keys[i][1]) / (keys[i + 1][0] - keys[i][0])
+                slopes[i] = a * b <= 0.0 ? 0.0 : 2.0 * a * b / (a + b)
+            }
+        }
+        self.slopes = slopes
+    }
+
+    func at(_ t: Double) -> Double {
+        let n = times.count
+        if n == 0 { return 0.0 }
+        if t <= times[0] { return values[0] }
+        if t >= times[n - 1] { return values[n - 1] }
+        var i = 0
+        while times[i + 1] < t { i += 1 }
+        let h = times[i + 1] - times[i]
+        let u = (t - times[i]) / h
+        let u2 = u * u
+        let u3 = u2 * u
+        let a = (2.0 * u3 - 3.0 * u2 + 1.0) * values[i]
+        let b = (u3 - 2.0 * u2 + u) * h * slopes[i]
+        let c = (3.0 * u2 - 2.0 * u3) * values[i + 1]
+        let d = (u3 - u2) * h * slopes[i + 1]
+        return a + b + c + d
+    }
+
+    /// Keys a curve can be drawn through: pairs, no two neighbours at one time (it would have to be in
+    /// two places at once). Keys out of order only make an odd curve; `kit_pack.py` warns of them.
+    static func isSound(_ keys: [[Double]]?) -> Bool {
+        guard let keys else { return true }
+        guard keys.allSatisfy({ $0.count == 2 }) else { return false }
+        for i in keys.indices.dropFirst() where keys[i][0] == keys[i - 1][0] { return false }
+        return true
+    }
+}
+
+/// A sum of slow waves: [[how far, seconds a wave, where it starts], ...].
+struct PuppetWaves {
+    private let terms: [(a: Double, period: Double, phase: Double)]
+
+    init(_ terms: [[Double]]?) {
+        self.terms = (terms ?? []).map { ($0[0], $0[1], $0[2]) }
+    }
+
+    func at(_ t: Double) -> Double {
+        var v = 0.0
+        for w in terms {
+            v += w.a * sin(2 * Double.pi * t / w.period + w.phase)
+        }
+        return v
+    }
+
+    static func isSound(_ terms: [[Double]]?) -> Bool {
+        (terms ?? []).allSatisfy { $0.count == 3 && $0[1] > 0 }
+    }
+}
+
+/// Eyelids that shut for a moment, each time in `at`, on a loop (all in seconds).
+struct PuppetBlinks: Decodable {
+    let loop: Double
+    let from: Double?
+    let at: [Double]
+    let len: Double?
+
+    /// How far shut they are at time t (0 open ... 1 shut).
+    func shut(_ t: Double) -> Double {
+        let u = fmod(t + (from ?? 0.0), loop)
+        let n = len ?? 0.24
+        var shut = 0.0
+        for a in at {
+            let x = u - a
+            if 0.0 < x && x < n {
+                shut = max(shut, M.smooth(x / 0.07) * (1.0 - M.smooth((x - n + 0.11) / 0.11)))
+            }
+        }
+        return shut
+    }
+
+    var isSound: Bool { loop > 0 }
+}
+
+/// How the wind pushes what is loose: a ripple that runs along `dir`, a crest every `wave` px, in gusts.
+struct PuppetWind: Decodable {
+    /// [px across, px down]
+    let push: [Double]
+    let wave: Double
+    let dir: [Double]
+    let period: Double
+
+    /// The wind at one moment.
+    struct Now {
+        fileprivate let w: Double
+        fileprivate let gusts: Double
+        fileprivate let push: PuppetPoint
+
+        /// How far it pushes a loose point at this place along the ripple.
+        func at(_ s: Double) -> PuppetPoint {
+            let a = (0.62 * sin(w - s) + 0.38 * sin(1.83 * w - 1.6 * s + 1.3)) * gusts
+            return P(push.x * a, push.y * a)
+        }
+    }
+
+    /// Where along the ripple a point is. It never changes, so it is worked out once for every corner.
+    func place(_ x: Double, _ y: Double) -> Double {
+        2 * Double.pi * (x * dir[0] + y * dir[1]) / wave
+    }
+
+    func now(_ t: Double) -> Now {
+        let w = 2 * Double.pi * t / period
+        return Now(w: w, gusts: 0.70 + 0.30 * sin(0.23 * w + 0.6), push: P(push[0], push[1]))
+    }
+
+    var isSound: Bool { push.count == 2 && dir.count == 2 && wave > 0 && period > 0 }
+}
+
+/// What a player who acts can do, one number for each (`PuppetScene.actingRaw`). `lean` and `nod` are
+/// angles (forward, chin down), `slide` how far his whole upper body goes toward the table, `rise` how
+/// far his shoulders go up, `look` how far his head goes toward the table, `lids` how far shut his
+/// eyes are, and what his resting hand does: `across` (toward the table), `down`, and its `turn`
+/// about the wrist (fingers down).
+enum PuppetChannel: Int, CaseIterable {
+    case lean, nod, slide, rise, look, lids, across, down, turn
+
+    var isAngle: Bool { self == .lean || self == .nod || self == .turn }
+}
+
+/// One thing a player does while he waits, or when the game touches him: seconds against each of
+/// `PuppetChannel` (angles in degrees, the rest in px, the lids 1 for shut).
+struct PuppetAct {
+    let len: Double
+    /// It ends in a pose that is kept.
+    let stay: Bool
+    /// In the order of `PuppetChannel`.
+    let tracks: [PuppetTrack]
+
+    init(len: Double, stay: Bool = false, lean: [[Double]]? = nil, nod: [[Double]]? = nil, slide: [[Double]]? = nil,
+         rise: [[Double]]? = nil, look: [[Double]]? = nil, lids: [[Double]]? = nil, across: [[Double]]? = nil,
+         down: [[Double]]? = nil, turn: [[Double]]? = nil) {
+        self.len = len
+        self.stay = stay
+        tracks = [lean, nod, slide, rise, look, lids, across, down, turn].map { PuppetTrack($0) }
+    }
+
+    /// The acts every player knows; a rig may bring some of its own (`PuppetRig.Acting.own`). The
+    /// measures were taken from how the two moved in the old films.
+    static let all: [String: PuppetAct] = {
+        var a: [String: PuppetAct] = [:]
+        // while he waits
+        a["settle"] = PuppetAct(len: 4.6, lean: [[0, 0], [0.9, -1.2], [2.9, -1.0], [4.6, 0]], nod: [[0, 0], [1.1, 1.0], [2.7, 0.5], [4.6, 0]],
+                                slide: [[0, 0], [0.9, -3], [2.9, -2.5], [4.6, 0]], rise: [[0, 0], [0.6, 2.5], [1.5, 0]],
+                                lids: [[0.70, 0], [0.76, 1], [0.82, 1], [0.92, 0]])
+        a["lean_in"] = PuppetAct(len: 5.4, lean: [[0, 0], [1.3, 3.6], [3.6, 3.4], [5.4, 0]],
+                                 nod: [[0, 0], [1.4, 3.2], [2.4, 2.4], [3.4, 3.4], [5.2, 0]], lids: [[3.70, 0], [3.76, 1], [3.82, 1], [3.92, 0]])
+        a["nod"] = PuppetAct(len: 2.0, nod: [[0, 0], [0.45, 5.6], [0.85, -1.6], [1.25, 3.4], [1.6, -0.5], [1.9, 0]],
+                             lids: [[0.20, 0], [0.26, 1], [0.34, 1], [0.44, 0]])
+        a["look_up"] = PuppetAct(len: 3.6, nod: [[0, 0], [0.7, -4.4], [2.6, -4.1], [3.5, 0]], look: [[0, 0], [0.7, -2], [2.6, -2], [3.5, 0]],
+                                 lids: [[0.14, 0], [0.20, 1], [0.27, 1], [0.38, 0], [2.70, 0], [2.76, 1], [2.83, 1], [2.94, 0]])
+        a["glance"] = PuppetAct(len: 2.4, nod: [[0, 0], [0.4, -2.0], [1.7, -1.8], [2.3, 0]], look: [[0, 0], [0.4, 3.5], [1.7, 3.2], [2.3, 0]],
+                                lids: [[0.08, 0], [0.14, 1], [0.21, 1], [0.32, 0]])
+        a["aside"] = PuppetAct(len: 3.0, nod: [[0, 0], [0.5, 1.4], [2.1, 1.2], [2.8, 0]], look: [[0, 0], [0.5, -6], [2.1, -5.6], [2.8, 0]],
+                               lids: [[0.10, 0], [0.16, 1], [0.24, 1], [0.36, 0], [2.12, 0], [2.18, 1], [2.25, 1], [2.36, 0]])
+        a["sigh"] = PuppetAct(len: 4.4, nod: [[0, 0], [1.2, -1.7], [1.7, -1.5], [3.1, 2.2], [4.3, 0]],
+                              rise: [[0, 0], [1.3, 6.0], [1.7, 5.7], [3.3, -1.8], [4.3, 0]], lids: [[1.85, 0], [1.98, 1], [2.55, 1], [2.75, 0]])
+        a["shake"] = PuppetAct(len: 1.7, nod: [[0, 0], [0.3, 1.8], [1.1, 1.6], [1.6, 0]],
+                               look: [[0, 0], [0.25, 3.6], [0.55, -3.6], [0.85, 3.0], [1.15, -2.0], [1.5, 0]], lids: [[0.12, 0], [0.18, 1], [0.28, 1], [0.40, 0]])
+        a["stroke"] = PuppetAct(len: 3.4, nod: [[0, 0], [0.5, -1.6], [1.0, -0.6], [1.5, -1.7], [2.0, -0.7], [2.6, -1.4], [3.3, 0]],
+                                lids: [[2.60, 0], [2.66, 1], [2.73, 1], [2.84, 0]],
+                                across: [[0, 0], [0.45, 2], [0.95, -1], [1.45, 2], [1.95, -1], [2.5, 2], [3.2, 0]],
+                                down: [[0, 0], [0.45, 9], [0.95, -3], [1.45, 9], [1.95, -2], [2.5, 7], [3.2, 0]])
+        a["drum"] = PuppetAct(len: 2.6, nod: [[0, 0], [0.4, 0.8], [2.0, 0.7], [2.5, 0]],
+                              turn: [[0, 0], [0.10, -7], [0.19, 1], [0.30, -6], [0.39, 1], [0.50, -7], [0.60, 0], [1.40, 0], [1.50, -7],
+                                     [1.59, 1], [1.70, -6], [1.79, 1], [1.90, -7], [2.02, 0]])
+        // a piece of his is taken
+        a["wince"] = PuppetAct(len: 2.7, nod: [[0, 0], [0.16, -1.4], [0.5, 4.4], [1.7, 4.0], [2.6, 0]],
+                               rise: [[0, 0], [0.12, 3], [0.5, -3], [1.7, -2.6], [2.6, 0]], look: [[0, 0], [0.16, -3], [0.6, 0]],
+                               lids: [[0.05, 0], [0.11, 1], [0.62, 1], [0.80, 0]])
+        a["upset"] = PuppetAct(len: 2.8, lean: [[0, 0], [0.5, -1.7], [1.7, -1.5], [2.7, 0]],
+                               nod: [[0, 0], [0.14, 1.3], [0.45, -4.0], [1.7, -3.7], [2.2, 1.0], [2.7, 0]], rise: [[0, 0], [0.3, 3], [1.7, 1.5], [2.7, 0]],
+                               look: [[0, 0], [0.2, -2], [0.5, -7], [1.7, -6.6], [2.4, 0]], lids: [[0.04, 0], [0.10, 1], [0.20, 1], [0.32, 0]])
+        // he has taken one
+        a["pleased"] = PuppetAct(len: 2.0, nod: [[0, 0], [0.3, 3.2], [0.62, -1.7], [0.95, 1.9], [1.25, -0.4], [1.6, 0]],
+                                 rise: [[0, 0], [0.5, 2.6], [1.3, 2.2], [1.9, 0]], lids: [[0.14, 0], [0.20, 1], [0.30, 1], [0.42, 0]])
+        // the end
+        a["lost"] = PuppetAct(len: 4.6, stay: true, lean: [[0, 0], [1.6, 2.0]], nod: [[0, 0], [0.3, -1.6], [1.7, 8.0], [2.8, 7.2]],
+                              rise: [[0, 0], [0.4, 3], [1.7, -7]], look: [[2.2, 0], [2.7, 3], [3.3, -3], [3.9, 2], [4.5, 0]],
+                              lids: [[0.5, 0], [0.7, 1], [2.1, 1], [2.4, 0]])
+        a["won"] = PuppetAct(len: 3.4, stay: true, lean: [[0, 0], [1.1, -2.0]],
+                             nod: [[0, 0], [0.6, -4.4], [1.3, -4.0], [1.75, 3.2], [2.2, -2.8], [2.8, -3.2]], rise: [[0, 0], [0.9, 4.5]],
+                             lids: [[1.40, 0], [1.48, 1], [1.62, 1], [1.76, 0]])
+        return a
+    }()
+
+    /// How much a taken piece is felt.
+    static let worth: [Character: Double] = ["P": 0.62, "N": 0.85, "B": 0.85, "R": 1.0, "Q": 1.2]
+}
+
 // MARK: - The kit's two files
 
 /// rig.json: where each sprite goes, the joints, and how much every corner of a body's grid leans
@@ -122,6 +348,153 @@ struct PuppetRig: Decodable {
         let arm: Arm
         let body: Body
         let reach: Reach?
+        /// How he lives while he waits; without it he has only the small watching movements.
+        let acting: Acting?
+    }
+
+    /// A player who acts: how he breathes, what he does while nothing happens (his plan, on a loop),
+    /// and how he takes it when a piece of his is taken or he has taken one.
+    struct Acting: Decodable {
+        struct Breath: Decodable {
+            /// px his shoulders rise as he breathes in, px his chest comes forward, degrees his head
+            /// goes back, and the seconds one breath takes.
+            let rise: Double?
+            let swell: Double?
+            let nod: Double?
+            let period: Double?
+        }
+
+        /// One act of his plan: [seconds into the loop, its name, how strong].
+        struct Due: Decodable {
+            let at: Double
+            let name: String
+            let k: Double
+
+            init(from decoder: Decoder) throws {
+                var box = try decoder.unkeyedContainer()
+                at = try box.decode(Double.self)
+                name = try box.decode(String.self)
+                k = try box.decode(Double.self)
+            }
+        }
+
+        /// An act of the rig's own: seconds against each of `PuppetChannel`.
+        struct Own: Decodable {
+            let len: Double
+            let stay: Bool?
+            let lean: [[Double]]?
+            let nod: [[Double]]?
+            let slide: [[Double]]?
+            let rise: [[Double]]?
+            let look: [[Double]]?
+            let lids: [[Double]]?
+            let across: [[Double]]?
+            let down: [[Double]]?
+            let turn: [[Double]]?
+
+            var isSound: Bool {
+                [lean, nod, slide, rise, look, lids, across, down, turn].allSatisfy { PuppetTrack.isSound($0) }
+            }
+
+            var act: PuppetAct {
+                PuppetAct(len: len, stay: stay ?? false, lean: lean, nod: nod, slide: slide, rise: rise, look: look, lids: lids,
+                          across: across, down: down, turn: turn)
+            }
+        }
+
+        let breath: Breath?
+        /// How far a hand that rests at the face goes with the head (else: as much as the painting there does).
+        let homeHead: Double?
+        /// The wind in his fur and hair (`Body.wWind` says where they are loose).
+        let wind: PuppetWind?
+        let loop: Double?
+        let from: Double?
+        let acts: [Due]?
+        /// What he does when a piece of his is taken, and when he has taken one: these in turn.
+        let hurt: [String]?
+        let glad: [String]?
+        /// How much of each of `PuppetChannel` he makes, in that order.
+        let scale: [Double]?
+        let blinks: PuppetBlinks?
+        let own: [String: Own]?
+        /// The kit has a picture of him with his eyes shut (`<side>-lids`).
+        let lids: Bool?
+
+        enum CodingKeys: String, CodingKey {
+            case breath, wind, loop, from, acts, hurt, glad, scale, blinks, own, lids
+            case homeHead = "home_head"
+        }
+
+        /// An empty one is none at all.
+        var isEmpty: Bool {
+            breath == nil && homeHead == nil && wind == nil && loop == nil && from == nil && acts == nil && hurt == nil
+                && glad == nil && scale == nil && blinks == nil && own == nil && lids == nil
+        }
+
+        /// The act of this name: the rig's own, or one that every player knows.
+        func act(_ name: String) -> PuppetAct? {
+            own?[name]?.act ?? PuppetAct.all[name]
+        }
+
+        var isSound: Bool {
+            guard (loop ?? 1.0) > 0, (breath?.period ?? 1.0) > 0, wind?.isSound ?? true, blinks?.isSound ?? true,
+                  (scale?.count ?? 0) <= PuppetChannel.allCases.count, (own ?? [:]).values.allSatisfy({ $0.isSound }) else { return false }
+            return ((acts ?? []).map { $0.name } + (hurt ?? []) + (glad ?? [])).allSatisfy { act($0) != nil }
+        }
+    }
+
+    /// Something alive in the painting that is not a player (`PuppetMover`).
+    struct Mover: Decodable {
+        struct Channel: Decodable {
+            let keys: [[Double]]?
+            let waves: [[Double]]?
+
+            var isSound: Bool { PuppetTrack.isSound(keys) && PuppetWaves.isSound(waves) }
+        }
+
+        /// What it does when the player takes a piece: only keys, from `wait` seconds after the piece lands.
+        struct Answer: Decodable {
+            let len: Double
+            let wait: Double?
+            let turn: [[Double]]?
+            let dx: [[Double]]?
+            let dy: [[Double]]?
+            let size: [[Double]]?
+
+            var isSound: Bool { [turn, dx, dy, size].allSatisfy { PuppetTrack.isSound($0) } }
+        }
+
+        struct Part: Decodable {
+            /// How much each corner of the grid goes with this part, row by row.
+            let w: [[Double]]
+            let pivot: [Double]?
+            let loop: Double?
+            let from: Double?
+            let turn: Channel?
+            let dx: Channel?
+            let dy: Channel?
+            let size: Channel?
+            let answer: Answer?
+            let wind: PuppetWind?
+        }
+
+        let name: String
+        let box: [Double]
+        let grid: Double
+        let cols: Int
+        let rows: Int
+        let parts: [Part]
+        let blinks: PuppetBlinks?
+
+        var isSound: Bool {
+            guard box.count == 4, grid > 0, cols > 0, rows > 0, blinks?.isSound ?? true else { return false }
+            for p in parts {
+                guard p.w.count == rows + 1, p.w.allSatisfy({ $0.count == cols + 1 }), (p.pivot?.count ?? 2) == 2, (p.loop ?? 1.0) > 0,
+                      [p.turn, p.dx, p.dy, p.size].allSatisfy({ $0?.isSound ?? true }), p.answer?.isSound ?? true,
+                      p.wind?.isSound ?? true else { return false }
+            }
+            return true
+        }
     }
 
     struct Joints: Decodable {
@@ -150,9 +523,13 @@ struct PuppetRig: Decodable {
         let upper: Bool?
         let elbowSoft: Double?
         let wristSoft: Double?
+        /// Weights of its own, one for each corner, row by row: how much a corner goes with the forearm
+        /// and with the hand (a feather held in the hand goes with the hand, however far its tip is).
+        let wf: [Double]?
+        let wh: [Double]?
 
         enum CodingKeys: String, CodingKey {
-            case box, upper
+            case box, upper, wf, wh
             case elbowSoft = "elbow_soft"
             case wristSoft = "wrist_soft"
         }
@@ -173,12 +550,18 @@ struct PuppetRig: Decodable {
         let wristSoft: Double?
         let grid: Double?
         let hands: [String: Hand]?
+        /// How one hand drawing becomes another ("open-pinch", "fist-open", "fist-pinch"): how far every
+        /// corner of each drawing's grid goes, in its own pixels, to lie where the other has the same place.
+        let morphs: [String: Morph]?
+        /// The hands' grid, in their own pixels (10).
+        let handGrid: Double?
         let rest: Rest?
         let patch: Bool?
         let cover: Bool?
 
         enum CodingKeys: String, CodingKey {
-            case box, joints, home, layer, shoulder, bend, scale, stretch, grid, hands, rest, patch, cover
+            case box, joints, home, layer, shoulder, bend, scale, stretch, grid, hands, morphs, rest, patch, cover
+            case handGrid = "hand_grid"
             case acrossHome = "across_home"
             case handHome = "hand_home"
             case elbowSoft = "elbow_soft"
@@ -195,11 +578,49 @@ struct PuppetRig: Decodable {
         let neck: [Double]
         let wTorso: [[Double]]
         let wHead: [[Double]]
+        /// Where fur, hair and cloth are loose (`Acting.wind` moves them).
+        let wWind: [[Double]]?
 
         enum CodingKeys: String, CodingKey {
             case box, grid, cols, rows, hip, neck
             case wTorso = "w_torso"
             case wHead = "w_head"
+            case wWind = "w_wind"
+        }
+    }
+
+    /// One pair of hands: {"open": [dx, dy, ...], "pinch": [dx, dy, ...], "in": [from, over], "out": [from, over]}.
+    struct Morph: Decodable {
+        /// By the hand's name.
+        let moves: [String: [Double]]
+        /// When the second one comes in over the first, and when the first one lets go.
+        let come: (from: Double, over: Double)
+        let go: (from: Double, over: Double)
+
+        private struct Key: CodingKey {
+            let stringValue: String
+            var intValue: Int? { nil }
+            init(stringValue: String) { self.stringValue = stringValue }
+            init?(intValue: Int) { return nil }
+        }
+
+        init(from decoder: Decoder) throws {
+            let all = try decoder.container(keyedBy: Key.self)
+            var moves: [String: [Double]] = [:], spans: [String: [Double]] = [:]
+            for key in all.allKeys {
+                let list = try all.decode([Double].self, forKey: key)
+                if key.stringValue == "in" || key.stringValue == "out" {
+                    spans[key.stringValue] = list
+                } else {
+                    moves[key.stringValue] = list
+                }
+            }
+            guard let come = spans["in"], let go = spans["out"], come.count == 2, go.count == 2, come[1] > 0, go[1] > 0 else {
+                throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "a hand's way needs in and out"))
+            }
+            self.moves = moves
+            self.come = (come[0], come[1])
+            self.go = (go[0], go[1])
         }
     }
 
@@ -224,6 +645,8 @@ struct PuppetRig: Decodable {
         let swingThin: Double?
         let handLead: Double?
         let fistTurn: [Double]?
+        /// ... or: in this time after the hand set out (and again before it is back), in seconds.
+        let fistTime: [Double]?
         /// How much of the small watching movements this figure makes (1 unless the rig says; 0: none).
         let life: Double?
         /// How far a hand at rest goes with the body when it leans to watch (1 for a hand at the face).
@@ -244,6 +667,7 @@ struct PuppetRig: Decodable {
             case swingThin = "swing_thin"
             case handLead = "hand_lead"
             case fistTurn = "fist_turn"
+            case fistTime = "fist_time"
         }
     }
 
@@ -265,6 +689,8 @@ struct PuppetRig: Decodable {
     let table: Table
     /// The painting's size, [1920, 1080].
     let size: [Double]?
+    /// The animals and whatever else lives in the painting.
+    let movers: [Mover]?
 
     /// True when the rig has everything the scene reads by its place in a list: two figures, a
     /// board with four corners, pairs that are pairs, a weight for every corner of a body's grid.
@@ -283,10 +709,19 @@ struct PuppetRig: Decodable {
             guard pair(a.shoulder), pair(f.reach?.grip), pair(f.reach?.fade), pair(f.reach?.fist) else { return false }
             guard b.wTorso.count == b.rows + 1, b.wHead.count == b.rows + 1,
                   b.wTorso.allSatisfy({ $0.count == b.cols + 1 }), b.wHead.allSatisfy({ $0.count == b.cols + 1 }) else { return false }
-            if let rest = a.rest, rest.box.count != 4 { return false }
+            if let rest = a.rest {
+                guard rest.box.count == 4 else { return false }
+                let cell = a.grid ?? 14
+                let corners = (Int((rest.box[2] / cell).rounded(.up)) + 1) * (Int((rest.box[3] / cell).rounded(.up)) + 1)
+                guard (rest.wf == nil) == (rest.wh == nil), (rest.wf ?? []).count == (rest.wh ?? []).count,
+                      rest.wf.map({ $0.count == corners }) ?? true else { return false }
+            }
+            if let grid = a.handGrid, grid <= 0 { return false }
             for hand in (a.hands ?? [:]).values where hand.box.count != 4 || hand.W.count != 2 || hand.T.count != 2 { return false }
+            guard f.acting?.isSound ?? true else { return false }
+            if let w = b.wWind, w.count != b.rows + 1 || !w.allSatisfy({ $0.count == b.cols + 1 }) { return false }
         }
-        return true
+        return (movers ?? []).allSatisfy { $0.isSound }
     }
 }
 
@@ -413,6 +848,15 @@ struct PuppetPose {
     var grip = 0.0
     /// Where the hand rests right now: as painted, or gone with the body by as much as it leans to watch.
     var home = PuppetPoint(0, 0)
+    /// A player who acts: his head toward the table and his chest forward (px), how far shut his eyes
+    /// are, the time when the wind is in his fur, and how far his resting hand has stirred (px).
+    var look = 0.0
+    var swell = 0.0
+    var lids = 0.0
+    var blow: Double?
+    var stir = 0.0
+    /// 1 while the hand is at work over the board, 0 at home: only near 0 may the painted arm stand in for the reaching one.
+    var out = 0.0
 }
 
 /// A cut-out arm on a grid. Every corner goes with the bone it is nearest to (upper arm, forearm,
@@ -434,8 +878,10 @@ struct PuppetLimb {
     private let wf: [Double]
     private let wh: [Double]
 
+    /// `own`: the corners' weights when the rig brings them (forearm, hand), instead of what the joints say.
     init(box: [Double], joints: (PuppetPoint, PuppetPoint, PuppetPoint, PuppetPoint), cell: Double = 14,
-         elbowSoft: Double = 28, wristSoft: Double = 12, bones: Bones = .whole, hand: Bool = true) {
+         elbowSoft: Double = 28, wristSoft: Double = 12, bones: Bones = .whole, hand: Bool = true,
+         own: (wf: [Double], wh: [Double])? = nil) {
         self.box = box
         self.cell = cell
         (S, E, W, T) = joints
@@ -458,8 +904,8 @@ struct PuppetLimb {
             }
         }
         self.at = at
-        self.wf = wf
-        self.wh = wh
+        self.wf = own?.wf ?? wf
+        self.wh = own?.wh ?? wh
     }
 
     /// The grid for these joints: [x0, y0, x1, y1, ...].
@@ -533,6 +979,9 @@ final class PuppetFigure {
         let scale: Double
         let len: Double
         let angle: Double
+        /// Its grid, for a hand that bends into another one.
+        let cols: Int
+        let rows: Int
     }
 
     let side: PuppetSide
@@ -569,6 +1018,9 @@ final class PuppetFigure {
     let armCell: Double
     /// Hands that swap on the wrist: name -> wrist and tip in its own cut-out, length, angle, scale.
     let hands: [String: Hand]
+    /// How one of them becomes another, so that the fingers close and open instead of jumping.
+    let morphs: [String: PuppetRig.Morph]
+    let handCell: Double
     let arm: PuppetLimb
     let armU: PuppetLimb
     /// The arm as painted, at home: it moves with the same joints and gives way to the reaching arm.
@@ -609,11 +1061,53 @@ final class PuppetFigure {
     let handLead: Double
     /// ... or: a fist until the hand has turned this far.
     let fistTurn: (Double, Double)?
+    /// ... or: in this time after the hand set out (and again before it is back), in seconds.
+    let fistTime: (Double, Double)?
+    /// An arm painted all but straight: there the bones would make the elbow hop with every breath, so it
+    /// keeps its painted place between shoulder and wrist instead (how much so: 0 ... 1; how far along, as
+    /// a share; how far aside, in pixels).
+    let lies: Double
+    let liesAt: (along: Double, aside: Double)
     /// How much of the small watching movements he makes.
     let life: Double
     /// A hand that rests at the face (a fist under the chin) goes with the body when it leans to
     /// watch; one that rests on a knee or on the table stays where it is.
     let homeFollows: Double
+    /// How he lives while he waits (`PuppetScene.actingAt`): he breathes, looks about, nods, starts, is
+    /// pleased. Nil: he has only the small watching movements (`PuppetScene.lifeRaw`).
+    let acting: PuppetRig.Acting?
+    /// px his shoulders rise as he breathes in, px his chest comes forward, how far his head goes back,
+    /// and the seconds one breath takes.
+    let breathRise: Double
+    let breathSwell: Double
+    let breathNod: Double
+    let breathPeriod: Double
+    /// From his neck to his hip.
+    let tall: Double
+    /// How far a hand at the face goes with the head.
+    let homeHead: Double
+    /// His plan for the while, and what he does when a piece of his is taken or he has taken one.
+    let plan: [(at: Double, act: PuppetAct, k: Double)]
+    let hurt: [PuppetAct]
+    let glad: [PuppetAct]
+    private let wind: PuppetWind?
+    /// For every corner of the body's grid, row by row: how much of the chest it is, how loose it is
+    /// in the wind, and where along the wind's ripple it lies.
+    private let wChest: [Double]
+    private let wWind: [Double]
+    private let windPlace: [Double]
+
+    /// What a player does with himself while his hand is home (`homeAct`): his slide (px), his nod, his
+    /// head toward the table (px), and his hand's own small movements: across and down (px), and a turn
+    /// about the wrist.
+    struct AtHome {
+        var slide = 0.0
+        var nod = 0.0
+        var look = 0.0
+        var across = 0.0
+        var down = 0.0
+        var turn = 0.0
+    }
 
     init(_ side: PuppetSide, _ spec: PuppetRig.Figure, facing: Double) {
         self.side = side
@@ -647,6 +1141,10 @@ final class PuppetFigure {
                     M.vdist(jE, jW) * scale * (st?.fore ?? 1.0),
                     M.vdist(jW, jT) * scale * (st?.hand ?? 1.0))
         homeLen = (M.vdist(hS, hE), M.vdist(hE, hW), M.vdist(hW, hT))
+        let d0 = M.vdist(hS, hW)
+        let vx = (hW.x - hS.x) / d0, vy = (hW.y - hS.y) / d0
+        lies = M.smooth((d0 / (homeLen.0 + homeLen.1) - 0.90) / 0.08)
+        liesAt = (((hE.x - hS.x) * vx + (hE.y - hS.y) * vy) / d0, (hE.y - hS.y) * vx - (hE.x - hS.x) * vy)
         homeAcross = (homeLen.1 + homeLen.2) / (M.vdist(jE, jW) + M.vdist(jW, jT))
         acrossHome = a.acrossHome ?? homeAcross
         handHome = a.handHome ?? acrossHome
@@ -655,13 +1153,23 @@ final class PuppetFigure {
         elbowSoft = a.elbowSoft ?? 28
         wristSoft = a.wristSoft ?? 12
         armCell = a.grid ?? 14
+        let handCell = a.handGrid ?? 10
+        self.handCell = handCell
         var hands: [String: Hand] = [:]
         for (name, hd) in a.hands ?? [:] {
             let w = P(hd.W[0], hd.W[1]), t = P(hd.T[0], hd.T[1])
             let k = hd.scale ?? 1.0
-            hands[name] = Hand(W: w, T: t, box: hd.box, scale: k, len: M.vdist(w, t) * k, angle: M.angleOf(M.vsub(t, w)))
+            hands[name] = Hand(W: w, T: t, box: hd.box, scale: k, len: M.vdist(w, t) * k, angle: M.angleOf(M.vsub(t, w)),
+                               cols: Int((hd.box[2] / handCell).rounded(.up)), rows: Int((hd.box[3] / handCell).rounded(.up)))
         }
         self.hands = hands
+        let drawn = hands
+        morphs = (a.morphs ?? [:]).filter { pair, morph in      // only those made for these very drawings
+            pair.split(separator: "-").allSatisfy { part in
+                guard let hd = drawn[String(part)], let move = morph.moves[String(part)] else { return false }
+                return move.count == 2 * (hd.cols + 1) * (hd.rows + 1)
+            }
+        }
         let cut = (jS, jE, jW, jT)
         arm = PuppetLimb(box: armBox, joints: cut, cell: armCell, elbowSoft: elbowSoft, wristSoft: wristSoft,
                          bones: .fore, hand: hands.isEmpty)
@@ -670,7 +1178,8 @@ final class PuppetFigure {
         if let r0 = a.rest {
             rest = PuppetLimb(box: r0.box, joints: (hS, hE, hW, hT), cell: armCell,
                               elbowSoft: r0.elbowSoft ?? elbowSoft, wristSoft: r0.wristSoft ?? wristSoft,
-                              bones: (r0.upper ?? true) ? .whole : .fore)
+                              bones: (r0.upper ?? true) ? .whole : .fore,
+                              own: r0.wf.flatMap { wf in r0.wh.map { (wf, $0) } })
         } else {
             rest = nil
         }
@@ -700,9 +1209,57 @@ final class PuppetFigure {
         swingThin = r?.swingThin ?? 1.6
         handLead = r?.handLead ?? 2.2
         fistTurn = (r?.fistTurn).flatMap { $0.count < 2 ? nil : (M.radians($0[0]), M.radians($0[1])) }
+        fistTime = (r?.fistTime).flatMap { $0.count < 2 ? nil : ($0[0], $0[1]) }
         life = r?.life ?? 1.0
         let atFace = hT.y < neck.y + 0.25 * (hip.y - neck.y)
         homeFollows = r?.homeFollows ?? (atFace ? 1.0 : 0.0)
+        // how he lives while he waits
+        let acting = spec.acting.flatMap { $0.isEmpty ? nil : $0 }
+        self.acting = acting
+        breathRise = acting?.breath?.rise ?? 3.0
+        breathSwell = acting?.breath?.swell ?? 1.5
+        breathNod = M.radians(acting?.breath?.nod ?? 0.4)
+        breathPeriod = acting?.breath?.period ?? 4.4
+        tall = hip.y - neck.y
+        homeHead = acting?.homeHead ?? PuppetFigure.weightAt(wHead, hT, box: box, cell: cell, cols: cols, rows: rows)
+        plan = (acting?.acts ?? []).compactMap { due in acting?.act(due.name).map { (due.at, $0, due.k) } }
+        func known(_ names: [String]?, _ others: [String]) -> [PuppetAct] {
+            let names = names.flatMap { $0.isEmpty ? nil : $0 } ?? others
+            return names.compactMap { acting?.act($0) }
+        }
+        hurt = known(acting?.hurt, ["wince", "upset"])
+        glad = known(acting?.glad, ["pleased"])
+        let mid = M.vlerp(hip, neck, 0.62), span = 0.70 * M.vdist(hip, neck)
+        let blows = b.wWind != nil ? acting?.wind : nil
+        wind = blows
+        var chest: [Double] = [], loose: [Double] = [], place: [Double] = []
+        if acting != nil {
+            for r in 0...rows {
+                for c in 0...cols {
+                    let p = P(box[0] + Double(c) * cell, box[1] + Double(r) * cell)
+                    chest.append(M.smooth(1.0 - M.vdist(p, mid) / span))
+                    if let blows {
+                        loose.append(b.wWind?[r][c] ?? 0.0)
+                        place.append(blows.place(p.x, p.y))
+                    }
+                }
+            }
+        }
+        wChest = chest
+        wWind = loose
+        windPlace = place
+    }
+
+    /// Whether the wind plays in his fur and hair.
+    var isInTheWind: Bool { wind != nil }
+
+    /// What a grid of corner weights says at the point p of the painting, between its corners.
+    private static func weightAt(_ grid: [[Double]], _ p: PuppetPoint, box: [Double], cell: Double, cols: Int, rows: Int) -> Double {
+        let x = M.clamp((p.x - box[0]) / cell, 0.0, Double(cols) - 1e-9)
+        let y = M.clamp((p.y - box[1]) / cell, 0.0, Double(rows) - 1e-9)
+        let c = Int(x), r = Int(y)
+        let u = x - Double(c), v = y - Double(r)
+        return M.lerp(M.lerp(grid[r][c], grid[r][c + 1], u), M.lerp(grid[r + 1][c], grid[r + 1][c + 1], u), v)
     }
 
     // -- the body
@@ -713,15 +1270,26 @@ final class PuppetFigure {
         return P(q.x + facing * shift, hip.y + (q.y - hip.y) * (1.0 + breath))
     }
 
-    func bodyVertices(_ lean: Double, _ shift: Double, _ nod: Double, _ breath: Double) -> [Double] {
+    /// The body's grid. `look`: his head slid toward the table, px; `swell`: his chest forward, px;
+    /// `blow`: the time, when the wind is in his fur and hair.
+    func bodyVertices(_ lean: Double, _ shift: Double, _ nod: Double, _ breath: Double, look: Double = 0.0, swell: Double = 0.0,
+                      blow: Double? = nil) -> [Double] {
         var out: [Double] = []
         out.reserveCapacity((rows + 1) * (cols + 1) * 2)
         let bx = box[0], by = box[1]
         let n = withTorso(neck, lean, shift, breath)
+        // `withTorso` and `rotateAbout` for every corner, with what is the same for all of them worked out once
+        let leanS = sin(facing * lean), leanC = cos(facing * lean)
+        let nodS = sin(facing * nod), nodC = cos(facing * nod)
+        let slide = facing * shift, full = 1.0 + breath
+        let forward = facing * swell, ahead = facing * look
+        let air = blow.flatMap { t in wind.map { $0.now(t) } }
+        var k = -1                              // this corner's place in the flat lists
         for r in 0...rows {
             let wtRow = wTorso[r], whRow = wHead[r]
             let y = by + Double(r) * cell
             for c in 0...cols {
+                k += 1
                 let x = bx + Double(c) * cell
                 let wt = wtRow[c]
                 if wt <= 0 {
@@ -729,11 +1297,22 @@ final class PuppetFigure {
                     out.append(y)
                     continue
                 }
-                var q = withTorso(P(x, y), lean, shift, breath)
+                let px = x - hip.x, py = y - hip.y
+                let turned = P(hip.x + px * leanC - py * leanS, hip.y + px * leanS + py * leanC)
+                var q = P(turned.x + slide, hip.y + (turned.y - hip.y) * full)
+                if swell != 0.0 {
+                    q.x += forward * wChest[k]
+                }
                 let wh = whRow[c]
                 if wh > 0 {
-                    let h = M.rotateAbout(q, n, facing * nod)
+                    let hx = q.x - n.x, hy = q.y - n.y
+                    var h = P(n.x + hx * nodC - hy * nodS, n.y + hx * nodS + hy * nodC)
+                    if look != 0.0 { h.x += ahead }
                     q = P(q.x + (h.x - q.x) * wh, q.y + (h.y - q.y) * wh)
+                }
+                if let air, wWind[k] > 0 {
+                    let g = air.at(windPlace[k])
+                    q = P(q.x + g.x * wWind[k], q.y + g.y * wWind[k])
                 }
                 out.append(x + (q.x - x) * wt)
                 out.append(y + (q.y - y) * wt)
@@ -759,6 +1338,26 @@ final class PuppetFigure {
         return P(hT.x + (q.x - hT.x) * homeFollows, hT.y + (q.y - hT.y) * homeFollows)
     }
 
+    /// Where the hand rests while its owner acts: a fist under the chin goes with the whole head, a hand
+    /// on a knee stays; and what the hand itself does there (it strokes a beard, taps a knee, writes).
+    /// The turn is about the wrist, which it leaves where it is.
+    func homeAct(_ lean: Double, _ breath: Double, _ act: AtHome) -> PuppetPoint {
+        var x = hT.x, y = hT.y
+        if homeFollows > 0.0 {
+            var q = withTorso(hT, lean, act.slide, breath)
+            let h = M.rotateAbout(q, withTorso(neck, lean, act.slide, breath), facing * act.nod)
+            q = P(q.x + (h.x + facing * act.look - q.x) * homeHead, q.y + (h.y - q.y) * homeHead)
+            x += (q.x - x) * homeFollows
+            y += (q.y - y) * homeFollows
+        }
+        if act.turn != 0.0 {
+            let l3 = homeLen.2, a = homeHand + facing * act.turn
+            x += l3 * (cos(a) - cos(homeHand))
+            y += l3 * (sin(a) - sin(homeHand))
+        }
+        return P(x + facing * act.across, y + act.down)
+    }
+
     private struct ArmAt {
         let s: PuppetPoint, w: PuppetPoint
         let l1: Double, l2: Double, l3: Double
@@ -767,50 +1366,100 @@ final class PuppetFigure {
 
     /// Shoulder, wrist, bone lengths and hand angle for a hand tip at `tip`, when the body gives
     /// the share n (0..1) of all it can: lean, slide, shoulder forward, a bigger arm, a flatter hand.
-    /// `life` is a lean of its own, on top: the body watching the game.
+    /// `life` is a lean of its own, on top: the body watching the game; `slide` the same for the slide,
+    /// `turn` for the hand while it rests.
     private func armAt(_ tip: PuppetPoint, _ away: Double, _ n: Double, _ breath: Double, _ sway: Double, _ grip: Double,
-                       _ life: Double) -> ArmAt {
+                       _ life: Double, _ slide: Double, _ turn: Double) -> ArmAt {
         let lean = leanMax * n + sway + life
-        let shift = shiftMax * n
+        let shift = shiftMax * n + slide
         let grow = 1.0 + (growMax - 1.0) * n
         let l1 = M.lerp(homeLen.0, reachLen.0, away) * grow
         let l2 = M.lerp(homeLen.1, reachLen.1, away) * grow
         let l3 = M.lerp(homeLen.2, handLen(grip), away) * grow
         let out = handNear + M.wrapAngle(handFar - handNear) * n
-        let hand = homeHand + M.wrapAngle(out - homeHand) * away
+        var hand = homeHand + M.wrapAngle(out - homeHand) * away
+        if turn != 0.0 { hand += facing * turn * (1.0 - away) }
         var s = withTorso(M.vlerp(hS, rS, M.smooth(away)), lean, shift, breath)
         s = P(s.x + facing * protractMax * n, s.y)
         let w = P(tip.x - l3 * cos(hand), tip.y - l3 * sin(hand))
         return ArmAt(s: s, w: w, l1: l1, l2: l2, l3: l3, hand: hand, lean: lean, shift: shift)
     }
 
+    /// The grid of one hand on the wrist: [x0, y0, x1, y1, ...], gone the share m of its way to another
+    /// hand (move: how far each corner goes for that, in the drawing's own pixels).
+    func handVertices(_ hd: Hand, _ wrist: PuppetPoint, _ turn: Double, _ scale: Double, _ move: [Double], _ m: Double) -> [Double] {
+        let c = cos(turn) * scale, s = sin(turn) * scale
+        let x0 = hd.box[0] - hd.W.x, y0 = hd.box[1] - hd.W.y
+        var out: [Double] = []
+        out.reserveCapacity(move.count)
+        var k = 0
+        for r in 0...hd.rows {
+            for q in 0...hd.cols {
+                let x = x0 + Double(q) * handCell + m * move[k]
+                let y = y0 + Double(r) * handCell + m * move[k + 1]
+                k += 2
+                out.append(wrist.x + x * c - y * s)
+                out.append(wrist.y + x * s + y * c)
+            }
+        }
+        return out
+    }
+
+    /// How much of an arm's length is left for the elbow while the body begins to come along.
+    static let easeIn = 0.18
+    /// From this share of all it can give the body gives more and more slowly, and the sleeve makes up
+    /// for it: a body that came along at full speed and stopped dead at its end made the shoulder jump.
+    static let give = 0.70
+    /// This near to its full length (as a share of it) an arm begins to give in the sleeve.
+    static let sleeve = 0.05
+
+    /// x itself while it is well below `full`; from `soft` below it bends over, and it never gets past `full`.
+    static func nearly(_ x: Double, _ full: Double, _ soft: Double) -> Double {
+        if x <= full - soft { return x }
+        if x >= full + soft { return full }
+        let rest = full + soft - x
+        return full - rest * rest / (4.0 * soft)
+    }
+
     /// The pose for a hand whose tip is at `tip`. `away` runs from 0 (the hand at home, as painted)
     /// to 1 (out over the board). The body gives as little as lets the arm get there.
+    /// `act`: how he is acting, for a figure that acts.
     func reach(_ tip0: PuppetPoint, _ away: Double, _ breath: Double = 0.0, _ sway: Double = 0.0, _ grip: Double = 0.0,
-               _ life: Double = 0.0) -> PuppetPose {
+               _ life: Double = 0.0, _ act: AtHome? = nil) -> PuppetPose {
         let straight = 1.0 - 0.015 * away       // out over the board the elbow never locks; at home it is as painted
-        let home = homeTip(life)
+        let home = act.map { homeAct(sway + life, breath, $0) } ?? homeTip(life)
+        let slide = act?.slide ?? 0.0, turn = act?.turn ?? 0.0
         var tip = tip0
-        if away < 1.0 && life != 0.0 && homeFollows > 0.0 {     // a hand at the face goes with the face
+        if away < 1.0 && (act != nil || (life != 0.0 && homeFollows > 0.0)) {     // a hand at the face goes with the face
             tip = P(tip.x + (home.x - hT.x) * (1.0 - away), tip.y + (home.y - hT.y) * (1.0 - away))
         }
 
-        func gap(_ n: Double) -> Double {
-            let q = armAt(tip, away, n, breath, sway, grip, life)
-            return M.vdist(q.s, q.w) - (q.l1 + q.l2) * straight
+        func gap(_ n: Double, _ bent: Double) -> Double {
+            let q = armAt(tip, away, n, breath, sway, grip, life, slide, turn)
+            return M.vdist(q.s, q.w) - (q.l1 + q.l2) * bent
         }
 
         let lo = always * away
+        // the body starts to give a little before the arm is straight, more and more the farther it is: a
+        // body that waited until then, and stopped dead when the arm could bend again, made the elbow jump
+        let q0 = armAt(tip, away, lo, breath, sway, grip, life, slide, turn)
+        let asked = M.vdist(q0.s, q0.w) / (q0.l1 + q0.l2)
+        let soft = Self.easeIn * away
+        var bent = straight
+        if soft > 0.0 && asked > straight - soft {
+            bent = straight - soft * exp(-(asked - (straight - soft)) / soft)
+        }
+        let most = 2.0 - Self.give
         var n: Double
-        if gap(lo) <= 0 {
+        if gap(lo, bent) <= 0 {
             n = lo
-        } else if gap(1.0) > 0 {
-            n = 1.0
+        } else if gap(most, bent) > 0 {
+            n = most
         } else {
-            var a = lo, b = 1.0
+            var a = lo, b = most
             for _ in 0..<14 {
                 let m = (a + b) * 0.5
-                if gap(m) > 0 {
+                if gap(m, bent) > 0 {
                     a = m
                 } else {
                     b = m
@@ -818,14 +1467,16 @@ final class PuppetFigure {
             }
             n = b
         }
-        let q = armAt(tip, away, n, breath, sway, grip, life)
+        n = Self.nearly(n, 1.0, 1.0 - Self.give)
+        let q = armAt(tip, away, n, breath, sway, grip, life, slide, turn)
         let s = q.s
         var w = q.w, l1 = q.l1, l2 = q.l2
         let l3 = q.l3, hand = q.hand
         var d = M.vdist(s, w)
         var stretch = 1.0
-        if d > (l1 + l2) * straight {           // still too far: the sleeve gives a little, then the hand falls short
-            let extra = d / straight - (l1 + l2)
+        let far = d / (l1 + l2), may = Self.nearly(far, straight, Self.sleeve * away)
+        if far > may {                          // nearly straight, or still too far: the sleeve gives a little, then the hand falls short
+            let extra = d / may - (l1 + l2)
             let e1 = l1 * (stretchUpper - 1.0), e2 = l2 * (stretchFore - 1.0)
             let f = e1 + e2 > 0 ? min(extra / (e1 + e2), 1.0) : 0.0
             stretch = 1.0 + f * (e1 + e2) / (l1 + l2)
@@ -842,7 +1493,11 @@ final class PuppetFigure {
         let e1 = P(s.x + a * ux - hgt * uy, s.y + a * uy + hgt * ux)
         let e2 = P(s.x + a * ux + hgt * uy, s.y + a * uy - hgt * ux)
         // of the two ways to bend, the one with the lower elbow (bend > 0) or the higher (bend < 0)
-        let e = (e1.y > e2.y) == (bend > 0) ? e1 : e2
+        var e = (e1.y > e2.y) == (bend > 0) ? e1 : e2
+        if away <= 0.0 && lies > 0.0 {
+            let along = liesAt.along * d, aside = liesAt.aside
+            e = M.vlerp(e, P(s.x + along * ux - aside * uy, s.y + along * uy + aside * ux), lies)
+        }
         let t = P(w.x + l3 * cos(hand), w.y + l3 * sin(hand))
         var p = PuppetPose()
         p.lean = q.lean
@@ -866,12 +1521,12 @@ final class PuppetFigure {
     /// bow, the elbow follows from it (so it stays on the knee at first and never jumps), and the hand
     /// turns toward the board early.
     func swing(_ far: PuppetPoint, _ e: Double, _ breath: Double = 0.0, _ sway: Double = 0.0, _ grip: Double = 0.0,
-               _ life: Double = 0.0) -> PuppetPose {
-        let p1 = reach(far, 1.0, breath, sway, grip, life)
+               _ life: Double = 0.0, _ act: AtHome? = nil) -> PuppetPose {
+        let p1 = reach(far, 1.0, breath, sway, grip, life, act)
         if e >= 1.0 { return p1 }
-        let p0 = reach(hT, 0.0, breath, sway, 0.0, life)
+        let p0 = reach(hT, 0.0, breath, sway, 0.0, life, act)
         if e <= 0.0 { return p0 }
-        let n = p1.body * e
+        let n = M.lerp(p0.body, p1.body, e)
         let lean = M.lerp(p0.lean, p1.lean, e), shift = M.lerp(p0.shift, p1.shift, e)
         var s = withTorso(M.vlerp(hS, rS, M.smooth(e)), lean, shift, breath)
         s = P(s.x + facing * protractMax * n, s.y)
@@ -882,8 +1537,9 @@ final class PuppetFigure {
         var l2 = M.lerp(M.vlen(b0[1]), M.vlen(b1[1]), e)
         let l3 = M.lerp(M.vlen(b0[2]), M.vlen(b1[2]), e)
         var d = M.vdist(s, w)
-        if d > (l1 + l2) * 0.999 {              // the bow asks for a little more arm than there is: the sleeve gives
-            let k = d / ((l1 + l2) * 0.999)
+        let asked = d / (l1 + l2), may = Self.nearly(asked, 0.999, 0.007 + 0.03 * (1.0 - e))
+        if asked > may {                        // the bow asks for a little more arm than there is: the sleeve gives
+            let k = asked / may
             (l1, l2) = (l1 * k, l2 * k)
         }
         d = max(d, abs(l1 - l2) + 1e-3)
@@ -892,7 +1548,13 @@ final class PuppetFigure {
         let ux = (w.x - s.x) / d, uy = (w.y - s.y) / d
         let e1 = P(s.x + a * ux - hgt * uy, s.y + a * uy + hgt * ux)
         let e2 = P(s.x + a * ux + hgt * uy, s.y + a * uy - hgt * ux)
-        let el = (e1.y > e2.y) == (bend > 0) ? e1 : e2
+        var el = (e1.y > e2.y) == (bend > 0) ? e1 : e2
+        // an arm that lies all but straight on its rest leaves its painted place evenly (and finds it again the same way)
+        let lying = lies * (1.0 - M.smooth((e - 0.04) / 0.72))
+        if lying > 0.0 {
+            let along = liesAt.along * d, aside = liesAt.aside
+            el = M.vlerp(el, P(s.x + along * ux - aside * uy, s.y + along * uy + aside * ux), lying)
+        }
         // the hand turns toward the board ahead of the arm, as a hand does that knows where it is going
         let h0 = M.angleOf(b0[2]), h1 = M.angleOf(b1[2])
         let hand = h0 + M.wrapAngle(h1 - h0) * (1.0 - pow(1.0 - e, handLead))
@@ -912,6 +1574,150 @@ final class PuppetFigure {
         p.handK = M.lerp(p0.handK, p1.handK, th)
         p.home = p0.home
         return p
+    }
+}
+
+// MARK: - What else lives in the painting
+
+/// Something alive in the painting that is not a player (a horse, an owl, a lantern in the wind): the
+/// painting's own pixels on a grid. Every corner goes with one or more parts, each by its own weight;
+/// a part turns, slides and grows about a point of its own, on a loop of keys and on slow waves, and
+/// may have an answer to a piece the player takes.
+final class PuppetMover {
+    private struct Channel {
+        let keys: PuppetTrack
+        let waves: PuppetWaves
+
+        init?(_ spec: PuppetRig.Mover.Channel?) {
+            guard let spec else { return nil }
+            keys = PuppetTrack(spec.keys)
+            waves = PuppetWaves(spec.waves)
+        }
+    }
+
+    private struct Answer {
+        let len: Double
+        let wait: Double
+        /// turn, dx, dy, size
+        let tracks: [PuppetTrack]
+    }
+
+    private struct Part {
+        let loop: Double
+        let from: Double
+        let pivot: PuppetPoint
+        /// turn (degrees), dx, dy (px), size (a share)
+        let channels: [Channel?]
+        let answer: Answer?
+        let wind: PuppetWind?
+        /// The corners that go with it at all: which, by how much, where they are at rest, and where
+        /// along the wind's ripple.
+        let corners: [(k: Int, w: Double, x: Double, y: Double, place: Double)]
+    }
+
+    /// What its picture is called: "mover-horse".
+    let name: String
+    let box: [Double]
+    let cell: Double
+    let cols: Int
+    let rows: Int
+    /// When it shuts its eyes (the picture "mover-horse-lids").
+    let blinks: PuppetBlinks?
+    private let parts: [Part]
+    /// The grid at rest.
+    private let still: [Double]
+
+    init(_ spec: PuppetRig.Mover) {
+        name = "mover-" + spec.name
+        box = spec.box
+        cell = spec.grid
+        cols = spec.cols
+        rows = spec.rows
+        blinks = spec.blinks
+        var still: [Double] = []
+        still.reserveCapacity((rows + 1) * (cols + 1) * 2)
+        for r in 0...rows {
+            for c in 0...cols {
+                still.append(box[0] + Double(c) * cell)
+                still.append(box[1] + Double(r) * cell)
+            }
+        }
+        self.still = still
+        parts = spec.parts.map { p in
+            var corners: [(k: Int, w: Double, x: Double, y: Double, place: Double)] = []
+            var k = 0
+            for row in p.w {
+                for w in row {
+                    if w > 0 {
+                        let x = still[2 * k], y = still[2 * k + 1]
+                        corners.append((k, w, x, y, p.wind?.place(x, y) ?? 0.0))
+                    }
+                    k += 1
+                }
+            }
+            let answer = p.answer.map { a in
+                Answer(len: a.len, wait: a.wait ?? 0.0, tracks: [a.turn, a.dx, a.dy, a.size].map { PuppetTrack($0) })
+            }
+            let pivot = p.pivot.map { P($0[0], $0[1]) } ?? P(spec.box[0] + spec.box[2] / 2.0, spec.box[1] + spec.box[3] / 2.0)
+            return Part(loop: p.loop ?? 1.0, from: p.from ?? 0.0, pivot: pivot,
+                        channels: [Channel(p.turn), Channel(p.dx), Channel(p.dy), Channel(p.size)], answer: answer, wind: p.wind, corners: corners)
+        }
+    }
+
+    /// How far shut its eyes are at time t (0 open ... 1 shut).
+    func lidsAt(_ t: Double) -> Double { blinks?.shut(t) ?? 0.0 }
+
+    /// (turn, dx, dy, size) of a part at time t. `taken`: seconds since the player last took a piece.
+    private func partAt(_ part: Part, _ t: Double, _ taken: Double?) -> (turn: Double, dx: Double, dy: Double, size: Double) {
+        let u = fmod(t + part.from, part.loop)
+        var x: Double?
+        if let ans = part.answer, let taken {
+            let since = taken - ans.wait
+            if since > 0.0 && since < ans.len { x = since }
+        }
+
+        func value(_ n: Int) -> Double {
+            var v = 0.0
+            if let ch = part.channels[n] {
+                v = ch.keys.at(u) + ch.waves.at(t)
+            }
+            if let x, let ans = part.answer {
+                let own = M.smooth(x / 0.18) * (1.0 - M.smooth((x - ans.len + 0.35) / 0.35))
+                v = v * (1.0 - own) + ans.tracks[n].at(x)
+            }
+            return v
+        }
+
+        return (M.radians(value(0)), value(1), value(2), value(3))
+    }
+
+    /// The grid at time t: [x0, y0, x1, y1, ...].
+    func vertices(_ t: Double, alive: Bool, taken: Double?) -> [Double] {
+        var out = still
+        if !alive { return out }
+        out.withUnsafeMutableBufferPointer { q in
+            for part in parts {
+                let now = partAt(part, t, taken)
+                let s = sin(now.turn), co = cos(now.turn)
+                let px = part.pivot.x, py = part.pivot.y, grown = 1.0 + now.size
+                let air = part.wind?.now(t)
+                for corner in part.corners {
+                    let x = corner.x, y = corner.y
+                    let ax = x - px, ay = y - py
+                    let turnedX = px + ax * co - ay * s, turnedY = py + ax * s + ay * co
+                    var hx = px + (turnedX - px) * grown + now.dx
+                    var hy = py + (turnedY - py) * grown + now.dy
+                    if let air {
+                        let g = air.at(corner.place)
+                        hx += g.x
+                        hy += g.y
+                    }
+                    q[2 * corner.k] += (hx - x) * corner.w
+                    q[2 * corner.k + 1] += (hy - y) * corner.w
+                }
+            }
+        }
+        return out
     }
 }
 
@@ -1030,7 +1836,32 @@ final class PuppetScene {
     static let lifeDegrees = (watchNod: 1.4, startLean: 0.6, startNod: 1.0, thinkLean: 0.8, lostNod: 2.2)
 
     /// What one step of a hand is.
-    enum What { case reach, lower, lift, carry, place, back, tip, letGo, hop, take, home }
+    enum What { case fetch, bring, next, back, tip, home }
+
+    /// How long a hand takes, in seconds: a part that is always there and one that grows with the way.
+    enum Pace {
+        /// From home onto the piece it takes.
+        static let fetch = (0.78, 0.22)
+        /// From there to where it sets it down.
+        static let bring = (0.62, 0.28)
+        /// From a piece it let go of to the next one it takes.
+        static let next = (0.48, 0.24)
+        /// Home again.
+        static let home = (0.80, 0.22)
+        /// A piece in the air is set back down.
+        static let back = (0.40, 0.30)
+        /// The fingers close before the hand is there, and open once it lets go.
+        static let closing = 0.20
+        static let opening = 0.20
+        /// A hand that is called back keeps its speed for about this long, in seconds.
+        static let backRun = 0.10
+        /// This far into `bring` the piece is off the board (the event `lifted`) ...
+        static let lifted = 0.18
+        /// ... and a taken piece is out of the other's way.
+        static let clear = 0.34
+        /// How high over a piece the hand comes in, in squares.
+        static let hover = 0.62
+    }
 
     /// How the position was last put back: the hands took the moves back, the pieces glided, or
     /// the table showed it already (or will, once the hands are done) and nothing was touched.
@@ -1046,11 +1877,10 @@ final class PuppetScene {
         var i1 = 0.0
         var j1 = 0.0
         var promote: Character?
-        /// `place`, a move taken back: the kind the piece stops being (it is the pawn it was again).
+        /// `bring`, a move taken back: the kind the piece stops being (it is the pawn it was again).
         var demote: Character?
         var victim: PuppetPiece?
         var push = 0.0
-        var fromWas = false
         var tilt = 0.0
         /// `back`: how high the piece was when the position was put back, and how high its bow is.
         var lift0 = 0.0
@@ -1058,12 +1888,13 @@ final class PuppetScene {
         /// `tip`: how far the king turns, and how far from its middle the edge of its base is.
         var turn = 0.0
         var base = 0.0
-        /// `letGo`: where the hand starts from, when that is not over the piece's square.
-        var at: PuppetPoint?
-        /// `home`: from the middle of a swing (after `resetTo`), how long, and the speed it keeps
-        /// for a moment: (x and y in pixels a second, swing a second, the seconds it lasts).
-        var e0: Double?
-        var dur = 0.0
+        /// How long the step takes, in seconds, before any hurry (`hurry`, `tempo`).
+        var dur = 1.0
+        /// `back`: how fast the piece was going, in squares a second (i, j, up).
+        var drift = (i: 0.0, j: 0.0, up: 0.0)
+        /// `home`: from the middle of a swing (after `resetTo`), and the speed it keeps for a
+        /// moment: (x and y in pixels a second, swing a second, the seconds it lasts).
+        var e0 = 1.0
         var coast: (vx: Double, vy: Double, sv: Double, tau: Double)?
     }
 
@@ -1078,7 +1909,7 @@ final class PuppetScene {
     }
 
     /// Where a hand is: its tip, how far out it is, the row it is over, what it holds, how closed
-    /// it is, and how far along a swing (nil when it is not swinging).
+    /// it is, how far along a swing (nil when it is not swinging), and how open.
     struct HandState {
         var tip: PuppetPoint
         var away = 0.0
@@ -1086,10 +1917,12 @@ final class PuppetScene {
         var held: PuppetPiece?
         var grip = 0.0
         var swing: Double?
+        /// 0 a fist ... 1 a hand, for a figure whose fist follows time (`PuppetFigure.fistTime`).
+        var openness = 0.0
     }
 
     /// One move the hands were given: when the hand set out, when the piece left its square, when
-    /// it stood, when the hand was home, and whether it took a piece.
+    /// it stood, when the hand was home, whether it took a piece, and which.
     struct Move {
         let mover: PuppetSide
         let t0: Double
@@ -1097,6 +1930,7 @@ final class PuppetScene {
         let land: Double
         let done: Double
         let capture: Bool
+        let took: Character?
     }
 
     /// A move as `play` was given it, kept so the hand that made it can take it back.
@@ -1120,8 +1954,13 @@ final class PuppetScene {
     /// [across, up]: the painted pieces are slim and tall.
     let pieceScale: (Double, Double)
     let figs: [PuppetSide: PuppetFigure]
-    /// The small movements of the one who watches (see `lifeAt`). Off: the numbers of the engine before it had them.
+    /// The animals and whatever else lives in the painting.
+    let movers: [PuppetMover]
+    /// The small movements of the one who watches (see `lifeAt`), the acting and the animals. Off: the
+    /// numbers of the engine before it had them.
     var life = true
+    /// How far into their waiting the two (and the animals) are when the scene opens, in seconds.
+    var idleFrom = 0.0
     /// A move taken back is taken back by the hands when it can be.
     var byHand = true
     /// How the last `resetTo` was done.
@@ -1151,6 +1990,8 @@ final class PuppetScene {
     private var resetAt = -1e9
     /// What was left of each watcher's life when the position was last put back: (when, lean, nod).
     private var lifeCarry: [PuppetSide: (t: Double, lean: Double, nod: Double)] = [.player: (-1e9, 0.0, 0.0), .rival: (-1e9, 0.0, 0.0)]
+    /// ... and of the acting of a player who acts: (when, one number for each of `PuppetChannel`).
+    private var actCarry: [PuppetSide: (t: Double, was: [Double])] = [:]
     private var added = 0
     private let pieceFoot: PuppetPoint
     private let pieceNames: [String]
@@ -1175,6 +2016,7 @@ final class PuppetScene {
         if let spec = rig.figures["rival"] { figs[.rival] = PuppetFigure(.rival, spec, facing: -1) }
         precondition(figs.count == 2, "A rig needs a player and a rival")
         self.figs = figs
+        movers = (rig.movers ?? []).map { PuppetMover($0) }
         var hand0: [PuppetSide: HandState] = [:]
         var spots: [PuppetSide: [PuppetPoint]] = [:]
         for side in PuppetSide.allCases {
@@ -1397,30 +2239,32 @@ final class PuppetScene {
         var steps: [Step] = []
 
         @discardableResult
-        func add(_ dur: Double, _ what: What, _ d: StepData) -> Double {
+        func add(_ dur: Double, _ what: What, _ data: StepData) -> Double {
             let start = steps.last?.t1 ?? t0
+            var d = data
+            d.dur = dur
             steps.append(Step(t0: start, t1: start + dur * k, side: mover, what: what, d: d, order: added))
             added += 1
             return start + dur * k
         }
 
         let fI = Double(fi), fJ = Double(fj), tI = Double(ti), tJ = Double(tj)
-        add(0.50 + 0.20 * far, .reach, data(piece, fI, fJ))
-        add(0.14, .lower, data(piece, fI, fJ))
-        let tLift = add(0.13, .lift, data(piece, fI, fJ))
-        add(0.26 + 0.24 * way, .carry, carry(piece, fI, fJ, tI, tJ))
+        // out to the piece, over with it to its square, and home: the hand only rests where it takes hold and where it lets go
+        let tGrab = add(Pace.fetch.0 + Pace.fetch.1 * far, .fetch, data(piece, fI, fJ))
         var victim: PuppetPiece?
         if let capture {
             let c = ij(capture)
             victim = at[key(c.i, c.j)]
         }
-        let push = (victim != nil && capture == to) ? (mover == .player ? 0.42 : -0.42) : 0.0
-        var place = data(piece, tI, tJ)
-        place.promote = promote
-        place.victim = push != 0 ? victim : nil
-        place.push = push
-        let tLand = add(0.15, .place, place)
-        add(0.10, .letGo, data(piece, tI, tJ))
+        // the piece that is taken is nudged on, away from the hand; on the farthest row back toward it, or no arm would reach it
+        let nudge = (0 < ti && ti < 7) || (ti == 0) == (mover == .player) ? 0.42 : -0.42
+        let push = victim != nil && capture == to ? nudge * fig.facing : 0.0
+        var over = carry(piece, fI, fJ, tI, tJ)
+        over.promote = promote
+        over.victim = push != 0 ? victim : nil
+        over.push = push
+        let tLand = add(Pace.bring.0 + Pace.bring.1 * way, .bring, over)
+        let tLift = tGrab + Pace.lifted * (tLand - tGrab)
         var last = (tI, tJ)
         var tOff = 0.0
         var tRookLand = 0.0
@@ -1428,43 +2272,44 @@ final class PuppetScene {
             let c = ij(capture)
             let ci = Double(c.i), cj = Double(c.j)
             // over to the piece that is taken (nudged aside, or for en passant the pawn that was passed)
-            add(capture != to ? 0.22 : 0.14, .hop, carry(victim, tI, tJ, ci + push, cj))
-            var lower = data(victim, ci + push, cj)
-            lower.fromWas = true
-            add(0.11, .lower, lower)
-            var take = data(victim, ci + push, cj)
-            take.tilt = M.radians(16) * (push > 0 ? 1 : (push < 0 ? -1 : 0))
-            tOff = add(0.14, .take, take)
+            let tilt = M.radians(16) * (push > 0 ? 1 : (push < 0 ? -1 : 0))
+            var next = carry(victim, tI, tJ, 0.0, 0.0)
+            next.i = ci + push
+            next.j = cj
+            next.tilt = tilt
+            let tHold = add(nextTime(tI, tJ, ci + push, cj), .next, next)
+            let tAway: Double
             if let s = spot(mover) {            // it is stood beside the board, on the taker's side
                 victim.slot = freeSlot(mover)
                 let off = M.clamp(M.vdist(footPoint(ci + push, cj), footPoint(s.x, s.y)) / 300.0)
-                add(0.30 + 0.24 * off, .carry, carry(victim, ci + push, cj, s.x, s.y))
-                add(0.15, .place, data(victim, s.x, s.y))
-                add(0.10, .letGo, data(victim, s.x, s.y))
-                add(0.52 + 0.2 * far, .home, data(nil, s.x, s.y))
+                var aside = carry(victim, ci + push, cj, s.x, s.y)
+                aside.tilt = tilt
+                tAway = add(Pace.bring.0 + Pace.bring.1 * off, .bring, aside)
+                add(Pace.home.0 + Pace.home.1 * far, .home, data(nil, s.x, s.y))
                 pile[mover]!.append(victim)
             } else {
-                add(0.46 + 0.2 * far, .home, data(victim, ci + push, cj))
+                var home = data(victim, ci + push, cj)
+                home.tilt = tilt
+                tAway = add(Pace.home.0 + Pace.home.1 * far, .home, home)
             }
+            tOff = tHold + Pace.clear * (tAway - tHold)
             at[key(c.i, c.j)] = nil
         } else {
             if let rook {
                 let r = ij(rook.from), s = ij(rook.to)
                 let ri = Double(r.i), rj = Double(r.j), si = Double(s.i), sj = Double(s.j)
                 rp = at[key(r.i, r.j)]
-                add(0.26, .hop, carry(rp, tI, tJ, ri, rj))
-                var lower = data(rp, ri, rj)
-                lower.fromWas = true            // from where the hop left the hand
-                add(0.12, .lower, lower)
-                add(0.12, .lift, data(rp, ri, rj))
-                add(0.30, .carry, carry(rp, ri, rj, si, sj))
-                tRookLand = add(0.14, .place, data(rp, si, sj))
-                add(0.10, .letGo, data(rp, si, sj))
+                var next = carry(rp, tI, tJ, 0.0, 0.0)
+                next.i = ri
+                next.j = rj
+                add(nextTime(tI, tJ, ri, rj), .next, next)
+                let off = M.clamp(M.vdist(footPoint(ri, rj), footPoint(si, sj)) / 300.0)
+                tRookLand = add(Pace.bring.0 + Pace.bring.1 * off, .bring, carry(rp, ri, rj, si, sj))
                 at[key(r.i, r.j)] = nil
                 if let rp { at[key(s.i, s.j)] = rp }
                 last = (si, sj)
             }
-            add(0.52 + 0.2 * far, .home, data(nil, last.0, last.1))
+            add(Pace.home.0 + Pace.home.1 * far, .home, data(nil, last.0, last.1))
         }
         at[key(fi, fj)] = nil
         if let piece { at[key(ti, tj)] = piece }
@@ -1476,7 +2321,7 @@ final class PuppetScene {
         standsAt[mover] = victim != nil ? tOff : (rook != nil ? max(tLand, tRookLand) : tLand)
         events.append(PuppetEvent(time: tLift, kind: .lifted, mover: mover, from: frm, to: to))
         events.append(PuppetEvent(time: tLand, kind: .landed, mover: mover, from: frm, to: to))
-        moves.append(Move(mover: mover, t0: t0, lift: tLift, land: tLand, done: done, capture: victim != nil))
+        moves.append(Move(mover: mover, t0: t0, lift: tLift, land: tLand, done: done, capture: victim != nil, took: victim?.now))
         if let piece {
             if let promote { piece.now = promote }
             history.append(Played(mover: mover, frm: frm, to: to, capture: victim != nil ? capture : nil,
@@ -1486,6 +2331,11 @@ final class PuppetScene {
             history = []
         }
         return (tLift, tLand, done)
+    }
+
+    /// How long a hand takes from the piece it let go of to the next one it takes, in seconds.
+    private func nextTime(_ i0: Double, _ j0: Double, _ i1: Double, _ j1: Double) -> Double {
+        Pace.next.0 + Pace.next.1 * M.clamp(M.vdist(footPoint(i0, j0), footPoint(i1, j1)) / 300.0)
     }
 
     /// Steps by their start; two that start together stay in the order they were added.
@@ -1536,8 +2386,10 @@ final class PuppetScene {
         var steps: [Step] = []
 
         @discardableResult
-        func add(_ dur: Double, _ what: What, _ d: StepData) -> Double {
+        func add(_ dur: Double, _ what: What, _ data: StepData) -> Double {
             let start = steps.last?.t1 ?? t0
+            var d = data
+            d.dur = dur
             steps.append(Step(t0: start, t1: start + dur * k, side: mover, what: what, d: d, order: added))
             added += 1
             return start + dur * k
@@ -1546,31 +2398,27 @@ final class PuppetScene {
         var tLift = t0, tLand = t0, tStand = t0
         for (n, item) in back.enumerated() {
             let p = item.p, a = item.a, b = item.b
+            let tGrab: Double
             if n == 0 {
-                add(0.50 + 0.20 * far, .reach, data(p, a.x, a.y))
-                add(0.14, .lower, data(p, a.x, a.y))
+                tGrab = add(Pace.fetch.0 + Pace.fetch.1 * far, .fetch, data(p, a.x, a.y))
             } else {
                 let l = back[n - 1].b
-                let over = M.clamp(M.vdist(footPoint(l.x, l.y), footPoint(a.x, a.y)) / 300.0)
-                add(0.16 + 0.22 * over, .hop, carry(p, l.x, l.y, a.x, a.y))
-                var lower = data(p, a.x, a.y)
-                lower.fromWas = true
-                add(0.12, .lower, lower)
+                var next = carry(p, l.x, l.y, 0.0, 0.0)
+                next.i = a.x
+                next.j = a.y
+                tGrab = add(nextTime(l.x, l.y, a.x, a.y), .next, next)
             }
-            let lifted = add(0.13, .lift, data(p, a.x, a.y))
             let way = M.clamp(M.vdist(footPoint(a.x, a.y), footPoint(b.x, b.y)) / 300.0)
-            add(0.26 + 0.24 * way, .carry, carry(p, a.x, a.y, b.x, b.y))
-            var place = data(p, b.x, b.y)
-            place.demote = item.demote
-            tStand = add(0.15, .place, place)
-            add(0.10, .letGo, data(p, b.x, b.y))
+            var over = carry(p, a.x, a.y, b.x, b.y)
+            over.demote = item.demote
+            tStand = add(Pace.bring.0 + Pace.bring.1 * way, .bring, over)
             if p === piece {
-                tLift = lifted
+                tLift = tGrab + Pace.lifted * (tStand - tGrab)
                 tLand = tStand
             }
         }
         let l = back[back.count - 1].b
-        add(0.52 + 0.2 * far, .home, data(nil, l.x, l.y))
+        add(Pace.home.0 + Pace.home.1 * far, .home, data(nil, l.x, l.y))
         // the table, as the game now stands
         if let rook = h.rook, let rp {
             let a = ij(rook.to), b = ij(rook.from)
@@ -1593,7 +2441,7 @@ final class PuppetScene {
         standsAt[mover] = tStand
         events.append(PuppetEvent(time: tLift, kind: .lifted, mover: mover, from: h.to, to: h.frm, back: true))
         events.append(PuppetEvent(time: tLand, kind: .landed, mover: mover, from: h.to, to: h.frm, back: true))
-        moves.append(Move(mover: mover, t0: t0, lift: tLift, land: tLand, done: done, capture: false))
+        moves.append(Move(mover: mover, t0: t0, lift: tLift, land: tLand, done: done, capture: false, took: nil))
         return tStand
     }
 
@@ -1640,93 +2488,88 @@ final class PuppetScene {
     private func step(_ st: inout HandState, _ side: PuppetSide, _ what: What, _ d: StepData, _ u: Double) {
         let fig = figs[side]!
         let gx = fig.grip.x, gy = fig.grip.y
-        let hover = 0.55                        // how high the hand flies over a piece before it comes down
         let p = d.piece
         let hgt = p.map { PuppetScene.height[$0.kind]! } ?? 1.0
 
-        func over(_ i: Double, _ j: Double, _ lift: Double = 0.0, _ h: Double? = nil) -> PuppetPoint {
-            let q = grabPoint(h ?? hgt, i, j, lift)
-            return P(q.x - gx, q.y - gy)
+        /// The hand's tip when it holds a piece that stands on (i, j), `lift` over the board and leaning.
+        func over(_ i: Double, _ j: Double, _ lift: Double = 0.0, _ h: Double? = nil, _ tilt: Double = 0.0) -> PuppetPoint {
+            let f = footPoint(i, j, lift)
+            let r = (h ?? hgt) * pieceScale.1 * squarePx(i, j) * PuppetScene.grab
+            return P(f.x + r * sin(tilt) - gx, f.y - r * cos(tilt) - gy)
         }
 
         var held: PuppetPiece?
         let was = st.tip, grip0 = st.grip       // where the step before left the hand, and how closed it was
-        var grip = grip0
+        let dur = d.dur
+        var grip = 1.0, openness = 1.0
         var swing: Double?
         let tip: PuppetPoint
         let away = 1.0
         let row: Double
         switch what {
-        case .reach:                            // the arm swings out from home to over the piece
-            tip = over(d.i, d.j, hover)
-            swing = M.ease(u)
-            row = M.lerp(8.0, d.j, M.smooth(u))
-            grip = 0.0
-        case .lower:
-            tip = M.vlerp(d.fromWas ? was : over(d.i, d.j, hover), over(d.i, d.j), M.ease(u))
-            row = d.j
-            grip = M.lerp(grip0, 1.0, M.smooth(u * 1.15))      // the fingers close as the hand comes down
-        case .lift:
-            let lift = 0.45 * M.ease(u)
-            if let p {
-                p.lift = lift
-                held = p
-            }
-            tip = over(d.i, d.j, lift)
-            row = d.j
-            grip = 1.0
-        case .carry:
-            let e = M.ease(u)
-            let i = M.lerp(d.i0, d.i1, e), j = M.lerp(d.j0, d.j1, e)
-            let far = M.clamp(abs(d.i1 - d.i0) / 5.0 + abs(d.j1 - d.j0) / 7.0)
-            let lift = 0.45 + (0.30 + 0.45 * far) * sin(Double.pi * e)
+        case .fetch:                            // out from home and down onto the piece, in one sweep; the fingers close as it comes in
+            tip = over(d.i, d.j, Pace.hover * (1.0 - M.ease((u - 0.44) / 0.56)))
+            swing = M.ease(u / 0.94)
+            row = M.lerp(8.0, d.j, M.smooth(u / 0.72))
+            grip = M.smooth((u - 1.0) * dur / Pace.closing + 1.0)
+            if let ft = fig.fistTime { openness = M.clamp((u * dur - ft.0) / (ft.1 - ft.0)) }
+        case .bring:                            // up with the piece, over, and down on its square: one low arch
+            let wide = M.vdist(footPoint(d.i0, d.j0), footPoint(d.i1, d.j1))
+            let sq = squarePx(M.lerp(d.i0, d.i1, 0.5), M.lerp(d.j0, d.j1, 0.5))
+            let top = min(0.22 + 0.28 * wide / sq, 1.15)        // how high it goes, in squares
+            let q = M.arch(M.ease(u), wide, top * sq)
+            var i = M.lerp(d.i0, d.i1, q.across), j = M.lerp(d.j0, d.j1, q.across), lift = top * q.up
+            var h = hgt
+            let tilt = d.tilt * (1.0 - M.ease(u / 0.45))        // a piece that was nudged aside stands up straight in the hand
+            if u >= 1.0 { (i, j, lift) = (d.i1, d.j1, 0.0) }
             if let p {
                 p.i = i
                 p.j = j
                 p.lift = lift
-                held = p
-            }
-            tip = over(i, j, lift)
-            row = j
-            grip = 1.0
-        case .place:
-            let e = M.ease(u)
-            let lift = 0.45 * (1 - e)
-            var h = hgt
-            if let p {
-                p.i = d.i
-                p.j = d.j
-                p.lift = lift
-                held = u < 1 ? p : nil
-                if let promote = d.promote {
-                    h = M.lerp(PuppetScene.height[p.kind0]!, PuppetScene.height[promote]!, M.smooth((u - 0.3) / 0.4))
-                    if u >= 0.5 { p.kind = promote }
-                }
+                p.tilt = tilt
+                held = u < 1.0 ? p : nil
+                var into = d.promote, wasKind = p.kind0
                 if let demote = d.demote {      // a move taken back: the piece is the pawn it was again
-                    h = M.lerp(PuppetScene.height[demote]!, PuppetScene.height[p.kind0]!, M.smooth((u - 0.3) / 0.4))
-                    if u >= 0.5 { p.kind = p.kind0 }
+                    into = p.kind0
+                    wasKind = demote
+                }
+                if let into {                   // it becomes another piece as it comes down
+                    h = M.lerp(PuppetScene.height[wasKind]!, PuppetScene.height[into]!, M.smooth((u - 0.64) / 0.36))
+                    if u >= 0.82 { p.kind = into }
                 }
             }
             if let v = d.victim {               // the piece that is taken is nudged aside as the other comes down
-                v.i = d.i + d.push * e
+                let e = M.ease((u - 0.62) / 0.34)
+                v.i = d.i1 + d.push * e
                 v.tilt = M.radians(16) * e * (d.push > 0 ? 1 : -1)
             }
-            tip = over(d.i, d.j, lift, h)
-            row = d.j
-            grip = 1.0
+            tip = over(i, j, lift, h, tilt)
+            row = j
+        case .next:                             // the fingers let go, the hand goes over in a low arch and takes the next piece
+            let to = over(d.i, d.j, 0.0, nil, d.tilt)
+            let wide = M.vdist(was, to)
+            let high = 0.34 * squarePx(d.i0, d.j0) + 0.12 * wide
+            let q = M.arch(M.ease(u), wide, high)
+            tip = P(M.lerp(was.x, to.x, q.across), M.lerp(was.y, to.y, q.across) - high * q.up)
+            row = M.lerp(d.j0, d.j, q.across)
+            grip = max(1.0 - M.smooth(u * dur / Pace.opening), M.smooth((u - 1.0) * dur / Pace.closing + 1.0))
         case .back:                             // the position was put back while this piece was in the hand: it is taken to where it belongs
-            let e = M.ease(u)
-            let i = M.lerp(d.i0, d.i1, e), j = M.lerp(d.j0, d.j1, e)
-            let lift = M.lerp(d.lift0, 0.45, e) + d.bow * sin(Double.pi * e)
+            // it keeps the speed it had, and loses it fast
+            let run = Pace.backRun * (1.0 - exp(-u * dur / Pace.backRun)) * (1.0 - M.ease(u))
+            let e = M.ease(u / 0.92)
+            var i = M.lerp(d.i0, d.i1, e) + d.drift.i * run
+            var j = M.lerp(d.j0, d.j1, e) + d.drift.j * run
+            var lift = d.lift0 * (1.0 - M.ease((u - 0.12) / 0.88)) + d.bow * sin(Double.pi * M.ease(u)) + d.drift.up * run
+            lift = max(lift, 0.0)
+            if u >= 1.0 { (i, j, lift) = (d.i1, d.j1, 0.0) }
             if let p {
                 p.i = i
                 p.j = j
                 p.lift = lift
-                held = p
+                held = u < 1.0 ? p : nil
             }
             tip = over(i, j, lift)
             row = j
-            grip = 1.0
         case .tip:                              // the king is laid down: it turns about the edge of its base, the hand on its head
             let turn = d.turn * M.ease(u)
             let q = tipped(hgt, d.i, d.j, turn, d.base)
@@ -1737,47 +2580,29 @@ final class PuppetScene {
             }
             tip = P(q.head.x - gx, q.head.y - gy)
             row = d.j
-            grip = 1.0
-        case .letGo:                            // the fingers let go, and the hand rises a little off the piece
-            let e = M.ease(u)
-            let a0 = d.at ?? over(d.i, d.j, 0.0)
-            tip = P(a0.x, a0.y - 0.35 * squarePx(d.i, d.j) * e)
-            row = d.j
-            grip = 1.0 - M.smooth(u * 1.3)
-        case .hop:
-            tip = M.arc(was, over(d.i1, d.j1, hover * 0.6), M.ease(u), -0.10)
-            row = M.lerp(d.j0, d.j1, M.ease(u))
-            grip = M.lerp(grip0, 0.0, M.smooth(u * 2.0))
-        case .take:
-            let lift = 0.45 * M.ease(u)
-            if let p {
-                p.i = d.i
-                p.lift = lift
-                held = p
-                p.tilt = d.tilt * (1 - M.ease(u))               // it stands up straight in the hand
-            }
-            tip = over(d.i, d.j, lift)
-            row = d.j
-            grip = 1.0
-        case .home:                             // the arm swings back from where it was
-            var e0 = d.e0 ?? 1.0                // ... also from the middle of a swing (after resetTo)
-            var far = was
-            if let c = d.coast {                // it keeps the speed it had, and loses it fast
-                let run = c.tau * (1.0 - exp(-u * d.dur / c.tau))
-                far = P(was.x + c.vx * run, was.y + c.vy * run)
-                e0 = M.clamp(e0 + c.sv * run)
-            }
-            tip = far
-            swing = e0 * (1.0 - M.ease(u))
-            row = M.lerp(d.j, 8.0, M.smooth(u))
-            if let p {                          // a taken piece goes home in the hand and is put away
-                held = p
-                p.inHand = true
-                p.alpha = 1 - M.smooth((u - 0.45) / 0.4)
-                p.gone = u >= 1
-                grip = 1.0
-            } else {
-                grip = M.lerp(grip0, 0.0, M.smooth(u * 2.5))
+        case .home:
+            if let c = d.coast {                // from the middle of something (after resetTo): it keeps the speed it had, and loses it fast
+                let run = c.tau * (1.0 - exp(-u * dur / c.tau))
+                tip = P(was.x + c.vx * run, was.y + c.vy * run)
+                swing = M.clamp(d.e0 + c.sv * run) * (1.0 - M.ease(u))
+                row = M.lerp(d.j, 8.0, M.smooth(u))
+                grip = M.lerp(grip0, 0.0, M.smooth(u * dur / Pace.opening))
+                openness = st.openness
+                if let ft = fig.fistTime { openness = min(openness, M.clamp(((1.0 - u) * dur - ft.0) / (ft.1 - ft.0))) }
+            } else {                            // the fingers let go, the hand comes off the piece and the arm swings back, in one sweep
+                tip = P(was.x, was.y - 0.35 * squarePx(d.i, d.j) * M.ease(u / 0.34))
+                swing = 1.0 - M.ease((u - 0.06) / 0.94)
+                row = M.lerp(d.j, 8.0, M.smooth((u - 0.10) / 0.90))
+                if let p {                      // a taken piece goes home in the hand and is put away
+                    held = p
+                    p.inHand = true
+                    p.tilt = d.tilt * (1.0 - M.ease(u / 0.45))
+                    p.alpha = 1.0 - M.smooth((u - 0.45) / 0.4)
+                    p.gone = u >= 1.0
+                } else {
+                    grip = M.lerp(grip0, 0.0, M.smooth(u * dur / Pace.opening))
+                }
+                if let ft = fig.fistTime { openness = M.clamp(((1.0 - u) * dur - ft.0) / (ft.1 - ft.0)) }
             }
         }
         st.tip = tip
@@ -1786,6 +2611,7 @@ final class PuppetScene {
         st.held = held
         st.grip = grip
         st.swing = swing
+        st.openness = openness
     }
 
     /// Puts every piece where it is at time t and returns what each hand is doing (the player's, the rival's).
@@ -1871,6 +2697,146 @@ final class PuppetScene {
         return (whole.lean * fig.life * (1.0 - out), whole.nod * fig.life)
     }
 
+    // -- a player who acts
+
+    /// Adds to v (one number for each of `PuppetChannel`) what an act does x seconds after it began,
+    /// k strong. The lids are not added up: the most closed counts.
+    private func addAct(_ v: inout [Double], _ act: PuppetAct, _ x: Double, _ k: Double) {
+        if x <= 0.0 || (x >= act.len && !act.stay) { return }
+        for channel in PuppetChannel.allCases {
+            let n = channel.rawValue
+            let curve = act.tracks[n]
+            if curve.times.isEmpty { continue }
+            let w = curve.at(x)
+            if channel == .lids {
+                if k > 0.0 { v[n] = max(v[n], w * M.smooth(k / 0.25)) }
+            } else {
+                v[n] += k * (channel.isAngle ? M.radians(w) : w)
+            }
+        }
+    }
+
+    /// What a player who acts does beyond his own reach and his breath, one number for each of
+    /// `PuppetChannel` (angles in radians). While nothing happens he goes through his plan (acts at
+    /// their times on a loop); he watches the other's hand; he winces or is upset when a piece of his is
+    /// taken, is pleased when his hand is home from taking one; he leans in on his turn; and at the end
+    /// one hangs his head and the other holds his up. Only what has begun by t counts, so it is the same
+    /// whether the moves were given ahead of time or as they happen.
+    private func actingRaw(_ side: PuppetSide, _ t: Double) -> [Double] {
+        let fig = figs[side]!
+        let lean = PuppetChannel.lean.rawValue, nod = PuppetChannel.nod.rawValue
+        let look = PuppetChannel.look.rawValue, lids = PuppetChannel.lids.rawValue
+        var v = [Double](repeating: 0.0, count: PuppetChannel.allCases.count)
+        guard let plan = fig.acting else { return v }
+        var idle = 1.0, watch = 0.0
+        var land: Double?
+        var hurt = 0, glad = 0
+        var felt: [(act: PuppetAct, begun: Double, k: Double)] = []
+        for m in moves {
+            if m.t0 > t { continue }
+            if m.mover == side {
+                idle *= 1.0 - M.smooth((t - m.t0) / 0.35) * (1.0 - M.smooth((t - m.done) / 1.0))
+                if let took = m.took, !fig.glad.isEmpty {
+                    felt.append((fig.glad[glad % fig.glad.count], m.done - 0.15, PuppetAct.worth[took] ?? 1.0))
+                    glad += 1
+                }
+                continue
+            }
+            let x = t - m.land
+            idle *= 1.0 - 0.85 * M.smooth((t - m.t0) / 0.35) * (1.0 - M.smooth((x - 0.5) / 1.0))
+            let w = M.smooth((t - m.t0 - 0.15) / 0.5) * (1.0 - M.smooth((x - 0.35) / 0.9))
+            watch = max(watch, 0.55 * w)
+            if -0.30 < x && x < 1.2 {
+                watch = max(watch, 0.55 * w + 0.45 * M.smooth((x + 0.30) / 0.30) * (1.0 - M.smooth((x - 0.25) / 0.9)))
+            }
+            if let took = m.took, !fig.hurt.isEmpty {
+                felt.append((fig.hurt[hurt % fig.hurt.count], m.land, PuppetAct.worth[took] ?? 1.0))
+                hurt += 1
+            }
+            if x >= 0.0 && m.land > resetAt && (land == nil || m.land > land!) {
+                land = m.land
+            }
+        }
+        var ended = 1.0
+        if let over, t >= over.t {
+            ended = 1.0 - M.smooth((t - over.t) / 0.6)
+        }
+        // his plan for the while
+        let u = fmod(t + idleFrom + (plan.from ?? 0.0), plan.loop ?? 1.0)
+        for due in fig.plan {
+            addAct(&v, due.act, u - due.at, due.k * idle * ended)
+        }
+        // he watches the other's hand, and leans in on his own turn
+        v[nod] += M.radians(2.8) * watch * ended
+        v[look] += 2.0 * watch * ended
+        if let land {
+            var think = M.smooth((t - land - 0.5) / 2.0) * ended
+            for m in moves where m.mover == side && land < m.t0 && m.t0 <= t {
+                think *= 1.0 - M.smooth((t - m.t0) / 0.4)
+            }
+            v[lean] += M.radians(1.1) * think
+            v[nod] += M.radians(0.8) * think
+        }
+        // what the game did to him, until his own hand goes out again
+        for (act, begun, k) in felt {
+            if t - begun >= act.len && !act.stay { continue }       // it is over
+            var f = ended
+            for m in moves where m.mover == side && begun < m.t0 && m.t0 <= t {
+                f *= 1.0 - M.smooth((t - m.t0) / 0.4)
+            }
+            addAct(&v, act, t - begun, k * f)
+        }
+        if let over, t >= over.t {
+            if over.loser == nil {
+                if let act = plan.act("nod") { addAct(&v, act, t - over.t - (side == .player ? 0.4 : 0.8), 1.0) }
+            } else if over.loser == side {
+                if let act = plan.act("lost") { addAct(&v, act, t - over.down, 1.0) }
+            } else if let act = plan.act("won") {
+                addAct(&v, act, t - over.t - 0.5, 1.0)
+            }
+        }
+        // his eyelids
+        if let blinks = plan.blinks {
+            v[lids] = max(v[lids], blinks.shut(t + idleFrom))
+        }
+        for (n, k) in (plan.scale ?? []).enumerated() where n < v.count {
+            v[n] *= k
+        }
+        return v
+    }
+
+    /// `actingRaw`, and what was left of it when the position was last put back, dying away.
+    private func actingWhole(_ side: PuppetSide, _ t: Double) -> [Double] {
+        var v = actingRaw(side, t)
+        guard let carry = actCarry[side] else { return v }
+        let f = 1.0 - M.smooth((t - carry.t) / 0.6)
+        for n in v.indices where n != PuppetChannel.lids.rawValue {
+            v[n] += carry.was[n] * f
+        }
+        return v
+    }
+
+    /// What to add to a player's pose at t. His lean and slide, and what his resting hand does, give way
+    /// as his own hand goes out.
+    private func actingAt(_ side: PuppetSide, _ t: Double, _ st: HandState) -> [Double] {
+        var v = actingWhole(side, t)
+        let out = st.away <= 0.0 ? 0.0 : (st.swing ?? 1.0)
+        for channel in [PuppetChannel.lean, .slide, .across, .down, .turn] {
+            v[channel.rawValue] *= 1.0 - out
+        }
+        return v
+    }
+
+    /// How full a chest is (0 ... 1): in, a moment held, out, a moment's rest; never quite even.
+    static func breathAt(_ t: Double, _ period: Double) -> Double {
+        var u = t / period + 0.045 * sin(2 * Double.pi * t / (period * 5.3))
+        u -= u.rounded(.down)
+        if u < 0.40 { return M.ease(u / 0.40) }
+        if u < 0.47 { return 1.0 }
+        if u < 0.92 { return 1.0 - M.ease((u - 0.47) / 0.45) }
+        return 0.0
+    }
+
     // -- the position put back, and the end
 
     /// Is the piece src simply held in this hand right now (upright, solid, the hand's tip on it,
@@ -1931,8 +2897,10 @@ final class PuppetScene {
         history = []
         let h = 1.0 / 120.0
         let earlier = run(t - h)                // a moment before: how fast each hand was going
+        let carriedWas = earlier.map { st in st.held.map { (i: $0.i, j: $0.j, lift: $0.lift) } }
         let state = run(t)                      // ... and now (the pieces are left as they are at t)
         let wasLife = PuppetSide.allCases.map { lifeWhole($0, t) }
+        let wasActing = PuppetSide.allCases.map { figs[$0]!.acting != nil ? actingWhole($0, t) : [] }
         let old = pieces.filter { !$0.gone && $0.alpha > 0.02 }
         var stands: [Int: PuppetSide] = [:]     // the taken pieces that stand in a pile right now: id -> side
         for side in PuppetSide.allCases {
@@ -2072,19 +3040,22 @@ final class PuppetScene {
                 continue
             }
             if let c = carried[n] {             // it has a piece in it: it sets the piece down where it belongs, then goes home
-                let way = M.clamp(M.vdist(footPoint(c.ci, c.cj, c.cl), footPoint(c.ti, c.tj, 0.45)) / 300.0)
+                let way = M.clamp(M.vdist(footPoint(c.ci, c.cj, c.cl), footPoint(c.ti, c.tj)) / 300.0)
                 let far = M.clamp(M.vdist(footPoint(c.ti, c.tj), fig.hT) / 520.0)
-                let t1 = t + 0.20 + 0.26 * way
-                let t2 = t1 + 0.15, t3 = t1 + 0.25
-                let t4 = t3 + 0.52 + 0.2 * far
-                hand0[side] = HandState(tip: st.tip, away: 1.0, row: st.row, held: nil, grip: st.grip, swing: nil)
+                let before = carriedWas[n] ?? (i: c.ci, j: c.cj, lift: c.cl)
                 var back = carry(c.p, c.ci, c.cj, c.ti, c.tj)
+                back.dur = Pace.back.0 + Pace.back.1 * way
                 back.lift0 = c.cl
-                back.bow = 0.2 * way
-                push(t, t1, side, .back, back)
-                push(t1, t2, side, .place, data(c.p, c.ti, c.tj))
-                push(t2, t3, side, .letGo, data(c.p, c.ti, c.tj))
-                push(t3, t4, side, .home, data(nil, c.ti, c.tj))
+                back.bow = 0.12 + 0.2 * way
+                back.drift = (M.clamp((c.ci - before.i) / h, -12.0, 12.0), M.clamp((c.cj - before.j) / h, -12.0, 12.0),
+                              M.clamp((c.cl - before.lift) / h, -12.0, 12.0))
+                var home = data(nil, c.ti, c.tj)
+                home.dur = Pace.home.0 + Pace.home.1 * far
+                let t2 = t + back.dur
+                let t4 = t2 + home.dur
+                hand0[side] = HandState(tip: st.tip, away: 1.0, row: st.row, held: nil, grip: st.grip, swing: nil, openness: 1.0)
+                push(t, t2, side, .back, back)
+                push(t2, t4, side, .home, home)
                 end = max(end, t2)
                 busyUntil[side] = t4
                 setDown.append((t2, side, Int(c.ti), Int(c.tj)))
@@ -2106,7 +3077,7 @@ final class PuppetScene {
             }
             let far = M.clamp(M.vdist(st.tip, fig.hT) / 520.0)
             let dur = (0.36 + 0.24 * far) * (0.55 + 0.45 * e0)
-            hand0[side] = HandState(tip: st.tip, away: 1.0, row: st.row, held: nil, grip: st.grip, swing: st.swing)
+            hand0[side] = HandState(tip: st.tip, away: 1.0, row: st.row, held: nil, grip: st.grip, swing: st.swing, openness: st.openness)
             var home = data(nil, 0.0, st.row)
             home.e0 = e0
             home.dur = dur
@@ -2124,6 +3095,10 @@ final class PuppetScene {
         for (n, side) in PuppetSide.allCases.enumerated() {
             let raw = lifeRaw(side, t)
             lifeCarry[side] = (t, wasLife[n].lean - raw.lean, wasLife[n].nod - raw.nod)
+            if !wasActing[n].isEmpty {
+                let now = actingRaw(side, t)
+                actCarry[side] = (t, now.indices.map { wasActing[n][$0] - now[$0] })
+            }
         }
         events.append(PuppetEvent(time: t, kind: .reset, mover: .player, from: "", to: ""))
         for down in setDown {
@@ -2263,30 +3238,25 @@ final class PuppetScene {
         var steps: [Step] = []
 
         @discardableResult
-        func add(_ dur: Double, _ what: What, _ d: StepData) -> Double {
+        func add(_ dur: Double, _ what: What, _ data: StepData) -> Double {
             let start = steps.last?.t1 ?? t0
+            var d = data
+            d.dur = dur
             steps.append(Step(t0: start, t1: start + dur, side: loser, what: what, d: d, order: added))
             added += 1
             return start + dur
         }
 
-        add(0.56 + 0.20 * far, .reach, data(king, kI, kJ))
-        add(0.18, .lower, data(king, kI, kJ))
+        add(1.10 * (Pace.fetch.0 + Pace.fetch.1 * far), .fetch, data(king, kI, kJ))        // a little slower than in the game
         if li != ki || lj != kj {               // carried to where it will lie
             let off = M.clamp(M.vdist(footPoint(kI, kJ), footPoint(lI, lJ)) / 300.0)
-            add(0.14, .lift, data(king, kI, kJ))
-            add(0.34 + 0.26 * off, .carry, carry(king, kI, kJ, lI, lJ))
-            add(0.18, .place, data(king, lI, lJ))
+            add(1.15 * (Pace.bring.0 + Pace.bring.1 * off), .bring, carry(king, kI, kJ, lI, lJ))
         }
         var tip = data(king, lI, lJ)
         tip.turn = turn
         tip.base = base
-        let tDown = add(0.50, .tip, tip)
-        let head = tipped(PuppetScene.height["K"]!, lI, lJ, turn, base).head
-        var letGo = data(king, lI, lJ)
-        letGo.at = P(head.x - fig.grip.x, head.y - fig.grip.y)
-        add(0.16, .letGo, letGo)
-        let tHome = add(0.60 + 0.20 * far, .home, data(nil, lI, lJ))
+        let tDown = add(0.60, .tip, tip)
+        let tHome = add(1.10 * (Pace.home.0 + Pace.home.1 * far), .home, data(nil, lI, lJ))
         self.steps.append(contentsOf: steps)
         sortSteps()
         busyUntil[loser] = tHome
@@ -2300,13 +3270,40 @@ final class PuppetScene {
         let state = run(t)
 
         var items: [PuppetItem] = []
-        var poses: [(fig: PuppetFigure, pose: PuppetPose, row: Double, held: PuppetPiece?)] = []
+        var poses: [(fig: PuppetFigure, pose: PuppetPose, row: Double, held: PuppetPiece?, openness: Double)] = []
         for (n, side) in PuppetSide.allCases.enumerated() {
             let fig = figs[side]!
             let st = state[n]
             let ph = side == .player ? 0.0 : 1.7
-            let breath = alive ? 0.0035 * sin(2 * Double.pi * t / 4.3 + ph) : 0.0
             let sway = alive ? M.radians(0.22) * sin(2 * Double.pi * t / 7.1 + ph * 1.3) : 0.0
+            // a hand at work over the board is never the painted one, however near to its resting place it comes
+            let out = st.swing.map { M.smooth(($0 - 0.30) / 0.30) } ?? (st.away > 0.0 ? 1.0 : 0.0)
+            if fig.acting != nil && alive && life {
+                // he breathes and acts, all of him: a fist under his chin goes with his head
+                let v = actingAt(side, t, st)
+                func value(_ channel: PuppetChannel) -> Double { v[channel.rawValue] }
+                let full = PuppetScene.breathAt(t + (side == .player ? 0.0 : 1.9), fig.breathPeriod)
+                let breath = (fig.breathRise * full + value(.rise)) / fig.tall
+                let nod = value(.nod) + (M.radians(0.35) * sin(2 * Double.pi * t / 5.3 + ph) - fig.breathNod * full)
+                let act = PuppetFigure.AtHome(slide: value(.slide), nod: nod, look: value(.look), across: value(.across),
+                                              down: value(.down), turn: value(.turn))
+                var pose: PuppetPose
+                if let swing = st.swing {
+                    pose = fig.swing(st.tip, swing, breath, sway, st.grip, value(.lean), act)
+                } else {
+                    pose = fig.reach(st.tip, st.away, breath, sway, st.grip, value(.lean), act)
+                }
+                pose.nod += nod
+                pose.look = act.look
+                pose.swell = fig.breathSwell * full
+                pose.lids = value(.lids)
+                pose.blow = fig.isInTheWind ? t : nil
+                pose.stir = hypot(act.across, act.down) + abs(act.turn) * fig.homeLen.2
+                pose.out = out
+                poses.append((fig, pose, st.row, st.held, st.openness))
+                continue
+            }
+            let breath = alive ? 0.0035 * sin(2 * Double.pi * t / 4.3 + ph) : 0.0
             let living = (alive && life) ? lifeAt(side, t, st) : (0.0, 0.0)
             var pose: PuppetPose
             if let swing = st.swing {
@@ -2318,19 +3315,38 @@ final class PuppetScene {
                 pose.nod += M.radians(0.35) * sin(2 * Double.pi * t / 5.3 + ph)
                 pose.nod += living.1
             }
-            poses.append((fig, pose, st.row, st.held))
+            pose.out = out
+            poses.append((fig, pose, st.row, st.held, st.openness))
         }
 
         var bodyGrid: [[Double]?] = [nil, nil]
+        if !movers.isEmpty {                    // the animals, behind everyone
+            var took: Double?                   // seconds since the player last took a piece
+            for m in moves where m.mover == .player && m.took != nil && m.land <= t && (took == nil || t - m.land < took!) {
+                took = t - m.land
+            }
+            let going = alive && life
+            for mover in movers {
+                let v = mover.vertices(t + idleFrom, alive: going, taken: took)
+                items.append(.mesh(name: mover.name, cols: mover.cols, rows: mover.rows, vertices: v, alpha: 1.0))
+                let shut = going ? mover.lidsAt(t + idleFrom) : 0.0
+                if shut > 0.003 {
+                    items.append(.mesh(name: mover.name + "-lids", cols: mover.cols, rows: mover.rows, vertices: v, alpha: shut))
+                }
+            }
+        }
 
         func body(_ n: Int) {
-            let (fig, pose, _, _) = poses[n]
+            let (fig, pose, _, _, _) = poses[n]
             let name = fig.side.rawValue
-            let v = fig.bodyVertices(pose.lean, pose.shift, pose.nod, pose.breath)
+            let v = fig.bodyVertices(pose.lean, pose.shift, pose.nod, pose.breath, look: pose.look, swell: pose.swell, blow: pose.blow)
             bodyGrid[n] = v
             items.append(.mesh(name: name + "-body", cols: fig.cols, rows: fig.rows, vertices: v, alpha: 1.0))
+            if pose.lids > 0.003, fig.acting?.lids == true {
+                items.append(.mesh(name: name + "-lids", cols: fig.cols, rows: fig.rows, vertices: v, alpha: pose.lids))
+            }
             if fig.patch {
-                let a = 1 - M.smooth(M.vdist(pose.joints.t, pose.home) / fig.patchSpan)
+                let a = (1.0 - M.smooth(M.vdist(pose.joints.t, pose.home) / fig.patchSpan + pose.stir / 2.5)) * (1.0 - pose.out)
                 if a > 0.003 {
                     items.append(.mesh(name: name + "-patch", cols: fig.cols, rows: fig.rows, vertices: v, alpha: a))
                 }
@@ -2338,13 +3354,14 @@ final class PuppetScene {
         }
 
         func arm(_ n: Int) {
-            let (fig, pose, _, held) = poses[n]
+            let (fig, pose, _, held, openness) = poses[n]
             let name = fig.side.rawValue
             if let held, !held.gone {
                 pieceItem(&items, held, fig, pose.joints.t)
             }
             // the reaching arm comes in under the painted one, which then lets go: no see-through moment
-            let f = fig.rest != nil ? M.clamp((M.vdist(pose.joints.t, pose.home) - fig.fadeFrom) / (fig.fadeTo - fig.fadeFrom)) : 1.0
+            let f = max(fig.rest != nil ? M.clamp((M.vdist(pose.joints.t, pose.home) - fig.fadeFrom) / (fig.fadeTo - fig.fadeFrom)) : 1.0,
+                        pose.out)
             var a = M.smooth(M.clamp(f * 2.0))
             if a > 0.003 {                      // the upper arm, under the hand and the forearm
                 items.append(.mesh(name: name + "-armu", cols: fig.armU.cols, rows: fig.armU.rows,
@@ -2361,20 +3378,39 @@ final class PuppetScene {
                 let ang = M.angleOf(M.vsub(tp, w))
                 var fist = 0.0
                 if fig.hands["fist"] != nil {
-                    if let ft = fig.fistTurn {
+                    if fig.fistTime != nil {
+                        fist = 1.0 - openness
+                    } else if let ft = fig.fistTurn {
                         let turn = abs(M.wrapAngle(ang - fig.homeHand))
                         fist = 1.0 - M.clamp((turn - ft.0) / (ft.1 - ft.0))
                     } else {
                         fist = 1.0 - M.clamp((travel - fig.fistFrom) / (fig.fistTo - fig.fistFrom))
                     }
+                    fist *= 1.0 - pose.out
                 }
-                let share: [(String, Double)] = [("open", (1.0 - fist) * (1.0 - pose.grip)),
+                let one = fist > 0.0 ? "fist" : "open", two = fist > 0.0 && pose.grip < 0.5 ? "open" : "pinch"
+                let bends = fig.morphs[one + "-" + two]
+                if let bends, let from = fig.hands[one], let to = fig.hands[two], let there = bends.moves[one], let back = bends.moves[two] {
+                    // the first drawing bends toward the second, the second comes in over it from the same
+                    // shape: the fingers move, and nothing shows through
+                    let m = M.smooth(fist > 0.0 ? 1.0 - fist : pose.grip)
+                    let out = (1.0 - M.smooth((m - bends.go.from) / bends.go.over)) * a, come = M.smooth((m - bends.come.from) / bends.come.over) * a
+                    if out > 0.003 {
+                        items.append(.mesh(name: name + "-hand-" + one, cols: from.cols, rows: from.rows,
+                                           vertices: fig.handVertices(from, w, ang - from.angle, pose.handK * from.scale, there, m), alpha: out))
+                    }
+                    if come > 0.003 {
+                        items.append(.mesh(name: name + "-hand-" + two, cols: to.cols, rows: to.rows,
+                                           vertices: fig.handVertices(to, w, ang - to.angle, pose.handK * to.scale, back, 1.0 - m), alpha: come))
+                    }
+                }
+                let share: [(String, Double)] = bends != nil ? [] : [("open", (1.0 - fist) * (1.0 - pose.grip)),
                                                  ("pinch", (1.0 - fist) * pose.grip), ("fist", fist)]
                 for (hn, part) in share {
                     // a swap is quick, like a cut between two drawings. The one with half the say or more
                     // is whole, so nothing shows through; the other one is on its way in or out
                     guard let hd = fig.hands[hn] else { continue }
-                    let ha = M.smooth(M.clamp((part - 0.3) / 0.2)) * a
+                    let ha = M.smooth(M.clamp((part - 0.42) / 0.08)) * a
                     if ha > 0.003 {
                         items.append(.sprite(name: name + "-hand-" + hn, x: w.x, y: w.y, scale: pose.handK * hd.scale,
                                              alpha: ha, turn: ang - hd.angle))
@@ -2484,15 +3520,33 @@ final class PuppetScene {
             out[name + "-body"] = body
             if fig.patch { out[name + "-patch"] = body }
             if fig.cover { out[name + "-cover"] = body }
+            if fig.acting?.lids == true { out[name + "-lids"] = body }
             let b = fig.armBox
             out[name + "-arm"] = PuppetMeshInfo(box: (b[0], b[1], b[2], b[3]), cell: fig.arm.cell, cols: fig.arm.cols, rows: fig.arm.rows)
             out[name + "-armu"] = PuppetMeshInfo(box: (b[0], b[1], b[2], b[3]), cell: fig.armU.cell, cols: fig.armU.cols, rows: fig.armU.rows)
+            if !fig.morphs.isEmpty {
+                for (hn, hd) in fig.hands {
+                    out[name + "-hand-" + hn] = PuppetMeshInfo(box: (hd.box[0], hd.box[1], hd.box[2], hd.box[3]), cell: fig.handCell, cols: hd.cols, rows: hd.rows)
+                }
+            }
             if let rest = fig.rest {
                 let r = rest.box
                 out[name + "-rest"] = PuppetMeshInfo(box: (r[0], r[1], r[2], r[3]), cell: rest.cell, cols: rest.cols, rows: rest.rows)
             }
         }
+        for mover in movers {
+            let b = mover.box
+            let info = PuppetMeshInfo(box: (b[0], b[1], b[2], b[3]), cell: mover.cell, cols: mover.cols, rows: mover.rows)
+            out[mover.name] = info
+            if mover.blinks != nil { out[mover.name + "-lids"] = info }
+        }
         return out
+    }
+
+    /// Whether a kit may do without this picture: shut eyes, or an animal. What it lacks is simply not
+    /// drawn; a player without his body, or a move without its piece, must never be.
+    static func canDoWithout(_ name: String) -> Bool {
+        name.hasPrefix("mover-") || name.hasSuffix("-lids")
     }
 
     /// Every sprite `frame(at:)` can name that is not a mesh: the hands, the pieces, the shadow.

@@ -157,6 +157,17 @@ final class PuppetDrawListTests: XCTestCase {
         XCTAssertEqual(vertices[4], 1, "never more than solid")
     }
 
+    /// Shut eyes whose picture the kit does not have: the body is drawn, and nothing over it.
+    func testShutEyesWithoutAPictureAreLeftOut() {
+        let art = ["rival-body": PuppetArt(texture: 2, width: 30, height: 20, cell: 20, cols: 2, rows: 1, indexStart: 6, indexCount: 12)]
+        let grid = [Double](repeating: 3, count: 12)
+        var vertices: [Float] = [], draws: [PuppetDraw] = []
+        PuppetDrawList.build([.mesh(name: "rival-body", cols: 2, rows: 1, vertices: grid, alpha: 1),
+                              .mesh(name: "rival-lids", cols: 2, rows: 1, vertices: grid, alpha: 0.8)],
+                             art: art, plate: nil, vertices: &vertices, draws: &draws)
+        XCTAssertEqual(draws, [PuppetDraw(texture: 2, indexStart: 6, indexCount: 12, baseVertex: 0)])
+    }
+
     func testItemsKeepTheirOrderAndTheirOwnCorners() {
         let art = ["shadow": PuppetArt(texture: 5, width: 8, height: 4, anchorX: 4, anchorY: 2),
                    "wKA": PuppetArt(texture: 6, width: 10, height: 30, anchorX: 5, anchorY: 28),

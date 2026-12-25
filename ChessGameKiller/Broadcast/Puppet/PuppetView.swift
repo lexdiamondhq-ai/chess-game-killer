@@ -29,6 +29,8 @@ final class PuppetPainter {
     /// that comes late (the main thread was busy) must not show a moment from before the last
     /// thing asked of the scene.
     private var latest = 0.0
+    /// What the latest picture was drawn from.
+    private var items: [PuppetItem] = []
 
     /// With iOS's Reduce Motion: nobody breathes and no hand moves, so a picture now and then is enough.
     var isCalm = false {
@@ -37,7 +39,7 @@ final class PuppetPainter {
 
     init(kit: PuppetKit) {
         self.kit = kit
-        clock = PuppetClock(at: CACurrentMediaTime())
+        clock = PuppetClock(at: CACurrentMediaTime(), pace: PuppetPace.current)
         surface.start(on: kit.device)
         let link = CADisplayLink(target: Ticker(self), selector: #selector(Ticker.tick))
         self.link = link
@@ -49,9 +51,17 @@ final class PuppetPainter {
     var scene: PuppetScene { kit.scene }
 
     /// The part of the painting the game is played in, in its pixels (`PuppetScene.playArea`).
-    var playArea: CGRect {
-        let area = kit.scene.playArea()
-        return CGRect(x: area.x, y: area.y, width: area.w, height: area.h)
+    var playArea: CGRect { kit.playArea }
+
+    /// Both players as the latest picture has them, for the weather that stays behind them. Nil
+    /// before the first: they sit as in the still then.
+    var figures: PuppetFigures? { items.isEmpty ? nil : PuppetFigures(kit: kit, items: items) }
+
+    /// How long both players have sat still by now, in the scene's seconds. Nil while a hand is out
+    /// or on its way.
+    var calmFor: Double? {
+        let calm = now - max(kit.scene.busyUntil.values.max() ?? 0, 0) - 0.5
+        return calm > 0 ? calm : nil
     }
 
     /// The scene's time now. It never runs back.
@@ -95,7 +105,7 @@ final class PuppetPainter {
         while going(), !Task.isCancelled {
             let left = time - now
             guard left > 0 else { return }
-            try? await Task.sleep(for: .seconds(min(left, 0.1)))
+            try? await Task.sleep(for: .seconds(min(left / PuppetPace.current, 0.1)))
         }
     }
 
@@ -117,7 +127,8 @@ final class PuppetPainter {
     /// How often it draws and how finely: see `pace`.
     private func setPace() {
         let pace = Self.pace(lively: lively, held: held, calm: isCalm)
-        link?.preferredFrameRateRange = CAFrameRateRange(minimum: pace.least, maximum: pace.most, preferred: pace.most)
+        let least = PuppetPace.pictures(pace.least), most = PuppetPace.pictures(pace.most)
+        link?.preferredFrameRateRange = CAFrameRateRange(minimum: least, maximum: most, preferred: most)
         surface.sharpness = pace.sharpness
     }
 
@@ -146,7 +157,7 @@ final class PuppetPainter {
                                                      width: Double(frame.width), height: Double(frame.height)),
                                              view: (width: Double(size.width), height: Double(size.height)),
                                              sceneWidth: Double(BroadcastLayout.scene.width), sceneHeight: Double(BroadcastLayout.scene.height))
-        let items = kit.scene.frame(at: t, alive: !isCalm)
+        items = kit.scene.frame(at: t, alive: !isCalm)
         guard kit.paint(items, lies: [place.scaleX, place.scaleY, place.offsetX, place.offsetY], on: surface.metal) else { return }
         painted += 1
         // The third picture is under way, so the first is on the screen: the painting comes up.

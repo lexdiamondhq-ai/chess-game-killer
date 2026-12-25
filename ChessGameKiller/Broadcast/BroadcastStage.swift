@@ -313,9 +313,12 @@ final class BroadcastStage {
         show.begin()
     }
 
+    /// How long the calm films ("think") are, in seconds.
+    private static let calmFilm = 10.0
+
     /// The weather over the living painting, or none with iOS's Reduce Motion, which also stills
-    /// the painting's hands. It keeps behind both players where they sit; of an arm that is out
-    /// over the table it knows nothing.
+    /// the painting's hands. It keeps behind both players, wherever they lean and reach, and behind
+    /// their animals (`PuppetShape`).
     private func setLivingWeather(_ on: Bool) {
         show?.setHandsMove(on)
         guard let show, on != wantsWeather else { return }
@@ -327,12 +330,17 @@ final class BroadcastStage {
         }
         let hall = self.hall
         Task { @MainActor [weak self, weak show] in
-            let kit = await Task.detached(priority: .userInitiated) { try? BroadcastWeatherPainter.Kit(hall) }.value
+            let kit = await Task.detached(priority: .userInitiated) { try? BroadcastWeatherPainter.Kit(hall, living: true) }.value
             // Unless the scene is gone, or the weather unwanted, by now. Without its kit the hall is still.
             guard let self, let show, self.show === show, self.wantsWeather, self.weather == nil, let kit else { return }
-            let weather = BroadcastWeatherPainter(kit: kit, flashes: self.flashes) {
-                BroadcastWeather.Films(hall: hall, knight: [], there: 1, rival: [])
+            let weather = BroadcastWeatherPainter(kit: kit, flashes: self.flashes) { [weak self] in
+                var films = BroadcastWeather.Films(hall: hall, knight: [], there: 1, rival: [])
+                // While nobody's hand is out they sit as in their calm films, and breathe in the cold as there.
+                let calm = self?.puppet?.calmFor.map { $0.truncatingRemainder(dividingBy: Self.calmFilm) }
+                films.calm = (calm, calm)
+                return films
             }
+            weather.figures = { [weak self] in self?.puppet?.figures }
             weather.isPaused = self.paused
             // What lands on the glass keeps off the board, the buttons and the names, and off the
             // real game on the little table with the hands that play it.

@@ -107,6 +107,37 @@ enum PuppetNotation {
     }
 }
 
+/// How fast a living painting plays, in its own seconds for each of the phone's: always 1, but in a
+/// test build that is being filmed.
+///
+/// A test Mac draws the scene a few times a second, too seldom to see a hand move. So for a film the
+/// game is played slowly there (`-livingPaintingsPace 0.125`, eight times), the simulator's screen
+/// is recorded, and the film is run eight times faster (`scripts/broadcast/puppet/film.sh`).
+/// Everything that moves with the painting keeps this pace: its clock, the weather over it
+/// (`BroadcastWeatherPainter`) and the pieces on the big board (`SculptedBoardScene.motionScale`).
+enum PuppetPace {
+    static let key = "livingPaintingsPace"
+
+    #if DEBUG
+    static let current = asked(UserDefaults.standard.string(forKey: key))
+    #else
+    static let current = 1.0
+    #endif
+
+    /// The pace a launch argument asks for, from a fiftieth to 1. Anything else, or nothing, is 1.
+    static func asked(_ text: String?) -> Double {
+        guard let text, let pace = Double(text), (0.02...1).contains(pace) else { return 1 }
+        return pace
+    }
+
+    /// Pictures a second to ask the phone for, where `wanted` do at life's own pace. A slow game
+    /// needs fewer to be as smooth in the film (twice as many as it shows), and the test Mac has
+    /// little to spare.
+    static func pictures(_ wanted: Float) -> Float {
+        current == 1 ? wanted : max(10, wanted * 2 * Float(current))
+    }
+}
+
 /// The scene's own time. It runs with the phone's clock and stands still while the game is out
 /// of sight, so a hand that was halfway to a piece is halfway there when the game comes back.
 struct PuppetClock: Equatable {
@@ -114,18 +145,21 @@ struct PuppetClock: Equatable {
     private var base: Double
     /// The phone's time it has run from. Nil while it stands still.
     private var since: Double?
+    /// The scene's seconds in one of the phone's (`PuppetPace`).
+    private let pace: Double
 
     /// - Parameter host: the phone's clock now (`CACurrentMediaTime()`).
-    init(at host: Double, paused: Bool = false) {
+    init(at host: Double, paused: Bool = false, pace: Double = 1) {
         base = 0
         since = paused ? nil : host
+        self.pace = pace
     }
 
     var isPaused: Bool { since == nil }
 
     /// The scene's time at the phone's time `host`.
     func now(at host: Double) -> Double {
-        base + (since.map { max(0, host - $0) } ?? 0)
+        base + (since.map { max(0, host - $0) * pace } ?? 0)
     }
 
     mutating func setPaused(_ paused: Bool, at host: Double) {

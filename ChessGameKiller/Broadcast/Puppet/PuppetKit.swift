@@ -9,7 +9,7 @@ import QuartzCore
 ///
 /// The kit's files lie flat in the app (`Broadcast/Puppet/Kits`): `puppet-<hall>-rig.json`,
 /// `puppet-<hall>-pieces.json`, `puppet-<hall>-plate.jpg` and one `puppet-<hall>-<item>.png` for
-/// every picture the scene can name.
+/// every picture the scene can name (an animal without see-through parts may be a `.jpg`).
 ///
 /// Making one reads some forty pictures and, the first time, compiles the shader, so it is done
 /// away from the main thread (`PuppetShow`). It is let go when the game leaves the screen, and
@@ -45,13 +45,18 @@ final class PuppetKit: @unchecked Sendable {
     /// The scene. Made here with the kit; from then on it is the main thread's alone
     /// (`PuppetPainter`, `PuppetDirector`).
     let scene: PuppetScene
+    /// The part of the painting the game is played in, in its pixels (`PuppetScene.playArea`).
+    let playArea: CGRect
     /// Every picture by the name the scene calls it.
     let art: [String: PuppetArt]
-    private let textures: [MTLTexture]
+    let textures: [MTLTexture]
     /// The clean plate's place among the textures.
     private let plate: Int
     /// The corners' numbers of every triangle: the four-cornered picture's first, then each mesh's painted cells.
-    private let numbers: MTLBuffer
+    let numbers: MTLBuffer
+    /// How much of each place in the painting its moving parts cover while everybody is at rest, as
+    /// small as the weather's own masks (`BroadcastShapes`): what the players' shape needs (`PuppetShape`).
+    let covered: [UInt8]
     private let platePaint: MTLRenderPipelineState
     private let overPaint: MTLRenderPipelineState
     /// Two pictures may be under way at a time.
@@ -67,9 +72,13 @@ final class PuppetKit: @unchecked Sendable {
     private var sheets: [MTLBuffer]
     private var turn = 0
 
+    /// The graphics chip. The weather over a living painting reads the painting's own pictures
+    /// (`PuppetShape`), so both must have asked for the very same one.
+    static let chip = MTLCreateSystemDefaultDevice()
+
     /// Metal and the shader, once for the whole app.
-    private static let shop: Result<(device: MTLDevice, queue: MTLCommandQueue, library: MTLLibrary), Error> = Result {
-        guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() else { throw Failure.noMetal }
+    static let shop: Result<(device: MTLDevice, queue: MTLCommandQueue, library: MTLLibrary), Error> = Result {
+        guard let device = chip, let queue = device.makeCommandQueue() else { throw Failure.noMetal }
         return (device, queue, try device.makeLibrary(source: PuppetShader.source, options: nil))
     }
 
@@ -92,16 +101,21 @@ final class PuppetKit: @unchecked Sendable {
         guard pieces.isSound else { throw Failure.noFile(Self.name(hall, "pieces")) }
         let scene = PuppetScene(rig: rig, pieces: pieces, playerColor: playerColor)
         self.scene = scene
+        let area = scene.playArea()
+        playArea = CGRect(x: area.x, y: area.y, width: area.w, height: area.h)
 
         // The pictures: the plate first, then every picture of this hall's kit.
         var textures: [MTLTexture] = [try Self.texture(Self.pixels(of: file("plate", "jpg")), on: device)]
         var art: [String: PuppetArt] = [:]
         var numbers = PuppetDrawList.quad
-        let meshes = scene.meshInfo()
+        var covered = [UInt8](repeating: 0, count: BroadcastShapes.width * BroadcastShapes.height)
+        let meshes = scene.meshInfo(), whole = Set(scene.spriteNames())
         let prefix = Self.name(hall, "")
-        let files = (bundle.urls(forResourcesWithExtension: "png", subdirectory: nil) ?? [])
-            .filter { $0.lastPathComponent.hasPrefix(prefix) }
-            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+        var files: [URL] = bundle.urls(forResourcesWithExtension: "png", subdirectory: nil) ?? []
+        files += bundle.urls(forResourcesWithExtension: "jpg", subdirectory: nil) ?? []
+        files = files.filter { $0.lastPathComponent.hasPrefix(prefix) }
+        files.removeAll { $0.lastPathComponent == prefix + "plate.jpg" }
+        files.sort { $0.lastPathComponent < $1.lastPathComponent }
         for url in files {
             let item = String(url.deletingPathExtension().lastPathComponent.dropFirst(prefix.count))
             let picture = try Self.pixels(of: url)
@@ -110,26 +124,37 @@ final class PuppetKit: @unchecked Sendable {
                 entry.cell = mesh.cell
                 entry.cols = mesh.cols
                 entry.rows = mesh.rows
+                entry.left = mesh.box.x
+                entry.top = mesh.box.y
                 let painted = PuppetDrawList.paintedCells(rgba: picture.bytes, width: picture.width, height: picture.height,
                                                           cell: mesh.cell, cols: mesh.cols, rows: mesh.rows)
                 let triangles = PuppetDrawList.indices(cols: mesh.cols, rows: mesh.rows, painted: painted)
                 entry.indexStart = numbers.count
                 entry.indexCount = triangles.count
                 numbers.append(contentsOf: triangles)
-            } else {
+            }
+            // A hand has both: it is drawn whole, or bent on its grid while it turns into another.
+            if meshes[item] == nil || whole.contains(item) {
                 let anchor = scene.spriteAnchor(item)
                 entry.anchorX = anchor.x
                 entry.anchorY = anchor.y
+            }
+            entry.hides = PuppetCover(item)
+            if entry.hides == .painted {
+                PuppetCover.lay(rgba: picture.bytes, width: picture.width, height: picture.height,
+                                left: Int(entry.left.rounded()), top: Int(entry.top.rounded()),
+                                into: &covered, mapWidth: BroadcastShapes.width, mapHeight: BroadcastShapes.height)
             }
             textures.append(try Self.texture(picture, on: device))
             art[item] = entry
         }
         // A kit with a picture missing would show a player without his body, or a move without
-        // its piece: better the films.
-        let needed = Array(meshes.keys) + scene.spriteNames()
+        // its piece: better the films. Shut eyes or an animal that is not there is simply not drawn.
+        let needed = (Array(meshes.keys) + scene.spriteNames()).filter { !PuppetScene.canDoWithout($0) }
         if let missing = needed.sorted().first(where: { art[$0] == nil }) { throw Failure.noPicture(Self.name(hall, missing)) }
         self.textures = textures
         self.art = art
+        self.covered = covered
         plate = 0
 
         // Smaller versions of every picture, for where it is drawn small.
@@ -137,6 +162,8 @@ final class PuppetKit: @unchecked Sendable {
             for texture in textures where texture.mipmapLevelCount > 1 { shrink.generateMipmaps(for: texture) }
             shrink.endEncoding()
             commands.commit()
+            // Two queues read them (`paint` here, and the weather's `PuppetShape`): they are ready before either does.
+            commands.waitUntilCompleted()
         }
 
         guard let list = device.makeBuffer(bytes: numbers, length: numbers.count * MemoryLayout<UInt16>.stride, options: .storageModeShared) else {

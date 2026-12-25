@@ -53,6 +53,8 @@ struct GoldenIndex: Decodable {
         /// The watcher's small movements, on or off; a move taken back by the hands when it can be, or never.
         let life: Bool?
         let by_hand: Bool?
+        /// How far into their waiting the two are when the scene opens, in seconds.
+        let idle_from: Double?
     }
 
     let rig: String
@@ -208,19 +210,27 @@ do {
             if a.y != want[1] { facts.differ(a.y, want[1]) { "anchor \(name) y" } }
         }
     }
+    if !rig.isSound || !pieces.isSound {
+        facts.shapes += 1
+        facts.note("the app would refuse this kit: its \(rig.isSound ? "pieces" : "rig") is not sound (`isSound`)")
+    }
     print("\(pad("kit facts", 9)) meshes \(index.meshes?.count ?? 0)  sprites \(index.anchors?.count ?? 0)  numbers \(facts.numbers)  differing \(facts.differing)  worst \(sci(facts.worst))")
     total.add(facts)
 
     // a packed kit must hold every picture the engine can name
     if let kit = kit {
-        var missing: [String] = []
-        var files = ["puppet-\(hallName)-rig.json", "puppet-\(hallName)-pieces.json", "puppet-\(hallName)-plate.jpg"]
-        files += scene.meshInfo().keys.sorted().map { "puppet-\(hallName)-\($0).png" }
-        files += scene.spriteNames().map { "puppet-\(hallName)-\($0).png" }
-        for f in files where !FileManager.default.fileExists(atPath: "\(kit)/\(f)") {
-            missing.append(f)
+        var missing: [String] = [], without: [String] = []
+        func isThere(_ f: String) -> Bool { FileManager.default.fileExists(atPath: "\(kit)/\(f)") }
+        let files = ["puppet-\(hallName)-rig.json", "puppet-\(hallName)-pieces.json", "puppet-\(hallName)-plate.jpg"]
+        for f in files where !isThere(f) { missing.append(f) }
+        let pictures = scene.meshInfo().keys.sorted() + scene.spriteNames()
+        for item in pictures where !isThere("puppet-\(hallName)-\(item).png") {
+            // an animal without see-through parts may be a JPEG; shut eyes and animals may be left out
+            if item.hasPrefix("mover-"), isThere("puppet-\(hallName)-\(item).jpg") { continue }
+            if PuppetScene.canDoWithout(item) { without.append(item) } else { missing.append("puppet-\(hallName)-\(item).png") }
         }
-        print("\(pad("kit files", 9)) \(files.count) named, \(missing.count) missing \(missing.isEmpty ? "" : missing.joined(separator: " "))")
+        print("\(pad("kit files", 9)) \(files.count + pictures.count) named, \(missing.count) missing \(missing.joined(separator: " "))"
+              + (without.isEmpty ? "" : "; done without \(without.joined(separator: " "))"))
         if !missing.isEmpty { failed = true }
     }
 }
@@ -255,6 +265,7 @@ for game in index.games where only == nil || only == game.name {
                             playerColor: Character(game.player))
     scene.life = game.life ?? true
     scene.byHand = game.by_hand ?? true
+    scene.idleFrom = game.idle_from ?? 0.0
     var tally = Tally()
     var pos = 0
     var gameFrames = 0

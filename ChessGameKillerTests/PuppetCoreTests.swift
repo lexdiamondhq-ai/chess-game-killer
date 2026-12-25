@@ -9,7 +9,8 @@ import XCTest
 /// arithmetic: one short game from puppet-golden-cub.json (ten moves, with a castling and a take),
 /// every item of every frame, and small scenes for what came later: moves taken back by the hands
 /// and by glide, a position asked for that the table already shows, the king laid down (or carried
-/// to where it can lie), hands that hurry, the life in the one who watches.
+/// to where it can lie), hands that hurry, the life in the one who watches, and on a rig that has
+/// them the acting, the eyelids and the animals.
 final class PuppetCoreTests: XCTestCase {
     // -- the workshop's numbers
 
@@ -307,19 +308,28 @@ final class PuppetCoreTests: XCTestCase {
 
     // -- the kit
 
+    /// A picture of a hall's kit: a PNG, or for an animal without see-through parts a JPEG.
+    private func picture(_ hall: String, _ name: String) -> URL? {
+        find("puppet-\(hall)-\(name)", "png") ?? (name.hasPrefix("mover-") ? find("puppet-\(hall)-\(name)", "jpg") : nil)
+    }
+
     func testEveryPictureTheCubNeedsIsInTheApp() throws {
         XCTAssertTrue(try decode(PuppetRig.self, "puppet-cub-rig").isSound)
         XCTAssertTrue(try decode(PuppetPieces.self, "puppet-cub-pieces").isSound)
         let scene = try cub()
         XCTAssertNotNil(find("puppet-cub-plate", "jpg"), "The Cub's painting is missing")
         let meshes = scene.meshInfo()
-        XCTAssertEqual(Set(meshes.keys), ["player-body", "player-patch", "player-arm", "player-armu", "player-rest",
-                                          "rival-body", "rival-cover", "rival-arm", "rival-armu", "rival-rest"])
+        // the hands are among them too: their fingers bend
+        XCTAssertEqual(Set(meshes.keys.filter { !PuppetScene.canDoWithout($0) }),
+                       ["player-body", "player-patch", "player-arm", "player-armu", "player-rest",
+                        "player-hand-fist", "player-hand-open", "player-hand-pinch",
+                        "rival-body", "rival-cover", "rival-arm", "rival-armu", "rival-rest",
+                        "rival-hand-fist", "rival-hand-open", "rival-hand-pinch"])
         for name in meshes.keys.sorted() + scene.spriteNames() {
-            XCTAssertNotNil(find("puppet-cub-\(name)", "png"), "puppet-cub-\(name).png is missing")
+            XCTAssertNotNil(picture("cub", name), "puppet-cub-\(name).png is missing")
         }
-        // 24 pieces, the rival's three hands, the shadow
-        XCTAssertEqual(scene.spriteNames().count, 28)
+        // 24 pieces, three hands for each of the two, the shadow
+        XCTAssertEqual(scene.spriteNames().count, 31)
         // a mesh's grid just covers its picture
         for (name, mesh) in meshes {
             XCTAssertGreaterThanOrEqual(Double(mesh.cols) * mesh.cell, mesh.box.w, name)
@@ -355,7 +365,7 @@ final class PuppetCoreTests: XCTestCase {
                 let scene = PuppetScene(rig: rig, pieces: info, playerColor: color)
                 let known = Set(scene.meshInfo().keys).union(scene.spriteNames())
                 for name in known.sorted() {
-                    XCTAssertNotNil(find("puppet-\(hall)-\(name)", "png"), "puppet-\(hall)-\(name).png is missing")
+                    XCTAssertNotNil(picture(hall, name), "puppet-\(hall)-\(name).png is missing")
                 }
                 var drawn = 0
                 let area = scene.playArea()
@@ -763,7 +773,8 @@ final class PuppetCoreTests: XCTestCase {
         XCTAssertGreaterThan(still.frames, 15)
 
         func game(life: Bool) throws -> PuppetScene {
-            let scene = try cub()
+            // a rig without acting: the small movements of one who watches are all he has
+            let scene = PuppetScene(rig: try livingRig(), pieces: try decode(PuppetPieces.self, "puppet-cub-pieces"), playerColor: "w")
             scene.life = life
             scene.setPosition(Self.start)
             scene.play(at: 1, mover: .player, from: "e2", to: "e4")
@@ -827,6 +838,188 @@ final class PuppetCoreTests: XCTestCase {
         doc["table"] = table
         let broken = try JSONDecoder().decode(PuppetRig.self, from: JSONSerialization.data(withJSONObject: doc))
         XCTAssertFalse(broken.isSound)
+    }
+
+    // -- the two who act, their eyelids, the animals
+
+    /// The Cub's rig with a life of the test's own instead of whatever it was packed with.
+    private func livingRig(player: [String: Any]? = nil, rival: [String: Any]? = nil, movers: [[String: Any]] = []) throws -> PuppetRig {
+        let url = try XCTUnwrap(find("puppet-cub-rig", "json"))
+        var doc = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        var figures = try XCTUnwrap(doc["figures"] as? [String: Any])
+        for (side, acting) in [("player", player), ("rival", rival)] {
+            var figure = try XCTUnwrap(figures[side] as? [String: Any])
+            figure["acting"] = acting
+            figures[side] = figure
+        }
+        doc["figures"] = figures
+        doc["movers"] = movers
+        return try JSONDecoder().decode(PuppetRig.self, from: JSONSerialization.data(withJSONObject: doc))
+    }
+
+    private func living(player: [String: Any]? = nil, rival: [String: Any]? = nil, movers: [[String: Any]] = []) throws -> PuppetScene {
+        let rig = try livingRig(player: player, rival: rival, movers: movers)
+        XCTAssertTrue(rig.isSound)
+        let scene = PuppetScene(rig: rig, pieces: try decode(PuppetPieces.self, "puppet-cub-pieces"), playerColor: "w")
+        scene.setPosition(["e1": "wK", "e4": "wP", "e8": "bK", "d5": "bP", "d8": "bQ"])
+        return scene
+    }
+
+    /// An owl on a grid of three cells by two that ducks when the player takes a piece.
+    private var owl: [String: Any] {
+        ["name": "owl", "box": [100, 200, 60, 40], "grid": 20, "cols": 3, "rows": 2, "blinks": ["loop": 4, "at": [2.0]],
+         "parts": [["w": [[1, 1, 1, 1], [0.5, 0.5, 0.5, 0.5], [0, 0, 0, 0]], "pivot": [130, 240],
+                    "answer": ["len": 1.0, "wait": 0.2, "dy": [[0, 0], [0.4, 10], [0.9, 0]]]]]]
+    }
+
+    private func mesh(_ name: String, _ items: [PuppetItem]) -> (place: Int, vertices: [Double], alpha: Double)? {
+        for (k, item) in items.enumerated() {
+            if case let .mesh(n, _, _, vertices, alpha) = item, n == name { return (k, vertices, alpha) }
+        }
+        return nil
+    }
+
+    private func furthest(_ a: [Double]?, _ b: [Double]?) -> Double {
+        guard let a, let b, a.count == b.count else { return .infinity }
+        return zip(a, b).map { abs($0 - $1) }.max() ?? 0
+    }
+
+    func testACurveGoesThroughItsKeysAndNeverPastThem() {
+        let curve = PuppetTrack([[1, 0], [2, 5], [3, 5], [4, -2], [5, 1]])
+        for (t, v) in [(1.0, 0.0), (2, 5), (2.5, 5), (3, 5), (4, -2), (5, 1), (-3, 0), (99, 1)] {
+            XCTAssertEqual(curve.at(t), v, accuracy: 1e-12, "at \(t)")
+        }
+        for step in 0...400 {
+            let v = curve.at(Double(step) / 100 + 1)
+            XCTAssertTrue(v > -2 - 1e-9 && v < 5 + 1e-9, "\(v)")
+        }
+        XCTAssertEqual(PuppetTrack(nil).at(3), 0)
+        XCTAssertEqual(PuppetTrack([[2, 7]]).at(3), 7)
+    }
+
+    /// The shut eyes lie on the body, on the same grid, right after it, for the quarter of a second a
+    /// blink takes; without a picture of them nothing is asked for.
+    func testBothBlink() throws {
+        let blinks: [String: Any] = ["loop": 5, "at": [1.0]]
+        let scene = try living(player: ["blinks": blinks], rival: ["blinks": blinks, "lids": true])
+        XCTAssertNotNil(scene.meshInfo()["rival-lids"])
+        XCTAssertNil(scene.meshInfo()["player-lids"])
+        var most = 0.0
+        for step in 0...300 {
+            let t = Double(step) / 50
+            let items = scene.frame(at: t)
+            XCTAssertNil(mesh("player-lids", items))
+            let shut = mesh("rival-lids", items)
+            XCTAssertEqual(shut != nil, t > 1.01 && t < 1.23, "at \(t)")
+            guard let shut else { continue }
+            let body = try XCTUnwrap(mesh("rival-body", items))
+            XCTAssertEqual(shut.vertices, body.vertices)
+            XCTAssertEqual(shut.place, body.place + 1)
+            most = max(most, shut.alpha)
+        }
+        XCTAssertGreaterThan(most, 0.95)
+        // a scene that opens in the middle of the while
+        scene.idleFrom = 1.0
+        XCTAssertNotNil(mesh("rival-lids", scene.frame(at: 0.12)))
+        // and nobody blinks when nobody is alive
+        XCTAssertNil(mesh("rival-lids", scene.frame(at: 0.12, alive: false)))
+    }
+
+    /// A kit may lack shut eyes or an animal (it is simply not drawn), never a body, an arm or a piece.
+    func testWhatAKitMayDoWithout() throws {
+        for name in ["rival-lids", "player-lids", "mover-owl", "mover-owl-lids"] { XCTAssertTrue(PuppetScene.canDoWithout(name), name) }
+        for name in ["rival-body", "player-arm", "player-patch", "rival-hand-fist", "wKA", "shadow"] { XCTAssertFalse(PuppetScene.canDoWithout(name), name) }
+    }
+
+    func testAnAnimalAnswersWhatThePlayerTakesAndNothingElse() throws {
+        let scene = try living(movers: [owl])
+        XCTAssertEqual(scene.meshInfo()["mover-owl"]?.cols, 3)
+        XCTAssertNotNil(scene.meshInfo()["mover-owl-lids"])
+        let rest = try XCTUnwrap(mesh("mover-owl", scene.frame(at: 0))).vertices
+        XCTAssertEqual(rest.prefix(4), [100, 200, 120, 200])
+        let take = scene.play(at: 1, mover: .player, from: "e4", to: "d5", capture: "d5")
+        for t in stride(from: 0.0, through: take.land + 0.2, by: 0.1) {
+            let items = scene.frame(at: t)
+            let owl = try XCTUnwrap(mesh("mover-owl", items))
+            XCTAssertEqual(owl.place, 0, "the animals are behind everyone")
+            XCTAssertEqual(owl.vertices, rest, "at \(t)")
+            XCTAssertEqual(mesh("mover-owl-lids", items) != nil, t > 2.01 && t < 2.23, "at \(t)")
+        }
+        // it ducks: all of its head, half of its middle, nothing of its feet
+        let duck = try XCTUnwrap(mesh("mover-owl", scene.frame(at: take.land + 0.6))).vertices
+        XCTAssertEqual(duck[1] - rest[1], 10, accuracy: 1e-9)
+        XCTAssertEqual(duck[9] - rest[9], 5, accuracy: 1e-9)
+        XCTAssertEqual(Array(duck.suffix(8)), Array(rest.suffix(8)))
+        XCTAssertEqual(mesh("mover-owl", scene.frame(at: take.land + 0.6, alive: false))?.vertices, rest)
+        // the rival takes: that is nothing to it
+        let back = scene.play(at: take.done + 1, mover: .rival, from: "d8", to: "d5", capture: "d5")
+        for t in stride(from: back.land, to: back.land + 2, by: 0.1) {
+            XCTAssertEqual(mesh("mover-owl", scene.frame(at: t))?.vertices, rest, "at \(t)")
+        }
+    }
+
+    /// What he does with himself while he waits is gone while his own hand is out: it takes the same way,
+    /// to the last number, as that of a man who sat still.
+    func testActingGivesWayToHisOwnHand() throws {
+        let fidget: [String: Any] = ["len": 1, "stay": true, "lean": [[0, 3]], "slide": [[0, 4]], "nod": [[0, 5]], "across": [[0, 9]],
+                                     "down": [[0, 6]], "turn": [[0, 10]]]
+        let busy = try living(player: ["loop": 1000, "acts": [[-1, "fidget", 1.0]], "own": ["fidget": fidget]])
+        let calm = try living(player: ["loop": 1000])
+        XCTAssertGreaterThan(furthest(mesh("player-body", busy.frame(at: 0.5))?.vertices, mesh("player-body", calm.frame(at: 0.5))?.vertices), 5)
+        let times = busy.play(at: 1, mover: .player, from: "e4", to: "d5", capture: "d5")
+        XCTAssertEqual(calm.play(at: 1, mover: .player, from: "e4", to: "d5", capture: "d5").land, times.land, "acting never holds a hand up")
+        for step in 0...10 {
+            let t = times.lift + (times.land - times.lift) * Double(step) / 10
+            let a = busy.frame(at: t), b = calm.frame(at: t)
+            for name in ["player-body", "player-arm"] {
+                XCTAssertLessThan(furthest(mesh(name, a)?.vertices, mesh(name, b)?.vertices), 1e-9, "\(name) at \(t)")
+            }
+        }
+        XCTAssertGreaterThan(furthest(mesh("player-body", busy.frame(at: times.done + 3))?.vertices,
+                                      mesh("player-body", calm.frame(at: times.done + 3))?.vertices), 5, "and he is at it again")
+    }
+
+    /// The one who loses a piece feels it the moment the piece lands, and not before; the one who took it is
+    /// pleased once his hand is home. A move taken back in the middle of it makes nobody jump.
+    func testATakenPieceIsFelt() throws {
+        let start: [String: Any] = ["len": 2, "rise": [[0, 0], [0.4, 12], [1.8, 0]], "nod": [[0, 0], [0.4, 6], [1.8, 0]]]
+        let own: [String: Any] = ["own": ["start": start, "none": ["len": 1]]]
+        let feels = try living(player: own.merging(["glad": ["start"]]) { $1 }, rival: own.merging(["hurt": ["start"]]) { $1 })
+        let stone = try living(player: own.merging(["glad": ["none"]]) { $1 }, rival: own.merging(["hurt": ["none"]]) { $1 })
+        let times = feels.play(at: 1, mover: .player, from: "e4", to: "d5", capture: "d5")
+        stone.play(at: 1, mover: .player, from: "e4", to: "d5", capture: "d5")
+
+        func apart(_ side: String, _ t: Double) -> Double {
+            furthest(mesh("\(side)-body", feels.frame(at: t))?.vertices, mesh("\(side)-body", stone.frame(at: t))?.vertices)
+        }
+
+        XCTAssertEqual(apart("rival", times.land), 0)
+        XCTAssertGreaterThan(apart("rival", times.land + 0.4), 4)
+        XCTAssertEqual(apart("player", times.done - 0.16), 0)
+        XCTAssertGreaterThan(apart("player", times.done + 0.25), 4)
+        let t = times.done + 0.1
+        let before = feels.frame(at: t)
+        feels.resetTo(at: t, placement: ["e1": "wK", "e8": "bK", "a1": "wR"])
+        let after = feels.frame(at: t)
+        for name in ["player-body", "rival-body"] {
+            XCTAssertLessThan(furthest(mesh(name, before)?.vertices, mesh(name, after)?.vertices), 1e-9, name)
+        }
+    }
+
+    func testALifeThatMakesNoSenseIsNotSound() throws {
+        XCTAssertTrue(try livingRig(player: ["acts": [[0, "nod", 1]], "loop": 9], movers: [owl]).isSound)
+        let bad: [(String, [String: Any])] = [
+            ("an act nobody knows", ["acts": [[0, "somersault", 1]]]),
+            ("... for a taken piece", ["hurt": ["somersault"]]),
+            ("two keys at one time", ["own": ["odd": ["len": 1, "nod": [[0, 0], [0.5, 1], [0.5, 2]]]]]),
+            ("a loop of no time", ["loop": 0]),
+            ("more shares than there are things to do", ["scale": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]]),
+            ("wind without a direction", ["wind": ["push": [1, 0], "wave": 90, "dir": [1], "period": 2]]),
+        ]
+        for (what, acting) in bad { XCTAssertFalse(try livingRig(rival: acting).isSound, what) }
+        var short = owl
+        short["rows"] = 3                                                      // a row of weights is missing
+        XCTAssertFalse(try livingRig(movers: [short]).isSound)
     }
 
     func testNonsenseDoesNotStopTheApp() throws {
