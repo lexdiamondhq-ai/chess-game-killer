@@ -18,8 +18,7 @@ the app's own files through links.
 The workshop's `tools/golden.py` plays scripted games on a hall's kit with the Python engine and
 writes down every call and every number that comes back:
 
-    python3 tools/golden.py [--engine DIR] [--hall DIR] --out out/golden \
-            [--fixture <repo>/ChessGameKillerTests/puppet-golden-cub.json]
+    python3 tools/golden.py --engine <workshop>/puppet-engine2 [--hall DIR] --out out/golden-next
 
     film20   the preview film's 20 moves with its own timing (castling both ways, en passant, takes)
     black20  the same moves with the player on the black side
@@ -33,31 +32,55 @@ writes down every call and every number that comes back:
              piles), both arms in front of their bodies
     rich     the hall's rig with every option set, the arms' layers the other way round
 
-With an engine that has them (`--engine`), it also writes `undo` (moves taken back in the middle of
-a move and after it, a jump to another position) and `end0`, `end1`, `end2` (the rival loses, the
-player loses, a draw). The Swift has those two calls as stubs for now, so these four fail until
-they are ported.
+    undo     moves taken back in the middle of a move and after it, a jump to another position
+    hands    moves taken back by the hands that made them: one, two, three and four at once (quiet
+             moves, takes, castling with the rook still to come), then six at once (the pieces glide)
+    hands2   the same with en passant and pawns that became a queen and a knight; the player has black
+    air      one move taken back at twelve moments of it (in the reach, in the air, as it lands, while
+             the taken piece is put away, on the way home), for the player's hand and for the rival's
+    glide    the `undo` game with `byHand` off: the hands never take a move back
+    rush     a move every 0.4 seconds: the hands fall behind and hurry; three moves taken back at the end
+    rushb    the same hurry with the black pieces
+    nolife   the `undo` game and an ending with `life` off
+    lively   a rig that says how lively each player is (`reach.life`, `reach.home_follows`)
+    slim     pieces with a `piece_scale` of their own
+    end0, end1, end2   the rival loses, the player loses (his hand still out), a draw
+    endmid, endmid2    a king in the open is laid down on the board; then the position is put back
+                       (while it is going down, and once it lies) and the game goes on
+    endrim, endrim2    a pawn before the king: it goes over its own edge of the board
+    endfar, endfar2    a king on the far row: over the far edge
+    endshut, endnone   a king shut in on both sides; a table with no such king
+    endback  a move taken back after the king is laid down, and mate again
+
+The Python must be the engine the Swift was ported from (`puppet-engine2`, 25 December 2026). The
+set of the engine before it (`/home/user/halls/puppet`) no longer fits: the watcher's life and the
+castling hand's way down to the rook changed the numbers of every game.
 
 A frame is taken every 0.05 to 0.25 seconds and at every start, middle and end of every step of
-a hand (in the long game: every start and end). `PuppetCheck` replays the same calls on the Swift and compares the times `play` returns
-and, for every frame, the kinds, names and sizes of its items and every one of their numbers:
+a hand (in the long game: every start and end). `PuppetCheck` replays the same calls on the Swift
+and compares the times `play`, `resetTo` and `end` return, which way a position was put back (by
+the hands or by glide) and when each hand is free after it, the position the engine holds after
+every move, everything the stage was told (the events and their times), and, for every frame, the
+kinds, names and sizes of its items and every one of their numbers:
 
     docker run --rm -v <repo>:/repo -v <workshop>:/scenes -w /repo/scripts/broadcast/puppet \
         mirror.gcr.io/library/swift:6.1-noble \
-        swift run -c release PuppetCheck /scenes/out/golden \
-            --kit /repo/ChessGameKiller/Broadcast/Puppet/Kits --hall cub
+        swift run -c release PuppetCheck /scenes/out/golden-next --tolerance 1e-9
 
-With `--kit` the rig and the pieces are read from the kit as packed for the app, and the check also
-fails when a picture the engine can name is not in that folder. `--game NAME` runs one game,
+With `--kit <repo>/ChessGameKiller/Broadcast/Puppet/Kits --hall cub` the rig and the pieces are
+read from the kit as packed for the app (the golden set must then have been made on that kit:
+`golden.py --kit ...`), and the check also fails when a picture the engine can name is not in that
+folder. `--game NAME` runs one game,
 `--tolerance X` sets how far apart two numbers may be (1e-6 unless given). It ends with `OK` and
 exit code 0, or says where the first differences are and ends with 1.
 
-On the Cub's kit (25 December 2026): 9 games, 284 moves, 10,750 frames, 72,036,281 numbers. The
-lists of items are the same in every frame; 99.86% of the numbers are the same to the last bit and
-the worst difference is 2.2e-11 of a pixel (the two languages' maths libraries round the last digit
-of a sine or a square root differently). Run with line coverage, these games go through every line
-of the engine but the Swift's own extras (`isSound`, the two stubs, the guards against nonsense,
-which `PuppetCoreTests` tries) and one tie-break for two pieces on the very same spot.
+On the Cub's kit (25 December 2026): 31 games, 485 moves, 54 positions put back (26 by the hands,
+28 by glide), 1,099 events, 27,212 frames, 178,950,704 numbers. The lists of items are the same in
+every frame; 99.9% of the numbers are the same to the last bit and the worst difference is 1.7e-11
+of a pixel (the two languages' maths libraries round the last digit of a sine or a square root
+differently). The five other halls' kits as they stood that morning pass the same games.
+
+Line coverage (it was last measured on the engine before this one; worth doing again):
 
     swift build -c debug --product PuppetCheck -Xswiftc -profile-generate -Xswiftc -profile-coverage-mapping --scratch-path /tmp/cov
     LLVM_PROFILE_FILE=/tmp/cov/check.profraw /tmp/cov/debug/PuppetCheck /scenes/out/golden
@@ -67,8 +90,16 @@ which `PuppetCoreTests` tries) and one tie-break for two pieces on the very same
 ## The app's own test, run here
 
 `ChessGameKillerTests/PuppetCoreTests.swift` is the proof's twin for Xcode: one short game from
-`puppet-golden-cub.json` (every item of every frame boiled down to one to three numbers), and what
-must always be true of the table. It runs here as it is:
+`puppet-golden-cub.json` (every item of every frame boiled down to one to three numbers), eight
+small scenes for moves taken back (by the hands, in the air, six at once, with the hands not
+allowed), the king laid down (over the edge, on the board, not at all after a draw), hands that
+hurry and the table with life off, and what must always be true of the table. The fixture is made
+on the kit that is packed in the app, so make it again whenever the Cub's kit is packed again:
+
+    python3 tools/golden.py --engine <workshop>/puppet-engine2 --kit <repo>/ChessGameKiller/Broadcast/Puppet/Kits \
+            --fixture <repo>/ChessGameKillerTests/puppet-golden-cub.json --fixture-only
+
+It runs here as it is:
 
     docker run --rm -v <repo>:/repo -w /repo/scripts/broadcast/puppet \
         -e PUPPET_TEST_FILES=/repo/ChessGameKiller/Broadcast/Puppet/Kits:/repo/ChessGameKillerTests \
@@ -92,5 +123,6 @@ painted part (1.51 MB, nothing seen changes). It is off unless asked for.
 1. Change the Python first, and look at it (the workshop's preview films).
 2. Port the change into `PuppetCore.swift`, in the Python's shape: same names, same order of
    arithmetic, the Python's stable sorts written out as explicit tie-breaks.
-3. Make the golden set again with the new Python (`--engine`), and the fixture with it.
+3. Make the golden set again with the new Python (`--engine`), and the fixture with it (`--kit`,
+   on the kit as packed in the app).
 4. Run `PuppetCheck` and `swift test` here until both pass.
