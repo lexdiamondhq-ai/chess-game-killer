@@ -25,7 +25,12 @@ final class LivingPaintingTapTests: TapTestCase {
         // The challenger's name plate carries the mark once the painting is up (BroadcastView).
         guard let hall = see("On its side the phone does not show the Cub's hall as a living painting", {
             $0.screen.width > $0.screen.height && $0.last(identifier: "broadcast-challenger-living") != nil
-        }) else { return }
+        }) else {
+            // Why not: the mark says so when the painting's kit could not be read.
+            let mark = look()?.things.last { $0.identifier.hasPrefix("broadcast-challenger") }?.identifier
+            print("TAPNOTE The challenger's name plate is marked: \(mark ?? "nothing, it is not on the screen")")
+            return
+        }
         let screen = hall.screen.size
 
         // It fades in over the still plate.

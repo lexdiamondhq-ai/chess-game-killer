@@ -37,6 +37,8 @@ final class PuppetShow {
     var onReady: ((PuppetPainter) -> Void)?
     /// The kit could not be read: the hall goes back to its films.
     var onFailure: (() -> Void)?
+    /// Why it could not be read, in a few words for a test's log. Nil while nothing went wrong.
+    private(set) var failure: String?
     /// Your challenger's hand has taken a piece off the little table: the hall may answer.
     var onCapture: (() -> Void)?
 
@@ -61,10 +63,18 @@ final class PuppetShow {
         let hall = self.hall
         let playerColor: Character = match.game.humanColors.contains(.white) ? "w" : "b"
         Task { @MainActor [weak self] in
-            let kit = await Task.detached(priority: .userInitiated) { try? PuppetKit(hall, playerColor: playerColor) }.value
+            let read = await Task.detached(priority: .userInitiated) { () -> (PuppetKit?, String?) in
+                do {
+                    let kit = try PuppetKit(hall, playerColor: playerColor)
+                    return (kit, nil)
+                } catch {
+                    return (nil, String("\(error)".prefix(160)))
+                }
+            }.value
             // Unless the scene is gone by now.
             guard let self, self.run == run, let match = self.match else { return }
-            guard let kit else {
+            guard let kit = read.0 else {
+                self.failure = read.1
                 self.onFailure?()
                 return
             }

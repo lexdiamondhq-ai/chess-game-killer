@@ -69,6 +69,9 @@ final class BroadcastStage {
     /// The living painting, in the films' place, when it is switched on and the hall has its kit
     /// (`PuppetKit.isOn`). Nil until it is ready, and always while the films play.
     private(set) var puppet: PuppetPainter?
+    /// Why this scene plays its films though the living painting was asked for: its kit could not
+    /// be read. Only the tap tests read it, in the mark on the challenger's name plate.
+    private(set) var puppetFailure: String?
 
     /// Whose scene this is, from the game's rival.
     @ObservationIgnored private(set) var hall: BroadcastHall = .ashenKing
@@ -193,6 +196,7 @@ final class BroadcastStage {
         show = nil
         puppet = nil
         puppetFailed = false
+        puppetFailure = nil
     }
 
     /// The app left the screen or came back: the films wait with it.
@@ -285,8 +289,10 @@ final class BroadcastStage {
             // The kit could not be read: the films, as ever.
             guard let self, let show, self.show === show, let match = self.match else { return }
             let weather = self.wantsWeather, flashes = self.flashes
+            let reason = show.failure ?? "no reason given"
             self.end()
             self.puppetFailed = true
+            self.puppetFailure = reason
             self.begin(match, weather: weather, flashes: flashes)
         }
         // Your capture: the hall's weather answers as the piece leaves the little table.
