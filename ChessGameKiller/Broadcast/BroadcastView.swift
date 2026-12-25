@@ -213,6 +213,9 @@ struct BroadcastView: View {
                 .animation(Motion.change, value: match.isOver)
                 HStack(spacing: 11) {
                     name("Wolf Knight")
+                        // For the tap tests alone, in a mark no player sees or hears: whether the
+                        // hall behind him is its films or the living painting.
+                        .accessibilityIdentifier(stage.puppet == nil ? "broadcast-challenger" : "broadcast-challenger-living")
                     clock(of: you, owner: "Your clock")
                 }
                 .frame(height: Self.nameRow)
