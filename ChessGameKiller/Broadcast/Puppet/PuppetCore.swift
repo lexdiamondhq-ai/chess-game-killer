@@ -1032,8 +1032,9 @@ final class PuppetScene {
     /// What one step of a hand is.
     enum What { case reach, lower, lift, carry, place, back, tip, letGo, hop, take, home }
 
-    /// How the position was last put back: the hands took the moves back, or the pieces glided.
-    enum ResetWay { case hands, glide }
+    /// How the position was last put back: the hands took the moves back, the pieces glided, or
+    /// the table showed it already (or will, once the hands are done) and nothing was touched.
+    enum ResetWay { case hands, glide, nothing }
 
     /// What a step needs to know (the Python keeps these in a dict).
     struct StepData {
@@ -1461,11 +1462,15 @@ final class PuppetScene {
     func placementNow() -> [String: String] {
         var out: [String: String] = [:]
         for (k, p) in at {
-            let i = k / 16, j = k % 16
-            let (r, f) = playerColor == "w" ? (i, j) : (7 - i, 7 - j)
-            out[String(UnicodeScalar(UInt8(97 + f))) + String(r + 1)] = String(p.color) + String(p.now)
+            out[squareName(k / 16, k % 16)] = String(p.color) + String(p.now)
         }
         return out
+    }
+
+    /// The name ("e4") of the square (i, j) of the table.
+    func squareName(_ i: Int, _ j: Int) -> String {
+        let (r, f) = playerColor == "w" ? (i, j) : (7 - i, 7 - j)
+        return String(UnicodeScalar(UInt8(97 + f))) + String(r + 1)
     }
 
     /// Schedules the taking back of one move by the hand that made it, starting no sooner than t:
@@ -1863,6 +1868,9 @@ final class PuppetScene {
     /// A move taken back, or any jump to another position, at time t. Returns when the table stands;
     /// `lastReset` says which way it went.
     ///
+    /// If the table already shows the position asked for, or will once the hands are done with the
+    /// moves they were given, nothing is touched (unless a king is laid down: it stands up again).
+    ///
     /// If the position asked for is the game one to four moves ago and the table is at rest, the
     /// hands take the moves back themselves (`handBack`): nothing else changes, and earlier frames
     /// can still be drawn.
@@ -1876,6 +1884,10 @@ final class PuppetScene {
     /// longer be drawn.
     @discardableResult
     func resetTo(at t: Double, placement: [String: String]) -> Double {
+        if over == nil, placement == placementNow() {
+            lastReset = .nothing
+            return max(t, standsAt[.player]!, standsAt[.rival]!)
+        }
         if let back = handBack(at: t, placement) {
             lastReset = .hands
             return back
@@ -2008,6 +2020,8 @@ final class PuppetScene {
         }
         // the hands go home from wherever they are, keeping for a moment the speed they had
         steps = []
+        // the pieces a hand sets back down: when it stands, whose hand, its square
+        var setDown: [(time: Double, side: PuppetSide, i: Int, j: Int)] = []
 
         func push(_ t0: Double, _ t1: Double, _ side: PuppetSide, _ what: What, _ d: StepData) {
             steps.append(Step(t0: t0, t1: t1, side: side, what: what, d: d, order: added))
@@ -2038,6 +2052,7 @@ final class PuppetScene {
                 push(t3, t4, side, .home, data(nil, c.ti, c.tj))
                 end = max(end, t2)
                 busyUntil[side] = t4
+                setDown.append((t2, side, Int(c.ti), Int(c.tj)))
                 continue
             }
             let before = earlier[n]
@@ -2076,16 +2091,32 @@ final class PuppetScene {
             lifeCarry[side] = (t, wasLife[n].lean - raw.lean, wasLife[n].nod - raw.nod)
         }
         events.append(PuppetEvent(time: t, kind: .reset, mover: .player, from: "", to: ""))
+        for down in setDown {
+            // a piece that was lifted and never landed is told to stand after all: `from` is the
+            // square it was on its way to ("" when what the hand held was not on a move of its own:
+            // a taken piece, a castling rook)
+            var was = ""
+            for e in events where e.mover == down.side {
+                if e.kind == .lifted {
+                    was = e.to
+                } else if e.kind == .landed {
+                    was = ""
+                }
+            }
+            events.append(PuppetEvent(time: down.time, kind: .landed, mover: down.side, from: was,
+                                      to: squareName(down.i, down.j), back: true))
+        }
         return end
     }
 
     /// The game is over at time t. The loser reaches for his own king and lays it down along its
     /// file: on the board where the two squares are free (toward the middle, or toward his own
     /// edge), or over the edge of the board when it stands on the last row, its head on the table;
-    /// of the ways open to it, the one where the fewest pieces stand in front of it. Nobody does
-    /// after a draw (`loser` nil). The king stays down until `setPosition` or `resetTo`. Returns when
-    /// his hand sets out, when the king is down and when the hand is home, or nil when nothing is
-    /// laid down.
+    /// of the ways open to it, the one where the fewest pieces stand in front of it. Where it would
+    /// lie hidden behind other pieces, or has no room at all, he first carries it to the nearest
+    /// square of the board where it lies in plain view. Nobody does after a draw (`loser` nil). The
+    /// king stays down until `setPosition` or `resetTo`. Returns when his hand sets out, when the
+    /// king is down and when the hand is home, or nil when nothing is laid down.
     @discardableResult
     func end(at t: Double, loser: PuppetSide?) -> (out: Double, down: Double, home: Double)? {
         guard let loser else {
@@ -2120,21 +2151,22 @@ final class PuppetScene {
             return 2
         }
 
-        /// How many pieces would stand between the king lying that way and whoever looks at the
-        /// picture: on the rows nearer than its own (the larger j), along the two squares and a half
-        /// that it covers.
-        func cover(_ w: Int) -> Int {
-            let x = Double(ki) + 0.4 * Double(w), y = Double(ki) + 2.6 * Double(w)
+        /// How many pieces would stand between the king lying that way (from the square (bi, bj);
+        /// its own unless given) and whoever looks at the picture: on the rows nearer than its own
+        /// (the larger j), along the two squares and a half that it covers.
+        func cover(_ w: Int, _ bi: Int? = nil, _ bj: Int? = nil) -> Int {
+            let bI = Double(bi ?? ki), bJ = Double(bj ?? kj)
+            let x = bI + 0.4 * Double(w), y = bI + 2.6 * Double(w)
             let lo = min(x, y), hi = max(x, y)
             var n = 0
-            for k in at.keys {
+            for k in at.keys where k != key(ki, kj) {
                 let i = Double(k / 16), j = Double(k % 16)
-                if lo <= i && i <= hi && 0.3 < j - Double(kj) && j - Double(kj) <= 4.0 { n += 1 }
+                if lo <= i && i <= hi && 0.3 < j - bJ && j - bJ <= 4.0 { n += 1 }
             }
             for side in PuppetSide.allCases {
                 for p in pile[side]! {
                     let q = p.slot.map { spotAt(side, $0) } ?? P(p.i0, p.j0)
-                    if lo <= q.x && q.x <= hi && 0.3 < q.y - Double(kj) && q.y - Double(kj) <= 4.0 { n += 1 }
+                    if lo <= q.x && q.x <= hi && 0.3 < q.y - bJ && q.y - bJ <= 4.0 { n += 1 }
                 }
             }
             return n
@@ -2157,8 +2189,41 @@ final class PuppetScene {
             way = ways[best].w
             deg = ways[best].deg
         }
+        // Where it stands it may have no room to lie, or would lie hidden behind other pieces (a king
+        // on his last row falls over the edge, behind the pieces his side has taken). Then he picks it
+        // up and lays it down on the board where it is in plain view: the nearest square with two free
+        // squares beside it along the file and fewer pieces in front, its head toward himself if it can be.
+        var li = ki, lj = kj                    // the square it is laid down from
+        let hidden = ways.isEmpty ? 99 : cover(way)
+        if hidden > 0 {
+            // (how many pieces in front, how far to carry it, which way, the square): the least wins
+            var spot: (cover: Int, far: Double, n: Int, bi: Int, bj: Int, w: Int)?
+            for bi in 0..<8 {
+                for bj in 0..<8 where at[key(bi, bj)] == nil {
+                    for (n, w) in [out, -out].enumerated() {
+                        let a = bi + w, b = bi + 2 * w
+                        if !((0...7).contains(a) && (0...7).contains(b)) || at[key(a, bj)] != nil || at[key(b, bj)] != nil {
+                            continue
+                        }
+                        let c = cover(w, bi, bj), d = hypot(Double(bi - ki), Double(bj - kj))
+                        // bi and bj only ever grow from one candidate to the next, so of two that are
+                        // level in the first three, the earlier one stays
+                        if let s = spot, !(c < s.cover || (c == s.cover && (d < s.far || (d == s.far && n < s.n)))) {
+                            continue
+                        }
+                        spot = (c, d, n, bi, bj, w)
+                    }
+                }
+            }
+            if let spot, spot.cover < hidden {
+                li = spot.bi
+                lj = spot.bj
+                way = spot.w
+                deg = 86.0
+            }
+        }
         let turn = Double(way) * M.radians(deg), base = 0.30
-        let kI = Double(ki), kJ = Double(kj)
+        let kI = Double(ki), kJ = Double(kj), lI = Double(li), lJ = Double(lj)
         let far = M.clamp(M.vdist(footPoint(kI, kJ), fig.hT) / 520.0)
         var steps: [Step] = []
 
@@ -2172,15 +2237,21 @@ final class PuppetScene {
 
         add(0.56 + 0.20 * far, .reach, data(king, kI, kJ))
         add(0.18, .lower, data(king, kI, kJ))
-        var tip = data(king, kI, kJ)
+        if li != ki || lj != kj {               // carried to where it will lie
+            let off = M.clamp(M.vdist(footPoint(kI, kJ), footPoint(lI, lJ)) / 300.0)
+            add(0.14, .lift, data(king, kI, kJ))
+            add(0.34 + 0.26 * off, .carry, carry(king, kI, kJ, lI, lJ))
+            add(0.18, .place, data(king, lI, lJ))
+        }
+        var tip = data(king, lI, lJ)
         tip.turn = turn
         tip.base = base
         let tDown = add(0.50, .tip, tip)
-        let head = tipped(PuppetScene.height["K"]!, kI, kJ, turn, base).head
-        var letGo = data(king, kI, kJ)
+        let head = tipped(PuppetScene.height["K"]!, lI, lJ, turn, base).head
+        var letGo = data(king, lI, lJ)
         letGo.at = P(head.x - fig.grip.x, head.y - fig.grip.y)
         add(0.16, .letGo, letGo)
-        let tHome = add(0.60 + 0.20 * far, .home, data(nil, kI, kJ))
+        let tHome = add(0.60 + 0.20 * far, .home, data(nil, lI, lJ))
         self.steps.append(contentsOf: steps)
         sortSteps()
         busyUntil[loser] = tHome
@@ -2336,6 +2407,20 @@ final class PuppetScene {
         let s = squarePx(p.i, p.j) / px
         items.append(.sprite(name: "shadow", x: q.x + 0.14 * px * s, y: q.y + 0.02 * px * s,
                              scale: s * (1 + 0.35 * p.lift), alpha: 0.9 * p.alpha / (1 + 2.4 * p.lift), turn: 0.0))
+        let lie = M.smooth((abs(p.tilt) - M.radians(30.0)) / M.radians(40.0))
+        if lie > 0.0 {
+            // a piece laid down (only a king is): its shadow lies along it, as far as the board goes
+            let side = p.tilt > 0 ? 1.0 : -1.0
+            let reach = PuppetScene.height[p.kind]! * pieceScale.1 * abs(sin(p.tilt))       // how far it lies, in squares
+            for f in [0.3, 0.6, 0.9] {
+                let i = p.i + side * f * reach
+                if -0.5 <= i && i <= 7.5 {
+                    let along = footPoint(i, p.j)
+                    items.append(.sprite(name: "shadow", x: along.x + 0.06 * px * s, y: along.y + 0.03 * px * s,
+                                         scale: 0.8 * s, alpha: 0.6 * lie * p.alpha, turn: 0.0))
+                }
+            }
+        }
     }
 
     private func pieceItem(_ items: inout [PuppetItem], _ p: PuppetPiece, _ fig: PuppetFigure?, _ tip: PuppetPoint?) {

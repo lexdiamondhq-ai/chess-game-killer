@@ -18,7 +18,7 @@ the app's own files through links.
 The workshop's `tools/golden.py` plays scripted games on a hall's kit with the Python engine and
 writes down every call and every number that comes back:
 
-    python3 tools/golden.py --engine <workshop>/puppet-engine2 [--hall DIR] --out out/golden-next
+    python3 tools/golden.py --engine <workshop>/puppet-engine4 [--hall DIR] --out out/golden-next
 
     film20   the preview film's 20 moves with its own timing (castling both ways, en passant, takes)
     black20  the same moves with the player on the black side
@@ -47,25 +47,30 @@ writes down every call and every number that comes back:
     end0, end1, end2   the rival loses, the player loses (his hand still out), a draw
     endmid, endmid2    a king in the open is laid down on the board; then the position is put back
                        (while it is going down, and once it lies) and the game goes on
-    endrim, endrim2    a pawn before the king: it goes over its own edge of the board
-    endfar, endfar2    a king on the far row: over the far edge
-    endshut, endnone   a king shut in on both sides; a table with no such king
+    endrim, endrim2    a pawn before the king on his own last row: over the edge he would lie behind
+                       the pieces that were taken, so he is carried to the next square first
+    endfar, endfar2    a king on the far row, the same way
+    endshut, endnone   a king shut in on both sides (carried to where he has room); a table with no such king
     endback  a move taken back after the king is laid down, and mate again
     odd      the rare ways through a position put back: a jump while a taken piece, still leaning,
              is in the hand; a takeback as a pawn becomes a rook in the hand; a jump in the middle
              of a hurried hand's fastest hop (it coasts on, held to 1500 px a second)
+    again    the position the table already shows is asked for: at rest, after four moves that lead
+             back to it, with a piece in the air, with a taken piece on its way off, while a move is
+             being taken back, and a jump asked for twice. Nothing is touched
     bareback the rig with no place beside the board: a quiet move goes back by hand, a take cannot
              (the taken piece fades back in from the hand, or comes out of nothing once it is put
              away); a jump to two bare kings (29 pieces fade) and to a full table (30 appear)
 
-The Python must be the engine the Swift was ported from (`puppet-engine2`, 25 December 2026). The
-set of the engine before it (`/home/user/halls/puppet`) no longer fits: the watcher's life and the
-castling hand's way down to the rook changed the numbers of every game.
+The Python must be the engine the Swift was ported from (`puppet-engine4`, 25 December 2026). A set
+made with an earlier one no longer fits: a king that would lie hidden is carried to a clear square,
+a lying piece has a shadow along it, a position the table already shows is left alone, and a piece
+a hand sets back down is announced.
 
 A frame is taken every 0.05 to 0.25 seconds and at every start, middle and end of every step of
 a hand (in the long game: every start and end). `PuppetCheck` replays the same calls on the Swift
 and compares the times `play`, `resetTo` and `end` return, which way a position was put back (by
-the hands or by glide) and when each hand is free after it, the position the engine holds after
+the hands, by glide, or not at all) and when each hand is free after it, the position the engine holds after
 every move, everything the stage was told (the events and their times), and, for every frame, the
 kinds, names and sizes of its items and every one of their numbers:
 
@@ -80,11 +85,18 @@ folder. `--game NAME` runs one game,
 `--tolerance X` sets how far apart two numbers may be (1e-6 unless given). It ends with `OK` and
 exit code 0, or says where the first differences are and ends with 1.
 
-On the Cub's kit (25 December 2026): 33 games, 506 moves, 65 positions put back (28 by the hands,
-37 by glide), 1,159 events, 28,937 frames, 190,128,505 numbers. The lists of items are the same in
-every frame; 99.9% of the numbers are the same to the last bit and the worst difference is 8.7e-11
-of a pixel (the two languages' maths libraries round the last digit of a sine, a square root or an
-exponential differently). The five other halls' kits as they stood that morning pass the same games.
+On the kits as packed (25 December 2026), 34 games each: 515 moves, 73 positions put back or asked
+for again (29 by the hands, 38 by glide, 6 already there). The lists of items are the same in every
+frame, and 99.9% of the numbers are the same to the last bit (the two languages' maths libraries
+round the last digit of a sine, a square root or an exponential differently):
+
+    hall         frames       numbers    worst difference, in pixels
+    cub          29,987   196,724,129    2.0e-11
+    apprentice   29,634   190,416,489    2.5e-11
+    hunter       30,056   217,409,001    6.5e-11
+    berserker    30,008   211,507,693    1.0e-11
+    lionheart    30,210   254,211,576    2.3e-11
+    ashenKing    30,718   230,406,986    1.4e-12
 
 Run with line coverage, these games go through every line of the engine but the Swift's own extras
 (`isSound`, a scale given to `init`, the guards against nonsense, which `PuppetCoreTests` tries)
@@ -98,13 +110,14 @@ and one tie-break for two pieces on the very same spot:
 ## The app's own test, run here
 
 `ChessGameKillerTests/PuppetCoreTests.swift` is the proof's twin for Xcode: one short game from
-`puppet-golden-cub.json` (every item of every frame boiled down to one to three numbers), eight
+`puppet-golden-cub.json` (every item of every frame boiled down to one to three numbers), ten
 small scenes for moves taken back (by the hands, in the air, six at once, with the hands not
-allowed), the king laid down (over the edge, on the board, not at all after a draw), hands that
-hurry and the table with life off, and what must always be true of the table. The fixture is made
-on the kit that is packed in the app, so make it again whenever the Cub's kit is packed again:
+allowed), a position the table already shows, the king laid down (over the edge, on the board,
+carried to a clear square first, not at all after a draw), hands that hurry and the table with
+life off, a whole game on every hall's kit, and what must always be true of the table. The fixture
+is made on the kit that is packed in the app, so make it again whenever the Cub's kit is packed again:
 
-    python3 tools/golden.py --engine <workshop>/puppet-engine2 --kit <repo>/ChessGameKiller/Broadcast/Puppet/Kits \
+    python3 tools/golden.py --engine <workshop>/puppet-engine4 --kit <repo>/ChessGameKiller/Broadcast/Puppet/Kits \
             --fixture <repo>/ChessGameKillerTests/puppet-golden-cub.json --fixture-only
 
 It runs here as it is:

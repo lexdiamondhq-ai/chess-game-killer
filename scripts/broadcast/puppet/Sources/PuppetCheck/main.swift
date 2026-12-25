@@ -232,6 +232,7 @@ var plays = 0
 var frameSeconds = 0.0
 var backByHands = 0
 var backByGlide = 0
+var backNothing = 0
 var events = 0
 var gamesRun = 0
 
@@ -260,7 +261,7 @@ for game in index.games where only == nil || only == game.name {
     var gamePlays = 0
     var gameSeconds = 0.0
     var gameEvents = 0
-    var resets = [0, 0]                         // by the hands, by glide
+    var resets = [0, 0, 0]                      // by the hands, by glide, nothing to do
     for (n, op) in game.ops.enumerated() {
         switch op.op {
         case "set":
@@ -325,7 +326,8 @@ for game in index.games where only == nil || only == game.name {
                 }
             }
         case "reset":
-            // [t, when the table stands], and from format 2: [1 if by the hands, when each hand is free]
+            // [t, when the table stands], and from format 2: [1 if by the hands (0 the pieces glided,
+            // 2 the table showed it already and nothing was touched), when each hand is free]
             let stands = scene.resetTo(at: nums[pos], placement: op.placement ?? [:])
             tally.numbers += 1
             if stands != nums[pos + 1] {
@@ -333,15 +335,16 @@ for game in index.games where only == nil || only == game.name {
             }
             pos += 2
             if (index.format ?? 1) >= 2 {
-                let mine = [scene.lastReset == .hands ? 1.0 : 0.0, scene.busyUntil[.player]!, scene.busyUntil[.rival]!]
+                let way = scene.lastReset == .hands ? 1.0 : (scene.lastReset == .nothing ? 2.0 : 0.0)
+                let mine = [way, scene.busyUntil[.player]!, scene.busyUntil[.rival]!]
                 for k in 0..<3 {
                     tally.numbers += 1
                     if mine[k] != nums[pos + k] {
-                        tally.differ(mine[k], nums[pos + k]) { "\(game.name) op \(n) reset \(["by the hands", "player free", "rival free"][k])" }
+                        tally.differ(mine[k], nums[pos + k]) { "\(game.name) op \(n) reset \(["which way (0 glide, 1 hands, 2 nothing to do)", "player free", "rival free"][k])" }
                     }
                 }
                 pos += 3
-                resets[mine[0] == 1.0 ? 0 : 1] += 1
+                resets[mine[0] == 1.0 ? 0 : (mine[0] == 2.0 ? 2 : 1)] += 1
             }
         case "now":
             // the position as the engine holds it
@@ -412,15 +415,16 @@ for game in index.games where only == nil || only == game.name {
     frameSeconds += gameSeconds
     backByHands += resets[0]
     backByGlide += resets[1]
+    backNothing += resets[2]
     events += gameEvents
-    print("\(pad(game.name, 9)) \(game.rig.map { "on \($0)  " } ?? "")\(game.pieces.map { "with \($0)  " } ?? "")\(game.life == false ? "life off  " : "")\(game.by_hand == false ? "never by hand  " : "")player \(game.player)  plays \(gamePlays)\(resets[0] + resets[1] > 0 ? "  back \(resets[0]) by hand, \(resets[1]) by glide" : "")  frames \(gameFrames)  numbers \(tally.numbers)  \(String(format: "%.3f", gameFrames > 0 ? gameSeconds / Double(gameFrames) * 1000 : 0)) ms a frame  differing \(tally.differing)  worst \(sci(tally.worst))\(tally.worst > 0 ? "  at \(tally.worstAt)" : "")\(tally.shapes > 0 ? "  LISTS DIFFER \(tally.shapes)" : "")\(tally.over > 0 ? "  OVER \(tally.over)" : "")")
+    print("\(pad(game.name, 9)) \(game.rig.map { "on \($0)  " } ?? "")\(game.pieces.map { "with \($0)  " } ?? "")\(game.life == false ? "life off  " : "")\(game.by_hand == false ? "never by hand  " : "")player \(game.player)  plays \(gamePlays)\(resets[0] + resets[1] + resets[2] > 0 ? "  back \(resets[0]) by hand, \(resets[1]) by glide\(resets[2] > 0 ? ", \(resets[2]) nothing to do" : "")" : "")  frames \(gameFrames)  numbers \(tally.numbers)  \(String(format: "%.3f", gameFrames > 0 ? gameSeconds / Double(gameFrames) * 1000 : 0)) ms a frame  differing \(tally.differing)  worst \(sci(tally.worst))\(tally.worst > 0 ? "  at \(tally.worstAt)" : "")\(tally.shapes > 0 ? "  LISTS DIFFER \(tally.shapes)" : "")\(tally.over > 0 ? "  OVER \(tally.over)" : "")")
     total.add(tally)
     gamesRun += 1
 }
 
 for n in total.notes { print("  ! " + n) }
 let ms = frames > 0 ? frameSeconds / Double(frames) * 1000 : 0
-print("total     games \(gamesRun)  plays \(plays)  positions put back \(backByHands) by hand, \(backByGlide) by glide  events \(events)  frames \(frames)  numbers \(total.numbers)  bit-identical \(total.numbers - total.differing)  differing \(total.differing)  worst error \(sci(total.worst))")
+print("total     games \(gamesRun)  plays \(plays)  positions put back \(backByHands) by hand, \(backByGlide) by glide, \(backNothing) already there  events \(events)  frames \(frames)  numbers \(total.numbers)  bit-identical \(total.numbers - total.differing)  differing \(total.differing)  worst error \(sci(total.worst))")
 print("          frame(at:) took \(String(format: "%.3f", ms)) ms on average here")
 if total.over > 0 || total.shapes > 0 || failed {
     print("FAILED: \(total.over) numbers over \(tolerance), \(total.shapes) lists that differ")

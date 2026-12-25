@@ -4,11 +4,12 @@ import XCTest
 /// The living painting's engine (PuppetCore.swift) against the workshop's Python it was ported
 /// from, on the Cub's kit as it is packed in the app.
 ///
-/// The whole proof runs on Linux (scripts/broadcast/puppet/README.md: 33 games, 190 million numbers,
-/// each one compared). This is its twin on the phone's own arithmetic: one short game from
-/// puppet-golden-cub.json (ten moves, with a castling and a take), every item of every frame, and
-/// small scenes for what came later: moves taken back by the hands and by glide, the king laid
-/// down, hands that hurry, the life in the one who watches.
+/// The whole proof runs on Linux (scripts/broadcast/puppet/README.md: 34 games on each hall's kit,
+/// about 200 million numbers a hall, each one compared). This is its twin on the phone's own
+/// arithmetic: one short game from puppet-golden-cub.json (ten moves, with a castling and a take),
+/// every item of every frame, and small scenes for what came later: moves taken back by the hands
+/// and by glide, a position asked for that the table already shows, the king laid down (or carried
+/// to where it can lie), hands that hurry, the life in the one who watches.
 final class PuppetCoreTests: XCTestCase {
     // -- the workshop's numbers
 
@@ -67,9 +68,11 @@ final class PuppetCoreTests: XCTestCase {
                 let lift: Double?
                 let land: Double?
                 let done: Double?
-                /// reset: when the table stands, whether the hands took the moves back, when each hand is free
+                /// reset: when the table stands, whether the hands took the moves back, which way it
+                /// went as the workshop names it (hands, glide, none), when each hand is free
                 let stands: Double?
                 let hands: Bool?
+                let way: String?
                 let free: [Double]?
                 /// end: who lost, and when his hand sets out, his king is down, his hand is home (nil: nothing is laid down)
                 let loser: String?
@@ -170,6 +173,7 @@ final class PuppetCoreTests: XCTestCase {
                 let free = try XCTUnwrap(op.free)
                 XCTAssertEqual(stands, try XCTUnwrap(op.stands), accuracy: 1e-9, "the table stands \(what)")
                 XCTAssertEqual(scene.lastReset == .hands, try XCTUnwrap(op.hands), "by the hands \(what)")
+                XCTAssertEqual(Self.name(of: scene.lastReset), try XCTUnwrap(op.way), "which way \(what)")
                 XCTAssertEqual(try XCTUnwrap(scene.busyUntil[.player]), free[0], accuracy: 1e-9, "the player is free \(what)")
                 XCTAssertEqual(try XCTUnwrap(scene.busyUntil[.rival]), free[1], accuracy: 1e-9, "the rival is free \(what)")
                 XCTAssertEqual(scene.placementNow(), placement, "the position the engine holds \(what)")
@@ -203,6 +207,16 @@ final class PuppetCoreTests: XCTestCase {
             XCTAssertEqual(e.time, t, accuracy: 1e-9, name)
         }
         return out
+    }
+
+    /// A way of putting a position back, as the workshop names it.
+    private static func name(of way: PuppetScene.ResetWay?) -> String {
+        switch way {
+        case .hands?: return "hands"
+        case .glide?: return "glide"
+        case .nothing?: return "none"
+        case nil: return "never"
+        }
     }
 
     /// The table once every hand is home: each piece of `placement` stands on its square, upright and whole.
@@ -320,6 +334,74 @@ final class PuppetCoreTests: XCTestCase {
         XCTAssertEqual(scene.spriteAnchor("shadow").y, 33.5)
         let wrist = scene.spriteAnchor("rival-hand-open")
         XCTAssertTrue(wrist.x > 0 && wrist.x < 133 && wrist.y > 0 && wrist.y < 69, "\(wrist)")
+    }
+
+    /// Every hall has its kit in the app: the rig and the pieces are sound, every picture the scene
+    /// can name is there, and a game with takes, both castlings, two moves taken back and a king
+    /// laid down is drawn with whole numbers from the first frame to the last, on either side.
+    func testEveryHallsKitIsWholeAndPlays() throws {
+        let moves: [(from: String, to: String, capture: String?, rook: (from: String, to: String)?)] = [
+            ("e2", "e4", nil, nil), ("d7", "d5", nil, nil), ("e4", "d5", "d5", nil), ("d8", "d5", "d5", nil),
+            ("g1", "f3", nil, nil), ("c8", "g4", nil, nil), ("f1", "e2", nil, nil), ("b8", "c6", nil, nil),
+            ("e1", "g1", nil, ("h1", "f1")), ("e8", "c8", nil, ("a8", "d8")),
+        ]
+        for hall in ["ashenKing", "cub", "apprentice", "hunter", "berserker", "lionheart"] {
+            let rig = try decode(PuppetRig.self, "puppet-\(hall)-rig")
+            let info = try decode(PuppetPieces.self, "puppet-\(hall)-pieces")
+            XCTAssertTrue(rig.isSound, hall)
+            XCTAssertTrue(info.isSound, hall)
+            XCTAssertNotNil(find("puppet-\(hall)-plate", "jpg"), "\(hall)'s painting is missing")
+            for color in ["w", "b"] as [Character] {
+                let scene = PuppetScene(rig: rig, pieces: info, playerColor: color)
+                let known = Set(scene.meshInfo().keys).union(scene.spriteNames())
+                for name in known.sorted() {
+                    XCTAssertNotNil(find("puppet-\(hall)-\(name)", "png"), "puppet-\(hall)-\(name).png is missing")
+                }
+                var drawn = 0
+
+                func look(from a: Double, to b: Double, _ what: String) {
+                    for step in 0...16 {
+                        let t = a + (b - a) * Double(step) / 16
+                        let items = scene.frame(at: t)
+                        XCTAssertTrue(numbers(items).allSatisfy { $0.isFinite }, "\(hall) \(color), \(what) at \(t)")
+                        for item in items {
+                            switch item {
+                            case let .mesh(name, _, _, _, _), let .sprite(name, _, _, _, _, _):
+                                XCTAssertTrue(known.contains(name), "\(hall) \(color), \(what): \(name) is no picture of the kit")
+                            }
+                        }
+                        drawn += items.count
+                    }
+                }
+
+                scene.setPosition(Self.start)
+                var t = 1.0
+                var before = Self.start
+                for (n, move) in moves.enumerated() {
+                    if n == moves.count - 2 { before = scene.placementNow() }
+                    let whites = n % 2 == 0
+                    let times = scene.play(at: t, mover: whites == (color == "w") ? .player : .rival, from: move.from, to: move.to,
+                                           capture: move.capture, rook: move.rook)
+                    look(from: t, to: times.done, "\(move.from)\(move.to)")
+                    t = times.land + 0.4
+                }
+                let after = scene.placementNow()
+                XCTAssertEqual(after["g1"], "wK")
+                XCTAssertEqual(after["d8"], "bR")
+                try assertShows(scene, after, at: (scene.busyUntil.values.max() ?? 0) + 0.5, "\(hall) \(color), ten moves in")
+                // both castlings are taken back by the hands that made them
+                t = (scene.busyUntil.values.max() ?? 0) + 0.3
+                let stands = scene.resetTo(at: t, placement: before)
+                XCTAssertEqual(scene.lastReset, .hands, "\(hall) \(color)")
+                look(from: t, to: stands + 1, "the castlings taken back")
+                try assertShows(scene, before, at: (scene.busyUntil.values.max() ?? 0) + 0.5, "\(hall) \(color), two moves back")
+                // and the rival lays his king down
+                t = (scene.busyUntil.values.max() ?? 0) + 0.3
+                let over = try XCTUnwrap(scene.end(at: t, loser: .rival), "\(hall) \(color)")
+                look(from: t, to: over.home + 1, "the king laid down")
+                XCTAssertGreaterThan(drawn, 3000, "\(hall) \(color)")
+            }
+        }
     }
 
     // -- the short game
@@ -491,8 +573,15 @@ final class PuppetCoreTests: XCTestCase {
         let run = try replay("glide")
         XCTAssertEqual(run.ways, [.glide, .glide])
         XCTAssertEqual(run.scene.events.filter { $0.kind == .reset }.map(\.byHands), [false, false])
-        // the landing that never happened is not told
-        XCTAssertEqual(run.scene.events.prefix(2).map(\.kind), [.lifted, .reset])
+        // the landing that never happened is not told; the pawn his hand sets back down is, as a
+        // move taken back: from the square it was on its way to
+        let first = Array(run.scene.events.prefix(3))
+        XCTAssertEqual(first.map(\.kind), [.lifted, .reset, .landed])
+        XCTAssertEqual(first.map(\.back), [false, false, true])
+        XCTAssertEqual(first.last?.mover, .rival)
+        XCTAssertEqual(first.last?.from, "e4")
+        XCTAssertEqual(first.last?.to, "e2")
+        XCTAssertGreaterThan(first.last?.time ?? 0, first[1].time)
         try assertShows(run.scene, try XCTUnwrap(run.asked.last), at: (run.scene.busyUntil.values.max() ?? 0) + 0.5, "after the jump")
 
         // one move back, the table at rest: by the hands, unless the app says never
@@ -512,6 +601,45 @@ final class PuppetCoreTests: XCTestCase {
             XCTAssertEqual(scene.placementNow(), before)
             try assertShows(scene, before, at: (scene.busyUntil.values.max() ?? 0) + 0.5, byHand ? "by hand" : "by glide")
         }
+    }
+
+    func testAPositionTheTableAlreadyShowsIsLeftAlone() throws {
+        // asked for at rest, with a pawn in the air, with a taken pawn on its way beside the board;
+        // then the take is taken back by the hand, and the position asked for again while it is at it
+        let run = try replay("again")
+        XCTAssertEqual(run.ways, [.nothing, .nothing, .nothing, .hands, .nothing])
+        XCTAssertGreaterThan(run.frames, 12)
+        // nobody was told of a position put back but for the one the hand took back
+        XCTAssertEqual(run.scene.events.filter { $0.kind == .reset }.map(\.byHands), [true])
+        // every piece that was lifted came down: nothing was dropped on the way
+        XCTAssertEqual(run.scene.events.filter { $0.kind == .lifted }.count, run.scene.events.filter { $0.kind == .landed }.count)
+        try assertShows(run.scene, try XCTUnwrap(run.asked.last), at: (run.scene.busyUntil.values.max() ?? 0) + 0.5, "after it all")
+
+        // the hand goes on with its move as if nobody had asked, and can still take it back afterwards
+        let asked = try cub(), plain = try cub()
+        for scene in [asked, plain] { scene.setPosition(Self.start) }
+        let a = asked.play(at: 1, mover: .player, from: "e2", to: "e4")
+        let b = plain.play(at: 1, mover: .player, from: "e2", to: "e4")
+        let after = asked.placementNow()
+        XCTAssertEqual(asked.resetTo(at: (a.lift + a.land) / 2, placement: after), a.land)
+        XCTAssertEqual(asked.lastReset, .nothing)
+        XCTAssertNil(plain.lastReset)
+        for step in 0...20 {
+            let t = 1 + (a.done + 0.5 - 1) * Double(step) / 20
+            XCTAssertEqual(numbers(asked.frame(at: t)), numbers(plain.frame(at: t)), "at \(t)")
+        }
+        XCTAssertEqual(asked.busyUntil[.player], b.done)
+        asked.resetTo(at: a.done + 1, placement: Self.start)
+        XCTAssertEqual(asked.lastReset, .hands)
+        try assertShows(asked, Self.start, at: (asked.busyUntil.values.max() ?? 0) + 0.5, "taken back after all")
+
+        // a king that lies is another matter: the same position stands it up again
+        let over = try cub()
+        over.setPosition(Self.start)
+        let times = try XCTUnwrap(over.end(at: 1, loser: .rival))
+        over.resetTo(at: times.home + 1, placement: Self.start)
+        XCTAssertEqual(over.lastReset, .glide)
+        try assertShows(over, Self.start, at: (over.busyUntil.values.max() ?? 0) + 1, "the king stands again")
     }
 
     // -- the end of a game
@@ -543,6 +671,39 @@ final class PuppetCoreTests: XCTestCase {
         XCTAssertEqual(try king("wKB", open.scene, lies.home + 1), -86 * degree, accuracy: 1e-12)
         XCTAssertEqual(try king("bKA", open.scene, lies.home + 1), 0)
         XCTAssertEqual(open.scene.events.map(\.mover), [.rival])
+
+        // where it could only fall over the edge, behind the pieces that were taken, he carries it
+        // to the next square first and lays it down there, in plain view
+        let carry = try replay("carry")
+        let carried = try XCTUnwrap(carry.ends.first ?? nil)
+        XCTAssertGreaterThan(carried.down - carried.out, times.down - times.out)       // the way there takes its time
+        XCTAssertEqual(try king("wKA", carry.scene, carried.out), 0)
+        XCTAssertEqual(try king("wKA", carry.scene, carried.home + 1), 86 * degree, accuracy: 1e-12)
+        func square(_ name: String) -> (i: Double, j: Double) {
+            let (i, j) = carry.scene.ij(name)
+            return (Double(i), Double(j))
+        }
+        func kingAt(_ t: Double) throws -> (x: Double, y: Double, scale: Double) {
+            let found = carry.scene.frame(at: t, alive: false).compactMap { item -> (x: Double, y: Double, scale: Double)? in
+                if case let .sprite(name, x, y, scale, _, _) = item, name == "wKA" { return (x, y, scale) }
+                return nil
+            }
+            XCTAssertEqual(found.count, 1)
+            return try XCTUnwrap(found.first)
+        }
+        let e1 = square("e1"), f1 = square("f1")
+        let stood = try kingAt(carried.out), rests = try kingAt(carried.home + 1)
+        XCTAssertEqual(stood.x, carry.scene.footPoint(e1.i, e1.j).x, accuracy: 1e-9)
+        XCTAssertEqual(stood.y, carry.scene.footPoint(e1.i, e1.j).y, accuracy: 1e-9)
+        // f1 is a row nearer to whoever looks at the picture: there the king is drawn that much larger
+        let nearer = carry.scene.squarePx(f1.i, f1.j) / carry.scene.squarePx(e1.i, e1.j)
+        XCTAssertGreaterThan(nearer, 1)
+        XCTAssertEqual(rests.scale / stood.scale, nearer, accuracy: 1e-12)
+        // a lying king has a shadow along it: more shadows are drawn than pieces stand
+        func shadows(_ t: Double) -> Int {
+            carry.scene.frame(at: t, alive: false).filter { if case let .sprite(name, _, _, _, _, _) = $0 { return name == "shadow" } else { return false } }.count
+        }
+        XCTAssertGreaterThan(shadows(carried.home + 1), shadows(carried.out))
 
         // after a draw nobody's is
         let draw = try replay("draw")
