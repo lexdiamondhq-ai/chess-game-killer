@@ -41,6 +41,10 @@ final class PuppetShow {
     private(set) var failure: String?
     /// Your challenger's hand has taken a piece off the little table: the hall may answer.
     var onCapture: (() -> Void)?
+    /// The rival's animal stamps in answer to it, and its hoof is down: the ground may shake.
+    var onHoof: (() -> Void)?
+    /// Counts your captures, so that a stamp is not felt when the next one has cut it short.
+    private var captures = 0
 
     /// - Parameter handsMove: false with iOS's Reduce Motion.
     init(match: MatchController, hall: BroadcastHall, handsMove: Bool) {
@@ -170,14 +174,24 @@ final class PuppetShow {
         return match.game.humanColors.contains(winner) ? .rival : .player
     }
 
-    /// The hall answers your capture (its weather) as the piece leaves the little table.
+    /// The hall answers your capture as the piece leaves the little table: first its weather, then,
+    /// where an animal stamps, the ground (`PuppetScene.hoofs`).
     private func answerCapture(at land: Double) {
         guard let painter else { return }
-        let run = self.run, promise = promises
+        captures += 1
+        let run = self.run, promise = promises, capture = captures
+        let holds: @MainActor () -> Bool = { [weak self] in
+            self?.run == run && self?.promises == promise && self?.captures == capture && self?.ended == false
+        }
         Task { @MainActor [weak self, weak painter] in
-            await painter?.wait(until: land) { [weak self] in self?.run == run && self?.promises == promise }
-            guard let self, self.run == run, self.promises == promise, !self.ended else { return }
-            self.onCapture?()
+            await painter?.wait(until: land, while: holds)
+            guard holds() else { return }
+            self?.onCapture?()
+            for hoof in painter?.scene.hoofs ?? [] {
+                await painter?.wait(until: land + hoof, while: holds)
+                guard holds() else { return }
+                self?.onHoof?()
+            }
         }
     }
 

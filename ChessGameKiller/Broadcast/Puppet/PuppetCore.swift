@@ -478,6 +478,14 @@ struct PuppetRig: Decodable {
             let wind: PuppetWind?
         }
 
+        /// A fire's light on a wall: how solid its picture is on average, and the waves about that.
+        struct Glow: Decodable {
+            let base: Double
+            let waves: [[Double]]?
+
+            var isSound: Bool { base >= 0 && base <= 1 && PuppetWaves.isSound(waves) }
+        }
+
         let name: String
         let box: [Double]
         let grid: Double
@@ -485,9 +493,14 @@ struct PuppetRig: Decodable {
         let rows: Int
         let parts: [Part]
         let blinks: PuppetBlinks?
+        let glow: Glow?
+        /// When a hoof comes down hard in its answer, in seconds after the player's piece is down: the
+        /// ground shakes with it. Only told (`PuppetScene.hoofs`): nothing in the scene moves by it.
+        let hoofs: [Double]?
 
         var isSound: Bool {
-            guard box.count == 4, grid > 0, cols > 0, rows > 0, blinks?.isSound ?? true else { return false }
+            guard box.count == 4, grid > 0, cols > 0, rows > 0, blinks?.isSound ?? true, glow?.isSound ?? true,
+                  (hoofs ?? []).allSatisfy({ $0 >= 0 && $0 < 60 }) else { return false }
             for p in parts {
                 guard p.w.count == rows + 1, p.w.allSatisfy({ $0.count == cols + 1 }), (p.pivot?.count ?? 2) == 2, (p.loop ?? 1.0) > 0,
                       [p.turn, p.dx, p.dy, p.size].allSatisfy({ $0?.isSound ?? true }), p.answer?.isSound ?? true,
@@ -557,10 +570,11 @@ struct PuppetRig: Decodable {
         let handGrid: Double?
         let rest: Rest?
         let patch: Bool?
+        let strip: Bool?
         let cover: Bool?
 
         enum CodingKeys: String, CodingKey {
-            case box, joints, home, layer, shoulder, bend, scale, stretch, grid, hands, morphs, rest, patch, cover
+            case box, joints, home, layer, shoulder, bend, scale, stretch, grid, hands, morphs, rest, patch, strip, cover
             case handGrid = "hand_grid"
             case acrossHome = "across_home"
             case handHome = "hand_home"
@@ -908,11 +922,12 @@ struct PuppetLimb {
         self.wh = own?.wh ?? wh
     }
 
-    /// The grid for these joints: [x0, y0, x1, y1, ...].
-    func vertices(_ joints: (s: PuppetPoint, e: PuppetPoint, w: PuppetPoint, t: PuppetPoint), _ across: Double = 1.0) -> [Double] {
+    /// The grid for these joints: [x0, y0, x1, y1, ...]. `hand`: how broad the hand is, when it is not as the arm.
+    func vertices(_ joints: (s: PuppetPoint, e: PuppetPoint, w: PuppetPoint, t: PuppetPoint), _ across: Double = 1.0,
+                  hand: Double? = nil) -> [Double] {
         let b1 = PuppetBone(S, E, joints.s, joints.e, across)
         let b2 = PuppetBone(E, W, joints.e, joints.w, across)
-        let b3 = PuppetBone(W, T, joints.w, joints.t, across)
+        let b3 = PuppetBone(W, T, joints.w, joints.t, hand ?? across)
         var out: [Double] = []
         out.reserveCapacity(at.count * 2)
         for k in 0..<at.count {
@@ -1027,6 +1042,8 @@ final class PuppetFigure {
     let rest: PuppetLimb?
     /// The painting itself lies over the arm while the hand is home.
     let patch: Bool
+    /// ... and may go where the arm goes: his fingers drum, his shoulder breathes.
+    let strip: PuppetLimb?
     /// The body's own cloth over the shoulder, drawn over the upper arm.
     let cover: Bool
     let leanMax: Double
@@ -1184,6 +1201,13 @@ final class PuppetFigure {
             rest = nil
         }
         patch = a.patch ?? false
+        if let r0 = a.rest, a.patch ?? false, a.strip ?? false {
+            strip = PuppetLimb(box: box, joints: (hS, hE, hW, hT), cell: cell,
+                               elbowSoft: r0.elbowSoft ?? elbowSoft, wristSoft: r0.wristSoft ?? wristSoft,
+                               bones: (r0.upper ?? true) ? .whole : .fore)
+        } else {
+            strip = nil
+        }
         cover = a.cover ?? false
         let r = spec.reach
         leanMax = M.radians(r?.leanMax ?? 8)
@@ -1583,6 +1607,9 @@ final class PuppetFigure {
 /// painting's own pixels on a grid. Every corner goes with one or more parts, each by its own weight;
 /// a part turns, slides and grows about a point of its own, on a loop of keys and on slow waves, and
 /// may have an answer to a piece the player takes.
+///
+/// A fire's light on a wall is one of these too, without parts: its picture is the wall as it looks when
+/// the fire burns high, laid over the painting now more, now less (`shineAt`).
 final class PuppetMover {
     private struct Channel {
         let keys: PuppetTrack
@@ -1615,7 +1642,7 @@ final class PuppetMover {
         let corners: [(k: Int, w: Double, x: Double, y: Double, place: Double)]
     }
 
-    /// What its picture is called: "mover-horse".
+    /// What its picture is called: "mover-horse", or "light-lantern" for a fire's light.
     let name: String
     let box: [Double]
     let cell: Double
@@ -1623,17 +1650,19 @@ final class PuppetMover {
     let rows: Int
     /// When it shuts its eyes (the picture "mover-horse-lids").
     let blinks: PuppetBlinks?
+    private let glow: (base: Double, waves: PuppetWaves)?
     private let parts: [Part]
     /// The grid at rest.
     private let still: [Double]
 
     init(_ spec: PuppetRig.Mover) {
-        name = "mover-" + spec.name
+        name = (spec.glow == nil ? "mover-" : "light-") + spec.name
         box = spec.box
         cell = spec.grid
         cols = spec.cols
         rows = spec.rows
         blinks = spec.blinks
+        glow = spec.glow.map { ($0.base, PuppetWaves($0.waves)) }
         var still: [Double] = []
         still.reserveCapacity((rows + 1) * (cols + 1) * 2)
         for r in 0...rows {
@@ -1662,6 +1691,12 @@ final class PuppetMover {
             return Part(loop: p.loop ?? 1.0, from: p.from ?? 0.0, pivot: pivot,
                         channels: [Channel(p.turn), Channel(p.dx), Channel(p.dy), Channel(p.size)], answer: answer, wind: p.wind, corners: corners)
         }
+    }
+
+    /// How solid its picture is at time t: always 1, but for a fire's light.
+    func shineAt(_ t: Double, alive: Bool) -> Double {
+        guard let glow else { return 1.0 }
+        return M.clamp(glow.base + (alive ? glow.waves.at(t) : 0.0))
     }
 
     /// How far shut its eyes are at time t (0 open ... 1 shut).
@@ -1851,8 +1886,8 @@ final class PuppetScene {
         /// A piece in the air is set back down.
         static let back = (0.40, 0.30)
         /// The fingers close before the hand is there, and open once it lets go.
-        static let closing = 0.20
-        static let opening = 0.20
+        static let closing = 0.24
+        static let opening = 0.24
         /// A hand that is called back keeps its speed for about this long, in seconds.
         static let backRun = 0.10
         /// This far into `bring` the piece is off the board (the event `lifted`) ...
@@ -1861,6 +1896,13 @@ final class PuppetScene {
         static let clear = 0.34
         /// How high over a piece the hand comes in, in squares.
         static let hover = 0.62
+        /// A piece comes in front of a sleeve while the hand goes this many rows.
+        static let passing = 1.0
+        /// By this share of it the piece is solid over the sleeve; then the one behind the sleeve goes.
+        static let passed = 0.8
+        /// A hand at rest is before a piece or behind it; it passes them softly once it is this far on
+        /// its way.
+        static let leaves = 0.10
     }
 
     /// How the position was last put back: the hands took the moves back, the pieces glided, or
@@ -1956,6 +1998,9 @@ final class PuppetScene {
     let figs: [PuppetSide: PuppetFigure]
     /// The animals and whatever else lives in the painting.
     let movers: [PuppetMover]
+    /// When an animal's hoof comes down hard, in seconds after the player's piece is down where it
+    /// takes: whoever shows the scene may shake the ground with it (`PuppetShow.onHoof`).
+    let hoofs: [Double]
     /// The small movements of the one who watches (see `lifeAt`), the acting and the animals. Off: the
     /// numbers of the engine before it had them.
     var life = true
@@ -2017,6 +2062,7 @@ final class PuppetScene {
         precondition(figs.count == 2, "A rig needs a player and a rival")
         self.figs = figs
         movers = (rig.movers ?? []).map { PuppetMover($0) }
+        hoofs = (rig.movers ?? []).flatMap { $0.hoofs ?? [] }.sorted()
         var hand0: [PuppetSide: HandState] = [:]
         var spots: [PuppetSide: [PuppetPoint]] = [:]
         for side in PuppetSide.allCases {
@@ -3277,7 +3323,7 @@ final class PuppetScene {
             let ph = side == .player ? 0.0 : 1.7
             let sway = alive ? M.radians(0.22) * sin(2 * Double.pi * t / 7.1 + ph * 1.3) : 0.0
             // a hand at work over the board is never the painted one, however near to its resting place it comes
-            let out = st.swing.map { M.smooth(($0 - 0.30) / 0.30) } ?? (st.away > 0.0 ? 1.0 : 0.0)
+            let out = st.swing.map { M.smooth(($0 - 0.25) / 0.60) } ?? (st.away > 0.0 ? 1.0 : 0.0)
             if fig.acting != nil && alive && life {
                 // he breathes and acts, all of him: a fist under his chin goes with his head
                 let v = actingAt(side, t, st)
@@ -3328,7 +3374,8 @@ final class PuppetScene {
             let going = alive && life
             for mover in movers {
                 let v = mover.vertices(t + idleFrom, alive: going, taken: took)
-                items.append(.mesh(name: mover.name, cols: mover.cols, rows: mover.rows, vertices: v, alpha: 1.0))
+                items.append(.mesh(name: mover.name, cols: mover.cols, rows: mover.rows, vertices: v,
+                                   alpha: mover.shineAt(t + idleFrom, alive: going)))
                 let shut = going ? mover.lidsAt(t + idleFrom) : 0.0
                 if shut > 0.003 {
                     items.append(.mesh(name: mover.name + "-lids", cols: mover.cols, rows: mover.rows, vertices: v, alpha: shut))
@@ -3346,11 +3393,26 @@ final class PuppetScene {
                 items.append(.mesh(name: name + "-lids", cols: fig.cols, rows: fig.rows, vertices: v, alpha: pose.lids))
             }
             if fig.patch {
-                let a = (1.0 - M.smooth(M.vdist(pose.joints.t, pose.home) / fig.patchSpan + pose.stir / 2.5)) * (1.0 - pose.out)
+                var a = (1.0 - M.smooth(M.vdist(pose.joints.t, pose.home) / fig.patchSpan)) * (1.0 - pose.out)
+                a *= 1.0 - (fig.strip != nil ? M.smooth((pose.stir - 7.0) / 9.0) : M.smooth(pose.stir / 2.5))
                 if a > 0.003 {
-                    items.append(.mesh(name: name + "-patch", cols: fig.cols, rows: fig.rows, vertices: v, alpha: a))
+                    items.append(.mesh(name: name + "-patch", cols: fig.cols, rows: fig.rows,
+                                       vertices: fig.strip.map { painted($0, n) } ?? v, alpha: a))
                 }
             }
+        }
+
+        /// A grid that goes with the arm as painted, where that arm is now. It is as thick as the reaching
+        /// arm, and its hand as big as the reaching hand, so that the one can give way to the other.
+        func painted(_ limb: PuppetLimb, _ n: Int) -> [Double] {
+            let (fig, pose, _, _, _) = poses[n]
+            // the painted hand keeps its own length (a fist is shorter than an open hand)
+            let (s, e, w, tp) = pose.joints
+            let len = M.vdist(w, tp)
+            let hl = len == 0 ? 1.0 : len
+            let big = pose.handK / fig.handHome
+            let k = fig.homeLen.2 * big / hl
+            return limb.vertices((s, e, w, P(w.x + (tp.x - w.x) * k, w.y + (tp.y - w.y) * k)), pose.across / fig.acrossHome, hand: big)
         }
 
         func arm(_ n: Int) {
@@ -3393,7 +3455,8 @@ final class PuppetScene {
                 if let bends, let from = fig.hands[one], let to = fig.hands[two], let there = bends.moves[one], let back = bends.moves[two] {
                     // the first drawing bends toward the second, the second comes in over it from the same
                     // shape: the fingers move, and nothing shows through
-                    let m = M.smooth(fist > 0.0 ? 1.0 - fist : pose.grip)
+                    // (how closed the hand is comes in smoothly as it is)
+                    let m = fist > 0.0 ? M.smooth(1.0 - fist) : pose.grip
                     let out = (1.0 - M.smooth((m - bends.go.from) / bends.go.over)) * a, come = M.smooth((m - bends.come.from) / bends.come.over) * a
                     if out > 0.003 {
                         items.append(.mesh(name: name + "-hand-" + one, cols: from.cols, rows: from.rows,
@@ -3423,15 +3486,7 @@ final class PuppetScene {
             }
             a = 1.0 - M.smooth(M.clamp(f * 2.0 - 1.0))
             if let rest = fig.rest, a > 0.003 {
-                // the painted hand keeps its own length (a fist is shorter than an open hand)
-                let (s, e, w, tp) = pose.joints
-                let len = M.vdist(w, tp)
-                let hl = len == 0 ? 1.0 : len
-                let rel = pose.across / fig.acrossHome
-                let k = fig.homeLen.2 * rel / hl
-                let t0 = P(w.x + (tp.x - w.x) * k, w.y + (tp.y - w.y) * k)
-                items.append(.mesh(name: name + "-rest", cols: rest.cols, rows: rest.rows,
-                                   vertices: rest.vertices((s, e, w, t0), rel), alpha: a))
+                items.append(.mesh(name: name + "-rest", cols: rest.cols, rows: rest.rows, vertices: painted(rest, n), alpha: a))
             }
         }
 
@@ -3449,22 +3504,48 @@ final class PuppetScene {
         }
         // the hands in the order of the rows they are over (the player's first when both are over one)
         let arms = poses[0].row <= poses[1].row ? [0, 1] : [1, 0]
-        var ai = 0
         // pieces from the far row to the near one; `standing` is in id order, which settles a tie
         let order = standing.enumerated().sorted { a, b in
             if a.element.j != b.element.j { return a.element.j < b.element.j }
             if a.element.i != b.element.i { return a.element.i < b.element.i }
             return a.offset < b.offset
         }
+
+        /// How much of a piece is in front of a hand: none, all, or some of it while the hand goes
+        /// from its row to the next.
+        func before(_ p: PuppetPiece, _ n: Int) -> Double {
+            let hand = state[n], x = p.j - 0.5 - hand.row
+            let wide = hand.away <= 0.0 ? 0.0 : Pace.passing * (hand.swing.map { M.smooth($0 / Pace.leaves) } ?? 1.0)
+            return wide < 1e-6 ? (x > 0.0 ? 1.0 : 0.0) : M.clamp(x / wide + 0.5)
+        }
+
+        /// How solid a piece still is behind the hand that comes next. It goes once the one over the
+        /// sleeve is solid: two of them, one on the other, have a harder rim than one.
+        func behind(_ p: PuppetPiece, _ next: Int) -> Double {
+            next < arms.count ? 1.0 - M.smooth((before(p, arms[next]) - Pace.passed) / (1.0 - Pace.passed)) : 1.0
+        }
+
+        /// An arm, and once more over it, as solid as they are in front of it, the pieces it is just
+        /// passing: they come in front of a sleeve (or go behind it) little by little.
+        func passOver(_ n: Int) {
+            arm(arms[n])
+            for (_, p) in order {
+                let b = before(p, arms[n]), f = M.smooth(b / Pace.passed) * behind(p, n + 1)
+                if b < 1.0, f > 0.003 { pieceItem(&items, p, nil, nil, solid: f) }
+            }
+        }
+
+        var ai = 0
         for (_, p) in order {
-            while ai < arms.count, poses[arms[ai]].row < p.j - 0.5 {
-                arm(arms[ai])
+            while ai < arms.count, before(p, arms[ai]) >= 1.0 {
+                passOver(ai)
                 ai += 1
             }
-            pieceItem(&items, p, nil, nil)
+            let f = behind(p, ai)
+            if f > 0.003 { pieceItem(&items, p, nil, nil, solid: f) }
         }
         while ai < arms.count {
-            arm(arms[ai])
+            passOver(ai)
             ai += 1
         }
         for n in [1, 0] where poses[n].fig.armLayer != "front" {
@@ -3494,7 +3575,7 @@ final class PuppetScene {
         }
     }
 
-    private func pieceItem(_ items: inout [PuppetItem], _ p: PuppetPiece, _ fig: PuppetFigure?, _ tip: PuppetPoint?) {
+    private func pieceItem(_ items: inout [PuppetItem], _ p: PuppetPiece, _ fig: PuppetFigure?, _ tip: PuppetPoint?, solid: Double = 1.0) {
         let name = String(p.color) + String(p.kind) + (p.color == playerColor ? "A" : "B")
         let s = squarePx(p.i, p.j) / px
         if p.inHand, let fig, let tip {
@@ -3505,7 +3586,7 @@ final class PuppetScene {
             return
         }
         let q = footPoint(p.i, p.j, p.lift)
-        items.append(.sprite(name: name, x: q.x, y: q.y, scale: s, alpha: p.alpha, turn: p.tilt))
+        items.append(.sprite(name: name, x: q.x, y: q.y, scale: s, alpha: p.alpha * solid, turn: p.tilt))
     }
 
     // -- for the drawer
@@ -3543,10 +3624,10 @@ final class PuppetScene {
         return out
     }
 
-    /// Whether a kit may do without this picture: shut eyes, or an animal. What it lacks is simply not
-    /// drawn; a player without his body, or a move without its piece, must never be.
+    /// Whether a kit may do without this picture: shut eyes, an animal, a fire's light. What it lacks is
+    /// simply not drawn; a player without his body, or a move without its piece, must never be.
     static func canDoWithout(_ name: String) -> Bool {
-        name.hasPrefix("mover-") || name.hasSuffix("-lids")
+        name.hasPrefix("mover-") || name.hasPrefix("light-") || name.hasSuffix("-lids")
     }
 
     /// Every sprite `frame(at:)` can name that is not a mesh: the hands, the pieces, the shadow.

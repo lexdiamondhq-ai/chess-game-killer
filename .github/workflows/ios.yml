@@ -371,7 +371,7 @@ jobs:
           # A film asked for by name is played slowly and recorded on the side, and may take its time.
           allowance=300
           if [[ "$ONLY_TESTS" == *FilmTests* ]]; then
-            allowance=1200
+            allowance=2400
             mkdir -p films
             export TEST_RUNNER_FILMS="$PWD/films"
             scripts/broadcast/puppet/film.sh record "${{ steps.sim.outputs.udid }}" "$PWD/films" > film.log 2>&1 &

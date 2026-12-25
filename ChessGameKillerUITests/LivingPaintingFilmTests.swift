@@ -7,20 +7,21 @@ import XCTest
 /// "LivingPaintingFilmTests/testTheCub LivingPaintingFilmTests/testTheBerserker". Everywhere else
 /// these tests are skipped.
 ///
-/// A test Mac draws the scene a few times a second. So the game is played eight times slower than
+/// A test Mac draws the scene a few times a second. So the game is played sixteen times slower than
 /// life (`PuppetPace` in the app), `scripts/broadcast/puppet/film.sh` records the simulator's screen
-/// from this test's "roll" to its "cut", and runs the film eight times faster afterwards. Every look
-/// at the screen stops the app for a moment, so the test only looks while both hands are home.
+/// from this test's "roll" to its "cut", and runs the film as much faster afterwards. Every look at
+/// the screen stops the app for a moment: the scene waits then (`PuppetClock`) and the wait is cut
+/// out of the film, but the test looks only while both hands are home all the same.
 final class LivingPaintingFilmTests: TapTestCase {
     /// The scene's seconds in one of the Mac's.
-    private static let pace = 0.125
+    private static let pace = 0.0625
     /// Where the camera and this test leave each other word. Nil when nobody is filming.
     private let folder = ProcessInfo.processInfo.environment["FILMS"]
 
     override func setUpWithError() throws {
         try super.setUpWithError()
         guard folder != nil else { throw XCTSkip("Filmed by hand only: run the workflow with this test's name") }
-        executionTimeAllowance = 1_200
+        executionTimeAllowance = 2_400
     }
 
     override func tearDown() {
@@ -71,7 +72,7 @@ final class LivingPaintingFilmTests: TapTestCase {
             wait(5.5)
             // His pieces but for the one you may have taken stand as before until he has moved.
             let left = before.filter { !$0.hasPrefix("\(move.to), ") }
-            guard glimpse(for: 240, { self.blackPieces($0) == left ? nil : true }) != nil else {
+            guard glimpse(for: 480, { self.blackPieces($0) == left ? nil : true }) != nil else {
                 return fail("He never answered \(move.from) to \(move.to)")
             }
         }

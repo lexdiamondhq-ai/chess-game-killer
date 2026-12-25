@@ -111,8 +111,8 @@ enum PuppetNotation {
 /// test build that is being filmed.
 ///
 /// A test Mac draws the scene a few times a second, too seldom to see a hand move. So for a film the
-/// game is played slowly there (`-livingPaintingsPace 0.125`, eight times), the simulator's screen
-/// is recorded, and the film is run eight times faster (`scripts/broadcast/puppet/film.sh`).
+/// game is played slowly there (`-livingPaintingsPace 0.0625`, sixteen times), the simulator's
+/// screen is recorded, and the film is run as much faster (`scripts/broadcast/puppet/film.sh`).
 /// Everything that moves with the painting keeps this pace: its clock, the weather over it
 /// (`BroadcastWeatherPainter`) and the pieces on the big board (`SculptedBoardScene.motionScale`).
 enum PuppetPace {
@@ -136,17 +136,39 @@ enum PuppetPace {
     static func pictures(_ wanted: Float) -> Float {
         current == 1 ? wanted : max(10, wanted * 2 * Float(current))
     }
+
+    /// The longest way from one of those pictures to the next, in the scene's seconds: two pictures'
+    /// time and a little (a screen that shows every second one is not late).
+    static func step(_ wanted: Float) -> Double {
+        2.2 * current / Double(pictures(wanted))
+    }
 }
 
 /// The scene's own time. It runs with the phone's clock and stands still while the game is out
 /// of sight, so a hand that was halfway to a piece is halfway there when the game comes back.
+///
+/// It also waits for a phone that is busy for a moment. A picture that comes late would show a hand
+/// jumping ahead; here the hand goes on from where it was (`picture`), and the scene makes the lost
+/// moment good by running a tenth faster for a while. While it is filmed (`PuppetPace`) it waits as
+/// long as it takes and never hurries: the waits are cut out of the film.
 struct PuppetClock: Equatable {
+    /// How far behind the phone's clock the scene may be, in its own seconds. On a phone that is
+    /// slow all the time the game must go on, so beyond this the scene jumps after all.
+    static let patience = 0.25
+
+    /// The longest way from one picture to the next, in the scene's seconds.
+    var step = Double.infinity
+
     /// The scene's time when it last stopped, or started running.
     private var base: Double
     /// The phone's time it has run from. Nil while it stands still.
     private var since: Double?
     /// The scene's seconds in one of the phone's (`PuppetPace`).
     private let pace: Double
+    /// The scene's time in the latest picture. Nil before the first one since it stood still.
+    private var shown: Double?
+    /// How far it is behind the phone's clock just now.
+    private var behind = 0.0
 
     /// - Parameter host: the phone's clock now (`CACurrentMediaTime()`).
     init(at host: Double, paused: Bool = false, pace: Double = 1) {
@@ -157,8 +179,31 @@ struct PuppetClock: Equatable {
 
     var isPaused: Bool { since == nil }
 
-    /// The scene's time at the phone's time `host`.
+    /// The scene's time at the phone's time `host`: never more than a step after the latest picture.
     func now(at host: Double) -> Double {
+        let time = running(to: host) - behind
+        guard since != nil, let shown else { return time }
+        return max(shown, min(time, shown + step))
+    }
+
+    /// The scene's time for the picture that is drawn at the phone's time `host`.
+    mutating func picture(at host: Double) -> Double {
+        guard since != nil else { return base }
+        if let shown {
+            let gone = running(to: host) - behind - shown
+            if pace < 1 {
+                behind += max(0, gone - step)
+            } else {
+                behind = gone > step ? min(Self.patience, behind + gone - step) : max(0, behind - max(0, gone) / 10)
+            }
+        }
+        let time = max(shown ?? 0, running(to: host) - behind)
+        shown = time
+        return time
+    }
+
+    /// Where the scene would be if no picture had ever come late.
+    private func running(to host: Double) -> Double {
         base + (since.map { max(0, host - $0) * pace } ?? 0)
     }
 
@@ -166,11 +211,14 @@ struct PuppetClock: Equatable {
         guard paused != isPaused else { return }
         base = now(at: host)
         since = paused ? nil : host
+        shown = nil
+        behind = 0
     }
 
     /// Jumps ahead: for a scene that opens on something already done (a game that is over).
     mutating func skip(_ seconds: Double) {
         base += max(0, seconds)
+        shown = nil
     }
 }
 

@@ -65,10 +65,8 @@ final class PuppetPainter {
     }
 
     /// The scene's time now. It never runs back.
-    var now: Double { time(at: CACurrentMediaTime()) }
-
-    private func time(at host: CFTimeInterval) -> Double {
-        latest = max(latest, clock.now(at: host))
+    var now: Double {
+        latest = max(latest, clock.now(at: CACurrentMediaTime()))
         return latest
     }
 
@@ -129,6 +127,7 @@ final class PuppetPainter {
         let pace = Self.pace(lively: lively, held: held, calm: isCalm)
         let least = PuppetPace.pictures(pace.least), most = PuppetPace.pictures(pace.most)
         link?.preferredFrameRateRange = CAFrameRateRange(minimum: least, maximum: most, preferred: most)
+        clock.step = PuppetPace.step(pace.most)
         surface.sharpness = pace.sharpness
     }
 
@@ -142,7 +141,8 @@ final class PuppetPainter {
     }
 
     private func tick(at host: CFTimeInterval) {
-        let t = time(at: host)
+        latest = max(latest, clock.picture(at: host))
+        let t = latest
         let busy = t < max(stirredUntil, (kit.scene.busyUntil.values.max() ?? 0) + 0.5)
         let constrained = PowerPolicy.shared.isConstrained
         if busy != lively || constrained != held {

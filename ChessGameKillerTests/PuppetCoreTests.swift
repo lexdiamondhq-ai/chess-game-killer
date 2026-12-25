@@ -308,9 +308,10 @@ final class PuppetCoreTests: XCTestCase {
 
     // -- the kit
 
-    /// A picture of a hall's kit: a PNG, or for an animal without see-through parts a JPEG.
+    /// A picture of a hall's kit: a PNG, or for an animal without see-through parts, or a lit wall, a JPEG.
     private func picture(_ hall: String, _ name: String) -> URL? {
-        find("puppet-\(hall)-\(name)", "png") ?? (name.hasPrefix("mover-") ? find("puppet-\(hall)-\(name)", "jpg") : nil)
+        find("puppet-\(hall)-\(name)", "png")
+            ?? (name.hasPrefix("mover-") || name.hasPrefix("light-") ? find("puppet-\(hall)-\(name)", "jpg") : nil)
     }
 
     func testEveryPictureTheCubNeedsIsInTheApp() throws {
@@ -927,7 +928,7 @@ final class PuppetCoreTests: XCTestCase {
 
     /// A kit may lack shut eyes or an animal (it is simply not drawn), never a body, an arm or a piece.
     func testWhatAKitMayDoWithout() throws {
-        for name in ["rival-lids", "player-lids", "mover-owl", "mover-owl-lids"] { XCTAssertTrue(PuppetScene.canDoWithout(name), name) }
+        for name in ["rival-lids", "player-lids", "mover-owl", "mover-owl-lids", "light-lantern"] { XCTAssertTrue(PuppetScene.canDoWithout(name), name) }
         for name in ["rival-body", "player-arm", "player-patch", "rival-hand-fist", "wKA", "shadow"] { XCTAssertFalse(PuppetScene.canDoWithout(name), name) }
     }
 
@@ -956,6 +957,90 @@ final class PuppetCoreTests: XCTestCase {
         for t in stride(from: back.land, to: back.land + 2, by: 0.1) {
             XCTAssertEqual(mesh("mover-owl", scene.frame(at: t))?.vertices, rest, "at \(t)")
         }
+    }
+
+    /// The Berserker's bull stamps when you take a piece, and his kit says when the hoof is down: the
+    /// ground shakes then (`PuppetShow.onHoof`). No other animal stamps.
+    func testTheHoofIsDownWhenTheKitSaysSo() throws {
+        for hall in ["ashenKing", "cub", "apprentice", "hunter", "lionheart"] {
+            let rig = try decode(PuppetRig.self, "puppet-\(hall)-rig"), info = try decode(PuppetPieces.self, "puppet-\(hall)-pieces")
+            XCTAssertEqual(PuppetScene(rig: rig, pieces: info, playerColor: "w").hoofs, [], hall)
+        }
+        let scene = PuppetScene(rig: try decode(PuppetRig.self, "puppet-berserker-rig"), pieces: try decode(PuppetPieces.self, "puppet-berserker-pieces"), playerColor: "w")
+        XCTAssertEqual(scene.hoofs, [1.42])
+        let down = try XCTUnwrap(scene.hoofs.first)
+        scene.setPosition(["e1": "wK", "e8": "bK", "e4": "wP", "d5": "bP"])
+        let take = scene.play(at: 1, mover: .player, from: "e4", to: "d5", capture: "d5")
+        // how high the hoof is over the ground, in the painting's pixels
+        func high(_ t: Double) throws -> Double {
+            let now = try XCTUnwrap(mesh("mover-bullleg", scene.frame(at: t))).vertices.last
+            return try XCTUnwrap(mesh("mover-bullleg", scene.frame(at: t, alive: false))).vertices.last! - now!
+        }
+        XCTAssertEqual(try high(take.land), 0, accuracy: 6, "he only shifts his weight")
+        XCTAssertGreaterThan(try high(take.land + down - 0.16), 35)
+        XCTAssertGreaterThan(try high(take.land + down - 0.08), 15)
+        XCTAssertEqual(try high(take.land + down), 0, accuracy: 6, "the hoof is down")
+        XCTAssertFalse(try livingRig(movers: [owl.merging(["hoofs": [-1]]) { $1 }]).isSound)
+    }
+
+    /// A lantern's light on a wall comes and goes, and moves nothing. Whoever asked for less motion sees
+    /// it at rest, halfway.
+    func testAFiresLightComesAndGoesAndMovesNothing() throws {
+        func lantern(_ base: Double, _ waves: [[Double]]) -> [String: Any] {
+            ["name": "lantern", "box": [0, 0, 80, 40], "grid": 40, "cols": 2, "rows": 1, "parts": [], "glow": ["base": base, "waves": waves]]
+        }
+        let scene = try living(movers: [lantern(0.5, [[0.3, 2, 0]])])
+        XCTAssertEqual(scene.meshInfo()["light-lantern"]?.cols, 2)
+        XCTAssertNil(scene.meshInfo()["mover-lantern"])
+        for (t, shine) in [(0.0, 0.5), (0.5, 0.8), (1.0, 0.5), (1.5, 0.2)] {
+            let light = try XCTUnwrap(mesh("light-lantern", scene.frame(at: t)))
+            XCTAssertEqual(light.alpha, shine, accuracy: 1e-9, "at \(t)")
+            XCTAssertEqual(light.vertices, [0, 0, 40, 0, 80, 0, 0, 40, 40, 40, 80, 40])
+            XCTAssertEqual(light.place, 0, "the wall is behind everyone")
+            XCTAssertEqual(mesh("light-lantern", scene.frame(at: t, alive: false))?.alpha, 0.5)
+        }
+        // never more than all of it, never less than none
+        let wild = try living(movers: [lantern(0.5, [[3, 2, 0]])])
+        XCTAssertEqual(mesh("light-lantern", wild.frame(at: 0.5))?.alpha, 1)
+        XCTAssertEqual(mesh("light-lantern", wild.frame(at: 1.5))?.alpha, 0)
+        XCTAssertFalse(try livingRig(movers: [lantern(1.5, [])]).isSound)
+        XCTAssertFalse(try livingRig(movers: [lantern(0.5, [[0.3, 0, 0]])]).isSound)
+    }
+
+    /// As a hand goes from one row to the next, the pieces it passes come in front of the sleeve little
+    /// by little. Nothing pops, and no piece is ever see-through.
+    func testAPieceComesInFrontOfASleeveLittleByLittle() throws {
+        let scene = try living()
+        let names = Set(try decode(PuppetPieces.self, "puppet-cub-pieces").sprites.keys)
+        let take = scene.play(at: 0.5, mover: .player, from: "e4", to: "d5", capture: "d5")
+        let back = scene.play(at: take.done + 0.3, mover: .rival, from: "d8", to: "d5", capture: "d5")
+        var was: [String: Double] = [:]
+        var softly = 0
+        for step in 0...Int(back.done * 240) {
+            let t = Double(step) / 240
+            var behind: [String: Double] = [:], over: [String: Double] = [:], passed = false
+            for item in scene.frame(at: t) {
+                switch item {
+                case let .mesh(name, _, _, _, _):
+                    if name == "player-arm" || name == "rival-arm" { passed = true }
+                case let .sprite(name, _, _, _, alpha, _):
+                    // the kings: nobody's hand holds them in this game, and each is there but once
+                    guard names.contains(name), name.contains("K") else { continue }
+                    XCTAssertTrue(alpha >= 0 && alpha <= 1)
+                    if passed { over[name] = 1 - (1 - over[name, default: 0]) * (1 - alpha) }
+                    behind[name] = 1 - (1 - behind[name, default: 0]) * (1 - alpha)
+                }
+            }
+            XCTAssertEqual(behind.count, 2, "at \(t)")
+            for (name, solid) in behind { XCTAssertEqual(solid, 1, accuracy: 1e-9, "\(name) at \(t)") }
+            for name in behind.keys {
+                let now = over[name, default: 0]
+                if let before = was[name], passed { XCTAssertLessThan(abs(now - before), 0.4, "\(name) at \(t)") }
+                if now > 0.05, now < 0.95 { softly += 1 }
+                was[name] = passed ? now : nil
+            }
+        }
+        XCTAssertGreaterThan(softly, 0)
     }
 
     /// What he does with himself while he waits is gone while his own hand is out: it takes the same way,

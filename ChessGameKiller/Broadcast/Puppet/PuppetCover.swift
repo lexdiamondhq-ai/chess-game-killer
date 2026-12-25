@@ -10,7 +10,7 @@ import Foundation
 /// Nothing here knows Metal, so it can be checked anywhere.
 enum PuppetCover {
     /// Nothing of its own: shut eyes, a coat's edge, the painting's own strip over an arm all lie on
-    /// something that hides it already; a shadow hides nothing.
+    /// something that hides it already; a shadow, or a fire's light on a wall, hides nothing.
     case nothing
     /// What the still has in front there: a player's body, his arm as painted, an animal. An
     /// animal's picture has some of the wood or the sky round it, so the still's own mask says
@@ -24,7 +24,7 @@ enum PuppetCover {
 
     /// - Parameter item: a picture's name, as the scene calls it (`PuppetItem`).
     init(_ item: String) {
-        if item == "shadow" || item.hasSuffix("-lids") {
+        if item == "shadow" || item.hasPrefix("light-") || item.hasSuffix("-lids") {
             self = .nothing
         } else if item.hasPrefix("mover-") {
             self = .painted

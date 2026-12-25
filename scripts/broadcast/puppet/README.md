@@ -71,8 +71,9 @@ writes down every call and every number that comes back:
              ending, a draw
 
 The Python must be the engine the Swift was ported from (`puppet-engine7`, 25 December 2026: the hands
-go out, carry and come home in one sweep each, and their fingers bend). A set made with an earlier
-engine does not fit: its hands take other ways at other times.
+go out, carry and come home in one sweep each, their fingers bend, a piece they pass comes in
+front of the sleeve little by little, and the soft shadow round the knight's resting arm goes with the
+arm). A set made with an earlier engine does not fit: its hands take other ways at other times.
 
 A frame is taken every 0.05 to 0.25 seconds and at every start, middle and end of every step of
 a hand (in the long game: every start and end). `PuppetCheck` replays the same calls on the Swift
@@ -95,12 +96,12 @@ exit code 0, or says where the first differences are and ends with 1.
 On the six kits as they are packed in the app (25 December 2026), 36 games each:
 
     hall             frames    numbers compared   the same to the last bit   largest difference (px)
-    the Cub          29,420         491,867,372                   99.97 %                   1.2e-12
-    the Apprentice   29,108         198,720,578                   99.95 %                   1.1e-12
-    the Hunter       29,524         361,400,828                   99.97 %                   1.1e-12
-    the Berserker    29,493         313,927,003                   99.96 %                   1.4e-12
-    Lionheart        29,686         307,185,944                   99.93 %                   1.1e-12
-    the Ashen King   30,321         319,046,655                   99.94 %                   1.4e-12
+    the Cub          29,420         494,328,939                   99.97 %                   1.2e-12
+    the Apprentice   29,108         206,278,017                   99.94 %                   1.1e-12
+    the Hunter       29,524         364,583,084                   99.97 %                   1.1e-12
+    the Berserker    29,493         316,440,955                   99.96 %                   1.1e-12
+    Lionheart        29,686         313,257,657                   99.93 %                   1.1e-12
+    the Ashen King   30,321         319,878,705                   99.93 %                   1.4e-12
 
 Together 2.0 billion numbers, none further apart than 1.4e-12 of a pixel: what the two
 machines' cosines round differently in the last digit.
@@ -122,7 +123,8 @@ allowed), a position the table already shows, the king laid down (over the edge,
 carried to a clear square first, not at all after a draw), hands that hurry and the table with
 life off, a whole game on every hall's kit, and what must always be true of the table; and, on the
 Cub's rig with a life of the test's own, that both blink, that an animal answers what the player
-takes and nothing else, that acting gives way to a hand that goes out, that a taken piece is felt,
+takes and nothing else, that a fire's light comes and goes and moves nothing, that the bull's hoof is
+down when his kit says so, that acting gives way to a hand that goes out, that a taken piece is felt,
 and that a rig that makes no sense is refused. The fixture
 is made on the kit that is packed in the app, so make it again whenever the Cub's kit is packed again:
 
@@ -143,14 +145,27 @@ It runs here as it is:
 
 writes `puppet-<hall>-rig.json`, `-pieces.json`, `-plate.jpg` and one PNG for every picture the
 rig names (bodies, arms, hands, the 24 pieces, the shadow; and where the hall has its life, both
-players' shut eyes `<side>-lids`, `mover-<name>` and `mover-<name>-lids`), and prints every size and
-the total. A mover without see-through parts is written as a JPEG when that is smaller.
-Pictures are not cropped or shrunk: a mesh's corner (0, 0) is its picture's top-left pixel.
+players' shut eyes `<side>-lids`, `mover-<name>` and `mover-<name>-lids`, and `light-<name>`, a wall
+as it looks when the fire near it burns high), and prints every size and the total. A mover
+without see-through parts is written as a JPEG when that is smaller. Pictures are not cropped or
+shrunk: a mesh's corner (0, 0) is its picture's top-left pixel.
 The cut-outs carry the painting's own colour under all their see-through pixels, which is a third of
 their size; `--trim 4` blacks it out beyond 4 pixels from the painted part (nothing seen changes). It
 is off unless asked for, except for the shut eyes and the movers, where it is always on. The six kits
-in the app are packed with `--trim 4`: 314 files, 12.1 MB together, the Cub's the biggest (61 files,
-2.61 MB) and the Apprentice's the smallest (46 files, 1.59 MB).
+in the app are packed with `--trim 4`: 317 files, 12.3 MB together, the Cub's the biggest (61 files,
+2.60 MB) and the Apprentice's the smallest (47 files, 1.71 MB).
+
+## A film of the real app
+
+Run the workflow "iOS build and tests" by hand with `only` naming one or more of the films
+(`LivingPaintingFilmTests/testTheCub`). A test Mac opens the app, lays the phone on its side and taps
+a short game in; `film.sh` records the screen and prints the film into the job's log, between
+`BEGIN-FILM` and `END-FILM`.
+
+A test Mac is too slow to draw a hand in motion in time. So the game is played sixteen times slower
+there (`-livingPaintingsPace 0.0625`, see `PuppetPace`) and the film is run as much faster. When a
+picture comes late all the same, the scene waits for it (`PuppetClock`) and `film.sh` cuts the wait
+out: a hand moves as evenly in the film as on a phone.
 
 ## When the engine changes
 

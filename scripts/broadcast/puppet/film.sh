@@ -4,7 +4,7 @@
 #
 #   film.sh record <simulator> <folder>   stands by while the tests run. A test asks for a recording
 #                                         of the simulator's screen with <folder>/<name>.roll (inside:
-#                                         the pace its game is played at, 0.125) and ends it with
+#                                         the pace its game is played at, 0.0625) and ends it with
 #                                         <name>.cut. <name>.rolling and <name>.done tell it that it
 #                                         was heard.
 #   film.sh print <folder>                turns each recording upright, runs it at life's own pace,
@@ -36,8 +36,8 @@ record() {
         sleep 0.2
       done
       if kill -0 "$recorder" 2> /dev/null; then touch "$name.rolling"; fi
-      # Until the test ends it, or the next one asks (this one broke off), or half an hour is gone.
-      for _ in $(seq 9000); do
+      # Until the test ends it, or the next one asks (this one broke off), or forty minutes are gone.
+      for _ in $(seq 12000); do
         [ -e "$name.cut" ] && break
         ls "$folder"/*.roll > /dev/null 2>&1 && break
         kill -0 "$recorder" 2> /dev/null || break
@@ -57,7 +57,7 @@ record() {
 }
 
 print() {
-  local folder=$1 name film pace shape turn quality
+  local folder=$1 name film pace most shape turn quality
   # A test that broke off left its recording running.
   for name in "$folder"/*.rolling; do
     [ -e "$name" ] || continue
@@ -72,6 +72,11 @@ print() {
     pace=$(cat "$name.pace")
     echo "$(basename "$film"): $(wc -c < "$film" | tr -d ' ') bytes, played at $pace, $(ffprobe -v error -select_streams v:0 \
       -show_entries stream=codec_name,width,height,nb_frames,duration -of default=nw=1 "$film" | tr '\n' ' ')"
+    # The test Mac is busy now and then, and a picture comes late. The scene waits for it (PuppetClock)
+    # and goes on by two pictures' time and a little, 2.2 of those the app asks for at this pace
+    # (PuppetPace.pictures, step). So the film keeps that much of a late picture's time, and what the
+    # Mac needed beyond it is cut out. In ninety thousandths of a second.
+    most=$(perl -e '$asked = 120 * $ARGV[0]; $asked = 10 if $asked < 10; printf "%d", 90000 * 2.2 / $asked' "$pace")
     # The simulator records its screen as the phone stands upright; held on its side, the scene's
     # top is at the phone's right.
     shape=$(ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of csv=p=0:s=x "$film")
@@ -79,7 +84,7 @@ print() {
     [ "${shape%x*}" -gt "${shape#*x}" ] && turn=""
     for quality in 22 25 28 31 35; do
       ffmpeg -nostdin -v error -y -i "$film" -an \
-        -vf "settb=1/90000,setpts=(PTS-STARTPTS)*$pace,fps=60,${turn}scale=1748:-2:flags=lanczos,format=yuv420p" \
+        -vf "settb=1/90000,setpts='if(eq(N,0),0,PREV_OUTPTS+min(PTS-PREV_INPTS,$most)*$pace)',fps=60,${turn}scale=1748:-2:flags=lanczos,format=yuv420p" \
         -c:v libx264 -preset medium -crf "$quality" -colorspace bt709 -color_primaries bt709 -color_trc bt709 -movflags +faststart "$name.mp4" || return
       [ "$(wc -c < "$name.mp4")" -le "$LIMIT" ] && break
     done

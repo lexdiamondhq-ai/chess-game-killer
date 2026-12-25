@@ -13,7 +13,7 @@ final class PuppetCoverTests: XCTestCase {
         for name in ["player-arm", "rival-arm", "player-armu", "rival-armu", "player-hand-open", "rival-hand-pinch", "rival-hand-fist"] {
             XCTAssertEqual(PuppetCover(name), .whole, name)
         }
-        for name in ["shadow", "player-lids", "rival-lids", "mover-horse-lids", "player-patch", "rival-cover"] {
+        for name in ["shadow", "player-lids", "rival-lids", "mover-horse-lids", "player-patch", "rival-cover", "light-lantern"] {
             XCTAssertEqual(PuppetCover(name), .nothing, name)
         }
         for name in ["wKA", "bPB"] { XCTAssertEqual(PuppetCover(name), .piece, name) }

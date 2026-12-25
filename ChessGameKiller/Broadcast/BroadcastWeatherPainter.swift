@@ -106,7 +106,10 @@ final class BroadcastWeatherPainter {
             held.toggle()
             setPace()
         }
-        let seconds = min(0.1, max(0, time - (lastTick ?? time)) * PuppetPace.current)
+        // A picture that comes late moves it on by a tenth of a second at the most; a film, by as much
+        // as the living painting under it.
+        let most = PuppetPace.current == 1 ? 0.1 : PuppetPace.step(30)
+        let seconds = min(most, max(0, time - (lastTick ?? time)) * PuppetPace.current)
         lastTick = time
         shown = min(1, shown + seconds / 0.9)
         let films = self.films()

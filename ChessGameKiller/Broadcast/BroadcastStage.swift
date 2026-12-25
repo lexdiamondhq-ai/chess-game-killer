@@ -258,7 +258,7 @@ final class BroadcastStage {
         return BroadcastWeather.Films(hall: hall, knight: knight.view.shown, there: knight.view.presence, rival: king.view.shown)
     }
 
-    /// A hoof came down in the rival's film.
+    /// A hoof came down, in the rival's film or in the living painting.
     private func hoofFell() {
         guard let weather else { return }
         weather.hoofFell()
@@ -308,6 +308,8 @@ final class BroadcastStage {
         }
         // Your capture: the hall's weather answers as the piece leaves the little table.
         show.onCapture = { [weak self] in self?.weather?.pieceFell(strikes: true) }
+        // Where the rival's animal stamps in answer to it, the ground shakes as in his films.
+        show.onHoof = { [weak self] in self?.hoofFell() }
         self.show = show
         setWeather(weather, flashes: flashes)
         show.begin()

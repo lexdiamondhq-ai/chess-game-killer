@@ -168,10 +168,82 @@ final class PuppetDirectorTests: XCTestCase {
         XCTAssertEqual(clock.now(at: 324), 5, accuracy: 1e-9)
     }
 
+    /// The phone is busy for a moment, and a picture comes a fifth of a second late: the hand goes on
+    /// from where it was, and has caught up two seconds later.
+    func testAHandDoesNotJumpWhenAPictureComesLate() {
+        var clock = PuppetClock(at: 100)
+        clock.step = 2.2 / 60
+        var host = 100.0, last = clock.picture(at: host)
+        for _ in 0..<60 {
+            host += 1.0 / 60
+            let time = clock.picture(at: host)
+            XCTAssertEqual(time - last, 1.0 / 60, accuracy: 1e-9)
+            last = time
+        }
+        host += 0.2
+        XCTAssertEqual(clock.now(at: host), last + clock.step, accuracy: 1e-9, "whoever asks for the time meanwhile is told no more either")
+        let late = clock.picture(at: host)
+        XCTAssertEqual(late, last + clock.step, accuracy: 1e-9)
+        last = late
+        for _ in 0..<120 {
+            host += 1.0 / 60
+            let time = clock.picture(at: host)
+            XCTAssertGreaterThan(time, last)
+            XCTAssertLessThan(time - last, 1.11 / 60, "a tenth faster than life at the most")
+            last = time
+        }
+        XCTAssertEqual(last, host - 100, accuracy: 1e-9)
+    }
+
+    /// On a phone that is slow all the time, and on a test Mac, the game keeps up with the clock.
+    func testAPhoneThatIsAlwaysSlowKeepsTheGameGoing() {
+        var clock = PuppetClock(at: 0)
+        clock.step = 2.2 / 60
+        for picture in 0...20 {
+            let host = Double(picture) * 0.4, time = clock.picture(at: host)
+            XCTAssertLessThanOrEqual(time, host)
+            XCTAssertGreaterThanOrEqual(time, host - PuppetClock.patience - 1e-9)
+        }
+    }
+
+    /// A test Mac that films the game stands still for seconds now and then. The scene waits, however
+    /// long that takes, and runs no faster afterwards: the film is cut where it waited.
+    func testAFilmWaitsForEveryLatePicture() {
+        var clock = PuppetClock(at: 0, pace: 0.0625)
+        clock.step = 0.01375
+        var host = 0.0, last = clock.picture(at: 0), cut = 0.0
+        for picture in 1...200 {
+            // Ten pictures a second, and every tenth one a second or three late.
+            let gap = picture % 10 == 0 ? Double(picture % 3 + 1) : 0.1
+            host += gap
+            cut += min(gap, 0.22)
+            let time = clock.picture(at: host)
+            XCTAssertEqual(time - last, min(gap, 0.22) * 0.0625, accuracy: 1e-9)
+            last = time
+        }
+        XCTAssertEqual(last, cut * 0.0625, accuracy: 1e-9, "the scene has gone as far as the film shows")
+    }
+
+    func testAClockThatStoodStillIsNotLate() {
+        var clock = PuppetClock(at: 0)
+        clock.step = 2.2 / 60
+        _ = clock.picture(at: 1)
+        _ = clock.picture(at: 1.1)
+        clock.setPaused(true, at: 1.1)
+        let stood = clock.now(at: 50)
+        XCTAssertEqual(clock.picture(at: 60), stood, accuracy: 1e-9)
+        clock.setPaused(false, at: 70)
+        XCTAssertEqual(clock.picture(at: 70.5), stood + 0.5, accuracy: 1e-9, "the first picture is as far on as it is")
+        clock.skip(30)
+        XCTAssertEqual(clock.picture(at: 70.6), stood + 30.6, accuracy: 1e-9)
+    }
+
     func testThePaintingPlaysAtItsOwnPaceUnlessAFilmAsksForLess() {
         XCTAssertEqual(PuppetPace.current, 1, "nothing asked for another pace")
         XCTAssertEqual(PuppetPace.asked(nil), 1)
-        XCTAssertEqual(PuppetPace.asked("0.125"), 0.125)
+        XCTAssertEqual(PuppetPace.asked("0.0625"), 0.0625)
+        XCTAssertEqual(PuppetPace.pictures(60), 60)
+        XCTAssertEqual(PuppetPace.step(60), 2.2 / 60, accuracy: 1e-9)
         for nonsense in ["", "slow", "0", "-1", "8", "0.001"] { XCTAssertEqual(PuppetPace.asked(nonsense), 1, nonsense) }
     }
 
