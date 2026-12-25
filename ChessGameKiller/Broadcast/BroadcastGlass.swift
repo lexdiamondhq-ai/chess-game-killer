@@ -8,9 +8,10 @@ import Foundation
 /// for the Hunter, and a spark from his fire; dew and a small leaf for the Cub; dust that glints
 /// and a little mist from the stove for the Apprentice.
 ///
-/// About six at a time, round the board and never on it, nor on a button, a name, a clock or a
-/// face. Now and then a drop slides down a little and leaves a thin wet line before it fades
-/// (Alex's pick that day: "Some run down").
+/// About six at a time, round the board and never on it, nor on the little board on the table, a
+/// button, a name, a clock, a face or one of the two players, wherever his film has him or is
+/// about to have him. Now and then a drop slides down a little and leaves a thin wet line before it
+/// fades (Alex's pick that day: "Some run down").
 ///
 /// This is its clock, as `BroadcastWeather` is the weather's: it knows nothing of drawing, and
 /// `lines` is what the shader (`BroadcastWeatherShader`) is told for one picture.
@@ -124,10 +125,19 @@ struct BroadcastGlass {
     /// The glass as it is just now.
     struct Pane {
         var size: CGSize
-        /// What stays clear: the board, the words under it, the buttons, the names and the clocks.
+        /// What stays clear: the board, the words under it, the buttons, the names and the clocks,
+        /// and the little board on the table in the film.
         var boxes: [CGRect] = []
         /// And the faces: the middle of each, and how far it reaches.
         var faces: [(at: CGPoint, reach: Double)] = []
+        /// Whether one of the two players is behind a part of the glass just now, wherever his film
+        /// has him (`BroadcastShapes.Standing`): nothing lands in front of a player, and what lies
+        /// where one leans to is wiped off.
+        var players: ((CGRect) -> Bool)?
+        /// Whether one of them is there or comes there at any time while the game goes on: nothing
+        /// lands there either. A thing that landed where a head was about to swing was wiped off
+        /// a moment later, which flickered, most of all beside the Hunter's horse.
+        var comes: ((CGRect) -> Bool)?
     }
 
     let hall: BroadcastHall
@@ -238,7 +248,7 @@ struct BroadcastGlass {
         case .drop:
             // Most beads are small.
             let lasts = 4.6 + 1.3 * roll(), big = roll()
-            return Drop(kind: kind, size: 3.4 + 4.8 * big * big, fades: 0.28 * lasts, lasts: lasts)
+            return Drop(kind: kind, size: 3.8 + 4.6 * big * big.squareRoot(), fades: 0.28 * lasts, lasts: lasts)
         case .flake:
             // It is white for a while and then it melts: what fades is its bead.
             let lasts = 5.6 + 1.3 * roll()
@@ -281,18 +291,22 @@ struct BroadcastGlass {
     /// Whether it has room: on the glass, clear of what stays clear, and not touching another.
     private func fits(_ drop: Drop, on pane: Pane) -> Bool {
         let reach = drop.reach
-        guard CGRect(origin: .zero, size: size).insetBy(dx: 2, dy: 2).contains(reach), isClear(reach, on: pane) else { return false }
+        guard CGRect(origin: .zero, size: size).insetBy(dx: 2, dy: 2).contains(reach),
+              isClear(reach, on: pane, landing: true) else { return false }
         let room = reach.insetBy(dx: -Self.apart, dy: -Self.apart)
         return !drops.contains { $0.reach.intersects(room) }
     }
 
-    private func isClear(_ reach: CGRect, on pane: Pane) -> Bool {
+    /// - Parameter landing: it is about to land, and keeps off where a player is about to come, too.
+    private func isClear(_ reach: CGRect, on pane: Pane, landing: Bool = false) -> Bool {
         let room = reach.insetBy(dx: -Self.margin, dy: -Self.margin)
         if pane.boxes.contains(where: { !$0.isEmpty && $0.intersects(room) }) { return false }
-        return !pane.faces.contains { face in
+        let onFace = pane.faces.contains { face in
             let dx = max(room.minX - face.at.x, 0, face.at.x - room.maxX), dy = max(room.minY - face.at.y, 0, face.at.y - room.maxY)
             return dx * dx + dy * dy < CGFloat(face.reach * face.reach)
         }
+        let behind = landing ? pane.comes ?? pane.players : pane.players
+        return !onFace && !(behind?(room) ?? false)
     }
 
     /// Slow at both ends, 0 to 1.
@@ -371,11 +385,17 @@ extension BroadcastGlass.Pane {
     /// - Parameters:
     ///   - film: where the whole film lies on the screen (`BroadcastLayout.sceneFrame`).
     ///   - clear: the parts of the screen the view keeps clear.
-    init(size: CGSize, film: CGRect, hall: BroadcastHall, clear: [CGRect] = []) {
+    ///   - players: where the two players are in their films just now, and where they come.
+    init(size: CGSize, film: CGRect, hall: BroadcastHall, clear: [CGRect] = [], players: BroadcastShapes.Standing? = nil) {
         let scale = film.width / BroadcastLayout.scene.width
-        self.init(size: size, boxes: clear, faces: hall.faces.map { face in
+        // The board on the table is in the film, so it lies where the film does.
+        let table = hall.table
+        let onTable = CGRect(x: film.minX + table.minX * scale, y: film.minY + table.minY * scale,
+                             width: table.width * scale, height: table.height * scale)
+        self.init(size: size, boxes: clear + [onTable], faces: hall.faces.map { face in
             (CGPoint(x: film.minX + CGFloat(face.x) * scale, y: film.minY + CGFloat(face.y) * scale), face.z * Double(scale))
-        })
+        }, players: players.map { standing in { standing.isBehind($0, film: film) } },
+                  comes: players.map { standing in { standing.comesBehind($0, film: film) } })
     }
 }
 
@@ -425,10 +445,28 @@ extension BroadcastHall {
         }
     }
 
+    /// The board on the table between the two players, with its pieces, in the film's pixels:
+    /// nothing lands on it either, nor on the hand that moves a piece there. Measured on the stills.
+    var table: CGRect {
+        switch self {
+        // His is a slab of stone, and wider.
+        case .ashenKing: return CGRect(x: 717, y: 723, width: 463, height: 144)
+        // The Apprentice's desk stands higher in his picture.
+        case .apprentice: return CGRect(x: 780, y: 712, width: 355, height: 129)
+        case .berserker, .lionheart, .hunter, .cub: return CGRect(x: 780, y: 745, width: 355, height: 129)
+        }
+    }
+
     /// The faces in the still, in the film's pixels: x, y, and how far each reaches. Your
-    /// challenger's and his wolf's, the rival's and his animal's; in the Cub's wood the two owls,
-    /// the little fox and the grazing horse as well. Measured on the stills by hand: a scene that is
-    /// painted again needs them measured again.
+    /// challenger's and his wolf's, the rival's and his animal's. Measured on the stills by hand: a
+    /// scene that is painted again needs them measured again.
+    ///
+    /// The two players, the Berserker's bull and the Hunter's horse move, and the glass is told
+    /// where they are and where they come by their films (`Pane.players`, `Pane.comes`). The
+    /// animals of the Cub's wood are in no film's shapes, so they are kept dry here, whole: the two
+    /// owls and the fox, who only turn their heads; the two little birds, who flutter where they
+    /// sit; and the horse, who lifts its head from the hay as high as its withers, and higher when
+    /// the game is over (looked at in every film of his).
     var faces: [SIMD3<Double>] {
         let knight: [SIMD3<Double>] = [[472, 400, 82], [320, 530, 80]]
         switch self {
@@ -436,7 +474,12 @@ extension BroadcastHall {
         // His wolf's head is not on your challenger's shoulder here.
         case .hunter: return [knight[0], [1280, 490, 100], [1652, 320, 105]]
         // In the wood your challenger sits a little farther in.
-        case .cub: return [[505, 390, 82], [352, 528, 82], [1285, 490, 100], [322, 85, 55], [1780, 100, 55], [150, 760, 55], [1745, 800, 80]]
+        case .cub:
+            let players: [SIMD3<Double>] = [[505, 390, 82], [352, 528, 82], [1285, 490, 100]]
+            let owls: [SIMD3<Double>] = [[322, 85, 55], [285, 195, 75], [1780, 100, 55], [1790, 225, 75]]
+            let small: [SIMD3<Double>] = [[150, 760, 55], [500, 112, 50], [1652, 85, 50]]
+            let horse: [SIMD3<Double>] = [[1745, 800, 80], [1745, 660, 85], [1745, 520, 100], [1748, 400, 90], [1590, 520, 110]]
+            return players + owls + small + horse
         case .apprentice: return knight + [[1322, 505, 92]]
         case .lionheart: return knight + [[1292, 365, 112]]
         // In the King's hall your challenger sits lower, in black armor.

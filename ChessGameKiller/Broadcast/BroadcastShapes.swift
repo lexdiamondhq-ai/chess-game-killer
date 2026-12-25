@@ -49,10 +49,17 @@ final class BroadcastShapes {
     let films: [String: Film]
     /// Both players at rest, as in the still, all the way down.
     let rest: [UInt8]
+    /// Everywhere a player comes while the game goes on, all the way down: where the two sit at
+    /// rest, and wherever a film has one of them but an ending, in which he rises or falls
+    /// (scripts/broadcast/weather/pack.py). A file packed before there was one has them at rest.
+    let reach: [UInt8]
     /// Each of them alone, as far down as the films' shapes go.
     private let resting: (left: [UInt8], right: [UInt8])
     /// The blocks read last, unpacked: the films on show go through them one after another.
     private var unpacked: [(film: String, block: Int, shapes: [UInt8])] = []
+    /// Two ask for them: the weather's painter on its own queue, and the glass in front of the scene
+    /// on the main one (`standing`). One at a time.
+    private let turn = NSLock()
 
     init?(_ data: Data) {
         guard data.count > 4 else { return nil }
@@ -68,6 +75,12 @@ final class BroadcastShapes {
               let mask = contents.masks.first(where: { $0.name == "rest" }), mask.width == Self.width, mask.height == Self.height,
               let rest = Self.unpack(data, from: body + mask.at, bytes: mask.bytes[0], count: mask.width * mask.height) else { return nil }
         self.rest = rest
+        var reach = rest
+        if let mask = contents.masks.first(where: { $0.name == "reach" }), mask.width == Self.width, mask.height == Self.height,
+           let bytes = mask.bytes.first, let most = Self.unpack(data, from: body + mask.at, bytes: bytes, count: rest.count) {
+            reach = most
+        }
+        self.reach = reach
         let sides = rest.prefix(Self.width * contents.rows).enumerated()
         resting = (sides.map { $0 % Self.width < Self.width / 2 ? $1 : 0 }, sides.map { $0 % Self.width < Self.width / 2 ? 0 : $1 })
     }
@@ -94,6 +107,8 @@ final class BroadcastShapes {
 
     /// One block of a film's shapes, one picture after the other.
     private func shapes(of film: Film, block: Int) -> [UInt8]? {
+        turn.lock()
+        defer { turn.unlock() }
         if let i = unpacked.firstIndex(where: { $0.film == film.name && $0.block == block }) {
             if i > 0 { unpacked.insert(unpacked.remove(at: i), at: 0) }
             return unpacked[0].shapes
@@ -132,6 +147,31 @@ final class BroadcastShapes {
         let side: Side
     }
 
+    /// What a player is made of just now: pictures of shapes, and how much of each.
+    private typealias Part = (shapes: [UInt8], picture: Int, weight: Double)
+
+    private func parts(of player: Player) -> [Part] {
+        var parts: [Part] = []
+        var seen = 0.0
+        for film in player.showing where film.share > 0.001 {
+            guard let info = films[film.name], !info.keys.isEmpty else { continue }
+            let after = info.keys.firstIndex { Double($0) > film.frame } ?? info.keys.count - 1
+            let before = max(0, after - 1)
+            let gap = Double(max(1, info.keys[after] - info.keys[before]))
+            let on = min(1, max(0, (film.frame - Double(info.keys[before])) / gap))
+            for (picture, share) in [(before, film.share * (1 - on)), (after, film.share * on)] where share > 0 {
+                guard let shapes = shapes(of: info, block: picture / Self.together) else { continue }
+                parts.append((shapes, picture % Self.together, share * player.presence))
+                seen += share
+            }
+        }
+        // Nothing of him on the screen yet: he sits as in the still.
+        if seen < 0.999 {
+            parts.append((player.side == .left ? resting.left : resting.right, 0, (1 - seen) * player.presence))
+        }
+        return parts
+    }
+
     /// Lays the players into `out` (`width` by `height`), as they are in the films just now.
     func lay(_ players: [Player], into out: inout [UInt8]) {
         guard out.count == rest.count else { return }
@@ -141,28 +181,86 @@ final class BroadcastShapes {
             for player in players where player.presence > 0.001 {
                 var his = [Float](repeating: 0, count: size)
                 his.withUnsafeMutableBufferPointer { his in
-                    var seen = 0.0
-                    for film in player.showing where film.share > 0.001 {
-                        guard let info = films[film.name], !info.keys.isEmpty else { continue }
-                        let after = info.keys.firstIndex { Double($0) > film.frame } ?? info.keys.count - 1
-                        let before = max(0, after - 1)
-                        let gap = Double(max(1, info.keys[after] - info.keys[before]))
-                        let on = min(1, max(0, (film.frame - Double(info.keys[before])) / gap))
-                        for (picture, share) in [(before, film.share * (1 - on)), (after, film.share * on)] where share > 0 {
-                            guard let shapes = shapes(of: info, block: picture / Self.together) else { continue }
-                            add(shapes, picture: picture % Self.together, share * player.presence, to: his)
-                            seen += share
-                        }
-                    }
-                    // Nothing of him on the screen yet: he sits as in the still.
-                    if seen < 0.999 {
-                        add(player.side == .left ? resting.left : resting.right, picture: 0, (1 - seen) * player.presence, to: his)
-                    }
+                    for part in parts(of: player) { add(part.shapes, picture: part.picture, part.weight, to: his) }
                     vDSP_vmax(both.baseAddress!, 1, his.baseAddress!, 1, both.baseAddress!, 1, count)
                 }
             }
             out.withUnsafeMutableBufferPointer { vDSP_vfixru8(both.baseAddress!, 1, $0.baseAddress!, 1, count) }
         }
+    }
+
+    /// The players as they are in the films just now, for whoever asks about one place at a time:
+    /// what lands on the glass in front of them (`BroadcastGlass`) keeps off them, also while they
+    /// move. `lay` lays the same players down whole.
+    struct Standing {
+        fileprivate var players: [[(shapes: [UInt8], from: Int, weight: Float)]] = []
+        fileprivate let rest: [UInt8]
+        fileprivate let reach: [UInt8]
+        /// How many of the shapes' pixels the films' shapes hold; below them the players sit as they
+        /// do at rest.
+        fileprivate let size: Int
+
+        /// How much of a player is at a pixel of the shapes, from 0 to 255: half of that at his edge.
+        func cover(x: Int, y: Int) -> Float {
+            guard x >= 0, x < BroadcastShapes.width, y >= 0, y < BroadcastShapes.height else { return 0 }
+            let at = y * BroadcastShapes.width + x
+            guard at < size else { return Float(rest[at]) }
+            var most: Float = 0
+            for player in players {
+                var his: Float = 0
+                for part in player { his += part.weight * Float(part.shapes[part.from + at]) }
+                most = max(most, his)
+            }
+            return most
+        }
+
+        /// Whether a player is behind a part of the screen.
+        /// - Parameters:
+        ///   - box: the part, in the screen's points.
+        ///   - film: where the whole film lies on that screen (`BroadcastLayout.sceneFrame`).
+        func isBehind(_ box: CGRect, film: CGRect) -> Bool {
+            guard let under = pixels(under: box, film: film) else { return false }
+            for y in under.y {
+                for x in under.x where cover(x: x, y: y) >= BroadcastShapes.edge { return true }
+            }
+            return false
+        }
+
+        /// Whether a player is behind a part of the screen, or comes there at any time while the
+        /// game goes on (`BroadcastShapes.reach`): what lands on the glass keeps off all of that,
+        /// for a head that swings under a thing a moment after it landed would wipe it off again.
+        func comesBehind(_ box: CGRect, film: CGRect) -> Bool {
+            guard let under = pixels(under: box, film: film) else { return false }
+            for y in under.y {
+                for x in under.x where Float(reach[y * BroadcastShapes.width + x]) >= BroadcastShapes.edge { return true }
+            }
+            // An ending is not in the reach: there he is where its film has him.
+            return isBehind(box, film: film)
+        }
+
+        /// The shapes' pixels under a part of the screen; none when it is off the film.
+        private func pixels(under box: CGRect, film: CGRect) -> (x: ClosedRange<Int>, y: ClosedRange<Int>)? {
+            guard film.width > 1, film.height > 1, !box.isEmpty else { return nil }
+            let wide = CGFloat(BroadcastShapes.width) / film.width, high = CGFloat(BroadcastShapes.height) / film.height
+            let left = max(0, Int(((box.minX - film.minX) * wide).rounded(.down)))
+            let right = min(BroadcastShapes.width - 1, Int(((box.maxX - film.minX) * wide).rounded(.down)))
+            let top = max(0, Int(((box.minY - film.minY) * high).rounded(.down)))
+            let bottom = min(BroadcastShapes.height - 1, Int(((box.maxY - film.minY) * high).rounded(.down)))
+            guard left <= right, top <= bottom else { return nil }
+            return (left...right, top...bottom)
+        }
+    }
+
+    /// A little outside a player's edge, which is at half: a shape is a soft ramp, and between two of
+    /// its pictures the edge is where it is halfway.
+    static let edge: Float = 96
+
+    func standing(_ players: [Player]) -> Standing {
+        var standing = Standing(rest: rest, reach: reach, size: size)
+        for player in players where player.presence > 0.001 {
+            standing.players.append(parts(of: player).map { ($0.shapes, $0.picture * size, Float($0.weight)) })
+        }
+        return standing
     }
 
     /// Adds one picture of some shapes to a player's, by its weight.

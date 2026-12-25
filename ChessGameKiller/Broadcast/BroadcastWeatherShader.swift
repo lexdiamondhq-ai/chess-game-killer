@@ -672,7 +672,7 @@ enum BroadcastWeatherShader {
         float film = smoothstep(1.0, 0.25, abs(x)) * smoothstep(-0.03, 0.04, along) * step(along, 1.0)
             * smoothstep(b.y * 1.3 - 0.30, b.y * 1.3, along) * (1.0 - b.y)
             * smoothstep(0.30, 0.62, noise(float2(p.y * 0.08, b.z + 3.0)) + 0.35 * along);
-        float4 o = float4(light * 0.17 * saturate(0.45 + 0.55 * x), 0.11) * film;
+        float4 o = float4(light * 0.25 * saturate(0.45 + 0.55 * x), 0.14) * film;
         for (int k = 0; k < 3; k++) {
             float n = b.z + float(k) * 7.1;
             // each a few of its bead's sizes below the last, once the bead has gone past

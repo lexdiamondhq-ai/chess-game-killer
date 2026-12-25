@@ -14,6 +14,7 @@ masters: one folder for each hall, named as in the app (ashenKing, cub, apprenti
          and common/bolts.png, the lightning (red the bolt, green the light close round it).
          They are kept in the project's files: rival-landscapes/weather.
 traces:  the players' shapes in every film, from trace.py (one .npz for each film).
+         They are kept there too: rival-landscapes/weather/traces.
 
 Writes weather-bolts.jpg, weather-<hall>-<sky|extra|fires>.jpg and weather-<hall>.shapes into
 ChessGameKiller/Broadcast/Weather. What is in a .shapes file: BroadcastShapes.swift.
@@ -27,6 +28,8 @@ OUT = os.path.join(HERE, '../../../ChessGameKiller/Broadcast/Weather')
 HALLS = {'ashenKing': ('king-', 'knight-'), 'cub': ('cub-',), 'apprentice': ('apprentice-',),
          'hunter': ('hunter-',), 'berserker': ('berserker-',), 'lionheart': ('lionheart-',)}
 WIDTH, HEIGHT, LEVELS, TOGETHER = 320, 180, 32, 8
+# The films a game ends with: they play once and hold (BroadcastClip.holds).
+ENDINGS = ('win', 'lose')
 
 
 def rows(hall):
@@ -69,7 +72,8 @@ def jpeg(name, picture, quality, sharp=True):
 
 def film(path, rows):
     """A film's shapes, small, in 32 steps. Eight go together in a block, each but the first as its
-    difference from the one before."""
+    difference from the one before. And the most of all its shapes, as the app reads a shape (0 to
+    255): everywhere a player is at any time of the film."""
     trace = np.load(path)
     small = np.stack([cv2.resize(m, (WIDTH, HEIGHT), interpolation=cv2.INTER_AREA)[:rows] for m in trace['m']])
     steps = np.round(small.astype(np.float32) / 255 * (LEVELS - 1)).astype(np.uint8)
@@ -78,7 +82,8 @@ def film(path, rows):
         change = steps[i:i + TOGETHER].copy()
         change[1:] -= steps[i:i + len(change) - 1]
         blocks.append(deflate(change.tobytes()))
-    return [int(k) for k in trace['k']], int(trace['n']), blocks
+    most = ((steps.max(axis=0).astype(np.uint16) * 255 + 15) // (LEVELS - 1)).astype(np.uint8)
+    return [int(k) for k in trace['k']], int(trace['n']), blocks, most
 
 
 def pack(hall, masters, traces):
@@ -105,9 +110,19 @@ def pack(hall, masters, traces):
             mask(part, picture[..., 3])
             picture = spread(picture[..., :3], picture[..., 3])
         sizes[part] = jpeg(f'weather-{hall}-{part}', picture, 90 if part != 'extra' or picture.ndim == 3 else 86, sharp=part != 'sky')
+    # Everywhere a player comes while the game goes on: where the two sit at rest, and wherever a
+    # film has one of them but an ending, in which he rises or falls. What lands on the glass in
+    # front of the scene (BroadcastGlass) keeps off all of it, so that nothing is wiped off a
+    # moment after it landed because a head swung under it.
+    reach = cv2.imread(f'{folder}/rest.png', cv2.IMREAD_GRAYSCALE)
     for path in sorted(sum((glob.glob(f'{traces}/{stem}*.npz') for stem in HALLS[hall]), [])):
-        keys, frames, packed = film(path, rows(hall))
-        add('films', {'name': os.path.basename(path)[:-4], 'frames': frames, 'keys': keys}, *packed)
+        name = os.path.basename(path)[:-4]
+        keys, frames, packed, most = film(path, rows(hall))
+        add('films', {'name': name, 'frames': frames, 'keys': keys}, *packed)
+        if name.split('-')[-1] not in ENDINGS:
+            reach[:rows(hall)] = np.maximum(reach[:rows(hall)], most)
+    # After the films, so that nothing before it moves.
+    mask('reach', reach)
     table = json.dumps(contents, separators=(',', ':')).encode()
     with open(f'{OUT}/weather-{hall}.shapes', 'wb') as out:
         out.write(len(table).to_bytes(4, 'little') + table + b''.join(blocks))

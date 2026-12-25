@@ -106,16 +106,18 @@ final class BroadcastWeatherPainter {
         let films = self.films()
         weather.step(seconds, films: films)
         guard air.bounds.width > 1 else { return }
-        glass.step(seconds, on: pane, gust: weather.gust, few: held)
+        glass.step(seconds, on: pane(films.players), gust: weather.gust, few: held)
         let part = Self.part(of: air.bounds.size)
         kit.paint(weather, glass: glass.lines(part: part), players: films.players, part: part, shown: Float(shown),
                   air: air.metal, glow: glow.metal)
     }
 
-    /// The glass as it is just now: the screen, what stays clear on it, and where the faces are.
-    private var pane: BroadcastGlass.Pane {
+    /// The glass as it is just now: the screen, what stays clear on it, where the faces are, and
+    /// where the two players are in their films.
+    private func pane(_ players: [BroadcastShapes.Player]) -> BroadcastGlass.Pane {
         let size = air.bounds.size
-        return BroadcastGlass.Pane(size: size, film: BroadcastLayout(size: size).sceneFrame, hall: kit.hall, clear: clear)
+        return BroadcastGlass.Pane(size: size, film: BroadcastLayout(size: size).sceneFrame, hall: kit.hall, clear: clear,
+                                   players: kit.shapes.standing(players))
     }
 
     /// The part of the film a screen of this size shows: x, y, width, height, in the film's pixels.

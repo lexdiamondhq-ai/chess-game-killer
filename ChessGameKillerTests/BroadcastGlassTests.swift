@@ -3,18 +3,23 @@ import XCTest
 
 /// What lands on the glass in front of a game played sideways (`BroadcastGlass`), Alex's pick "Some
 /// run down" (2026-12-25): a few things round the board that slowly fade away, every rival his own,
-/// never on the board, a button, a name, a clock or a face, and now and then a bead of water that
-/// slides down a little and leaves a thin wet line.
+/// never on the board, the little board on the table, a button, a name, a clock, a face or one of
+/// the two players, and now and then a bead of water that slides down a little and leaves a thin
+/// wet line.
 ///
 /// Everything is asked of what the shader is told to draw (`lines`), which is all the phone shows.
 final class BroadcastGlassTests: XCTestCase {
     private let tick = 1.0 / 30
     /// A phone on its side.
     private let screen = CGSize(width: 874, height: 402)
-    /// What the view keeps clear there: the standing board, the words under it, your corner with its
-    /// buttons, and the rival's name and clock.
-    private let clear = [CGRect(x: 267, y: 4, width: 290, height: 232), CGRect(x: 232, y: 236, width: 360, height: 58),
-                         CGRect(x: 20, y: 333, width: 283, height: 61), CGRect(x: 694, y: 370, width: 160, height: 24)]
+    /// What the view keeps clear there: the standing board, which is bigger in the King's hall, the
+    /// words under it, your corner with its buttons (the King allows no Undo and no Hints, so there it
+    /// is shorter), and the rival's name and clock.
+    private func clear(_ hall: BroadcastHall) -> [CGRect] {
+        let board = BroadcastLayout(size: screen, hall: hall).boardFrame(aspect: 1.25)
+        return [board, BroadcastLayout.words(under: board),
+                CGRect(x: 20, y: 333, width: hall == .ashenKing ? 124 : 283, height: 61), CGRect(x: 694, y: 370, width: 160, height: 24)]
+    }
 
     // MARK: Where they land
 
@@ -63,6 +68,40 @@ final class BroadcastGlassTests: XCTestCase {
         XCTAssertEqual(face.reach, 82 * scale, accuracy: 0.01)
     }
 
+    /// The little board on the table between the two players is measured on each scene's still as
+    /// well, and stays clear like the board you play on.
+    func testTheBoardOnTheTableStaysClearToo() {
+        // On a phone the film is 874 points wide for its 1920 pixels, and loses a little of its top.
+        let scale: Double = 874 / 1920
+        let top: Double = -(1080 * scale - 402) * 0.15
+        for hall in BroadcastHall.allCases {
+            let table = hall.table
+            XCTAssertTrue(CGRect(x: 0, y: 540, width: 1920, height: 540).contains(table), "\(hall): it stands in the lower half of the film")
+            XCTAssertEqual(Double(table.midX), 960, accuracy: 15, "\(hall): between the two players")
+            XCTAssertGreaterThan(table.width, 2 * table.height, "\(hall): a board seen from its side")
+            // The glass finds it wherever the film lies, after what the view keeps clear.
+            let pane = pane(hall)
+            XCTAssertEqual(pane.boxes.count, clear(hall).count + 1, "\(hall)")
+            guard let onTable = pane.boxes.last else { return XCTFail("\(hall): no board on the table") }
+            XCTAssertEqual(Double(onTable.minX), Double(table.minX) * scale, accuracy: 0.01, "\(hall)")
+            XCTAssertEqual(Double(onTable.minY), top + Double(table.minY) * scale, accuracy: 0.01, "\(hall)")
+            XCTAssertEqual(Double(onTable.width), Double(table.width) * scale, accuracy: 0.01, "\(hall)")
+            XCTAssertEqual(Double(onTable.height), Double(table.height) * scale, accuracy: 0.01, "\(hall)")
+            // A minute of weather, and nothing is drawn on it.
+            var wet = BroadcastGlass(hall: hall, seed: 3)
+            var seen = 0, onIt = 0
+            for _ in 0..<Int(60 / tick) {
+                wet.step(tick, on: pane)
+                for thing in drawn(wet) {
+                    seen += 1
+                    if thing.box.intersects(onTable) { onIt += 1 }
+                }
+            }
+            XCTAssertEqual(onIt, 0, "\(hall)")
+            XCTAssertGreaterThan(seen, 3_000, "\(hall): things do land")
+        }
+    }
+
     func testNothingLandsWhereThereIsNoRoom() {
         // The board takes the whole screen; or all that is free is a strip too thin for anything.
         let full = BroadcastGlass.Pane(size: screen, boxes: [CGRect(origin: .zero, size: screen)])
@@ -81,7 +120,7 @@ final class BroadcastGlassTests: XCTestCase {
 
     func testWhatComesToLieUnderTheBoardIsWipedOff() {
         // No board at first: things land where it will be.
-        let board = clear[0], open = BroadcastGlass.Pane(size: screen)
+        let board = clear(.berserker)[0], open = BroadcastGlass.Pane(size: screen)
         var wet = BroadcastGlass(hall: .berserker, seed: 4)
         func under(_ drop: BroadcastGlass.Drop) -> Bool {
             drop.reach.insetBy(dx: -BroadcastGlass.margin, dy: -BroadcastGlass.margin).intersects(board)
@@ -118,6 +157,100 @@ final class BroadcastGlassTests: XCTestCase {
             wet.step(tick, on: closed)
             XCTAssertTrue(wet.drops.filter(under).isEmpty)
         }
+    }
+
+    // MARK: The two players
+
+    /// Where the players are, their films tell the glass (`BroadcastShapes.Standing`); here it is
+    /// told by hand: the left third of the glass is a player.
+    func testNothingLandsInFrontOfAPlayer() {
+        let his = CGRect(x: 0, y: 0, width: screen.width / 3, height: screen.height)
+        var pane = BroadcastGlass.Pane(size: screen)
+        pane.players = { $0.intersects(his) }
+        for hall in BroadcastHall.allCases {
+            var wet = BroadcastGlass(hall: hall, seed: 8)
+            var seen = 0, wrong: CGRect?
+            for _ in 0..<Int(60 / tick) where wrong == nil {
+                wet.step(tick, on: pane)
+                for thing in drawn(wet) {
+                    seen += 1
+                    let room = thing.box.insetBy(dx: 0.05 - BroadcastGlass.margin, dy: 0.05 - BroadcastGlass.margin)
+                    if room.intersects(his) { wrong = thing.box }
+                }
+            }
+            XCTAssertNil(wrong, "\(hall): in front of the player")
+            XCTAssertGreaterThan(seen, 3_000, "\(hall): things do land beside him")
+        }
+    }
+
+    /// And where they come while the game goes on (`BroadcastShapes.reach`): a thing that landed
+    /// where a head was about to swing was wiped off a moment later, which flickered.
+    func testNothingLandsWhereAPlayerIsAboutToCome() {
+        let his = CGRect(x: 0, y: 0, width: screen.width / 3, height: screen.height)
+        let swings = CGRect(x: 0, y: 0, width: screen.width / 2, height: screen.height)
+        var pane = BroadcastGlass.Pane(size: screen)
+        pane.players = { $0.intersects(his) }
+        pane.comes = { $0.intersects(swings) }
+        for hall in BroadcastHall.allCases {
+            var wet = BroadcastGlass(hall: hall, seed: 8)
+            var seen = 0, wrong: CGRect?
+            for _ in 0..<Int(60 / tick) where wrong == nil {
+                wet.step(tick, on: pane)
+                for thing in drawn(wet) {
+                    seen += 1
+                    let room = thing.box.insetBy(dx: 0.05 - BroadcastGlass.margin, dy: 0.05 - BroadcastGlass.margin)
+                    if room.intersects(swings) { wrong = thing.box }
+                }
+            }
+            XCTAssertNil(wrong, "\(hall): where the player comes")
+            XCTAssertGreaterThan(seen, 3_000, "\(hall): things do land on the other half")
+        }
+        // What already lies where he may come stays until he is there.
+        var free = BroadcastGlass.Pane(size: screen)
+        var wet = BroadcastGlass(hall: .berserker, seed: 8)
+        for _ in 0..<Int(8 / tick) { wet.step(tick, on: free) }
+        let there = wet.drops.filter { $0.at.x < swings.maxX && $0.strength(at: wet.time) > 0.5 }
+        XCTAssertFalse(there.isEmpty, "Some lie on his half")
+        free.comes = { $0.intersects(swings) }
+        wet.step(tick, on: free)
+        XCTAssertTrue(wet.drops.allSatisfy { $0.wiped == nil })
+        XCTAssertTrue(there.allSatisfy { one in wet.drops.contains { $0.born == one.born } })
+    }
+
+    func testWhatLiesWhereAPlayerLeansToIsWipedOff() {
+        // Both sit still, and things land round them.
+        var pane = pane(.lionheart)
+        var wet = BroadcastGlass(hall: .lionheart, seed: 5)
+        for _ in 0..<Int(6 / tick) { wet.step(tick, on: pane) }
+        let plain = wet.drops.filter { $0.wiped == nil && $0.strength(at: wet.time) > 0.8 }
+        guard let one = plain.first else { return XCTFail("Nothing lies on the glass") }
+        func room(_ drop: BroadcastGlass.Drop) -> CGRect {
+            drop.reach.insetBy(dx: -BroadcastGlass.margin, dy: -BroadcastGlass.margin)
+        }
+        // One of them leans to where it lies.
+        let head = CGRect(x: one.at.x - 20, y: one.at.y - 20, width: 40, height: 40)
+        pane.players = { $0.intersects(head) }
+        wet.step(tick, on: pane)
+        let caught = wet.drops.filter { room($0).intersects(head) }
+        XCTAssertTrue(caught.contains { $0.born == one.born })
+        XCTAssertTrue(caught.allSatisfy { $0.wiped != nil })
+        XCTAssertTrue(wet.drops.filter { !room($0).intersects(head) }.allSatisfy { $0.wiped == nil }, "The others stay")
+        for _ in 0..<12 { wet.step(tick, on: pane) }
+        XCTAssertFalse(wet.drops.contains { $0.born == one.born }, "It is gone in a third of a second")
+        // And nothing lands on him while he is there.
+        for _ in 0..<Int(20 / tick) {
+            wet.step(tick, on: pane)
+            XCTAssertFalse(wet.drops.contains { room($0).intersects(head) })
+        }
+        // He sits back: the glass round there is anybody's again.
+        pane.players = { _ in false }
+        let round = head.insetBy(dx: -60, dy: -60)
+        var back = false
+        for _ in 0..<Int(120 / tick) where !back {
+            wet.step(tick, on: pane)
+            back = wet.drops.contains { round.contains($0.at) }
+        }
+        XCTAssertTrue(back, "Things land there again")
     }
 
     func testTurningThePhoneClearsTheGlass() {
@@ -353,7 +486,7 @@ final class BroadcastGlassTests: XCTestCase {
     }
 
     private func pane(_ hall: BroadcastHall) -> BroadcastGlass.Pane {
-        BroadcastGlass.Pane(size: screen, film: film, hall: hall, clear: clear)
+        BroadcastGlass.Pane(size: screen, film: film, hall: hall, clear: clear(hall))
     }
 
     /// One thing as the shader is told to draw it, back in points on the screen.

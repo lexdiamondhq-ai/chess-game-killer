@@ -66,6 +66,132 @@ final class BroadcastWeatherTests: XCTestCase {
                              "The ending's film has him too")
     }
 
+    /// What lands on the glass in front of the scene asks where the players are one place at a time
+    /// (`standing`): it is told what the weather's own picture of them holds (`lay`).
+    func testThePlayersAreTheSameAskedPlaceByPlace() throws {
+        let screen = CGSize(width: 874, height: 402)
+        let onScreen = BroadcastLayout(size: screen).sceneFrame
+        for hall in BroadcastHall.allCases {
+            let shapes = try XCTUnwrap(BroadcastShapes(hall: hall), hall.rawValue)
+            // Both in the middle of a film, the rival's fading into his next; and before any film shows.
+            let leaning = [BroadcastWeather.Film(clip: .king("lean", in: hall), seconds: 2.57, share: 0.7),
+                           BroadcastWeather.Film(clip: .king("nod", in: hall), seconds: 0.1, share: 0.3)]
+            let moving = BroadcastWeather.Films(hall: hall, knight: [film(.knight("lean", in: hall), at: 1.68)], there: 1, rival: leaning)
+            let still = BroadcastWeather.Films(hall: hall, knight: [], there: 1, rival: [])
+            for players in [moving.players, still.players] {
+                var laid = shapes.rest
+                shapes.lay(players, into: &laid)
+                let standing = shapes.standing(players)
+                var worst: Float = 0, his = 0
+                for y in 0..<BroadcastShapes.height {
+                    for x in 0..<BroadcastShapes.width {
+                        let there = laid[y * BroadcastShapes.width + x]
+                        worst = max(worst, abs(standing.cover(x: x, y: y) - Float(there)))
+                        if there >= 128 { his += 1 }
+                    }
+                }
+                XCTAssertLessThanOrEqual(worst, 0.51, hall.rawValue)
+                XCTAssertGreaterThan(his, 2_000, "\(hall): the players are there")
+            }
+            // At rest your challenger's face is behind the glass where the still has it, and a corner
+            // of the sky is nobody's.
+            let resting = shapes.standing(still.players)
+            let face = try XCTUnwrap(BroadcastGlass.Pane(size: screen, film: onScreen, hall: hall).faces.first, hall.rawValue)
+            XCTAssertTrue(resting.isBehind(CGRect(x: face.at.x - 4, y: face.at.y - 4, width: 8, height: 8), film: onScreen), hall.rawValue)
+            XCTAssertFalse(resting.isBehind(CGRect(x: 2, y: 2, width: 12, height: 12), film: onScreen), hall.rawValue)
+            XCTAssertFalse(resting.isBehind(CGRect(x: -40, y: -40, width: 30, height: 30), film: onScreen), "\(hall): off the film")
+        }
+    }
+
+    /// What lands on the glass keeps off wherever a player comes while the game goes on
+    /// (`BroadcastShapes.reach`, packed by scripts/broadcast/weather/pack.py): where the two sit in
+    /// the still, and where every film has them but an ending, in which one rises or falls.
+    func testTheReachHoldsThePlayersInEveryFilmButAnEnding() throws {
+        let edge = UInt8(BroadcastShapes.edge)
+        for hall in BroadcastHall.allCases {
+            let shapes = try XCTUnwrap(BroadcastShapes(hall: hall), hall.rawValue)
+            XCTAssertEqual(shapes.reach.count, shapes.rest.count, hall.rawValue)
+            XCTAssertTrue(zip(shapes.reach, shapes.rest).allSatisfy { $0 >= $1 }, "\(hall): where they sit in the still is in it")
+            let theirs = shapes.reach.filter { $0 >= edge }.count
+            XCTAssertGreaterThan(theirs, shapes.rest.filter { $0 >= edge }.count + 500, "\(hall): they move")
+            XCTAssertLessThan(Double(theirs) / Double(shapes.reach.count), 0.65, "\(hall): and they leave room")
+            var laid = shapes.rest
+            /// How many of a film's pixels at one of its pictures have a player where the reach has none.
+            func outside(_ clip: BroadcastClip, picture: Int) -> Int {
+                let showing = [BroadcastWeather.Film(clip: clip, seconds: Double(picture) / 24, share: 1)]
+                let films = clip.figure == .knight ? BroadcastWeather.Films(hall: hall, knight: showing, there: 1, rival: [])
+                                                   : BroadcastWeather.Films(hall: hall, knight: [], there: 1, rival: showing)
+                shapes.lay(films.players, into: &laid)
+                return laid.withUnsafeBufferPointer { laid in
+                    shapes.reach.withUnsafeBufferPointer { reach in
+                        laid.indices.reduce(0) { $0 + (laid[$1] >= edge && reach[$1] < edge ? 1 : 0) }
+                    }
+                }
+            }
+            var looked = 0
+            for clip in BroadcastScript.clips(in: hall) where !clip.holds {
+                guard let film = shapes.films[clip.shapes], !film.keys.isEmpty else { continue }
+                // Three of the pictures it was traced at: a third in, two thirds in, and its last.
+                for picture in Set([film.keys.count / 3, 2 * film.keys.count / 3, film.keys.count - 1].map { film.keys[$0] }) {
+                    XCTAssertEqual(outside(clip, picture: picture), 0, "\(clip.resource) at \(picture)")
+                    looked += 1
+                }
+            }
+            XCTAssertGreaterThan(looked, 40, "\(hall): its films were looked at")
+        }
+        // An ending is not in it: the Berserker throws up his arms when he has won.
+        let shapes = try XCTUnwrap(BroadcastShapes(hall: .berserker))
+        var laid = shapes.rest
+        shapes.lay(BroadcastWeather.Films(hall: .berserker, knight: [], there: 0, rival: [film(.king("win", in: .berserker), at: 3)]).players,
+                   into: &laid)
+        XCTAssertGreaterThan(zip(laid, shapes.reach).filter { $0 >= edge && $1 < edge }.count, 300)
+    }
+
+    /// So while a game goes on, nothing that lies on the glass is wiped off again by a player: here
+    /// both go through every film they have but the endings, and the glass is on a phone on its side.
+    /// Where the most moves: the Hunter's horse tosses its head, the Berserker's bull stamps.
+    func testNoPlayerWipesTheGlassWhileTheGameGoesOn() throws {
+        let screen = CGSize(width: 874, height: 402)
+        for hall in [BroadcastHall.hunter, .berserker] {
+            let shapes = try XCTUnwrap(BroadcastShapes(hall: hall), hall.rawValue)
+            let layout = BroadcastLayout(size: screen, hall: hall)
+            let board = layout.boardFrame(aspect: 1.25)
+            let clear = [board, BroadcastLayout.words(under: board), CGRect(x: 20, y: 333, width: 283, height: 61)]
+            let clips = BroadcastScript.clips(in: hall).filter { !$0.holds }
+            let rival = clips.filter { $0.figure == .king }, knight = clips.filter { $0.figure == .knight }
+            var wet = BroadcastGlass(hall: hall, seed: 4)
+            var landed = Set<Double>(), wiped: String?
+            for (turn, his) in rival.enumerated() where wiped == nil {
+                let yours = knight[turn % knight.count]
+                for step in 0..<Int(Double(his.frames) / 24 / tick) where wiped == nil {
+                    let seconds = Double(step) * tick
+                    let films = BroadcastWeather.Films(hall: hall, knight: [film(yours, at: min(seconds, Double(yours.frames - 1) / 24))],
+                                                       there: 1, rival: [film(his, at: seconds)])
+                    wet.step(tick, on: BroadcastGlass.Pane(size: screen, film: layout.sceneFrame, hall: hall, clear: clear,
+                                                           players: shapes.standing(films.players)))
+                    landed.formUnion(wet.drops.map(\.born))
+                    if let one = wet.drops.first(where: { $0.wiped != nil }) {
+                        wiped = "\(one.kind) at \(one.at) during \(his.resource) at \(seconds) s and \(yours.resource)"
+                    }
+                }
+            }
+            XCTAssertNil(wiped, "\(hall): \(wiped ?? "")")
+            XCTAssertGreaterThan(landed.count, 25, "\(hall): things do land round them")
+        }
+    }
+
+    /// A scene's file from before there was a reach in it: the players at rest stand in for it.
+    func testAFileWithoutAReachHasThePlayersAtRest() throws {
+        let rest = [UInt8](repeating: 0, count: BroadcastShapes.width * BroadcastShapes.height)
+        let packed = try (Data(rest) as NSData).compressed(using: .zlib) as Data
+        let table = Data(#"{"rows":100,"films":[],"masks":[{"name":"rest","width":320,"height":180,"at":0,"bytes":[\#(packed.count)]}]}"#.utf8)
+        let length = Data((0..<4).map { UInt8(table.count >> (8 * $0) & 0xFF) })
+        let shapes = try XCTUnwrap(BroadcastShapes(length + table + packed))
+        XCTAssertEqual(shapes.reach, shapes.rest)
+        let film = CGRect(x: 0, y: 0, width: 320, height: 180)
+        XCTAssertFalse(shapes.standing([]).comesBehind(CGRect(x: 10, y: 10, width: 40, height: 40), film: film))
+    }
+
     // MARK: Flashes
 
     /// Never more than three flashes in a second, the most that is safe for everyone's eyes, however

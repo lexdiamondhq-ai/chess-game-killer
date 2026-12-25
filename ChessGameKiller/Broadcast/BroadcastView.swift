@@ -203,10 +203,10 @@ struct BroadcastView: View {
 
     /// TEMPORARY, for one look on a test Mac: what the drops keep clear, drawn in red.
     private func marks(_ clear: [CGRect], _ layout: BroadcastLayout) -> some View {
-        let faces = BroadcastGlass.Pane(size: layout.size, film: layout.sceneFrame, hall: hall).faces
+        let pane = BroadcastGlass.Pane(size: layout.size, film: layout.sceneFrame, hall: hall, clear: clear)
         return Canvas { context, _ in
-            for box in clear { context.stroke(Path(box), with: .color(.red), lineWidth: 1) }
-            for face in faces {
+            for box in pane.boxes { context.stroke(Path(box), with: .color(.red), lineWidth: 1) }
+            for face in pane.faces {
                 let far = CGFloat(face.reach)
                 let round = CGRect(x: face.at.x - far, y: face.at.y - far, width: 2 * far, height: 2 * far)
                 context.stroke(Path(ellipseIn: round), with: .color(.red), lineWidth: 1)
