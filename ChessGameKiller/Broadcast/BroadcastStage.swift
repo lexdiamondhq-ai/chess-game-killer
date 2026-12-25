@@ -87,6 +87,8 @@ final class BroadcastStage {
     @ObservationIgnored private var wantsWeather = false
     @ObservationIgnored private var flashes = true
     @ObservationIgnored private var paused = false
+    /// The parts of the screen that nothing lands on (`BroadcastGlass`).
+    @ObservationIgnored private var clear: [CGRect] = []
 
     /// The King's hall's still, shown until the films are playing.
     static var plate: UIImage? { still(for: .ashenKing) }
@@ -215,9 +217,17 @@ final class BroadcastStage {
                 self?.films ?? BroadcastWeather.Films()
             }
             weather.isPaused = self.paused
+            weather.clear = self.clear
             self.weather = weather
             self.dropDragons()
         }
+    }
+
+    /// The view says where the board, the words under it, the buttons, the names and the clocks
+    /// lie: whatever lands on the glass (`BroadcastGlass`) keeps off them.
+    func keepClear(_ boxes: [CGRect]) {
+        clear = boxes
+        weather?.clear = boxes
     }
 
     /// What the films show just now, for the weather.
