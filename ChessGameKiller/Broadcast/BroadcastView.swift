@@ -81,6 +81,13 @@ struct BroadcastView: View {
                 Color.black
                 ZStack(alignment: .topLeading) {
                     scene(layout.sceneFrame)
+                    if let puppet = stage.puppet {
+                        // The living painting, where the films were: it draws the hall and both players itself.
+                        PuppetLayer(surface: puppet.surface)
+                            .frame(width: geo.size.width, height: geo.size.height)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
                     if let weather = stage.weather {
                         weatherLayers(weather)
                             .frame(width: geo.size.width, height: geo.size.height)
@@ -201,6 +208,15 @@ struct BroadcastView: View {
         hall.result(playerWon: match.winner.map { match.game.humanColors.contains($0) }, beatsRival: match.winBeatsRival)
     }
 
+    /// A mark on the challenger's name plate for the tap tests alone, which no player sees or
+    /// hears: whether the hall behind him is its films or the living painting, and, when the
+    /// painting was asked for and its kit could not be read, why.
+    private var challengerMark: String {
+        if stage.puppet != nil { return "broadcast-challenger-living" }
+        if let reason = stage.puppetFailure { return "broadcast-challenger-films: \(reason)" }
+        return "broadcast-challenger"
+    }
+
     /// Lower left, by your challenger: 3D / Flat, Undo and Hints, his name and your clock. Lower
     /// right: the rival's clock and his name. The clocks were under the board, in the room it now takes.
     private func corners(safe: EdgeInsets) -> some View {
@@ -218,6 +234,7 @@ struct BroadcastView: View {
                 .animation(Motion.change, value: match.isOver)
                 HStack(spacing: 11) {
                     name("Wolf Knight")
+                        .accessibilityIdentifier(challengerMark)
                     clock(of: you, owner: "Your clock")
                 }
                 .frame(height: Self.nameRow)

@@ -17,7 +17,10 @@ final class BroadcastWeatherTests: XCTestCase {
     func testEveryScenesWeatherCanBeDrawn() {
         for hall in BroadcastHall.allCases {
             XCTAssertNoThrow(try BroadcastWeatherPainter.Kit(hall), hall.rawValue)
+            XCTAssertNoThrow(try BroadcastWeatherPainter.Kit(hall, living: true), hall.rawValue)
         }
+        // The Hunter's horse tosses its head in his living painting: behind it is the forest without it.
+        XCTAssertNotNil(Bundle.main.url(forResource: "weather-hunter-sky-living", withExtension: "jpg"))
     }
 
     func testThePlayersShapesAreThereForEveryFilm() throws {
@@ -226,6 +229,19 @@ final class BroadcastWeatherTests: XCTestCase {
             weather.step(tick)
             XCTAssertFalse(weather.flying.isEmpty, hall.rawValue)
             XCTAssertEqual(weather.now(part: whole)[10].z, 0, "No far light in the clouds either: \(hall)")
+        }
+    }
+
+    /// A fire that burns behind the table keeps its sparks behind the hands that reach over it.
+    /// The torches on the walls, the stove and the brazier in front of the King's throne are not in their way.
+    func testAFireBehindTheTableKeepsItsSparksBehindTheHands() {
+        let before = BroadcastWeather.Kind.spark.rawValue, behind = BroadcastWeather.Kind.sparkBehind.rawValue
+        for hall in BroadcastHall.allCases {
+            for sparks in hall.flying(hard: 1, gust: 1) where [before, behind].contains(sparks.how.x) {
+                let middle = sparks.from.x + sparks.from.z / 2
+                let atTheTable = (560...1240).contains(middle) && sparks.from.y > 560
+                XCTAssertEqual(sparks.how.x, atTheTable ? behind : before, "\(hall.rawValue): the fire at \(middle)")
+            }
         }
     }
 

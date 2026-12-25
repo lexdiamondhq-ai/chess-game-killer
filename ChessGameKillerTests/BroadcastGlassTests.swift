@@ -475,6 +475,34 @@ final class BroadcastGlassTests: XCTestCase {
         XCTAssertFalse(glass(seed: 1).isEmpty)
     }
 
+    /// In a living painting the real game is on the table, with the hands that play it: all of that
+    /// stays clear, in place of the still's board (`BroadcastWeatherPainter.table`).
+    func testNothingLandsWhereTheRealGameIsPlayedOnTheTable() {
+        let area = CGRect(x: 640, y: 600, width: 660, height: 280)
+        let scale: Double = 874 / 1920
+        let top: Double = -(1080 * scale - 402) * 0.15
+        for hall in BroadcastHall.allCases {
+            let pane = BroadcastGlass.Pane(size: screen, film: film, hall: hall, clear: clear(hall), table: area)
+            XCTAssertEqual(pane.boxes.count, clear(hall).count + 1, "\(hall): in place of the still's, not beside it")
+            guard let onTable = pane.boxes.last else { return XCTFail("\(hall): no board on the table") }
+            XCTAssertEqual(Double(onTable.minX), 640 * scale, accuracy: 0.01, "\(hall)")
+            XCTAssertEqual(Double(onTable.minY), top + 600 * scale, accuracy: 0.01, "\(hall)")
+            XCTAssertEqual(Double(onTable.width), 660 * scale, accuracy: 0.01, "\(hall)")
+            XCTAssertEqual(Double(onTable.height), 280 * scale, accuracy: 0.01, "\(hall)")
+            var wet = BroadcastGlass(hall: hall, seed: 5)
+            var seen = 0, onIt = 0
+            for _ in 0..<Int(60 / tick) {
+                wet.step(tick, on: pane)
+                for thing in drawn(wet) {
+                    seen += 1
+                    if thing.box.intersects(onTable) { onIt += 1 }
+                }
+            }
+            XCTAssertEqual(onIt, 0, "\(hall)")
+            XCTAssertGreaterThan(seen, 3_000, "\(hall): things do land")
+        }
+    }
+
     // MARK: Help
 
     /// Where the whole film lies on that phone, and the part of it the phone shows, as the painter

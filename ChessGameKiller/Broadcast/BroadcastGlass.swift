@@ -382,11 +382,14 @@ extension BroadcastGlass.Pane {
     /// - Parameters:
     ///   - film: where the whole film lies on the screen (`BroadcastLayout.sceneFrame`).
     ///   - clear: the parts of the screen the view keeps clear.
+    ///   - table: the board on the table, in the film's pixels, where it is not the still's: a living
+    ///     painting has the real game there (`PuppetPainter.playArea`).
     ///   - players: where the two players are in their films just now, and where they come.
-    init(size: CGSize, film: CGRect, hall: BroadcastHall, clear: [CGRect] = [], players: BroadcastShapes.Standing? = nil) {
+    init(size: CGSize, film: CGRect, hall: BroadcastHall, clear: [CGRect] = [], table: CGRect? = nil,
+         players: BroadcastShapes.Standing? = nil) {
         let scale = film.width / BroadcastLayout.scene.width
         // The board on the table is in the film, so it lies where the film does.
-        let table = hall.table
+        let table = table ?? hall.table
         let onTable = CGRect(x: film.minX + table.minX * scale, y: film.minY + table.minY * scale,
                              width: table.width * scale, height: table.height * scale)
         self.init(size: size, boxes: clear + [onTable], faces: hall.faces.map { face in

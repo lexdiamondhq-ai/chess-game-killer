@@ -66,6 +66,12 @@ final class BroadcastStage {
     private(set) var sky: BroadcastFilmView?
     /// How many hoofs have come down hard: the view gives the scene a small jolt with each.
     private(set) var stamps = 0
+    /// The living painting, in the films' place, when it is switched on and the hall has its kit
+    /// (`PuppetKit.isOn`). Nil until it is ready, and always while the films play.
+    private(set) var puppet: PuppetPainter?
+    /// Why this scene plays its films though the living painting was asked for: its kit could not
+    /// be read. Only the tap tests read it, in the mark on the challenger's name plate.
+    private(set) var puppetFailure: String?
 
     /// Whose scene this is, from the game's rival.
     @ObservationIgnored private(set) var hall: BroadcastHall = .ashenKing
@@ -89,6 +95,10 @@ final class BroadcastStage {
     @ObservationIgnored private var paused = false
     /// The parts of the screen that nothing lands on (`BroadcastGlass`).
     @ObservationIgnored private var clear: [CGRect] = []
+    /// Runs the living painting for this game, in place of everything the films do (`PuppetShow`).
+    @ObservationIgnored private var show: PuppetShow?
+    /// The living painting's kit could not be read: this scene plays its films after all.
+    @ObservationIgnored private var puppetFailed = false
 
     /// The King's hall's still, shown until the films are playing.
     static var plate: UIImage? { still(for: .ashenKing) }
@@ -117,7 +127,12 @@ final class BroadcastStage {
     ///   - weather: whether what lies behind the players moves (`setWeather`).
     ///   - flashes: whether lightning may flash.
     func begin(_ match: MatchController, weather: Bool = true, flashes: Bool = true) {
-        guard king == nil, !Welcome.isUnderTest, let hall = BroadcastHall(match.setup.level) else { return }
+        guard king == nil, show == nil, !Welcome.isUnderTest, let hall = BroadcastHall(match.setup.level) else { return }
+        // Switched on, and with its kit in the app, the hall is a living painting, not films.
+        if !puppetFailed, PuppetKit.isOn(for: hall) {
+            beginLiving(match, in: hall, weather: weather, flashes: flashes)
+            return
+        }
         let masks = Self.masks(hall)
         // Without his mask the challenger's film would cover the King: better the King alone.
         guard masks.count == hall.masks.count else { return }
@@ -179,11 +194,17 @@ final class BroadcastStage {
         weather?.stop()
         weather = nil
         wantsWeather = false
+        show?.end()
+        show = nil
+        puppet = nil
+        puppetFailed = false
+        puppetFailure = nil
     }
 
     /// The app left the screen or came back: the films wait with it.
     func setPaused(_ paused: Bool) {
         self.paused = paused
+        show?.setPaused(paused)
         king?.view.setPaused(paused)
         knight?.view.setPaused(paused)
         sky?.setPaused(paused)
@@ -196,6 +217,7 @@ final class BroadcastStage {
     func setWeather(_ on: Bool, flashes: Bool) {
         self.flashes = flashes
         weather?.flashes = flashes
+        if show != nil { return setLivingWeather(on) }
         guard let king, on != wantsWeather else { return }
         wantsWeather = on
         guard on else {
@@ -236,7 +258,7 @@ final class BroadcastStage {
         return BroadcastWeather.Films(hall: hall, knight: knight.view.shown, there: knight.view.presence, rival: king.view.shown)
     }
 
-    /// A hoof came down in the rival's film.
+    /// A hoof came down, in the rival's film or in the living painting.
     private func hoofFell() {
         guard let weather else { return }
         weather.hoofFell()
@@ -260,6 +282,76 @@ final class BroadcastStage {
         skyShown = false
     }
 
+    // MARK: The living painting
+
+    /// The scene came on screen as a living painting: no films. `PuppetShow` reads the kit, feeds
+    /// the game's moves to the scene and lets the rival's move land with his hand.
+    private func beginLiving(_ match: MatchController, in hall: BroadcastHall, weather: Bool, flashes: Bool) {
+        self.hall = hall
+        self.match = match
+        run += 1
+        let show = PuppetShow(match: match, hall: hall, handsMove: weather)
+        show.onReady = { [weak self, weak show] painter in
+            guard let self, let show, self.show === show else { return }
+            self.puppet = painter
+            self.weather?.table = painter.playArea
+        }
+        show.onFailure = { [weak self, weak show] in
+            // The kit could not be read: the films, as ever.
+            guard let self, let show, self.show === show, let match = self.match else { return }
+            let weather = self.wantsWeather, flashes = self.flashes
+            let reason = show.failure ?? "no reason given"
+            self.end()
+            self.puppetFailed = true
+            self.puppetFailure = reason
+            self.begin(match, weather: weather, flashes: flashes)
+        }
+        // Your capture: the hall's weather answers as the piece leaves the little table.
+        show.onCapture = { [weak self] in self?.weather?.pieceFell(strikes: true) }
+        // Where the rival's animal stamps in answer to it, the ground shakes as in his films.
+        show.onHoof = { [weak self] in self?.hoofFell() }
+        self.show = show
+        setWeather(weather, flashes: flashes)
+        show.begin()
+    }
+
+    /// How long the calm films ("think") are, in seconds.
+    private static let calmFilm = 10.0
+
+    /// The weather over the living painting, or none with iOS's Reduce Motion, which also stills
+    /// the painting's hands. It keeps behind both players, wherever they lean and reach, and behind
+    /// their animals (`PuppetShape`).
+    private func setLivingWeather(_ on: Bool) {
+        show?.setHandsMove(on)
+        guard let show, on != wantsWeather else { return }
+        wantsWeather = on
+        guard on else {
+            weather?.stop()
+            weather = nil
+            return
+        }
+        let hall = self.hall
+        Task { @MainActor [weak self, weak show] in
+            let kit = await Task.detached(priority: .userInitiated) { try? BroadcastWeatherPainter.Kit(hall, living: true) }.value
+            // Unless the scene is gone, or the weather unwanted, by now. Without its kit the hall is still.
+            guard let self, let show, self.show === show, self.wantsWeather, self.weather == nil, let kit else { return }
+            let weather = BroadcastWeatherPainter(kit: kit, flashes: self.flashes) { [weak self] in
+                var films = BroadcastWeather.Films(hall: hall, knight: [], there: 1, rival: [])
+                // While nobody's hand is out they sit as in their calm films, and breathe in the cold as there.
+                let calm = self?.puppet?.calmFor.map { $0.truncatingRemainder(dividingBy: Self.calmFilm) }
+                films.calm = (calm, calm)
+                return films
+            }
+            weather.figures = { [weak self] in self?.puppet?.figures }
+            weather.isPaused = self.paused
+            // What lands on the glass keeps off the board, the buttons and the names, and off the
+            // real game on the little table with the hands that play it.
+            weather.clear = self.clear
+            weather.table = self.puppet?.playArea
+            self.weather = weather
+        }
+    }
+
     // MARK: Following the game
 
     /// What of the game the scene follows.
@@ -278,6 +370,7 @@ final class BroadcastStage {
 
     /// The game moved on from `old` to `new`.
     func follow(from old: Beat, to new: Beat) {
+        if let show { return show.follow(from: old, to: new) }
         guard let match, king != nil else { return }
         if new.game != old.game {
             newGame()

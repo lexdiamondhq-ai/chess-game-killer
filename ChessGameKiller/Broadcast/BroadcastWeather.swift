@@ -52,6 +52,8 @@ struct BroadcastWeather {
         case farRain = 0, rain, nearRain, splash, spark
         case farSnow, snow, nearSnow, blurredSnow
         case farLeaf, leaf, nearLeaf, dust
+        /// A spark from a fire that burns behind the two players: a hand held out before it hides it.
+        case sparkBehind = 4.25
     }
 
     /// Many of one kind, drawn in one go. The shader places each by its number and the time, so
@@ -453,14 +455,14 @@ extension BroadcastHall {
                     .init(.splash, 12 * hard, first: 3100, from: [640, 610, 560, 120]),
                     .init(.splash, 5 * hard, first: 3200, from: [1640, 720, 280, 190]),
                     .init(.splash, 4 * hard, first: 3300, from: [740, 800, 440, 100]),
-                    .init(.spark, 36, first: 4000, from: [846, 615, 165, 1], go: [77, 99, 165, 143])]
+                    .init(.sparkBehind, 36, first: 4000, from: [846, 615, 165, 1], go: [77, 99, 165, 143])]
         case .ashenKing:
             return [.init(.farRain, 230 * hard, first: 0), .init(.rain, 130 * hard, first: 1000), .init(.nearRain, 34 * hard, first: 2000),
                     .init(.splash, 8 * hard, first: 3000, from: [20, 800, 200, 110]),
                     .init(.splash, 8 * hard, first: 3100, from: [690, 700, 520, 60]),
                     .init(.splash, 7 * hard, first: 3200, size: 0.8, from: [1000, 640, 330, 90]),
                     .init(.splash, 5 * hard, first: 3300, from: [640, 830, 560, 90]),
-                    .init(.spark, 26, first: 4000, size: 0.9, from: [606, 690, 56, 10], go: [-90, 130, 130, 170]),
+                    .init(.sparkBehind, 26, first: 4000, size: 0.9, from: [606, 690, 56, 10], go: [-90, 130, 130, 170]),
                     .init(.spark, 30, first: 4100, size: 1.15, from: [1840, 900, 80, 20], go: [-140, 150, 190, 260])]
         case .lionheart:
             // Only under the hole in the roof.
@@ -482,8 +484,8 @@ extension BroadcastHall {
                     .init(.farSnow, 120, first: 5000, strength: gust, from: fire),
                     .init(.snow, 80, first: 6000, strength: gust, from: fire),
                     .init(.nearSnow, 40, first: 7000, strength: gust, from: fire),
-                    .init(.spark, 34, first: 4000, from: [950, 660, 70, 24], go: [-60, 130, 120, 260]),
-                    .init(.spark, 60, first: 4500, strength: gust, size: 1.2, from: [940, 640, 90, 40], go: [-200, 330, 160, 380])]
+                    .init(.sparkBehind, 34, first: 4000, from: [950, 660, 70, 24], go: [-60, 130, 120, 260]),
+                    .init(.sparkBehind, 60, first: 4500, strength: gust, size: 1.2, from: [940, 640, 90, 40], go: [-200, 330, 160, 380])]
         case .cub:
             // They sink behind the two players; only a gust sweeps a few past in front of them (`go`).
             return [.init(.farLeaf, 20, first: 0), .init(.leaf, 13, first: 1000), .init(.nearLeaf, 5, first: 2000),

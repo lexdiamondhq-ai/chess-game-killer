@@ -1,0 +1,500 @@
+import XCTest
+@testable import ChessGameKiller
+
+/// The living painting's link to the game: reading the game's notation for the table, the scene's
+/// own clock, and the director that keeps the little table in step with the big board.
+final class PuppetDirectorTests: XCTestCase {
+    private let start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+    private let afterE4 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1"
+    private let afterE4E5 = "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2"
+
+    /// Stands in for the scene: writes down what it was asked, and a hand always takes the same time.
+    private final class Stage: PuppetStaging {
+        enum Call: Equatable {
+            case set(count: Int)
+            case play(side: PuppetSide, from: String, to: String, capture: String?, rookFrom: String?, rookTo: String?, promote: Character?, at: Double)
+            case reset(at: Double, count: Int)
+            case end(at: Double, loser: PuppetSide?)
+        }
+        var calls: [Call] = []
+        var last: [String: String] = [:]
+
+        func setPosition(_ placement: [String: String]) {
+            last = placement
+            calls.append(.set(count: placement.count))
+        }
+
+        func play(at t: Double, mover: PuppetSide, from: String, to: String, capture: String?,
+                  rook: (from: String, to: String)?, promote: Character?, tempo: Double) -> (lift: Double, land: Double, done: Double) {
+            calls.append(.play(side: mover, from: from, to: to, capture: capture, rookFrom: rook?.from, rookTo: rook?.to, promote: promote, at: t))
+            return (t + 0.8, t + 1.3, t + 2.0)
+        }
+
+        func resetTo(at t: Double, placement: [String: String]) {
+            last = placement
+            calls.append(.reset(at: t, count: placement.count))
+        }
+
+        func end(at t: Double, loser: PuppetSide?) {
+            calls.append(.end(at: t, loser: loser))
+        }
+
+        var plays: Int { calls.filter { if case .play = $0 { return true } else { return false } }.count }
+        var resets: Int { calls.filter { if case .reset = $0 { return true } else { return false } }.count }
+    }
+
+    // MARK: - The game's notation
+
+    func testAPositionIsReadSquareBySquare() {
+        let placement = PuppetNotation.placement(fen: start)
+        XCTAssertEqual(placement.count, 32)
+        XCTAssertEqual(placement["e1"], "wK")
+        XCTAssertEqual(placement["d8"], "bQ")
+        XCTAssertEqual(placement["a2"], "wP")
+        XCTAssertEqual(placement["h7"], "bP")
+        XCTAssertEqual(placement["g1"], "wN")
+        XCTAssertNil(placement["e4"])
+        XCTAssertEqual(PuppetNotation.placement(fen: afterE4)["e4"], "wP")
+        XCTAssertTrue(PuppetNotation.placement(fen: "").isEmpty)
+    }
+
+    func testSquaresHaveNamesAndNumbers() {
+        XCTAssertEqual(PuppetNotation.square(0, 1), "a1")
+        XCTAssertEqual(PuppetNotation.square(7, 8), "h8")
+        XCTAssertEqual(PuppetNotation.coords("e4")?.file, 4)
+        XCTAssertEqual(PuppetNotation.coords("e4")?.rank, 4)
+        XCTAssertNil(PuppetNotation.coords("i4"))
+        XCTAssertNil(PuppetNotation.coords("e9"))
+        XCTAssertNil(PuppetNotation.coords("e"))
+    }
+
+    func testAPlainMoveAndACapture() {
+        let board = PuppetNotation.placement(fen: start)
+        XCTAssertEqual(PuppetNotation.move(uci: "e2e4", on: board), PuppetMove(from: "e2", to: "e4"))
+        XCTAssertNil(PuppetNotation.move(uci: "e4e5", on: board), "no piece stands on e4")
+        XCTAssertNil(PuppetNotation.move(uci: "e2", on: board))
+
+        let taking = PuppetNotation.placement(fen: "rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq d6 0 2")
+        let move = PuppetNotation.move(uci: "e4d5", on: taking)
+        XCTAssertEqual(move, PuppetMove(from: "e4", to: "d5", capture: "d5"))
+        let after = PuppetNotation.apply(move!, to: taking)
+        XCTAssertEqual(after, PuppetNotation.placement(fen: "rnbqkbnr/ppp1pppp/8/3P4/8/8/PPPP1PPP/RNBQKBNR b KQkq - 0 2"))
+    }
+
+    func testEnPassantTakesThePawnBesideIt() {
+        let before = PuppetNotation.placement(fen: "rnbqkbnr/ppp1p1pp/8/3pPp2/8/8/PPPP1PPP/RNBQKBNR w KQkq f6 0 3")
+        let move = PuppetNotation.move(uci: "e5f6", on: before)
+        XCTAssertEqual(move, PuppetMove(from: "e5", to: "f6", capture: "f5"))
+        XCTAssertEqual(PuppetNotation.apply(move!, to: before),
+                       PuppetNotation.placement(fen: "rnbqkbnr/ppp1p1pp/5P2/3p4/8/8/PPPP1PPP/RNBQKBNR b KQkq - 0 3"))
+    }
+
+    func testCastlingBringsTheRookAlong() {
+        let before = PuppetNotation.placement(fen: "r3k2r/pppqppbp/2np1np1/8/8/2NP1NP1/PPPQPPBP/R3K2R w KQkq - 0 1")
+        let short = PuppetNotation.move(uci: "e1g1", on: before)
+        XCTAssertEqual(short, PuppetMove(from: "e1", to: "g1", rookFrom: "h1", rookTo: "f1"))
+        XCTAssertEqual(short?.rook?.from, "h1")
+        let afterShort = PuppetNotation.apply(short!, to: before)
+        XCTAssertEqual(afterShort["g1"], "wK")
+        XCTAssertEqual(afterShort["f1"], "wR")
+        XCTAssertNil(afterShort["e1"])
+        XCTAssertNil(afterShort["h1"])
+
+        let long = PuppetNotation.move(uci: "e8c8", on: before)
+        XCTAssertEqual(long, PuppetMove(from: "e8", to: "c8", rookFrom: "a8", rookTo: "d8"))
+        let afterLong = PuppetNotation.apply(long!, to: before)
+        XCTAssertEqual(afterLong["c8"], "bK")
+        XCTAssertEqual(afterLong["d8"], "bR")
+        XCTAssertNil(afterLong["a8"])
+
+        // Some engines write castling as the king taking his own rook.
+        XCTAssertEqual(PuppetNotation.move(uci: "e1h1", on: before), short)
+        XCTAssertEqual(PuppetNotation.move(uci: "e8a8", on: before), long)
+        XCTAssertNil(PuppetNotation.move(uci: "e2e4", on: before)?.rook)
+    }
+
+    func testAKingsPlainStepIsNotCastling() {
+        let before = PuppetNotation.placement(fen: "4k3/8/8/8/8/8/8/4K2R w K - 0 1")
+        XCTAssertEqual(PuppetNotation.move(uci: "e1f1", on: before), PuppetMove(from: "e1", to: "f1"))
+        XCTAssertEqual(PuppetNotation.move(uci: "e1e2", on: before), PuppetMove(from: "e1", to: "e2"))
+    }
+
+    func testAPawnBecomesWhatItIsPromotedTo() {
+        let before = PuppetNotation.placement(fen: "1r2k3/P7/8/8/8/8/8/4K3 w - - 0 1")
+        let quiet = PuppetNotation.move(uci: "a7a8q", on: before)
+        XCTAssertEqual(quiet, PuppetMove(from: "a7", to: "a8", promote: "Q"))
+        XCTAssertEqual(PuppetNotation.apply(quiet!, to: before)["a8"], "wQ")
+
+        let taking = PuppetNotation.move(uci: "a7b8n", on: before)
+        XCTAssertEqual(taking, PuppetMove(from: "a7", to: "b8", capture: "b8", promote: "N"))
+        let after = PuppetNotation.apply(taking!, to: before)
+        XCTAssertEqual(after["b8"], "wN")
+        XCTAssertNil(after["a7"])
+        XCTAssertEqual(after.count, 3)
+    }
+
+    // MARK: - The scene's clock
+
+    func testTheClockStandsStillWhileTheGameIsAway() {
+        var clock = PuppetClock(at: 100)
+        XCTAssertEqual(clock.now(at: 100), 0, accuracy: 1e-9)
+        XCTAssertEqual(clock.now(at: 103.5), 3.5, accuracy: 1e-9)
+        clock.setPaused(true, at: 104)
+        XCTAssertTrue(clock.isPaused)
+        XCTAssertEqual(clock.now(at: 250), 4, accuracy: 1e-9)
+        clock.setPaused(true, at: 300)
+        XCTAssertEqual(clock.now(at: 400), 4, accuracy: 1e-9)
+        clock.setPaused(false, at: 500)
+        XCTAssertEqual(clock.now(at: 500), 4, accuracy: 1e-9)
+        XCTAssertEqual(clock.now(at: 502), 6, accuracy: 1e-9)
+        clock.skip(30)
+        XCTAssertEqual(clock.now(at: 502), 36, accuracy: 1e-9)
+        XCTAssertEqual(clock.now(at: 400), 34, accuracy: 1e-9, "the phone's clock never runs back; if it seems to, time stands")
+    }
+
+    func testAClockCanStartStopped() {
+        var clock = PuppetClock(at: 10, paused: true)
+        XCTAssertEqual(clock.now(at: 50), 0, accuracy: 1e-9)
+        clock.setPaused(false, at: 60)
+        XCTAssertEqual(clock.now(at: 61), 1, accuracy: 1e-9)
+    }
+
+    func testAClockForAFilmRunsSlowly() {
+        var clock = PuppetClock(at: 100, pace: 0.125)
+        XCTAssertEqual(clock.now(at: 108), 1, accuracy: 1e-9)
+        clock.setPaused(true, at: 116)
+        XCTAssertEqual(clock.now(at: 200), 2, accuracy: 1e-9)
+        clock.setPaused(false, at: 300)
+        XCTAssertEqual(clock.now(at: 324), 5, accuracy: 1e-9)
+    }
+
+    /// The phone is busy for a moment, and a picture comes a fifth of a second late: the hand goes on
+    /// from where it was, and has caught up two seconds later.
+    func testAHandDoesNotJumpWhenAPictureComesLate() {
+        var clock = PuppetClock(at: 100)
+        clock.step = 2.2 / 60
+        var host = 100.0, last = clock.picture(at: host)
+        for _ in 0..<60 {
+            host += 1.0 / 60
+            let time = clock.picture(at: host)
+            XCTAssertEqual(time - last, 1.0 / 60, accuracy: 1e-9)
+            last = time
+        }
+        host += 0.2
+        XCTAssertEqual(clock.now(at: host), last + clock.step, accuracy: 1e-9, "whoever asks for the time meanwhile is told no more either")
+        let late = clock.picture(at: host)
+        XCTAssertEqual(late, last + clock.step, accuracy: 1e-9)
+        last = late
+        for _ in 0..<120 {
+            host += 1.0 / 60
+            let time = clock.picture(at: host)
+            XCTAssertGreaterThan(time, last)
+            XCTAssertLessThan(time - last, 1.11 / 60, "a tenth faster than life at the most")
+            last = time
+        }
+        XCTAssertEqual(last, host - 100, accuracy: 1e-9)
+    }
+
+    /// On a phone that is slow all the time, and on a test Mac, the game keeps up with the clock.
+    func testAPhoneThatIsAlwaysSlowKeepsTheGameGoing() {
+        var clock = PuppetClock(at: 0)
+        clock.step = 2.2 / 60
+        for picture in 0...20 {
+            let host = Double(picture) * 0.4, time = clock.picture(at: host)
+            XCTAssertLessThanOrEqual(time, host)
+            XCTAssertGreaterThanOrEqual(time, host - PuppetClock.patience - 1e-9)
+        }
+    }
+
+    /// A test Mac that films the game stands still for seconds now and then. The scene waits, however
+    /// long that takes, and runs no faster afterwards: the film is cut where it waited.
+    func testAFilmWaitsForEveryLatePicture() {
+        var clock = PuppetClock(at: 0, pace: 0.0625)
+        clock.step = 0.01375
+        var host = 0.0, last = clock.picture(at: 0), cut = 0.0
+        for picture in 1...200 {
+            // Ten pictures a second, and every tenth one a second or three late.
+            let gap = picture % 10 == 0 ? Double(picture % 3 + 1) : 0.1
+            host += gap
+            cut += min(gap, 0.22)
+            let time = clock.picture(at: host)
+            XCTAssertEqual(time - last, min(gap, 0.22) * 0.0625, accuracy: 1e-9)
+            last = time
+        }
+        XCTAssertEqual(last, cut * 0.0625, accuracy: 1e-9, "the scene has gone as far as the film shows")
+    }
+
+    func testAClockThatStoodStillIsNotLate() {
+        var clock = PuppetClock(at: 0)
+        clock.step = 2.2 / 60
+        _ = clock.picture(at: 1)
+        _ = clock.picture(at: 1.1)
+        clock.setPaused(true, at: 1.1)
+        let stood = clock.now(at: 50)
+        XCTAssertEqual(clock.picture(at: 60), stood, accuracy: 1e-9)
+        clock.setPaused(false, at: 70)
+        XCTAssertEqual(clock.picture(at: 70.5), stood + 0.5, accuracy: 1e-9, "the first picture is as far on as it is")
+        clock.skip(30)
+        XCTAssertEqual(clock.picture(at: 70.6), stood + 30.6, accuracy: 1e-9)
+    }
+
+    func testThePaintingPlaysAtItsOwnPaceUnlessAFilmAsksForLess() {
+        XCTAssertEqual(PuppetPace.current, 1, "nothing asked for another pace")
+        XCTAssertEqual(PuppetPace.asked(nil), 1)
+        XCTAssertEqual(PuppetPace.asked("0.0625"), 0.0625)
+        XCTAssertEqual(PuppetPace.pictures(60), 60)
+        XCTAssertEqual(PuppetPace.step(60), 2.2 / 60, accuracy: 1e-9)
+        for nonsense in ["", "slow", "0", "-1", "8", "0.001"] { XCTAssertEqual(PuppetPace.asked(nonsense), 1, nonsense) }
+    }
+
+    // MARK: - The director
+
+    func testTheSceneOpensOnTheGamesPosition() {
+        let stage = Stage()
+        let director = PuppetDirector(scene: stage)
+        director.open(fen: afterE4)
+        XCTAssertEqual(stage.calls, [.set(count: 32)])
+        XCTAssertEqual(stage.last["e4"], "wP")
+        XCTAssertEqual(director.follow(fen: afterE4, ply: 1, last: nil, at: 0), .same)
+        XCTAssertEqual(stage.calls.count, 1)
+    }
+
+    func testYourMoveIsMadeByTheKnightsHand() {
+        let stage = Stage()
+        let director = PuppetDirector(scene: stage)
+        director.open(fen: start)
+        let followed = director.follow(fen: afterE4, ply: 1, last: (uci: "e2e4", fenBefore: start, byPlayer: true), at: 5)
+        XCTAssertEqual(followed, .played(byPlayer: true, capture: false, lift: 5.8, land: 6.3))
+        XCTAssertEqual(stage.calls.last, .play(side: .player, from: "e2", to: "e4", capture: nil, rookFrom: nil, rookTo: nil, promote: nil, at: 5))
+        XCTAssertEqual(director.expected, PuppetNotation.placement(fen: afterE4))
+        // Told again (the view may look twice), nothing more happens.
+        XCTAssertEqual(director.follow(fen: afterE4, ply: 1, last: (uci: "e2e4", fenBefore: start, byPlayer: true), at: 5.1), .same)
+        XCTAssertEqual(stage.plays, 1)
+    }
+
+    func testTheRivalsMoveLandsOnBothBoardsTogether() {
+        let stage = Stage()
+        let director = PuppetDirector(scene: stage)
+        director.open(fen: afterE4)
+        // His hand needs 1.3 s to set the piece down; the big board's piece flies for 0.45 s.
+        let playAt = director.rivalChose("e7e5", fen: afterE4, ply: 1, flight: 0.45, at: 10)
+        XCTAssertEqual(playAt, 10 + 1.3 - 0.45, accuracy: 1e-9)
+        XCTAssertEqual(stage.calls.last, .play(side: .rival, from: "e7", to: "e5", capture: nil, rookFrom: nil, rookTo: nil, promote: nil, at: 10))
+        XCTAssertEqual(director.staged, PuppetDirector.Staged(ply: 1, uci: "e7e5", land: 11.3))
+        // The game then plays it: the table already shows it, no hand moves twice.
+        XCTAssertEqual(director.follow(fen: afterE4E5, ply: 2, last: (uci: "e7e5", fenBefore: afterE4, byPlayer: false), at: playAt), .same)
+        XCTAssertNil(director.staged)
+        XCTAssertEqual(stage.plays, 1)
+        XCTAssertEqual(stage.resets, 0)
+    }
+
+    func testNewsOfYourMoveComingAfterHisHandSetOutChangesNothing() {
+        let stage = Stage()
+        let director = PuppetDirector(scene: stage)
+        director.open(fen: start)
+        // A busy phone: his reply is chosen before the scene has heard of your move. The table is
+        // put where the game is, and his hand sets out.
+        let playAt = director.rivalChose("e7e5", fen: afterE4, ply: 1, flight: 0.3, at: 2)
+        XCTAssertEqual(Array(stage.calls.suffix(2)), [
+            .reset(at: 2, count: 32),
+            .play(side: .rival, from: "e7", to: "e5", capture: nil, rookFrom: nil, rookTo: nil, promote: nil, at: 2),
+        ])
+        // Then the news of your move arrives: nothing to do, and his piece must not jump back.
+        XCTAssertEqual(director.follow(fen: afterE4, ply: 1, last: (uci: "e2e4", fenBefore: start, byPlayer: true), at: 2.1), .same)
+        XCTAssertNotNil(director.staged)
+        XCTAssertEqual(stage.plays, 1)
+        XCTAssertEqual(stage.resets, 1)
+        XCTAssertEqual(director.follow(fen: afterE4E5, ply: 2, last: (uci: "e7e5", fenBefore: afterE4, byPlayer: false), at: playAt), .same)
+        XCTAssertNil(director.staged)
+        XCTAssertEqual(stage.plays, 1)
+        XCTAssertEqual(stage.resets, 1)
+    }
+
+    func testAFlightLongerThanTheHandNeverPlaysInThePast() {
+        let stage = Stage()
+        let director = PuppetDirector(scene: stage)
+        director.open(fen: afterE4)
+        XCTAssertEqual(director.rivalChose("e7e5", fen: afterE4, ply: 1, flight: 4, at: 10), 10, accuracy: 1e-9)
+    }
+
+    func testTheSameMoveAskedTwiceIsActedOnce() {
+        let stage = Stage()
+        let director = PuppetDirector(scene: stage)
+        director.open(fen: afterE4)
+        let first = director.rivalChose("e7e5", fen: afterE4, ply: 1, flight: 0.3, at: 10)
+        // The app went away mid-move and came back: the engine hands over the same move again.
+        let second = director.rivalChose("e7e5", fen: afterE4, ply: 1, flight: 0.3, at: 10.4)
+        XCTAssertEqual(first, 11.0, accuracy: 1e-9)
+        XCTAssertEqual(second, 11.0, accuracy: 1e-9)
+        XCTAssertEqual(stage.plays, 1)
+        // Long after his hand is done, the move is simply played.
+        XCTAssertEqual(director.rivalChose("e7e5", fen: afterE4, ply: 1, flight: 0.3, at: 60), 60, accuracy: 1e-9)
+        XCTAssertEqual(stage.plays, 1)
+    }
+
+    func testAnotherMoveAfterAllPutsTheFirstBack() {
+        let stage = Stage()
+        let director = PuppetDirector(scene: stage)
+        director.open(fen: afterE4)
+        _ = director.rivalChose("e7e5", fen: afterE4, ply: 1, flight: 0.3, at: 10)
+        let playAt = director.rivalChose("c7c5", fen: afterE4, ply: 1, flight: 0.3, at: 10.5)
+        XCTAssertEqual(playAt, 11.5, accuracy: 1e-9)
+        XCTAssertEqual(Array(stage.calls.suffix(2)), [
+            .reset(at: 10.5, count: 32),
+            .play(side: .rival, from: "c7", to: "c5", capture: nil, rookFrom: nil, rookTo: nil, promote: nil, at: 10.5),
+        ])
+        XCTAssertEqual(director.expected["c5"], "bP")
+        XCTAssertEqual(director.expected["e7"], "bP")
+        XCTAssertNil(director.expected["e5"])
+    }
+
+    func testAMoveTakenBackPutsThePiecesBack() {
+        let stage = Stage()
+        let director = PuppetDirector(scene: stage)
+        director.open(fen: start)
+        _ = director.follow(fen: afterE4, ply: 1, last: (uci: "e2e4", fenBefore: start, byPlayer: true), at: 1)
+        _ = director.rivalChose("e7e5", fen: afterE4, ply: 1, flight: 0.3, at: 2)
+        _ = director.follow(fen: afterE4E5, ply: 2, last: (uci: "e7e5", fenBefore: afterE4, byPlayer: false), at: 3)
+        // Undo takes back his move and yours.
+        let followed = director.follow(fen: start, ply: 0, last: nil, at: 8)
+        XCTAssertEqual(followed, .reset)
+        XCTAssertEqual(stage.calls.last, .reset(at: 8, count: 32))
+        XCTAssertEqual(stage.last, PuppetNotation.placement(fen: start))
+        XCTAssertEqual(director.expected, PuppetNotation.placement(fen: start))
+        XCTAssertEqual(stage.plays, 2)
+    }
+
+    func testUndoWhileHisHandIsOutPutsHisPieceBackToo() {
+        let stage = Stage()
+        let director = PuppetDirector(scene: stage)
+        director.open(fen: start)
+        _ = director.follow(fen: afterE4, ply: 1, last: (uci: "e2e4", fenBefore: start, byPlayer: true), at: 1)
+        _ = director.rivalChose("e7e5", fen: afterE4, ply: 1, flight: 0.3, at: 2)
+        // You take your move back before his reply lands: the game is at the start again.
+        XCTAssertEqual(director.follow(fen: start, ply: 0, last: nil, at: 2.4), .reset)
+        XCTAssertNil(director.staged)
+        XCTAssertEqual(stage.last, PuppetNotation.placement(fen: start))
+        // And the game goes on from there.
+        let again = director.follow(fen: afterE4, ply: 1, last: (uci: "e2e4", fenBefore: start, byPlayer: true), at: 6)
+        XCTAssertEqual(again, .played(byPlayer: true, capture: false, lift: 6.8, land: 7.3))
+    }
+
+    func testTheGameEndingBeforeHisMoveLandsPutsHisPieceBack() {
+        let stage = Stage()
+        let director = PuppetDirector(scene: stage)
+        director.open(fen: afterE4)
+        _ = director.rivalChose("e7e5", fen: afterE4, ply: 1, flight: 0.3, at: 10)
+        // The game ends while his hand is out, still standing before his move (you resigned): his
+        // move will never be played, so the table goes back to where the game is.
+        XCTAssertEqual(director.follow(fen: afterE4, ply: 1, last: nil, at: 10.2), .reset)
+        XCTAssertNil(director.staged)
+        XCTAssertEqual(stage.calls.last, .reset(at: 10.2, count: 32))
+        XCTAssertEqual(director.expected, PuppetNotation.placement(fen: afterE4))
+    }
+
+    func testARivalsMoveThatWasNeverActedIsPlayedWhenItLands() {
+        let stage = Stage()
+        let director = PuppetDirector(scene: stage)
+        director.open(fen: afterE4)
+        let followed = director.follow(fen: afterE4E5, ply: 2, last: (uci: "e7e5", fenBefore: afterE4, byPlayer: false), at: 4)
+        XCTAssertEqual(followed, .played(byPlayer: false, capture: false, lift: 4.8, land: 5.3))
+        XCTAssertEqual(stage.calls.last, .play(side: .rival, from: "e7", to: "e5", capture: nil, rookFrom: nil, rookTo: nil, promote: nil, at: 4))
+    }
+
+    func testACaptureIsToldSoTheHallCanAnswer() {
+        let stage = Stage()
+        let director = PuppetDirector(scene: stage)
+        let before = "rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq d6 0 2"
+        let after = "rnbqkbnr/ppp1pppp/8/3P4/8/8/PPPP1PPP/RNBQKBNR b KQkq - 0 2"
+        director.open(fen: before)
+        let followed = director.follow(fen: after, ply: 3, last: (uci: "e4d5", fenBefore: before, byPlayer: true), at: 0)
+        XCTAssertEqual(followed, .played(byPlayer: true, capture: true, lift: 0.8, land: 1.3))
+        XCTAssertEqual(stage.calls.last, .play(side: .player, from: "e4", to: "d5", capture: "d5", rookFrom: nil, rookTo: nil, promote: nil, at: 0))
+    }
+
+    func testCastlingAndPromotionReachTheHand() {
+        let stage = Stage()
+        let director = PuppetDirector(scene: stage)
+        let before = "r3k2r/8/8/8/8/8/6p1/R3K3 b kq - 0 1"
+        director.open(fen: before)
+        _ = director.rivalChose("e8c8", fen: before, ply: 40, flight: 0.3, at: 0)
+        XCTAssertEqual(stage.calls.last, .play(side: .rival, from: "e8", to: "c8", capture: nil, rookFrom: "a8", rookTo: "d8", promote: nil, at: 0))
+        let castled = "2kr3r/8/8/8/8/8/6p1/R3K3 w - - 1 2"
+        XCTAssertEqual(director.follow(fen: castled, ply: 41, last: (uci: "e8c8", fenBefore: before, byPlayer: false), at: 1), .same)
+
+        let stage2 = Stage()
+        let director2 = PuppetDirector(scene: stage2)
+        let pawn = "4k3/8/8/8/8/8/6p1/R3K3 b - - 0 1"
+        director2.open(fen: pawn)
+        _ = director2.rivalChose("g2g1q", fen: pawn, ply: 60, flight: 0.3, at: 0)
+        XCTAssertEqual(stage2.calls.last, .play(side: .rival, from: "g2", to: "g1", capture: nil, rookFrom: nil, rookTo: nil, promote: "Q", at: 0))
+        XCTAssertEqual(director2.expected["g1"], "bQ")
+    }
+
+    func testAMoveThatDoesNotExplainTheGameIsNotActed() {
+        let stage = Stage()
+        let director = PuppetDirector(scene: stage)
+        director.open(fen: start)
+        // The game jumped two moves at once (a saved game loaded): the pieces are put there.
+        let followed = director.follow(fen: afterE4E5, ply: 2, last: (uci: "e7e5", fenBefore: afterE4, byPlayer: false), at: 3)
+        XCTAssertEqual(followed, .reset)
+        XCTAssertEqual(stage.plays, 0)
+        XCTAssertEqual(director.expected, PuppetNotation.placement(fen: afterE4E5))
+    }
+
+    func testANewGameSetsTheTableAgain() {
+        let stage = Stage()
+        let director = PuppetDirector(scene: stage)
+        director.open(fen: afterE4E5)
+        director.gameEnded(loser: .rival, at: 20)
+        XCTAssertTrue(director.isOver)
+        director.newGame(fen: start, at: 30)
+        XCTAssertFalse(director.isOver)
+        XCTAssertEqual(stage.calls.last, .reset(at: 30, count: 32))
+        XCTAssertEqual(director.expected, PuppetNotation.placement(fen: start))
+    }
+
+    func testTheLoserLaysHisKingDownOnce() {
+        let stage = Stage()
+        let director = PuppetDirector(scene: stage)
+        director.open(fen: start)
+        director.gameEnded(loser: .player, at: 12)
+        director.gameEnded(loser: .player, at: 13)
+        XCTAssertEqual(stage.calls, [.set(count: 32), .end(at: 12, loser: .player)])
+        // Nothing is acted once the game is over.
+        XCTAssertEqual(director.rivalChose("e7e5", fen: afterE4, ply: 1, flight: 0.3, at: 14), 14, accuracy: 1e-9)
+        XCTAssertEqual(stage.plays, 0)
+    }
+
+    func testWithoutMotionThePiecesSimplyStandInTheirPlaces() {
+        let stage = Stage()
+        let director = PuppetDirector(scene: stage, handsMove: false)
+        director.open(fen: start)
+        let followed = director.follow(fen: afterE4, ply: 1, last: (uci: "e2e4", fenBefore: start, byPlayer: true), at: 1)
+        XCTAssertEqual(followed, .reset)
+        XCTAssertEqual(director.rivalChose("e7e5", fen: afterE4, ply: 1, flight: 0.3, at: 2), 2, accuracy: 1e-9)
+        XCTAssertEqual(director.follow(fen: afterE4E5, ply: 2, last: (uci: "e7e5", fenBefore: afterE4, byPlayer: false), at: 2), .reset)
+        XCTAssertEqual(stage.calls, [.set(count: 32), .set(count: 32), .set(count: 32)])
+        XCTAssertEqual(stage.last, PuppetNotation.placement(fen: afterE4E5))
+        // The loser's king still goes down: whoever keeps the clock jumps ahead, so it simply lies there.
+        director.gameEnded(loser: .rival, at: 3)
+        XCTAssertEqual(stage.calls.last, .end(at: 3, loser: .rival))
+    }
+
+    func testSwitchingMotionOffPutsThePiecesWhereTheGameIs() {
+        let stage = Stage()
+        let director = PuppetDirector(scene: stage)
+        director.open(fen: afterE4)
+        _ = director.rivalChose("e7e5", fen: afterE4, ply: 1, flight: 0.3, at: 10)
+        director.setHandsMove(false, fen: afterE4)
+        XCTAssertFalse(director.handsMove)
+        XCTAssertNil(director.staged)
+        XCTAssertEqual(stage.calls.last, .set(count: 32))
+        XCTAssertEqual(stage.last, PuppetNotation.placement(fen: afterE4))
+        // The move then lands on the big board alone, and the table follows it at once.
+        XCTAssertEqual(director.follow(fen: afterE4E5, ply: 2, last: (uci: "e7e5", fenBefore: afterE4, byPlayer: false), at: 10.1), .reset)
+        XCTAssertEqual(stage.last, PuppetNotation.placement(fen: afterE4E5))
+        director.setHandsMove(true, fen: afterE4E5)
+        XCTAssertTrue(director.handsMove)
+    }
+}
