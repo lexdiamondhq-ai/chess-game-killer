@@ -104,6 +104,10 @@ struct BroadcastView: View {
                 }
                 corners(safe: geo.safeAreaInsets)
                     .frame(width: geo.size.width, height: geo.size.height)
+                if BroadcastGlass.flood {
+                    marks(clear, layout)
+                        .frame(width: geo.size.width, height: geo.size.height)
+                }
             }
             // The film is taller than the screen: everything hangs from the top, not the middle.
             .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
@@ -195,6 +199,20 @@ struct BroadcastView: View {
         .glassPane(Capsule(), tint: .black)
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
+    }
+
+    /// TEMPORARY, for one look on a test Mac: what the drops keep clear, drawn in red.
+    private func marks(_ clear: [CGRect], _ layout: BroadcastLayout) -> some View {
+        let faces = BroadcastGlass.Pane(size: layout.size, film: layout.sceneFrame, hall: hall).faces
+        return Canvas { context, _ in
+            for box in clear { context.stroke(Path(box), with: .color(.red), lineWidth: 1) }
+            for face in faces {
+                let far = CGFloat(face.reach)
+                let round = CGRect(x: face.at.x - far, y: face.at.y - far, width: 2 * far, height: 2 * far)
+                context.stroke(Path(ellipseIn: round), with: .color(.red), lineWidth: 1)
+            }
+        }
+        .allowsHitTesting(false)
     }
 
     private var resultTitle: String {

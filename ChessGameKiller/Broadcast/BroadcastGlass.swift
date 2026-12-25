@@ -140,11 +140,14 @@ struct BroadcastGlass {
     private var next = 0.4
     private var dice: UInt64
 
+    /// TEMPORARY, for one look on a test Mac: the glass flooded, to see that the board, the buttons,
+    /// the names and the faces stay clear.
+    static let flood = ProcessInfo.processInfo.arguments.contains("-glassFlood")
     /// The most at a time; half as many on a hot phone or in Low Power Mode.
-    static let most = 6
+    static var most: Int { flood ? 80 : 6 }
     static let fewest = 3
     /// One lands this often, in seconds, give or take.
-    private static let every = 0.9
+    private static var every: Double { flood ? 0.03 : 0.9 }
     /// How near a clear part anything may come, and how near another thing, in points.
     static let margin: CGFloat = 4
     private static let apart: CGFloat = 10
