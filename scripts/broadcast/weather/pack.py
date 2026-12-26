@@ -13,14 +13,16 @@ masters: one folder for each hall, named as in the app (ashenKing, cub, apprenti
            fires.png  the flames, cut out; for the Apprentice his stove's smoke, 105 pictures of
                       it, three to a cell: the red one, the green one and the blue one
            ours.png   how much of the picture is ours to draw, white all of it (960 by 540)
+           ours-living.png  the same for a living painting (1920 by 1080), where a player leans away from
+                      what stands behind him: the King from his throne, the Berserker from his spears
            rest.png   the players' shape at rest (320 by 180)
          and common/bolts.png, the lightning (red the bolt, green the light close round it).
          They are kept in the project's files: rival-landscapes/weather.
 traces:  the players' shapes in every film, from trace.py (one .npz for each film).
          They are kept there too: rival-landscapes/weather/traces.
 
-Writes weather-bolts.jpg, weather-<hall>-<sky|sky-living|extra|fires>.jpg and weather-<hall>.shapes into
-ChessGameKiller/Broadcast/Weather. What is in a .shapes file: BroadcastShapes.swift.
+Writes weather-bolts.jpg, weather-<hall>-<sky|sky-living|extra|fires>.jpg, weather-<hall>-ours-living.png and
+weather-<hall>.shapes into ChessGameKiller/Broadcast/Weather. What is in a .shapes file: BroadcastShapes.swift.
 """
 import glob, json, os, sys, zlib
 import cv2
@@ -113,6 +115,11 @@ def pack(hall, masters, traces):
             mask(part, picture[..., 3])
             picture = spread(picture[..., :3], picture[..., 3])
         sizes[part] = jpeg(f'weather-{hall}-{part}', picture, 90 if part != 'extra' or picture.ndim == 3 else 86, sharp=not part.startswith('sky'))
+    living = cv2.imread(f'{folder}/ours-living.png', cv2.IMREAD_GRAYSCALE) if os.path.exists(f'{folder}/ours-living.png') else None
+    if living is not None:
+        path = f'{OUT}/weather-{hall}-ours-living.png'
+        cv2.imwrite(path, living, [cv2.IMWRITE_PNG_COMPRESSION, 9])
+        sizes['ours-living'] = os.path.getsize(path)
     # Everywhere a player comes while the game goes on: where the two sit at rest, and wherever a
     # film has one of them but an ending, in which he rises or falls. What lands on the glass in
     # front of the scene (BroadcastGlass) keeps off all of it, so that nothing is wiped off a

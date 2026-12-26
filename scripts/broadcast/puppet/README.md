@@ -3,15 +3,18 @@
 The sideways scenes are paintings that move: a rival and the player sit at a little table and move
 the game's own pieces by hand; while they wait they breathe, blink, look about and take it to heart
 when a piece is taken, and the animals around them stir. What moves, and where every corner of every
-picture is at every moment, is worked out by `ChessGameKiller/Broadcast/Puppet/PuppetCore.swift`. That file is a port
-of the workshop's Python engine (`puppet/core.py`), where the look is made and judged.
+picture is at every moment, is worked out by `PuppetCore.swift`, `PuppetArm.swift` and `PuppetPortrait.swift`
+in `ChessGameKiller/Broadcast/Puppet`. They are a port of the workshop's Python engine (`puppet/core.py`),
+where the look is made and judged.
 
 This folder proves that the two are the same engine. Nothing here is a copy: the package compiles
 the app's own files through links.
 
     Sources/PuppetCheck/PuppetCore.swift      -> ChessGameKiller/Broadcast/Puppet/PuppetCore.swift
+                       /PuppetArm.swift       -> the arms: every corner of one piece from shoulder to wrist
+                       /PuppetPortrait.swift  -> a player at one moment: which pictures he is seen in
     Sources/PuppetCheck/main.swift            the checker
-    Sources/ChessGameKiller/PuppetCore.swift  -> the same file, under the app's module name
+    Sources/ChessGameKiller/                  -> the same three files, under the app's module name
     Tests/PuppetCoreTests/PuppetCoreTests.swift -> ChessGameKillerTests/PuppetCoreTests.swift
 
 ## The proof: every number
@@ -70,10 +73,11 @@ writes down every call and every number that comes back:
              (`idleFrom`): takes on both sides, moves taken back while both still act, a jump, an
              ending, a draw
 
-The Python must be the engine the Swift was ported from (`puppet-engine7`, 25 December 2026: the hands
-go out, carry and come home in one sweep each, their fingers bend, a piece they pass comes in
-front of the sleeve little by little, and the soft shadow round the knight's resting arm goes with the
-arm). A set made with an earlier engine does not fit: its hands take other ways at other times.
+The Python must be the engine the Swift was ported from (`puppet-engine7`, 26 December 2026, 8.25). Its arms
+are one piece from the shoulder to the wrist. One that turns over as it goes out is seen in a row of pictures
+of that way, each giving way to the next, and its upper arm in a row of sleeves, by how far the elbow is bent.
+The players lean in from the hips for what is far away, and an elbow follows its hand without a hop. A set made
+with an earlier engine does not fit: its hands take other ways at other times, and its arms are cut otherwise.
 
 A frame is taken every 0.05 to 0.25 seconds and at every start, middle and end of every step of
 a hand (in the long game: every start and end). `PuppetCheck` replays the same calls on the Swift
@@ -93,17 +97,17 @@ folder (shut eyes and animals it only names: a kit may do without them). `--game
 `--tolerance X` sets how far apart two numbers may be (1e-6 unless given). It ends with `OK` and
 exit code 0, or says where the first differences are and ends with 1.
 
-On the six kits as they are packed in the app (25 December 2026), 36 games each:
+On the six kits as they are packed in the app (26 December 2026), 36 games each:
 
     hall             frames    numbers compared   the same to the last bit   largest difference (px)
-    the Cub          29,420         494,328,939                   99.97 %                   1.2e-12
-    the Apprentice   29,108         206,278,017                   99.94 %                   1.1e-12
-    the Hunter       29,524         364,583,084                   99.97 %                   1.1e-12
-    the Berserker    29,493         316,440,955                   99.96 %                   1.1e-12
-    Lionheart        29,686         313,257,657                   99.93 %                   1.1e-12
-    the Ashen King   30,321         319,878,705                   99.93 %                   1.4e-12
+    the Cub          29,492         967,833,301                   94.35 %                   1.1e-12
+    the Apprentice   29,126         825,236,275                   93.54 %                   1.1e-12
+    the Hunter       29,524         671,385,610                   93.50 %                   9.7e-13
+    the Berserker    29,493         372,896,299                   93.79 %                   9.1e-13
+    Lionheart        29,686         336,503,374                   91.04 %                   1.1e-12
+    the Ashen King   30,302       1,563,021,078                   88.36 %                   1.6e-12
 
-Together 2.0 billion numbers, none further apart than 1.4e-12 of a pixel: what the two
+Together 4.7 billion numbers, none further apart than 1.6e-12 of a pixel: what the two
 machines' cosines round differently in the last digit.
 Run with line coverage, these games go through every line of the engine but the Swift's own extras
 (`isSound`, `playArea`, a scale given to `init`, the guards against nonsense, which `PuppetCoreTests` tries)
@@ -121,7 +125,9 @@ and one tie-break for two pieces on the very same spot:
 small scenes for moves taken back (by the hands, in the air, six at once, with the hands not
 allowed), a position the table already shows, the king laid down (over the edge, on the board,
 carried to a clear square first, not at all after a draw), hands that hurry and the table with
-life off, a whole game on every hall's kit, and what must always be true of the table; and, on the
+life off, a whole game on every hall's kit, that no shoulder, elbow, wrist or hand jumps on its way in any
+hall, near or far, that an arm goes from one picture of its way to the next without showing what is behind
+it, and what must always be true of the table; and, on the
 Cub's rig with a life of the test's own, that both blink, that an animal answers what the player
 takes and nothing else, that a fire's light comes and goes and moves nothing, that the bull's hoof is
 down when his kit says so, that acting gives way to a hand that goes out, that a taken piece is felt,
@@ -134,26 +140,30 @@ is made on the kit that is packed in the app, so make it again whenever the Cub'
 It runs here as it is:
 
     docker run --rm -v <repo>:/repo -w /repo/scripts/broadcast/puppet \
-        -e PUPPET_TEST_FILES=/repo/ChessGameKiller/Broadcast/Puppet/Kits:/repo/ChessGameKillerTests \
+        -e PUPPET_TEST_512=/repo/ChessGameKiller/Broadcast/Puppet/Kits:/repo/ChessGameKillerTests \
         mirror.gcr.io/library/swift:6.1-noble swift test
 
-(In Xcode the files come from the app and the tests' bundle; `PUPPET_TEST_FILES` is only for here.)
+(In Xcode the files come from the app and the tests' bundle; `PUPPET_TEST_512` is only for here.)
 
 ## Packing a hall's kit
 
     python3 tools/kit_pack.py <hall dir> <hall's name in the app> <repo>/ChessGameKiller/Broadcast/Puppet/Kits
 
-writes `puppet-<hall>-rig.json`, `-pieces.json`, `-plate.jpg` and one PNG for every picture the
-rig names (bodies, arms, hands, the 24 pieces, the shadow; and where the hall has its life, both
-players' shut eyes `<side>-lids`, `mover-<name>` and `mover-<name>-lids`, and `light-<name>`, a wall
-as it looks when the fire near it burns high), and prints every size and the total. A mover
-without see-through parts is written as a JPEG when that is smaller. Pictures are not cropped or
-shrunk: a mesh's corner (0, 0) is its picture's top-left pixel.
-The cut-outs carry the painting's own colour under all their see-through pixels, which is a third of
-their size; `--trim 4` blacks it out beyond 4 pixels from the painted part (nothing seen changes). It
-is off unless asked for, except for the shut eyes and the movers, where it is always on. The six kits
-in the app are packed with `--trim 4`: 317 files, 12.3 MB together, the Cub's the biggest (61 files,
-2.60 MB) and the Apprentice's the smallest (47 files, 1.71 MB).
+writes `puppet-<hall>-rig.json`, `-pieces.json`, `-plate.jpg` and one PNG for every picture the rig names:
+bodies, hands, the 24 pieces and the shadow; for each player his arm as painted at rest (`-rest`) and the
+painting itself round it (`-patch`); and, for an arm that turns over, the pictures of its way (`-turn20` and so
+on), the reaching arm (`-reach`, its sleeve `-reachu`, its cuff), the sleeves for a bent elbow (`-bent...`, and
+`-lit...` in the light the arm comes into) and the cloth over his shoulder (`-cover`, `-cover-home`). What stays
+put when the body leans has a picture of its own (`-knee`, `-chin`, `-lap`). Where the hall has its life there are
+both players' shut eyes `<side>-lids`, `mover-<name>` and `mover-<name>-lids`, and `light-<name>`, a wall as it
+looks when the fire near it burns high. It prints every size and the total. The rig is written as the app reads it
+(`tools/kit_slim.py`): without the workshop's notes, weights to a thousandth. A mover without see-through parts is
+written as a JPEG when that is smaller. Pictures are not cropped or shrunk: a mesh's corner (0, 0) is its picture's
+top-left pixel. The cut-outs carry the painting's own colour under all their see-through pixels, which is a third
+of their size; `--trim 4` blacks it out beyond 4 pixels from the painted part (nothing seen changes). It is off
+unless asked for, except for the shut eyes and the movers, where it is always on. The six kits in the app are
+packed with `--trim 4`: 512 files, 19.7 MB together, the Ashen King's the biggest (102 files, 4.5 MB) and the
+Berserker's the smallest (75 files, 2.6 MB).
 
 ## A film of the real app
 
@@ -170,7 +180,7 @@ out: a hand moves as evenly in the film as on a phone.
 ## When the engine changes
 
 1. Change the Python first, and look at it (the workshop's preview films).
-2. Port the change into `PuppetCore.swift`, in the Python's shape: same names, same order of
+2. Port the change into the three Swift files, in the Python's shape: same names, same order of
    arithmetic, the Python's stable sorts written out as explicit tie-breaks.
 3. Make the golden set again with the new Python (`--engine`), and the fixture with it (`--kit`,
    on the kit as packed in the app).

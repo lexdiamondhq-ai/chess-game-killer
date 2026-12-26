@@ -7,16 +7,23 @@ final class PuppetCoverTests: XCTestCase {
     // MARK: Which pictures count
 
     func testPlayersArmsAndAnimalsHideTheWeatherAndNothingElseDoes() {
-        for name in ["player-body", "rival-body", "player-rest", "rival-rest", "mover-horse", "mover-bullhead"] {
-            XCTAssertEqual(PuppetCover(name), .painted, name)
+        for hall in BroadcastHall.allCases {
+            for name in ["mover-horsebody", "mover-bullhead", "mover-pelt"] {
+                XCTAssertEqual(PuppetCover(name, in: hall), .painted, "\(name), \(hall.rawValue)")
+            }
+            for name in ["player-body", "rival-body", "player-rest", "rival-rest", "rival-chin", "rival-knee", "rival-stays", "rival-fringe",
+                         "player-lap", "rival-stiff", "player-reachu", "rival-reach", "rival-turn24", "rival-turn24u", "rival-bent", "rival-bent32",
+                         "rival-lit32", "rival-armour", "player-cover", "rival-cover-home", "player-arm", "player-armu-home", "player-hand-open",
+                         "rival-hand-pinch", "player-hand-fist"] {
+                XCTAssertEqual(PuppetCover(name, in: hall), .whole, "\(name), \(hall.rawValue)")
+            }
+            for name in ["shadow", "player-lids", "rival-lids", "mover-horse-lids", "player-patch", "rival-cuff", "light-lantern"] {
+                XCTAssertEqual(PuppetCover(name, in: hall), .nothing, "\(name), \(hall.rawValue)")
+            }
+            for name in ["wKA", "bPB"] { XCTAssertEqual(PuppetCover(name, in: hall), .piece, name) }
         }
-        for name in ["player-arm", "rival-arm", "player-armu", "rival-armu", "player-hand-open", "rival-hand-pinch", "rival-hand-fist"] {
-            XCTAssertEqual(PuppetCover(name), .whole, name)
-        }
-        for name in ["shadow", "player-lids", "rival-lids", "mover-horse-lids", "player-patch", "rival-cover", "light-lantern"] {
-            XCTAssertEqual(PuppetCover(name), .nothing, name)
-        }
-        for name in ["wKA", "bPB"] { XCTAssertEqual(PuppetCover(name), .piece, name) }
+        XCTAssertEqual(PuppetCover("mover-horse", in: .hunter), .whole, "cut out like its rider")
+        XCTAssertEqual(PuppetCover("mover-horse", in: .cub), .painted, "with some of the wood round it")
     }
 
     // MARK: What is drawn
@@ -26,32 +33,37 @@ final class PuppetCoverTests: XCTestCase {
         var body = PuppetArt(texture: 2, width: 30, height: 20, cell: 20, cols: 2, rows: 1, indexStart: 6, indexCount: 12)
         body.left = 480
         body.top = 270
-        var art = ["player-body": body, "player-lids": body, "player-hand-open": body, "wKA": PuppetArt(texture: 6, width: 10, height: 30),
-                   "shadow": PuppetArt(texture: 5, width: 8, height: 4)]
-        for name in art.keys { art[name]?.hides = PuppetCover(name) }
+        var art = ["mover-bullhead": body, "player-body": body, "player-lids": body, "player-hand-open": body,
+                   "wKA": PuppetArt(texture: 6, width: 10, height: 30), "shadow": PuppetArt(texture: 5, width: 8, height: 4)]
+        for name in art.keys { art[name]?.hides = PuppetCover(name, in: .berserker) }
         return art
     }
 
     private func shape(of items: [PuppetItem], pieces: Bool) -> [PuppetDraw] {
-        var vertices: [Float] = [1, 2, 3], draws: [PuppetDraw] = []
-        PuppetDrawList.buildShape(items, art: art, still: -1, pieces: pieces, vertices: &vertices, draws: &draws)
-        XCTAssertEqual(vertices.count, (4 + 4 * max(0, draws.filter { $0.indexCount == 6 }.count - 1) + 6 * draws.filter { $0.indexCount == 12 }.count)
+        var moment = PuppetMoment(vertices: [1, 2, 3], draws: [], folded: [7])
+        let numbers = PuppetDrawList.quad + PuppetDrawList.indices(cols: 2, rows: 1, painted: [true, true])
+        PuppetDrawList.buildShape(items, art: art, numbers: numbers, still: -1, pieces: pieces, into: &moment)
+        let draws = moment.draws
+        XCTAssertEqual(moment.vertices.count, (4 + 4 * max(0, draws.filter { $0.indexCount == 6 }.count - 1) + 6 * draws.filter { $0.indexCount == 12 }.count)
                        * PuppetDrawList.floatsPerVertex, "no corners of what is left out")
+        XCTAssertTrue(moment.folded.isEmpty)
         return draws
     }
 
     func testTheShapeHasWhatHidesTheWeatherAndWhereItWasPainted() {
-        let items: [PuppetItem] = [.mesh(name: "player-body", cols: 2, rows: 1, vertices: grid, alpha: 1),
+        let items: [PuppetItem] = [.mesh(name: "mover-bullhead", cols: 2, rows: 1, vertices: grid, alpha: 1),
+                                   .mesh(name: "player-body", cols: 2, rows: 1, vertices: grid, alpha: 1),
                                    .mesh(name: "player-lids", cols: 2, rows: 1, vertices: grid, alpha: 1),
                                    .sprite(name: "shadow", x: 1, y: 1, scale: 1, alpha: 1, turn: 0),
                                    .sprite(name: "wKA", x: 1, y: 1, scale: 1, alpha: 1, turn: 0),
                                    .mesh(name: "player-hand-open", cols: 2, rows: 1, vertices: grid, alpha: 0.5),
                                    .mesh(name: "rival-body", cols: 2, rows: 1, vertices: grid, alpha: 1)]
         let still = PuppetDraw(texture: -1, indexStart: 0, indexCount: 6, baseVertex: 0)
-        let body = PuppetDraw(texture: 2, indexStart: 6, indexCount: 12, baseVertex: 4, cut: SIMD4<Float>(0.25, 0.25, 30 / 1920, 20 / 1080))
-        XCTAssertEqual(shape(of: items, pieces: false), [still, body, PuppetDraw(texture: 2, indexStart: 6, indexCount: 12, baseVertex: 10)])
-        XCTAssertEqual(shape(of: items, pieces: true), [still, body, PuppetDraw(texture: 6, indexStart: 0, indexCount: 6, baseVertex: 10),
-                                                        PuppetDraw(texture: 2, indexStart: 6, indexCount: 12, baseVertex: 14)])
+        let bull = PuppetDraw(texture: 2, indexStart: 6, indexCount: 12, baseVertex: 4, cut: SIMD4<Float>(0.25, 0.25, 30 / 1920, 20 / 1080))
+        let body = PuppetDraw(texture: 2, indexStart: 6, indexCount: 12, baseVertex: 10)
+        XCTAssertEqual(shape(of: items, pieces: false), [still, bull, body, PuppetDraw(texture: 2, indexStart: 6, indexCount: 12, baseVertex: 16)])
+        XCTAssertEqual(shape(of: items, pieces: true), [still, bull, body, PuppetDraw(texture: 6, indexStart: 0, indexCount: 6, baseVertex: 16),
+                                                        PuppetDraw(texture: 2, indexStart: 6, indexCount: 12, baseVertex: 20)])
     }
 
     /// A hand's picture has an anchor and a grid: whole or bent, the same picture is drawn, and a bent
@@ -61,11 +73,13 @@ final class PuppetCoverTests: XCTestCase {
         let hand = PuppetArt(texture: 4, width: 25, height: 14, anchorX: 5, anchorY: 7, cell: 10, cols: 3, rows: 2, indexStart: 6, indexCount: 36)
         var corners: [Double] = []
         for row in 0...2 { for col in 0...3 { corners += [Double(col * 10), Double(row * 10)] } }
-        var vertices: [Float] = [], draws: [PuppetDraw] = []
+        var moment = PuppetMoment()
         PuppetDrawList.build([.mesh(name: "rival-hand-open", cols: 3, rows: 2, vertices: corners, alpha: 1),
-                              .sprite(name: "rival-hand-open", x: 5, y: 7, scale: 1, alpha: 1, turn: 0)],
-                             art: ["rival-hand-open": hand], plate: nil, vertices: &vertices, draws: &draws)
-        XCTAssertEqual(draws, [PuppetDraw(texture: 4, indexStart: 6, indexCount: 36, baseVertex: 0),
+                              .sprite(name: "rival-hand-open", x: 5, y: 7, scale: 1, alpha: 1, turn: 0)], art: ["rival-hand-open": hand],
+                             numbers: PuppetDrawList.quad + PuppetDrawList.indices(cols: 3, rows: 2, painted: [Bool](repeating: true, count: 6)),
+                             plate: nil, into: &moment)
+        let vertices = moment.vertices
+        XCTAssertEqual(moment.draws, [PuppetDraw(texture: 4, indexStart: 6, indexCount: 36, baseVertex: 0),
                                PuppetDraw(texture: 4, indexStart: 0, indexCount: 6, baseVertex: 12)])
         let last = Array(vertices[(11 * 5)..<(12 * 5)])
         XCTAssertEqual(last[0], 30.5)

@@ -44,10 +44,29 @@ struct PuppetDraw: Equatable {
     var indexCount: Int
     /// The item's first corner among all the corners of this moment.
     var baseVertex: Int
+    /// Its triangles are in this moment's own list (`PuppetMoment.folded`) instead of the kit's.
+    var isFolded = false
     /// Only in the players' shape (`PuppetDrawList.buildShape`): the part of the painting this
     /// picture was cut from (x, y, width, height, the whole painting being 1 by 1), where the
     /// still's own mask says what of it is in front. Nil when all of the picture is.
     var cut: SIMD4<Float>?
+}
+
+/// All there is to draw at one moment. It is used again and again, so that drawing sixty times a
+/// second asks for no new memory.
+struct PuppetMoment {
+    /// Every corner, five numbers each (`PuppetDrawList.floatsPerVertex`).
+    var vertices: [Float] = []
+    /// One drawing for each item, back to front.
+    var draws: [PuppetDraw] = []
+    /// The triangles of whatever is folded over at this moment, as the numbers of their corners.
+    var folded: [UInt16] = []
+
+    fileprivate mutating func clear() {
+        vertices.removeAll(keepingCapacity: true)
+        draws.removeAll(keepingCapacity: true)
+        folded.removeAll(keepingCapacity: true)
+    }
 }
 
 extension PuppetItem {
@@ -117,22 +136,45 @@ enum PuppetDrawList {
         return out
     }
 
+    /// The triangles that are drawn of a grid that is folded over. A sleeve that is bent sharply folds
+    /// inside the elbow, and a glove inside the wrist: the part that shows its back there is left out.
+    /// What a fold only presses thin is drawn like the rest. Without it the wall behind the player
+    /// would show through his elbow as a line of bright dots.
+    /// - Parameters:
+    ///   - triangles: the numbers of their corners, three to a triangle.
+    ///   - corners: where the grid's corners are now, x and y.
+    /// - Returns: nil when nothing of it is folded: then all of them are drawn.
+    static func unfolded(_ triangles: ArraySlice<UInt16>, corners: [Double]) -> [UInt16]? {
+        triangles.withUnsafeBufferPointer { list in
+            corners.withUnsafeBufferPointer { at in
+                // Twice what a triangle covers now: less than nothing when it shows its back.
+                func covers(_ first: Int) -> Double {
+                    let a = 2 * Int(list[first]), b = 2 * Int(list[first + 1]), c = 2 * Int(list[first + 2])
+                    return (at[b] - at[a]) * (at[c + 1] - at[a + 1]) - (at[b + 1] - at[a + 1]) * (at[c] - at[a])
+                }
+                let every = stride(from: 0, to: list.count - 2, by: 3)
+                guard every.contains(where: { covers($0) < 0 }) else { return nil }
+                var kept: [UInt16] = []
+                kept.reserveCapacity(list.count)
+                for first in every where covers(first) > 1e-3 { kept.append(contentsOf: list[first..<first + 3]) }
+                return kept
+            }
+        }
+    }
+
     /// Everything to draw for one moment, back to front: the clean plate first, then the scene's
     /// items. An item whose picture the kit lacks, or whose grid is not the kit's, is left out.
     /// - Parameters:
+    ///   - numbers: the kit's list of corners' numbers (`PuppetKit.numbers`).
     ///   - plate: the plate's texture, when there is one.
-    ///   - vertices: filled with the corners, five numbers each. Emptied first; its room is kept,
-    ///     so drawing sixty times a second asks for no new memory.
-    ///   - draws: filled with one drawing per item. Emptied first.
-    static func build(_ items: [PuppetItem], art: [String: PuppetArt], plate: Int?,
-                      sceneWidth: Double = 1920, sceneHeight: Double = 1080,
-                      vertices: inout [Float], draws: inout [PuppetDraw]) {
-        vertices.removeAll(keepingCapacity: true)
-        draws.removeAll(keepingCapacity: true)
-        if let plate { draws.append(whole(plate, sceneWidth, sceneHeight, &vertices)) }
+    ///   - moment: filled with it. What it held is gone.
+    static func build(_ items: [PuppetItem], art: [String: PuppetArt], numbers: [UInt16], plate: Int?,
+                      sceneWidth: Double = 1920, sceneHeight: Double = 1080, into moment: inout PuppetMoment) {
+        moment.clear()
+        if let plate { moment.draws.append(whole(plate, sceneWidth, sceneHeight, &moment.vertices)) }
         for item in items {
-            guard let picture = art[item.name], let draw = drawing(of: item, as: picture, &vertices) else { continue }
-            draws.append(draw)
+            guard let picture = art[item.name], let draw = drawing(of: item, as: picture, numbers, &moment) else { continue }
+            moment.draws.append(draw)
         }
     }
 
@@ -143,20 +185,18 @@ enum PuppetDrawList {
     ///   - still: the texture of what never moves.
     ///   - pieces: whether the pieces on the table hide it too: only where the weather's own picture
     ///     would lie over the table.
-    static func buildShape(_ items: [PuppetItem], art: [String: PuppetArt], still: Int, pieces: Bool,
-                           sceneWidth: Double = 1920, sceneHeight: Double = 1080,
-                           vertices: inout [Float], draws: inout [PuppetDraw]) {
-        vertices.removeAll(keepingCapacity: true)
-        draws.removeAll(keepingCapacity: true)
-        draws.append(whole(still, sceneWidth, sceneHeight, &vertices))
+    static func buildShape(_ items: [PuppetItem], art: [String: PuppetArt], numbers: [UInt16], still: Int, pieces: Bool,
+                           sceneWidth: Double = 1920, sceneHeight: Double = 1080, into moment: inout PuppetMoment) {
+        moment.clear()
+        moment.draws.append(whole(still, sceneWidth, sceneHeight, &moment.vertices))
         for item in items {
             guard let picture = art[item.name], picture.hides != .nothing, picture.hides != .piece || pieces,
-                  var draw = drawing(of: item, as: picture, &vertices) else { continue }
+                  var draw = drawing(of: item, as: picture, numbers, &moment) else { continue }
             if picture.hides == .painted {
                 draw.cut = SIMD4(Float(picture.left / sceneWidth), Float(picture.top / sceneHeight),
                                  Float(picture.width / sceneWidth), Float(picture.height / sceneHeight))
             }
-            draws.append(draw)
+            moment.draws.append(draw)
         }
     }
 
@@ -181,23 +221,29 @@ enum PuppetDrawList {
 
     /// One item: its corners, and how it is drawn. Nil, and no corners, when there is nothing of it
     /// to see or its grid is not the kit's.
-    private static func drawing(of item: PuppetItem, as picture: PuppetArt, _ vertices: inout [Float]) -> PuppetDraw? {
+    private static func drawing(of item: PuppetItem, as picture: PuppetArt, _ numbers: [UInt16], _ moment: inout PuppetMoment) -> PuppetDraw? {
         guard picture.width > 0, picture.height > 0 else { return nil }
-        let base = vertices.count / floatsPerVertex
+        let base = moment.vertices.count / floatsPerVertex
         switch item {
         case let .mesh(_, cols, rows, corners, alpha):
-            guard alpha > 0, picture.indexCount > 0, picture.cols == cols, picture.rows == rows,
+            let start = picture.indexStart, count = picture.indexCount
+            guard alpha > 0, count > 0, start >= 0, start + count <= numbers.count, picture.cols == cols, picture.rows == rows,
                   corners.count == (cols + 1) * (rows + 1) * 2 else { return nil }
+            let folded = unfolded(numbers[start..<start + count], corners: corners)
+            if let folded, folded.isEmpty { return nil }
             let solid = Float(min(1, alpha))
             var at = 0
             for row in 0...rows {
                 let v = (Double(row) * picture.cell + half) / picture.height
                 for col in 0...cols {
-                    corner(corners[at] + half, corners[at + 1] + half, (Double(col) * picture.cell + half) / picture.width, v, solid, &vertices)
+                    corner(corners[at] + half, corners[at + 1] + half, (Double(col) * picture.cell + half) / picture.width, v, solid, &moment.vertices)
                     at += 2
                 }
             }
-            return PuppetDraw(texture: picture.texture, indexStart: picture.indexStart, indexCount: picture.indexCount, baseVertex: base)
+            guard let folded else { return PuppetDraw(texture: picture.texture, indexStart: start, indexCount: count, baseVertex: base) }
+            let first = moment.folded.count
+            moment.folded.append(contentsOf: folded)
+            return PuppetDraw(texture: picture.texture, indexStart: first, indexCount: folded.count, baseVertex: base, isFolded: true)
 
         case let .sprite(_, x, y, scale, alpha, turn):
             guard alpha > 0, scale > 0 else { return nil }
@@ -207,10 +253,10 @@ enum PuppetDrawList {
             let left = -half - picture.anchorX, right = picture.width - half - picture.anchorX
             let top = -half - picture.anchorY, bottom = picture.height - half - picture.anchorY
             // Turned clockwise on the screen (y runs down), then put at (x, y).
-            corner(x + c * left - s * top + half, y + s * left + c * top + half, 0, 0, solid, &vertices)
-            corner(x + c * right - s * top + half, y + s * right + c * top + half, 1, 0, solid, &vertices)
-            corner(x + c * right - s * bottom + half, y + s * right + c * bottom + half, 1, 1, solid, &vertices)
-            corner(x + c * left - s * bottom + half, y + s * left + c * bottom + half, 0, 1, solid, &vertices)
+            corner(x + c * left - s * top + half, y + s * left + c * top + half, 0, 0, solid, &moment.vertices)
+            corner(x + c * right - s * top + half, y + s * right + c * top + half, 1, 0, solid, &moment.vertices)
+            corner(x + c * right - s * bottom + half, y + s * right + c * bottom + half, 1, 1, solid, &moment.vertices)
+            corner(x + c * left - s * bottom + half, y + s * left + c * bottom + half, 0, 1, solid, &moment.vertices)
             return PuppetDraw(texture: picture.texture, indexStart: 0, indexCount: quad.count, baseVertex: base)
         }
     }

@@ -91,15 +91,15 @@ final class PuppetShowTests: XCTestCase {
             let scene = kit.scene
             var placement = PuppetNotation.placement(fen: start)
             scene.setPosition(placement)
-            var vertices: [Float] = [], draws: [PuppetDraw] = []
+            var moment = PuppetMoment()
             var t = 0.0
 
             func look(at time: Double, _ what: String) {
                 let items = scene.frame(at: time)
-                PuppetDrawList.build(items, art: kit.art, plate: 0, vertices: &vertices, draws: &draws)
-                XCTAssertEqual(draws.count, seen(items) + 1,
+                PuppetDrawList.build(items, art: kit.art, numbers: kit.numbers, plate: 0, into: &moment)
+                XCTAssertEqual(moment.draws.count, seen(items) + 1,
                                "\(hall.rawValue), \(what) at \(time): something has no picture, or a mesh has another grid")
-                XCTAssertEqual(vertices.count % PuppetDrawList.floatsPerVertex, 0)
+                XCTAssertEqual(moment.vertices.count % PuppetDrawList.floatsPerVertex, 0)
             }
 
             look(at: 0, "the opening")

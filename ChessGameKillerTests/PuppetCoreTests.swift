@@ -320,17 +320,22 @@ final class PuppetCoreTests: XCTestCase {
         let scene = try cub()
         XCTAssertNotNil(find("puppet-cub-plate", "jpg"), "The Cub's painting is missing")
         let meshes = scene.meshInfo()
-        // the hands are among them too: their fingers bend
-        XCTAssertEqual(Set(meshes.keys.filter { !PuppetScene.canDoWithout($0) }),
-                       ["player-body", "player-patch", "player-arm", "player-armu", "player-rest",
+        // the hands are among them too: their fingers bend. The Cub's arm turns over on its way: twenty pictures
+        // of it, hand and all, one after the other, and a sleeve for each bend of his elbow
+        let needed = Set(meshes.keys.filter { !PuppetScene.canDoWithout($0) }), turns = needed.filter { $0.hasPrefix("rival-turn") }
+        XCTAssertEqual(turns.count, 20)
+        XCTAssertEqual(needed.subtracting(turns),
+                       ["player-body", "player-patch", "player-arm", "player-reachu", "player-armu-home", "player-rest",
                         "player-hand-fist", "player-hand-open", "player-hand-pinch",
-                        "rival-body", "rival-cover", "rival-arm", "rival-armu", "rival-rest",
-                        "rival-hand-fist", "rival-hand-open", "rival-hand-pinch"])
+                        "rival-body", "rival-patch", "rival-knee", "rival-cover", "rival-cover-home", "rival-rest",
+                        "rival-reach", "rival-reachu", "rival-cuff", "rival-hand-open", "rival-hand-pinch",
+                        "rival-bent", "rival-bent33", "rival-bent35", "rival-bent38",
+                        "rival-lit", "rival-lit33", "rival-lit35", "rival-lit38"])
         for name in meshes.keys.sorted() + scene.spriteNames() {
             XCTAssertNotNil(picture("cub", name), "puppet-cub-\(name).png is missing")
         }
-        // 24 pieces, three hands for each of the two, the shadow
-        XCTAssertEqual(scene.spriteNames().count, 31)
+        // 24 pieces, the knight's three hands, the Cub's two, the shadow
+        XCTAssertEqual(scene.spriteNames().count, 30)
         // a mesh's grid just covers its picture
         for (name, mesh) in meshes {
             XCTAssertGreaterThanOrEqual(Double(mesh.cols) * mesh.cell, mesh.box.w, name)
@@ -839,6 +844,47 @@ final class PuppetCoreTests: XCTestCase {
         doc["table"] = table
         let broken = try JSONDecoder().decode(PuppetRig.self, from: JSONSerialization.data(withJSONObject: doc))
         XCTAssertFalse(broken.isSound)
+
+        /// The Cub's rig with one thing in it changed.
+        func rig(_ side: String, _ change: (inout [String: Any]) throws -> Void) throws -> PuppetRig {
+            var doc = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+            var figures = try XCTUnwrap(doc["figures"] as? [String: Any]), figure = try XCTUnwrap(figures[side] as? [String: Any])
+            try change(&figure)
+            figures[side] = figure
+            doc["figures"] = figures
+            return try JSONDecoder().decode(PuppetRig.self, from: JSONSerialization.data(withJSONObject: doc))
+        }
+        func arm(_ side: String, _ change: (inout [String: Any]) throws -> Void) throws -> PuppetRig {
+            try rig(side) {
+                var arm = try XCTUnwrap($0["arm"] as? [String: Any])
+                try change(&arm)
+                $0["arm"] = arm
+            }
+        }
+
+        // an arm's second look (`PuppetRig.HomeLook`): it needs two distances, the second one further out, and
+        // parts that an arm has; and only an arm that turns over has its forearm twice
+        for (side, parts, span, sound) in [("rival", ["arm", "armu"], [24.0, 150.0], true), ("rival", ["arm"], [24], false),
+                                           ("rival", ["arm"], [24, 24], false), ("rival", ["leg"], [24, 150], false),
+                                           ("player", ["armu"], [24, 150], true), ("player", ["arm", "armu"], [24, 150], false)] {
+            XCTAssertEqual(try arm(side) { $0["home_look"] = ["parts": parts, "span": span] as [String: Any] }.isSound, sound, "\(side) \(parts) \(span)")
+        }
+        // between which bends of the elbow a sleeve gives way to the next: two or three, each bigger than the last
+        for (fade, sound) in [([0.3, 2.5, 14], true), ([0.3, 14], true), ([0.3, 14, 2.5], false), ([3], false), ([0.3, 1, 2, 3], false)] {
+            XCTAssertEqual(try rig("rival") {
+                var reach = try XCTUnwrap($0["reach"] as? [String: Any])
+                reach["fade"] = fade
+                $0["reach"] = reach
+            }.isSound, sound, "\(fade)")
+        }
+        // an arm that turns over: the pictures of its way in the order of the way, and a sleeve for every bend
+        XCTAssertFalse(try arm("rival") { $0["turns"] = Array(try XCTUnwrap($0["turns"] as? [Any]).reversed()) }.isSound)
+        XCTAssertFalse(try arm("rival") { $0["bent"] = nil }.isSound)
+        XCTAssertFalse(try arm("rival") {
+            var sleeves = try XCTUnwrap($0["bents"] as? [[String: Any]])
+            sleeves[0]["folds"] = nil
+            $0["bents"] = sleeves
+        }.isSound)
     }
 
     // -- the two who act, their eyelids, the animals
@@ -898,8 +944,9 @@ final class PuppetCoreTests: XCTestCase {
         XCTAssertEqual(PuppetTrack([[2, 7]]).at(3), 7)
     }
 
-    /// The shut eyes lie on the body, on the same grid, right after it, for the quarter of a second a
-    /// blink takes; without a picture of them nothing is asked for.
+    /// The shut eyes lie on the body, on the same grid, right after it and the knee that is drawn by itself
+    /// (a hand passes behind it), for the quarter of a second a blink takes; without a picture of them
+    /// nothing is asked for.
     func testBothBlink() throws {
         let blinks: [String: Any] = ["loop": 5, "at": [1.0]]
         let scene = try living(player: ["blinks": blinks], rival: ["blinks": blinks, "lids": true])
@@ -915,7 +962,8 @@ final class PuppetCoreTests: XCTestCase {
             guard let shut else { continue }
             let body = try XCTUnwrap(mesh("rival-body", items))
             XCTAssertEqual(shut.vertices, body.vertices)
-            XCTAssertEqual(shut.place, body.place + 1)
+            XCTAssertEqual(mesh("rival-knee", items)?.place, body.place + 1)
+            XCTAssertEqual(shut.place, body.place + 2)
             most = max(most, shut.alpha)
         }
         XCTAssertGreaterThan(most, 0.95)
@@ -1022,7 +1070,7 @@ final class PuppetCoreTests: XCTestCase {
             for item in scene.frame(at: t) {
                 switch item {
                 case let .mesh(name, _, _, _, _):
-                    if name == "player-arm" || name == "rival-arm" { passed = true }
+                    if ["player-arm", "rival-reach"].contains(name) || name.hasPrefix("rival-turn") { passed = true }
                 case let .sprite(name, _, _, _, alpha, _):
                     // the kings: nobody's hand holds them in this game, and each is there but once
                     guard names.contains(name), name.contains("K") else { continue }
@@ -1041,6 +1089,96 @@ final class PuppetCoreTests: XCTestCase {
             }
         }
         XCTAssertGreaterThan(softly, 0)
+    }
+
+    /// On its way out an arm is seen in one painted picture after the other, from the one it rests in to the one
+    /// that reaches. The next comes while the last is still there, so that together they always hide what is behind
+    /// the arm; only neighbours are ever there together, and home again he looks as he is painted.
+    func testAnArmGoesFromOnePictureOfItsWayToTheNext() throws {
+        let scene = try cub()
+        let turns = scene.meshInfo().keys.filter { $0.hasPrefix("rival-turn") }.sorted()
+        let way = ["rival-rest"] + turns + ["rival-reach"], sleeves = ["rival-bent", "rival-bent33", "rival-bent35", "rival-bent38", "rival-reachu"]
+        let times = scene.play(at: 0.5, mover: .rival, from: "e7", to: "e5")
+        var seen: Set<String> = [], last: [String: Double] = [:]
+        for step in 0...Int((times.done + 0.5) * 240) {
+            let t = Double(step) / 240, items = scene.frame(at: t)
+            for row in [way, sleeves] {
+                let shown = row.indices.compactMap { k in mesh(row[k], items).map { (place: k, alpha: $0.alpha) } }
+                if let first = shown.first, let end = shown.last { XCTAssertLessThanOrEqual(end.place - first.place, 2, "at \(t)") }
+                if row == way { XCTAssertLessThan(shown.reduce(1) { $0 * (1 - $1.alpha) }, 0.01, "something shows through at \(t)") }
+                for name in row {
+                    let now = mesh(name, items)?.alpha ?? 0
+                    XCTAssertLessThan(abs(now - last[name, default: 0]), step == 0 ? 2 : 0.8, "\(name) at \(t)")
+                    last[name] = now
+                    if now > 0.95 { seen.insert(name) }
+                }
+            }
+            // near home the cloth on his shoulder has the painting's own folds, on the very same grid
+            if let near = mesh("rival-cover-home", items) {
+                let far = try XCTUnwrap(mesh("rival-cover", items), "at \(t)")
+                XCTAssertEqual(far.vertices, near.vertices, "at \(t)")
+                XCTAssertEqual(near.place, far.place + 1, "at \(t)")
+                XCTAssertLessThanOrEqual(near.alpha, far.alpha + 1e-9, "at \(t)")
+            }
+        }
+        XCTAssertTrue(seen.isSuperset(of: way), "never seen: \(Set(way).subtracting(seen).sorted())")
+        // out over the board he has his reaching look alone, with a hand of its own; home again nothing but the painted arm
+        let out = scene.frame(at: times.land), home = scene.frame(at: times.done + 0.5)
+        for name in ["rival-reach", "rival-cuff", "rival-cover", "rival-hand-pinch"] { XCTAssertEqual(mesh(name, out)?.alpha, 1, name) }
+        for name in ["rival-cover-home", "rival-patch"] + way.dropLast() { XCTAssertNil(mesh(name, out), name) }
+        XCTAssertEqual(mesh("rival-rest", home)?.alpha, 1)
+        for name in way.dropFirst() + sleeves + ["rival-cover", "rival-cover-home", "rival-cuff"] { XCTAssertNil(mesh(name, home), name) }
+    }
+
+    /// The knight's arm is on his far side: all of it, hand and piece too, is drawn before he is, so his own fur lies
+    /// over his shoulder and needs no cloth. The arm as painted, its painted sleeve and the reaching one take over
+    /// from each other without showing through.
+    func testTheKnightsArmComesFromBehindHim() throws {
+        let scene = try cub()
+        let times = scene.play(at: 0.5, mover: .player, from: "e2", to: "e4")
+        for step in 0...Int((times.done + 0.5) * 120) {
+            let t = Double(step) / 120, items = scene.frame(at: t)
+            let body = try XCTUnwrap(mesh("player-body", items)).place
+            for name in ["player-rest", "player-arm", "player-reachu", "player-armu-home", "player-hand-fist", "player-hand-open", "player-hand-pinch"] {
+                if let part = mesh(name, items) { XCTAssertLessThan(part.place, body, "\(name) at \(t)") }
+            }
+            let through = ["player-rest", "player-armu-home", "player-reachu"].reduce(1) { $0 * (1 - (mesh($1, items)?.alpha ?? 0)) }
+            XCTAssertLessThan(through, 0.01, "something shows through at \(t)")
+            XCTAssertFalse(items.contains { if case let .mesh(name, _, _, _, _) = $0 { return name.hasPrefix("player-cover") } else { return false } }, "at \(t)")
+        }
+        let out = scene.frame(at: times.land), home = scene.frame(at: times.done + 0.5)
+        for name in ["player-reachu", "player-arm", "player-hand-pinch"] { XCTAssertEqual(mesh(name, out)?.alpha, 1, name) }
+        for name in ["player-rest", "player-armu-home"] { XCTAssertNil(mesh(name, out), name) }
+        XCTAssertEqual(mesh("player-rest", home)?.alpha, 1)
+        for name in ["player-reachu", "player-arm", "player-armu-home"] { XCTAssertNil(mesh(name, home), name) }
+    }
+
+    /// An arm goes out, carries, sets down and comes back in smooth sweeps: from one picture of the screen to the
+    /// next (60 a second) no joint of it changes its speed by more than a few pixels. An elbow that hops while the
+    /// arm is drawn back is what this finds, in every hall, for both, near and far.
+    func testNoJointJumpsOnItsWay() throws {
+        for hall in ["ashenKing", "cub", "apprentice", "hunter", "berserker", "lionheart"] {
+            let rig = try decode(PuppetRig.self, "puppet-\(hall)-rig"), info = try decode(PuppetPieces.self, "puppet-\(hall)-pieces")
+            let scene = PuppetScene(rig: rig, pieces: info, playerColor: "w")
+            for (side, from, to, taken) in [(PuppetSide.player, "h1", "h8", true), (.player, "e2", "e4", false), (.player, "a1", "a7", true),
+                                            (.rival, "h8", "h1", true), (.rival, "e7", "e5", false), (.rival, "a8", "a2", true)] {
+                scene.setPosition(["e1": "wK", "a1": "wR", "h1": "wR", "e2": "wP", "a2": "wP", "e8": "bK", "a8": "bR", "h8": "bR", "e7": "bP", "a7": "bP"])
+                let times = scene.play(at: 0.1, mover: side, from: from, to: to, capture: taken ? to : nil)
+                let way = (0...Int((times.done + 0.2) * 60)).map { step -> [PuppetPoint] in
+                    let j = scene.joints(of: side, at: Double(step) / 60)
+                    return [j.s, j.e, j.w, j.t]
+                }
+                var worst = (0.0, "")
+                for (joint, name) in ["shoulder", "elbow", "wrist", "fingertips"].enumerated() {
+                    for k in 1..<(way.count - 1) {
+                        let a = way[k - 1][joint], b = way[k][joint], c = way[k + 1][joint]
+                        let change = hypot(c.x - 2 * b.x + a.x, c.y - 2 * b.y + a.y)
+                        if change > worst.0 { worst = (change, "\(name) at \(Double(k) / 60)") }
+                    }
+                }
+                XCTAssertLessThan(worst.0, 3.2, "\(hall), \(side.rawValue) \(from) to \(to): \(worst.1)")
+            }
+        }
     }
 
     /// What he does with himself while he waits is gone while his own hand is out: it takes the same way,

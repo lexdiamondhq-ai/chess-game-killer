@@ -104,6 +104,30 @@ enum PuppetMath {
         degrees * (Double.pi / 180.0)
     }
 
+    /// The share t of the way from a to b, round the centre c: a joint that bends keeps its thickness, where the
+    /// straight way from a to b would cut the corner.
+    static func turnTo(_ c: PuppetPoint, _ a: PuppetPoint, _ b: PuppetPoint, _ t: Double) -> PuppetPoint {
+        let ax = a.x - c.x, ay = a.y - c.y, bx = b.x - c.x, by = b.y - c.y
+        let ra = hypot(ax, ay), rb = hypot(bx, by)
+        if ra < 1e-9 || rb < 1e-9 { return vlerp(a, b, t) }
+        let turn = atan2(ax * by - ay * bx, ax * bx + ay * by) * t
+        let k = lerp(ra, rb, t) / ra
+        let co = cos(turn) * k, si = sin(turn) * k
+        return PuppetPoint(c.x + ax * co - ay * si, c.y + ax * si + ay * co)
+    }
+
+    /// The n corners of a grid as it is drawn: [x0, y0, x1, y1, ...].
+    static func grid(_ n: Int, _ corner: (Int) -> PuppetPoint) -> [Double] {
+        [Double](unsafeUninitializedCapacity: 2 * n) { out, count in
+            for k in 0..<n {
+                let q = corner(k)
+                (out.baseAddress! + 2 * k).initialize(to: q.x)
+                (out.baseAddress! + 2 * k + 1).initialize(to: q.y)
+            }
+            count = 2 * n
+        }
+    }
+
     /// The unit square (0,0) (1,0) (1,1) (0,1) onto four points; returns h0..h7 (h8 = 1).
     static func homography(_ q: [PuppetPoint]) -> [Double] {
         let x0 = q[0].x, y0 = q[0].y, x1 = q[1].x, y1 = q[1].y
@@ -515,6 +539,9 @@ struct PuppetRig: Decodable {
         let E: [Double]
         let W: [Double]
         let T: [Double]
+
+        var points: PuppetJoints { (P(S[0], S[1]), P(E[0], E[1]), P(W[0], W[1]), P(T[0], T[1])) }
+        var isSound: Bool { [S, E, W, T].allSatisfy { $0.count == 2 } }
     }
 
     struct Hand: Decodable {
@@ -522,12 +549,169 @@ struct PuppetRig: Decodable {
         let W: [Double]
         let T: [Double]
         let scale: Double?
+        /// Which way the forearm came into it, in degrees: with it the hand bends softly at the wrist.
+        let fore: Double?
+        /// Something stiff in it (a quill): corner by corner, how much of the drawing does not bend there.
+        let held: [Double]?
     }
 
     struct Stretch: Decodable {
         let upper: Double?
         let fore: Double?
         let hand: Double?
+    }
+
+    /// How many corners the grid of a picture has.
+    static func corners(_ box: [Double], _ cell: Double) -> Int {
+        (Int((box[2] / cell).rounded(.up)) + 1) * (Int((box[3] / cell).rounded(.up)) + 1)
+    }
+
+    /// Two numbers, the first one smaller.
+    private static func isSpan(_ s: [Double]?) -> Bool { s.map { $0.count == 2 && $0[1] > $0[0] } ?? true }
+
+    /// A picture on a grid that goes with the bones of an arm (`PuppetLimb`).
+    struct Cut: Decodable {
+        let box: [Double]
+        let grid: Double
+        /// Where shoulder, elbow, wrist and fingertip are in it.
+        let joints: Joints
+        /// How softly it bends at the elbow and at the wrist, in px.
+        let elbowSoft: Double?
+        let wristSoft: Double?
+        /// A plate on its forearm: so far from the wrist its rim is, in px.
+        let rim: Double?
+        /// Corner by corner, row by row: how much goes with his body (what he wears on that shoulder), and
+        /// how much with the hand alone, however near to the sleeve it comes (a quill in it).
+        let withBody: [Double]?
+        let held: [Double]?
+
+        enum CodingKeys: String, CodingKey {
+            case box, grid, joints, rim, held
+            case elbowSoft = "elbow_soft"
+            case wristSoft = "wrist_soft"
+            case withBody = "with_body"
+        }
+
+        var isSound: Bool {
+            guard box.count == 4, grid > 0, joints.isSound, (elbowSoft ?? 1.0) > 0, (wristSoft ?? 1.0) > 0 else { return false }
+            let corners = PuppetRig.corners(box, grid)
+            return [withBody, held].allSatisfy { ($0?.count ?? corners) == corners }
+        }
+    }
+
+    /// How a picture goes over into its neighbour (`PuppetMelt`): how far each corner has gone when it lies as
+    /// that one does (x, y, x, y, ...), measured when its bone, and its hand, pointed this way (degrees).
+    struct Melt: Decodable {
+        let dir: Double
+        let d: [Double]
+        let hand: Double?
+    }
+
+    /// ... into the one before it in its row, and into the one after it.
+    struct Melts: Decodable {
+        let more: Melt?
+        let less: Melt?
+
+        func isSound(for corners: Int) -> Bool {
+            [more, less].allSatisfy { ($0?.d.count ?? 2 * corners) == 2 * corners }
+        }
+    }
+
+    /// All of an arm as it looks at one point of its way out (`PuppetTurn`).
+    struct Turn: Decodable {
+        let cut: Cut
+        let pic: String
+        /// The share of the way.
+        let at: Double
+        /// Plate, forearm and hand are a layer of their own, over the upper arm ...
+        let layers: Bool?
+        /// ... and that one comes from the row of sleeves.
+        let folds: [Double]?
+        let over: Bool?
+        let lit: Double?
+        let melt: Melts?
+
+        private enum CodingKeys: String, CodingKey { case pic, at, layers, folds, over, lit, melt }
+
+        init(from decoder: Decoder) throws {
+            cut = try Cut(from: decoder)
+            let own = try decoder.container(keyedBy: CodingKeys.self)
+            pic = try own.decode(String.self, forKey: .pic)
+            at = try own.decode(Double.self, forKey: .at)
+            layers = try own.decodeIfPresent(Bool.self, forKey: .layers)
+            folds = try own.decodeIfPresent([Double].self, forKey: .folds)
+            over = try own.decodeIfPresent(Bool.self, forKey: .over)
+            lit = try own.decodeIfPresent(Double.self, forKey: .lit)
+            melt = try own.decodeIfPresent(Melts.self, forKey: .melt)
+        }
+
+        var isSound: Bool { cut.isSound && at > 0 && at < 1 && (melt?.isSound(for: PuppetRig.corners(cut.box, cut.grid)) ?? true) }
+    }
+
+    /// An upper arm down to the plate on the forearm, its elbow bent so far (`PuppetSleeve`). The plates on
+    /// his shoulder are a picture of the same kind.
+    struct Sleeve: Decodable {
+        let cut: Cut
+        let pic: String
+        /// The picture of the same sleeve in the light the arm comes into.
+        let lit: String?
+        /// Between these bends of the elbow, in degrees, it gives way to the one that is bent more.
+        let folds: [Double]?
+        /// The bend, in degrees, at which it is itself, where that is another one than it was drawn with. (Two that
+        /// were drawn nearly alike would else go over into each other within a degree or two, and that is a jump.)
+        let own: Double?
+        let melt: Melts?
+
+        private enum CodingKeys: String, CodingKey { case pic, lit, folds, own, melt }
+
+        init(from decoder: Decoder) throws {
+            cut = try Cut(from: decoder)
+            let rest = try decoder.container(keyedBy: CodingKeys.self)
+            pic = try rest.decode(String.self, forKey: .pic)
+            lit = try rest.decodeIfPresent(String.self, forKey: .lit)
+            folds = try rest.decodeIfPresent([Double].self, forKey: .folds)
+            own = try rest.decodeIfPresent(Double.self, forKey: .own)
+            melt = try rest.decodeIfPresent(Melts.self, forKey: .melt)
+        }
+
+        var isSound: Bool {
+            cut.isSound && PuppetRig.isSpan(folds) && (melt?.isSound(for: PuppetRig.corners(cut.box, cut.grid)) ?? true)
+        }
+    }
+
+    /// The arm that reaches, all of one piece (`PuppetWholeArm`).
+    struct Whole: Decodable {
+        let box: [Double]
+        let grid: Double
+        let joints: Joints
+        /// Corner by corner, row by row: how much goes with his body, and how much with the forearm.
+        let withBody: [Double]
+        let withFore: [Double]
+        /// From the picture it was cut from to the painting.
+        let off: [Double]?
+        let covered: Bool?
+        let coverHome: Bool?
+        let cuff: Bool?
+        let slides: Double?
+        let slim: Double?
+        let flat: [Double]?
+        /// As in `Sleeve`: its upper arm is the last of that row.
+        let folds: [Double]?
+        let own: Double?
+        let melt: Melts?
+
+        enum CodingKeys: String, CodingKey {
+            case box, grid, joints, off, covered, cuff, slides, slim, flat, folds, own, melt
+            case withBody = "with_body"
+            case withFore = "with_fore"
+            case coverHome = "cover_home"
+        }
+
+        var isSound: Bool {
+            guard box.count == 4, grid > 0, joints.isSound, (off?.count ?? 2) == 2, PuppetRig.isSpan(flat), PuppetRig.isSpan(folds) else { return false }
+            let corners = PuppetRig.corners(box, grid)
+            return withBody.count == corners && withFore.count == corners && (melt?.isSound(for: corners) ?? true)
+        }
     }
 
     struct Rest: Decodable {
@@ -540,12 +724,34 @@ struct PuppetRig: Decodable {
         /// and with the hand (a feather held in the hand goes with the hand, however far its tip is).
         let wf: [Double]?
         let wh: [Double]?
+        /// ... and with his body (what he wears on that shoulder).
+        let withBody: [Double]?
+        /// How it goes over into the first picture of an arm that turns over.
+        let melt: Melts?
 
         enum CodingKeys: String, CodingKey {
-            case box, upper, wf, wh
+            case box, upper, wf, wh, melt
             case elbowSoft = "elbow_soft"
             case wristSoft = "wrist_soft"
+            case withBody = "with_body"
         }
+
+        func isSound(cell: Double) -> Bool {
+            guard box.count == 4, (wf == nil) == (wh == nil) else { return false }
+            let corners = PuppetRig.corners(box, cell)
+            return [wf, wh, withBody].allSatisfy { ($0?.count ?? corners) == corners } && (melt?.isSound(for: corners) ?? true)
+        }
+    }
+
+    /// Near home an arm looks as it is painted, fold for fold; its reaching look comes in further out.
+    struct HomeLook: Decodable {
+        /// "armu": its upper arm has a second picture for that, `<side>-armu-home`. "arm" (only one that turns
+        /// over): it is cut out of the painting's own strip over it, so that it may stir there.
+        let parts: [String]
+        /// Between these distances of the hand from home, in px, the one look becomes the other.
+        let span: [Double]
+
+        var isSound: Bool { span.count == 2 && span[1] > span[0] && Set(parts).isSubset(of: ["armu", "arm"]) }
     }
 
     struct Arm: Decodable {
@@ -571,19 +777,77 @@ struct PuppetRig: Decodable {
         let rest: Rest?
         let patch: Bool?
         let strip: Bool?
-        let cover: Bool?
+        let homeLook: HomeLook?
+        let whole: Whole
+        /// An arm that turns over on its way out: its pictures, in the order of the way, ...
+        let turns: [Turn]?
+        /// ... the plates on his shoulder, for while his fist still lies over them, ...
+        let armour: Sleeve?
+        /// ... and the row of its upper arms: the most bent one, and each that is bent less than the one before.
+        let bent: Sleeve?
+        let bents: [Sleeve]?
+        /// His elbow leans on a knee or on the arm of a chair, and stays there while he rests: by which shares
+        /// of its length his forearm may look longer, and shorter, for that.
+        let leans: [Double]?
+        /// What he wears on that shoulder hangs from his hood: it nods with his head.
+        let nods: Bool?
 
         enum CodingKeys: String, CodingKey {
-            case box, joints, home, layer, shoulder, bend, scale, stretch, grid, hands, morphs, rest, patch, strip, cover
+            case box, joints, home, layer, shoulder, bend, scale, stretch, grid, hands, morphs, rest, patch, strip
+            case whole, turns, armour, bent, bents, leans, nods
+            case homeLook = "home_look"
             case handGrid = "hand_grid"
             case acrossHome = "across_home"
             case handHome = "hand_home"
             case elbowSoft = "elbow_soft"
             case wristSoft = "wrist_soft"
         }
+
+        var isSound: Bool {
+            func pair(_ p: [Double]?) -> Bool { (p?.count ?? 2) == 2 }
+            let cell = grid ?? 14, fine = handGrid ?? 10
+            guard box.count == 4, cell > 0, fine > 0, joints.isSound, home.isSound, pair(shoulder), pair(leans),
+                  (leans ?? []).allSatisfy({ $0 > 0 }), homeLook?.isSound ?? true, rest?.isSound(cell: cell) ?? true, whole.isSound else { return false }
+            for hand in (hands ?? [:]).values {
+                guard hand.box.count == 4, hand.W.count == 2, hand.T.count == 2 else { return false }
+                if let held = hand.held, held.count != PuppetRig.corners(hand.box, fine) { return false }
+            }
+            guard let turns, !turns.isEmpty else { return !(homeLook?.parts.contains("arm") ?? false) }
+            // an arm that turns over has a picture for every bit of its way, and its sleeves for every bend
+            guard turns.allSatisfy({ $0.isSound }), zip(turns, turns.dropFirst()).allSatisfy({ $0.at < $1.at }), armour?.cut.isSound ?? true,
+                  let bent, bent.isSound, whole.folds != nil else { return false }
+            return (bents ?? []).allSatisfy { $0.isSound && $0.folds != nil }
+        }
     }
 
     struct Body: Decodable {
+        /// The arm he leans on, a cut-out arm of its own.
+        struct Lap: Decodable {
+            let cut: Cut
+            /// Its hand is in the picture too. That stays as it was painted, and the wrist bends.
+            let hand: Bool?
+
+            private enum CodingKeys: String, CodingKey { case hand }
+
+            init(from decoder: Decoder) throws {
+                cut = try Cut(from: decoder)
+                hand = try decoder.container(keyedBy: CodingKeys.self).decodeIfPresent(Bool.self, forKey: .hand)
+            }
+        }
+
+        /// Something of wood on his back (a bow). It hangs from `at`, and turns about it by so much (radians) for
+        /// every px that his shoulder comes forward.
+        struct Stiff: Decodable {
+            let box: [Double]
+            let grid: Double
+            let cols: Int
+            let rows: Int
+            let at: [Double]
+            let turn: Double
+
+            var isSound: Bool { box.count == 4 && grid > 0 && cols > 0 && rows > 0 && at.count == 2 }
+        }
+
         let box: [Double]
         let grid: Double
         let cols: Int
@@ -594,12 +858,32 @@ struct PuppetRig: Decodable {
         let wHead: [[Double]]
         /// Where fur, hair and cloth are loose (`Acting.wind` moves them).
         let wWind: [[Double]]?
+        /// What goes along when the shoulder of the arm that reaches comes forward and up.
+        let wShoulder: [[Double]]?
+        /// Pictures of their own on the body's grid, each before something that moves behind it: his chin before
+        /// the shoulder that comes up, his knee before the coat that comes down, his other hand on the table
+        /// before the elbow, and what hangs from his shoulder over the arm he leans on.
+        let chin: Bool?
+        let knee: Bool?
+        let stays: Bool?
+        let fringe: Bool?
+        let lap: Lap?
+        let stiff: Stiff?
 
         enum CodingKeys: String, CodingKey {
-            case box, grid, cols, rows, hip, neck
+            case box, grid, cols, rows, hip, neck, chin, knee, stays, fringe, lap, stiff
             case wTorso = "w_torso"
             case wHead = "w_head"
             case wWind = "w_wind"
+            case wShoulder = "w_shoulder"
+        }
+
+        var isSound: Bool {
+            guard box.count == 4, grid > 0, cols > 0, rows > 0, hip.count == 2, neck.count == 2,
+                  lap?.cut.isSound ?? true, stiff?.isSound ?? true else { return false }
+            return [wTorso, wHead, wWind, wShoulder].allSatisfy { w in
+                w.map { $0.count == rows + 1 && $0.allSatisfy { $0.count == cols + 1 } } ?? true
+            }
         }
     }
 
@@ -639,6 +923,20 @@ struct PuppetRig: Decodable {
     }
 
     struct Reach: Decodable {
+        /// Something right before him he sets down with his fingers pointing down more and his elbow at his side.
+        struct Close: Decodable {
+            /// How far before his shoulder that begins, and from where on it is all so, in arm's lengths.
+            let span: [Double]
+            /// How far his fingers point down more, in degrees, and how long his upper arm looks then, as a share.
+            let hand: Double?
+            let upper: Double?
+            /// So far back from hanging straight down his elbow goes, and softly to it, in degrees: his forearm
+            /// comes toward us instead, and looks shorter.
+            let elbow: [Double]
+
+            var isSound: Bool { span.count == 2 && span[0] > span[1] && elbow.count == 2 && elbow[1] > 0 }
+        }
+
         let leanMax: Double?
         let shift: Double?
         let protract: Double?
@@ -665,16 +963,35 @@ struct PuppetRig: Decodable {
         let life: Double?
         /// How far a hand at rest goes with the body when it leans to watch (1 for a hand at the face).
         let homeFollows: Double?
+        /// Below 1: he leans in first, and slides forward only for what is far.
+        let leanFirst: Double?
+        /// How far the cloth and the fur on his shoulder come forward with it (`protract` unless it says), and how
+        /// far the shoulder goes up as the arm comes off its rest, in px.
+        let push: Double?
+        let rise: Double?
+        /// Above 1: his arm goes first, and his body comes after it.
+        let follow: Double?
+        /// He does not lean for what is close beside him: not at all where the arm is asked for less than the
+        /// first of these shares of its length.
+        let near: [Double]?
+        /// [most, from, to]: for a square close by his elbow is out toward us, and his forearm looks shorter by up
+        /// to `most` of its length, from where the arm is this straight to where it is only that straight.
+        let foreNear: [Double]?
+        let close: Close?
+        /// The way of an arm that turns over (`PuppetWay`).
+        let path: [[Double]]?
 
         enum CodingKeys: String, CodingKey {
-            case shift, protract, grow, always, nod, grip, fade, fist, life
+            case shift, protract, grow, always, nod, grip, fade, fist, life, push, rise, follow, near, close, path
             case homeFollows = "home_follows"
             case leanMax = "lean_max"
+            case leanFirst = "lean_first"
             case stretchMax = "stretch_max"
             case stretchUpper = "stretch_upper"
             case stretchFore = "stretch_fore"
             case handNear = "hand_near"
             case handFar = "hand_far"
+            case foreNear = "fore_near"
             case fadeSpan = "fade_span"
             case patchSpan = "patch_span"
             case swingBow = "swing_bow"
@@ -682,6 +999,15 @@ struct PuppetRig: Decodable {
             case handLead = "hand_lead"
             case fistTurn = "fist_turn"
             case fistTime = "fist_time"
+        }
+
+        var isSound: Bool {
+            func pair(_ p: [Double]?) -> Bool { (p?.count ?? 2) == 2 }
+            guard pair(grip), pair(fist), fade.map({ [2, 3].contains($0.count) && zip($0, $0.dropFirst()).allSatisfy(<) }) ?? true, PuppetRig.isSpan(near), close?.isSound ?? true,
+                  (follow ?? 1.0) > 0, (leanFirst ?? 1.0) > 0 else { return false }
+            if let f = foreNear, f.count != 3 || f[1] <= f[2] { return false }
+            guard let path else { return true }
+            return path.count > 1 && path.allSatisfy { $0.count == 8 } && zip(path, path.dropFirst()).allSatisfy { $0[0] < $1[0] }
         }
     }
 
@@ -710,30 +1036,14 @@ struct PuppetRig: Decodable {
     /// board with four corners, pairs that are pairs, a weight for every corner of a body's grid.
     /// `PuppetScene.init` takes this for granted: a kit that is not sound must not be staged.
     var isSound: Bool {
-        func pair(_ p: [Double]?) -> Bool { p.map { $0.count == 2 } ?? true }
         guard table.quad.count == 4, table.quad.allSatisfy({ $0.count == 2 }), table.margin.count == 3 else { return false }
         guard (table.taken?.player ?? []).allSatisfy({ $0.count == 2 }),
               (table.taken?.rival ?? []).allSatisfy({ $0.count == 2 }) else { return false }
         for side in PuppetSide.allCases {
-            guard let f = figures[side.rawValue] else { return false }
-            let a = f.arm, b = f.body
-            guard a.box.count == 4, b.box.count == 4, b.grid > 0, b.cols > 0, b.rows > 0, (a.grid ?? 14) > 0 else { return false }
-            guard [a.joints.S, a.joints.E, a.joints.W, a.joints.T, a.home.S, a.home.E, a.home.W, a.home.T, b.hip, b.neck]
-                .allSatisfy({ $0.count == 2 }) else { return false }
-            guard pair(a.shoulder), pair(f.reach?.grip), pair(f.reach?.fade), pair(f.reach?.fist) else { return false }
-            guard b.wTorso.count == b.rows + 1, b.wHead.count == b.rows + 1,
-                  b.wTorso.allSatisfy({ $0.count == b.cols + 1 }), b.wHead.allSatisfy({ $0.count == b.cols + 1 }) else { return false }
-            if let rest = a.rest {
-                guard rest.box.count == 4 else { return false }
-                let cell = a.grid ?? 14
-                let corners = (Int((rest.box[2] / cell).rounded(.up)) + 1) * (Int((rest.box[3] / cell).rounded(.up)) + 1)
-                guard (rest.wf == nil) == (rest.wh == nil), (rest.wf ?? []).count == (rest.wh ?? []).count,
-                      rest.wf.map({ $0.count == corners }) ?? true else { return false }
-            }
-            if let grid = a.handGrid, grid <= 0 { return false }
-            for hand in (a.hands ?? [:]).values where hand.box.count != 4 || hand.W.count != 2 || hand.T.count != 2 { return false }
-            guard f.acting?.isSound ?? true else { return false }
-            if let w = b.wWind, w.count != b.rows + 1 || !w.allSatisfy({ $0.count == b.cols + 1 }) { return false }
+            guard let f = figures[side.rawValue], f.arm.isSound, f.body.isSound, f.reach?.isSound ?? true,
+                  f.acting?.isSound ?? true else { return false }
+            // (an arm that turns over goes the way of a real one)
+            if !(f.arm.turns ?? []).isEmpty, f.reach?.path == nil { return false }
         }
         return (movers ?? []).allSatisfy { $0.isSound }
     }
@@ -852,7 +1162,7 @@ struct PuppetPose {
     var nod = 0.0
     var breath = 0.0
     /// Shoulder, elbow, wrist, the hand's tip.
-    var joints: (s: PuppetPoint, e: PuppetPoint, w: PuppetPoint, t: PuppetPoint) = (P(0, 0), P(0, 0), P(0, 0), P(0, 0))
+    var joints: PuppetJoints = (P(0, 0), P(0, 0), P(0, 0), P(0, 0))
     /// The share (0...1) of all the body can give: lean, slide, shoulder forward.
     var body = 0.0
     var away = 0.0
@@ -871,121 +1181,80 @@ struct PuppetPose {
     var stir = 0.0
     /// 1 while the hand is at work over the board, 0 at home: only near 0 may the painted arm stand in for the reaching one.
     var out = 0.0
+    /// How far the cloth and the fur on his shoulder have come forward and up with it (px).
+    var push = 0.0
+    var lift = 0.0
+    /// How far an arm that turns over has turned (0 as painted, 1 out over the board), and how thick the pictures
+    /// of its way are drawn.
+    var turned = 0.0
+    var film = 1.0
 }
 
-/// A cut-out arm on a grid. Every corner goes with the bone it is nearest to (upper arm, forearm,
-/// hand) and blends between two bones at their joint.
-struct PuppetLimb {
-    /// Which bones it has: a whole arm that bends softly at the elbow (the painted arm, which hardly
-    /// moves), a stiff upper arm, or a forearm (with a hand that bends softly at the wrist).
-    enum Bones { case whole, upper, fore }
-
-    let box: [Double]
-    let cell: Double
-    let S: PuppetPoint
-    let E: PuppetPoint
-    let W: PuppetPoint
-    let T: PuppetPoint
-    let cols: Int
-    let rows: Int
-    private let at: [PuppetPoint]
-    private let wf: [Double]
-    private let wh: [Double]
-
-    /// `own`: the corners' weights when the rig brings them (forearm, hand), instead of what the joints say.
-    init(box: [Double], joints: (PuppetPoint, PuppetPoint, PuppetPoint, PuppetPoint), cell: Double = 14,
-         elbowSoft: Double = 28, wristSoft: Double = 12, bones: Bones = .whole, hand: Bool = true,
-         own: (wf: [Double], wh: [Double])? = nil) {
-        self.box = box
-        self.cell = cell
-        (S, E, W, T) = joints
-        cols = Int((box[2] / cell).rounded(.up))
-        rows = Int((box[3] / cell).rounded(.up))
-        var at: [PuppetPoint] = [], wf: [Double] = [], wh: [Double] = []
-        at.reserveCapacity((rows + 1) * (cols + 1))
-        for r in 0...rows {
-            for c in 0...cols {
-                let p = P(box[0] + Double(c) * cell, box[1] + Double(r) * cell)
-                let d1 = M.segDist(p, S, E), d2 = M.segDist(p, E, W), d3 = M.segDist(p, W, T)
-                at.append(p)
-                if bones == .upper {            // a stiff piece: all of it goes with the upper arm
-                    wf.append(0.0)
-                    wh.append(0.0)
-                    continue
-                }
-                wf.append(bones == .whole ? M.smooth(0.5 + (d1 - d2) / (2.0 * elbowSoft)) : 1.0)
-                wh.append(hand ? M.smooth(0.5 + (d2 - d3) / (2.0 * wristSoft)) : 0.0)
-            }
-        }
-        self.at = at
-        self.wf = own?.wf ?? wf
-        self.wh = own?.wh ?? wh
-    }
-
-    /// The grid for these joints: [x0, y0, x1, y1, ...]. `hand`: how broad the hand is, when it is not as the arm.
-    func vertices(_ joints: (s: PuppetPoint, e: PuppetPoint, w: PuppetPoint, t: PuppetPoint), _ across: Double = 1.0,
-                  hand: Double? = nil) -> [Double] {
-        let b1 = PuppetBone(S, E, joints.s, joints.e, across)
-        let b2 = PuppetBone(E, W, joints.e, joints.w, across)
-        let b3 = PuppetBone(W, T, joints.w, joints.t, hand ?? across)
-        var out: [Double] = []
-        out.reserveCapacity(at.count * 2)
-        for k in 0..<at.count {
-            let p = at[k], f = wf[k], h = wh[k]
-            var x = 0.0, y = 0.0
-            if f < 1 {
-                let q = b1.apply(p)
-                x = q.x
-                y = q.y
-            }
-            if f > 0 {
-                var fore = b2.apply(p)
-                if h > 0 {
-                    let hand = b3.apply(p)
-                    fore = P(fore.x + (hand.x - fore.x) * h, fore.y + (hand.y - fore.y) * h)
-                }
-                x = x + (fore.x - x) * f
-                y = y + (fore.y - y) * f
-            }
-            out.append(x)
-            out.append(y)
-        }
-        return out
-    }
+/// A point of a player as he is painted, and how much it goes with what of him.
+struct PuppetHold {
+    let at: PuppetPoint
+    /// With his torso, that leans and slides ...
+    var torso = 0.0
+    /// ... with his head, his chest (it comes forward as he breathes in) and the shoulder of the arm that reaches ...
+    var head = 0.0
+    var chest = 0.0
+    var shoulder = 0.0
+    /// ... and with the wind: how loose it is there, and where along the wind's ripple it lies.
+    var wind = 0.0
+    var ripple = 0.0
 }
 
-/// Takes the bone a-b of the cut-out to a2-b2: a turn, a stretch along the bone, and `across` it.
-struct PuppetBone {
-    let ax: Double, ay: Double, bx: Double, by: Double
-    let c: Double, s: Double, c2: Double, s2: Double
-    let k: Double, across: Double
+/// A player's body as it is at one moment. What is the same for all of its points is worked out once.
+struct PuppetStance {
+    private let hip: PuppetPoint, neck: PuppetPoint
+    private let leanS: Double, leanC: Double, nodS: Double, nodC: Double
+    private let slide: Double, full: Double, look: Double
+    private let chest: Double, push: Double, lift: Double
+    private let air: PuppetWind.Now?
 
-    init(_ a: PuppetPoint, _ b: PuppetPoint, _ a2: PuppetPoint, _ b2: PuppetPoint, _ across: Double) {
-        let d = M.vsub(b, a), d2 = M.vsub(b2, a2)
-        let len = M.vlen(d), len2 = M.vlen(d2)
-        let l = len == 0 ? 1.0 : len, l2 = len2 == 0 ? 1.0 : len2
-        let ang = M.angleOf(d), ang2 = M.angleOf(d2)
-        ax = a.x
-        ay = a.y
-        bx = a2.x
-        by = a2.y
-        c = cos(-ang)
-        s = sin(-ang)
-        c2 = cos(ang2)
-        s2 = sin(ang2)
-        k = l2 / l
-        self.across = across
+    init(_ fig: PuppetFigure, _ pose: PuppetPose) {
+        let f = fig.facing
+        hip = fig.hip
+        neck = fig.withTorso(fig.neck, pose.lean, pose.shift, pose.breath)
+        leanS = sin(f * pose.lean)
+        leanC = cos(f * pose.lean)
+        nodS = sin(f * pose.nod)
+        nodC = cos(f * pose.nod)
+        slide = f * pose.shift
+        full = 1.0 + pose.breath
+        look = f * pose.look
+        chest = f * pose.swell
+        push = f * pose.push
+        lift = pose.lift
+        air = pose.blow.flatMap { t in fig.wind?.now(t) }
     }
 
-    func apply(_ p: PuppetPoint) -> PuppetPoint {
-        let x = p.x - ax, y = p.y - ay
-        let lx = (x * c - y * s) * k, ly = (x * s + y * c) * across
-        return P(bx + lx * c2 - ly * s2, by + lx * s2 + ly * c2)
+    /// Where a point goes that is all torso: a turn about the hip, a breath, a slide toward the table.
+    func torso(_ p: PuppetPoint) -> PuppetPoint {
+        let x = p.x - hip.x, y = p.y - hip.y
+        return P(hip.x + x * leanC - y * leanS + slide, hip.y + (x * leanS + y * leanC) * full)
+    }
+
+    /// Where any point of him goes.
+    func place(_ h: PuppetHold) -> PuppetPoint {
+        if h.torso <= 0 { return h.at }
+        var q = torso(h.at)
+        q = P(q.x + chest * h.chest + push * h.shoulder, q.y - lift * h.shoulder)
+        if h.head > 0 {
+            let x = q.x - neck.x, y = q.y - neck.y
+            q = M.vlerp(q, P(neck.x + x * nodC - y * nodS + look, neck.y + x * nodS + y * nodC), h.head)
+        }
+        if let air, h.wind > 0 {
+            let g = air.at(h.ripple)
+            q = P(q.x + g.x * h.wind, q.y + g.y * h.wind)
+        }
+        return M.vlerp(h.at, q, h.torso)
     }
 }
 
 /// One player: a body on a grid that leans about the hip and nods about the neck, and an arm of
-/// three bones (upper arm, forearm, hand) that reaches by bending at the elbow.
+/// three bones (upper arm, forearm, hand) that reaches by bending at the elbow. PuppetArm.swift has the
+/// pictures of the arm, and draws him.
 final class PuppetFigure {
     struct Hand {
         let W: PuppetPoint
@@ -997,6 +1266,29 @@ final class PuppetFigure {
         /// Its grid, for a hand that bends into another one.
         let cols: Int
         let rows: Int
+        /// Which way the forearm came into it: with it the hand bends softly at the wrist.
+        let fore: Double?
+        /// Something stiff in it: corner by corner, how much does not bend there.
+        let held: [Double]?
+    }
+
+    /// The arm he leans on: its shoulder goes with his body, its hand stays where it is.
+    struct Lap {
+        let limb: PuppetLimb
+        let shoulder: PuppetHold
+        /// The hand is in the picture too, and stays as it was painted: the wrist bends.
+        let hand: Bool
+    }
+
+    /// Something of wood on his back: all of it goes with him in one piece, the cloth moves under it.
+    struct Stiff {
+        let box: [Double]
+        let cell: Double
+        let cols: Int
+        let rows: Int
+        let at: PuppetPoint
+        let turn: Double
+        let corners: [PuppetPoint]
     }
 
     let side: PuppetSide
@@ -1008,11 +1300,18 @@ final class PuppetFigure {
     let rows: Int
     let hip: PuppetPoint
     let neck: PuppetPoint
-    let wTorso: [[Double]]
-    let wHead: [[Double]]
-    let armBox: [Double]
+    /// The corners of his body's grid, row by row.
+    private let corners: [PuppetHold]
+    /// Which pictures of their own there are on that grid, each before something that moves behind it: his chin
+    /// before the shoulder that comes up, his knee before the coat that comes down, his other hand on the table
+    /// before the elbow, and what hangs from his shoulder over the arm he leans on.
+    let chin: Bool
+    let knee: Bool
+    let stays: Bool
+    let fringe: Bool
+    let lap: Lap?
+    let stiff: Stiff?
     let armLayer: String
-    let jS: PuppetPoint, jE: PuppetPoint, jW: PuppetPoint, jT: PuppetPoint
     let hS: PuppetPoint, hE: PuppetPoint, hW: PuppetPoint, hT: PuppetPoint
     /// The shoulder once the arm is out.
     let rS: PuppetPoint
@@ -1028,29 +1327,48 @@ final class PuppetFigure {
     let handHome: Double
     let homeHand: Double
     let reachHand: Double
-    let elbowSoft: Double
-    let wristSoft: Double
-    let armCell: Double
     /// Hands that swap on the wrist: name -> wrist and tip in its own cut-out, length, angle, scale.
     let hands: [String: Hand]
     /// How one of them becomes another, so that the fingers close and open instead of jumping.
     let morphs: [String: PuppetRig.Morph]
     let handCell: Double
-    let arm: PuppetLimb
-    let armU: PuppetLimb
+    /// The arm that reaches.
+    let whole: PuppetWholeArm
+    /// An arm that turns over on its way out: its way, its pictures, the plates on his shoulder under the first of
+    /// them, and its upper arms by how far the elbow is bent. All empty for one that does not.
+    let way: PuppetWay?
+    let turns: [PuppetTurn]
+    let armour: PuppetSleeve?
+    let sleeves: [PuppetSleeve]
+    /// One that does not has a painted forearm, and near home a painted upper arm.
+    let fore: PuppetLimb
+    let upper: PuppetLimb
     /// The arm as painted, at home: it moves with the same joints and gives way to the reaching arm.
     let rest: PuppetLimb?
+    /// ... and goes over into the first picture of the way meanwhile.
+    let restMelt: PuppetMelt?
     /// The painting itself lies over the arm while the hand is home.
     let patch: Bool
     /// ... and may go where the arm goes: his fingers drum, his shoulder breathes.
     let strip: PuppetLimb?
-    /// The body's own cloth over the shoulder, drawn over the upper arm.
-    let cover: Bool
+    /// The parts of the arm that have a second look at home (`PuppetRig.HomeLook`), and between which
+    /// distances from home that one lets go.
+    let homeParts: Set<String>
+    let homeFrom: Double
+    let homeTo: Double
+    /// By which shares of its length his forearm may look longer, and shorter, so that his elbow stays where it leans.
+    let leans: (longer: Double, shorter: Double)?
     let leanMax: Double
+    /// Below 1 he leans in first, and slides forward only for what is far.
+    let leanFirst: Double
     /// How far the torso slides toward the table.
     let shiftMax: Double
-    /// How far the shoulder comes forward.
+    /// How far the shoulder comes forward, how far the cloth and the fur on it go with it, and how far it goes up.
     let protractMax: Double
+    let pushMax: Double
+    let rise: Double
+    /// His body follows his arm: at the share e of the way it has gone e to this power.
+    let follow: Double
     /// The arm a little bigger at full reach.
     let growMax: Double
     let stretchUpper: Double
@@ -1058,14 +1376,20 @@ final class PuppetFigure {
     /// The hand's angle close by, and at full stretch.
     let handNear: Double
     let handFar: Double
-    /// The share of the body that comes along on any move.
+    /// How much shorter his forearm looks at most for a square close by, where his elbow is out toward us; from
+    /// where the arm is this straight to where it is only that straight.
+    let foreNear: (most: Double, from: Double, to: Double)?
+    /// What he does for something right before him (`PuppetRig.Reach.Close`), in radians.
+    let close: (from: Double, to: Double, hand: Double, upper: Double, back: Double, soft: Double)?
+    /// The share of the body that comes along on any move, and where the arm is asked for so little that it does not.
     let always: Double
+    let near: (from: Double, to: Double)?
     let nodMax: Double
     /// From the hand's tip to the piece's head in it.
     let grip: PuppetPoint
-    /// Between these distances from home the painted arm gives way.
-    let fadeFrom: Double
-    let fadeTo: Double
+    /// Between these distances from home the painted arm gives way: up to the middle one the arm that moves comes in
+    /// under it, and from there on it goes itself.
+    let fade: (from: Double, mid: Double, to: Double)
     /// ... and while the painting over it lets go.
     let patchSpan: Double
     /// This near home the hand is a fist.
@@ -1107,12 +1431,12 @@ final class PuppetFigure {
     let plan: [(at: Double, act: PuppetAct, k: Double)]
     let hurt: [PuppetAct]
     let glad: [PuppetAct]
-    private let wind: PuppetWind?
-    /// For every corner of the body's grid, row by row: how much of the chest it is, how loose it is
-    /// in the wind, and where along the wind's ripple it lies.
-    private let wChest: [Double]
-    private let wWind: [Double]
-    private let windPlace: [Double]
+    /// The wind in his fur and hair.
+    let wind: PuppetWind?
+
+    /// How softly an arm bends at the elbow and at the wrist, in px, unless its rig says.
+    static let elbowSoft = 28.0
+    static let wristSoft = 12.0
 
     /// What a player does with himself while his hand is home (`homeAct`): his slide (px), his nod, his
     /// head toward the table (px), and his hand's own small movements: across and down (px), and a turn
@@ -1136,40 +1460,49 @@ final class PuppetFigure {
         rows = b.rows
         hip = P(b.hip[0], b.hip[1])
         neck = P(b.neck[0], b.neck[1])
-        wTorso = b.wTorso
-        wHead = b.wHead
+        let acting = spec.acting.flatMap { $0.isEmpty ? nil : $0 }
+        self.acting = acting
+        let wind = b.wWind != nil ? acting?.wind : nil
+        self.wind = wind
+        let corners = Self.corners(b, acts: acting != nil, wind)
+        self.corners = corners
+        func hold(_ p: PuppetPoint, nods: Bool = true) -> PuppetHold { Self.hold(p, nods: nods, in: corners, b, wind) }
+        chin = b.chin ?? false
+        knee = b.knee ?? false
+        stays = b.stays ?? false
+        fringe = b.fringe ?? false
+        lap = b.lap.map { spec in
+            let hand = spec.hand ?? false, limb = PuppetLimb(spec.cut, hand: hand), s = hold(limb.S)
+            return Lap(limb: limb, shoulder: PuppetHold(at: limb.S, torso: s.torso, chest: s.chest), hand: hand)
+        }
+        stiff = b.stiff.map { s in
+            Stiff(box: s.box, cell: s.grid, cols: s.cols, rows: s.rows, at: P(s.at[0], s.at[1]), turn: s.turn,
+                  corners: Self.grid(s.box, s.grid, s.cols, s.rows))
+        }
+
         let a = spec.arm
-        armBox = a.box
         armLayer = a.layer
-        let J = a.joints, H = a.home
-        jS = P(J.S[0], J.S[1])
-        jE = P(J.E[0], J.E[1])
-        jW = P(J.W[0], J.W[1])
-        jT = P(J.T[0], J.T[1])
-        hS = P(H.S[0], H.S[1])
-        hE = P(H.E[0], H.E[1])
-        hW = P(H.W[0], H.W[1])
-        hT = P(H.T[0], H.T[1])
-        rS = a.shoulder.map { P($0[0], $0[1]) } ?? hS
+        let cut = a.joints.points
+        let (S, E, W, T) = a.home.points
+        (hS, hE, hW, hT) = (S, E, W, T)
+        rS = a.shoulder.map { P($0[0], $0[1]) } ?? S
         bend = a.bend ?? 1
         scale = a.scale ?? 1.0
-        let st = a.stretch
-        reachLen = (M.vdist(jS, jE) * scale * (st?.upper ?? 1.0),
-                    M.vdist(jE, jW) * scale * (st?.fore ?? 1.0),
-                    M.vdist(jW, jT) * scale * (st?.hand ?? 1.0))
-        homeLen = (M.vdist(hS, hE), M.vdist(hE, hW), M.vdist(hW, hT))
-        let d0 = M.vdist(hS, hW)
-        let vx = (hW.x - hS.x) / d0, vy = (hW.y - hS.y) / d0
+        let st = a.stretch, far = a.whole.joints.points
+        reachLen = (M.vdist(far.s, far.e) * scale * (st?.upper ?? 1.0),
+                    M.vdist(far.e, far.w) * scale * (st?.fore ?? 1.0),
+                    M.vdist(far.w, far.t) * scale * (st?.hand ?? 1.0))
+        homeLen = (M.vdist(S, E), M.vdist(E, W), M.vdist(W, T))
+        let d0 = M.vdist(S, W)
+        let vx = (W.x - S.x) / d0, vy = (W.y - S.y) / d0
         lies = M.smooth((d0 / (homeLen.0 + homeLen.1) - 0.90) / 0.08)
-        liesAt = (((hE.x - hS.x) * vx + (hE.y - hS.y) * vy) / d0, (hE.y - hS.y) * vx - (hE.x - hS.x) * vy)
-        homeAcross = (homeLen.1 + homeLen.2) / (M.vdist(jE, jW) + M.vdist(jW, jT))
+        liesAt = (((E.x - S.x) * vx + (E.y - S.y) * vy) / d0, (E.y - S.y) * vx - (E.x - S.x) * vy)
+        homeAcross = (homeLen.1 + homeLen.2) / (M.vdist(cut.e, cut.w) + M.vdist(cut.w, cut.t))
         acrossHome = a.acrossHome ?? homeAcross
         handHome = a.handHome ?? acrossHome
-        homeHand = M.angleOf(M.vsub(hT, hW))
-        reachHand = M.angleOf(M.vsub(jT, jW))
-        elbowSoft = a.elbowSoft ?? 28
-        wristSoft = a.wristSoft ?? 12
-        armCell = a.grid ?? 14
+        homeHand = M.angleOf(M.vsub(T, W))
+        reachHand = M.angleOf(M.vsub(far.t, far.w))
+        let elbowSoft = a.elbowSoft ?? Self.elbowSoft, wristSoft = a.wristSoft ?? Self.wristSoft, armCell = a.grid ?? 14
         let handCell = a.handGrid ?? 10
         self.handCell = handCell
         var hands: [String: Hand] = [:]
@@ -1177,7 +1510,8 @@ final class PuppetFigure {
             let w = P(hd.W[0], hd.W[1]), t = P(hd.T[0], hd.T[1])
             let k = hd.scale ?? 1.0
             hands[name] = Hand(W: w, T: t, box: hd.box, scale: k, len: M.vdist(w, t) * k, angle: M.angleOf(M.vsub(t, w)),
-                               cols: Int((hd.box[2] / handCell).rounded(.up)), rows: Int((hd.box[3] / handCell).rounded(.up)))
+                               cols: Int((hd.box[2] / handCell).rounded(.up)), rows: Int((hd.box[3] / handCell).rounded(.up)),
+                               fore: hd.fore.map(M.radians), held: hd.held)
         }
         self.hands = hands
         let drawn = hands
@@ -1187,44 +1521,65 @@ final class PuppetFigure {
                 return move.count == 2 * (hd.cols + 1) * (hd.rows + 1)
             }
         }
-        let cut = (jS, jE, jW, jT)
-        arm = PuppetLimb(box: armBox, joints: cut, cell: armCell, elbowSoft: elbowSoft, wristSoft: wristSoft,
-                         bones: .fore, hand: hands.isEmpty)
-        armU = PuppetLimb(box: armBox, joints: cut, cell: armCell, elbowSoft: elbowSoft, wristSoft: wristSoft,
-                          bones: .upper, hand: false)
+
+        // the arm that reaches, and its pictures
+        let turnsOver = !(a.turns ?? []).isEmpty, slides = a.whole.slides ?? 0.0
+        // (what he wears on a shoulder that turns over does not nod with his head, however near to his chin it comes)
+        let worn = { (p: PuppetPoint) in hold(p, nods: !turnsOver || a.nods ?? false) }
+        let onArm = { (p: PuppetPoint) in hold(p, nods: a.nods ?? false) }
+        whole = PuppetWholeArm(a.whole, worn)
+        way = spec.reach?.path.map { PuppetWay($0) }
+        turns = (a.turns ?? []).map { PuppetTurn($0, slides: slides, onArm) }
+        armour = turnsOver ? a.armour.map { PuppetSleeve($0, slides: 0.0, onArm) } : nil
+        sleeves = turnsOver ? ([a.bent].compactMap { $0 } + (a.bents ?? [])).map { PuppetSleeve($0, slides: slides, onArm) }
+            + [PuppetSleeve(a.whole, name: side.rawValue + "-reachu")] : []
+        fore = PuppetLimb(box: a.box, joints: cut, cell: armCell, elbowSoft: elbowSoft, wristSoft: wristSoft, bones: .fore, hand: hands.isEmpty)
+        upper = PuppetLimb(box: a.box, joints: cut, cell: armCell, elbowSoft: elbowSoft, wristSoft: wristSoft, bones: .upper, hand: false)
         if let r0 = a.rest {
-            rest = PuppetLimb(box: r0.box, joints: (hS, hE, hW, hT), cell: armCell,
+            rest = PuppetLimb(box: r0.box, joints: (S, E, W, T), cell: armCell,
                               elbowSoft: r0.elbowSoft ?? elbowSoft, wristSoft: r0.wristSoft ?? wristSoft,
                               bones: (r0.upper ?? true) ? .whole : .fore,
-                              own: r0.wf.flatMap { wf in r0.wh.map { (wf, $0) } })
+                              own: r0.wf.flatMap { wf in r0.wh.map { (wf, $0) } }).wearing(r0.withBody, onArm)
         } else {
             rest = nil
         }
+        restMelt = turnsOver ? a.rest?.melt?.less.map { PuppetMelt($0) } : nil
         patch = a.patch ?? false
         if let r0 = a.rest, a.patch ?? false, a.strip ?? false {
-            strip = PuppetLimb(box: box, joints: (hS, hE, hW, hT), cell: cell,
+            strip = PuppetLimb(box: box, joints: (S, E, W, T), cell: cell,
                                elbowSoft: r0.elbowSoft ?? elbowSoft, wristSoft: r0.wristSoft ?? wristSoft,
                                bones: (r0.upper ?? true) ? .whole : .fore)
         } else {
             strip = nil
         }
-        cover = a.cover ?? false
+        homeParts = Set(a.homeLook?.parts ?? [])
+        homeFrom = a.homeLook?.span[0] ?? 0.0
+        homeTo = a.homeLook?.span[1] ?? 1.0
+        leans = a.leans.map { ($0[0], $0[1]) }
         let r = spec.reach
         leanMax = M.radians(r?.leanMax ?? 8)
+        leanFirst = r?.leanFirst ?? 1.0
         shiftMax = r?.shift ?? 0.0
         protractMax = r?.protract ?? 0.0
+        pushMax = r?.push ?? r?.protract ?? 0.0
+        rise = r?.rise ?? 0.0
+        follow = r?.follow ?? 1.0
         growMax = r?.grow ?? 1.0
         stretchUpper = r?.stretchUpper ?? r?.stretchMax ?? 1.0
         stretchFore = r?.stretchFore ?? r?.stretchMax ?? 1.0
         handNear = r?.handNear.map(M.radians) ?? reachHand
         handFar = r?.handFar.map(M.radians) ?? reachHand
+        foreNear = r?.foreNear.map { ($0[0], $0[1], $0[2]) }
+        close = r?.close.map { c in
+            (c.span[0], c.span[1], M.radians(c.hand ?? 0.0), c.upper ?? 1.0, M.radians(c.elbow[0]), M.radians(c.elbow[1]))
+        }
         always = r?.always ?? 0.12
+        near = r?.near.map { ($0[0], $0[1]) }
         nodMax = M.radians(r?.nod ?? 3.0)
         let g = r?.grip ?? [0.0, 0.0]
         grip = P(g[0], g[1])
         let fd = r?.fade ?? [0.0, r?.fadeSpan ?? 70.0]
-        fadeFrom = fd[0]
-        fadeTo = fd[1]
+        fade = (fd[0], fd.count > 2 ? fd[1] : (fd[0] + fd[1]) / 2.0, fd[fd.count - 1])
         patchSpan = r?.patchSpan ?? 8.0
         let fi = r?.fist ?? [60.0, 170.0]
         fistFrom = fi[0]
@@ -1235,17 +1590,15 @@ final class PuppetFigure {
         fistTurn = (r?.fistTurn).flatMap { $0.count < 2 ? nil : (M.radians($0[0]), M.radians($0[1])) }
         fistTime = (r?.fistTime).flatMap { $0.count < 2 ? nil : ($0[0], $0[1]) }
         life = r?.life ?? 1.0
-        let atFace = hT.y < neck.y + 0.25 * (hip.y - neck.y)
+        let atFace = T.y < neck.y + 0.25 * (hip.y - neck.y)
         homeFollows = r?.homeFollows ?? (atFace ? 1.0 : 0.0)
         // how he lives while he waits
-        let acting = spec.acting.flatMap { $0.isEmpty ? nil : $0 }
-        self.acting = acting
         breathRise = acting?.breath?.rise ?? 3.0
         breathSwell = acting?.breath?.swell ?? 1.5
         breathNod = M.radians(acting?.breath?.nod ?? 0.4)
         breathPeriod = acting?.breath?.period ?? 4.4
         tall = hip.y - neck.y
-        homeHead = acting?.homeHead ?? PuppetFigure.weightAt(wHead, hT, box: box, cell: cell, cols: cols, rows: rows)
+        homeHead = acting?.homeHead ?? hold(T).head
         plan = (acting?.acts ?? []).compactMap { due in acting?.act(due.name).map { (due.at, $0, due.k) } }
         func known(_ names: [String]?, _ others: [String]) -> [PuppetAct] {
             let names = names.flatMap { $0.isEmpty ? nil : $0 } ?? others
@@ -1253,40 +1606,42 @@ final class PuppetFigure {
         }
         hurt = known(acting?.hurt, ["wince", "upset"])
         glad = known(acting?.glad, ["pleased"])
-        let mid = M.vlerp(hip, neck, 0.62), span = 0.70 * M.vdist(hip, neck)
-        let blows = b.wWind != nil ? acting?.wind : nil
-        wind = blows
-        var chest: [Double] = [], loose: [Double] = [], place: [Double] = []
-        if acting != nil {
-            for r in 0...rows {
-                for c in 0...cols {
-                    let p = P(box[0] + Double(c) * cell, box[1] + Double(r) * cell)
-                    chest.append(M.smooth(1.0 - M.vdist(p, mid) / span))
-                    if let blows {
-                        loose.append(b.wWind?[r][c] ?? 0.0)
-                        place.append(blows.place(p.x, p.y))
-                    }
-                }
-            }
-        }
-        wChest = chest
-        wWind = loose
-        windPlace = place
     }
 
     /// Whether the wind plays in his fur and hair.
     var isInTheWind: Bool { wind != nil }
 
-    /// What a grid of corner weights says at the point p of the painting, between its corners.
-    private static func weightAt(_ grid: [[Double]], _ p: PuppetPoint, box: [Double], cell: Double, cols: Int, rows: Int) -> Double {
-        let x = M.clamp((p.x - box[0]) / cell, 0.0, Double(cols) - 1e-9)
-        let y = M.clamp((p.y - box[1]) / cell, 0.0, Double(rows) - 1e-9)
-        let c = Int(x), r = Int(y)
-        let u = x - Double(c), v = y - Double(r)
-        return M.lerp(M.lerp(grid[r][c], grid[r][c + 1], u), M.lerp(grid[r + 1][c], grid[r + 1][c + 1], u), v)
+    // -- the body
+
+    /// The places of a grid's corners, row by row.
+    private static func grid(_ box: [Double], _ cell: Double, _ cols: Int, _ rows: Int) -> [PuppetPoint] {
+        (0...rows).flatMap { r in (0...cols).map { c in P(box[0] + Double(c) * cell, box[1] + Double(r) * cell) } }
     }
 
-    // -- the body
+    /// The corners of a body's grid. His chest comes forward only when he acts (`acts`).
+    private static func corners(_ b: PuppetRig.Body, acts: Bool, _ wind: PuppetWind?) -> [PuppetHold] {
+        let hip = P(b.hip[0], b.hip[1]), neck = P(b.neck[0], b.neck[1])
+        let mid = M.vlerp(hip, neck, 0.62), span = 0.70 * M.vdist(hip, neck)
+        return grid(b.box, b.grid, b.cols, b.rows).enumerated().map { k, p in
+            let (r, c) = k.quotientAndRemainder(dividingBy: b.cols + 1)
+            return PuppetHold(at: p, torso: b.wTorso[r][c], head: b.wHead[r][c],
+                              chest: acts ? M.smooth(1.0 - M.vdist(p, mid) / span) : 0.0, shoulder: b.wShoulder?[r][c] ?? 0.0,
+                              wind: wind == nil ? 0.0 : b.wWind?[r][c] ?? 0.0, ripple: wind?.place(p.x, p.y) ?? 0.0)
+        }
+    }
+
+    /// Any point of him: it goes as the four corners round it do, with each as much as it is near to it.
+    /// - Parameter nods: false for what sits on his shoulder: his head nods without it, however near it comes.
+    private static func hold(_ p: PuppetPoint, nods: Bool, in corners: [PuppetHold], _ b: PuppetRig.Body, _ wind: PuppetWind?) -> PuppetHold {
+        let x = M.clamp((p.x - b.box[0]) / b.grid, 0.0, Double(b.cols) - 1e-9)
+        let y = M.clamp((p.y - b.box[1]) / b.grid, 0.0, Double(b.rows) - 1e-9)
+        let c = Int(x), r = Int(y), u = x - Double(c), v = y - Double(r)
+        let a = corners[r * (b.cols + 1) + c], a1 = corners[r * (b.cols + 1) + c + 1]
+        let d = corners[(r + 1) * (b.cols + 1) + c], d1 = corners[(r + 1) * (b.cols + 1) + c + 1]
+        func share(_ of: (PuppetHold) -> Double) -> Double { M.lerp(M.lerp(of(a), of(a1), u), M.lerp(of(d), of(d1), u), v) }
+        return PuppetHold(at: p, torso: share { $0.torso }, head: nods ? share { $0.head } : 0.0, chest: share { $0.chest },
+                          shoulder: share { $0.shoulder }, wind: share { $0.wind }, ripple: wind?.place(p.x, p.y) ?? 0.0)
+    }
 
     /// Where a point of the upper body goes: a turn about the hip, a breath, a slide toward the table.
     func withTorso(_ p: PuppetPoint, _ lean: Double, _ shift: Double, _ breath: Double) -> PuppetPoint {
@@ -1294,55 +1649,34 @@ final class PuppetFigure {
         return P(q.x + facing * shift, hip.y + (q.y - hip.y) * (1.0 + breath))
     }
 
-    /// The body's grid. `look`: his head slid toward the table, px; `swell`: his chest forward, px;
-    /// `blow`: the time, when the wind is in his fur and hair.
-    func bodyVertices(_ lean: Double, _ shift: Double, _ nod: Double, _ breath: Double, look: Double = 0.0, swell: Double = 0.0,
-                      blow: Double? = nil) -> [Double] {
-        var out: [Double] = []
-        out.reserveCapacity((rows + 1) * (cols + 1) * 2)
-        let bx = box[0], by = box[1]
-        let n = withTorso(neck, lean, shift, breath)
-        // `withTorso` and `rotateAbout` for every corner, with what is the same for all of them worked out once
-        let leanS = sin(facing * lean), leanC = cos(facing * lean)
-        let nodS = sin(facing * nod), nodC = cos(facing * nod)
-        let slide = facing * shift, full = 1.0 + breath
-        let forward = facing * swell, ahead = facing * look
-        let air = blow.flatMap { t in wind.map { $0.now(t) } }
-        var k = -1                              // this corner's place in the flat lists
-        for r in 0...rows {
-            let wtRow = wTorso[r], whRow = wHead[r]
-            let y = by + Double(r) * cell
-            for c in 0...cols {
-                k += 1
-                let x = bx + Double(c) * cell
-                let wt = wtRow[c]
-                if wt <= 0 {
-                    out.append(x)
-                    out.append(y)
-                    continue
-                }
-                let px = x - hip.x, py = y - hip.y
-                let turned = P(hip.x + px * leanC - py * leanS, hip.y + px * leanS + py * leanC)
-                var q = P(turned.x + slide, hip.y + (turned.y - hip.y) * full)
-                if swell != 0.0 {
-                    q.x += forward * wChest[k]
-                }
-                let wh = whRow[c]
-                if wh > 0 {
-                    let hx = q.x - n.x, hy = q.y - n.y
-                    var h = P(n.x + hx * nodC - hy * nodS, n.y + hx * nodS + hy * nodC)
-                    if look != 0.0 { h.x += ahead }
-                    q = P(q.x + (h.x - q.x) * wh, q.y + (h.y - q.y) * wh)
-                }
-                if let air, wWind[k] > 0 {
-                    let g = air.at(windPlace[k])
-                    q = P(q.x + g.x * wWind[k], q.y + g.y * wWind[k])
-                }
-                out.append(x + (q.x - x) * wt)
-                out.append(y + (q.y - y) * wt)
-            }
-        }
-        return out
+    /// The body's grid: [x0, y0, x1, y1, ...].
+    func bodyVertices(_ body: PuppetStance) -> [Double] {
+        M.grid(corners.count) { body.place(corners[$0]) }
+    }
+
+    /// The same as it was painted: for what never moves.
+    var atRest: [Double] { M.grid(corners.count) { corners[$0].at } }
+
+    /// The arm he leans on: its shoulder is where the body has it, its hand where it was painted, and its elbow
+    /// as the two bones need it.
+    func lapVertices(_ lap: Lap, _ body: PuppetStance) -> [Double] {
+        let S = lap.limb.S, E = lap.limb.E, W = lap.limb.W, T = lap.limb.T
+        let s = body.place(lap.shoulder)
+        let a = M.vdist(S, E), b = M.vdist(E, W), d = M.vdist(s, W)
+        let ux = (W.x - s.x) / d, uy = (W.y - s.y) / d
+        let x = (a * a - b * b + d * d) / (2.0 * d)
+        var y = max(a * a - x * x, 0.0).squareRoot()
+        if (E.x - S.x) * (W.y - S.y) - (E.y - S.y) * (W.x - S.x) > 0 { y = -y }
+        let e = P(s.x + ux * x - uy * y, s.y + uy * x + ux * y)
+        let turn = lap.hand ? 0.0 : M.angleOf(M.vsub(W, e)) - M.angleOf(M.vsub(W, E))
+        return lap.limb.vertices((s, e, W, M.rotateAbout(T, W, turn)))
+    }
+
+    /// The stiff thing on his back: it goes with his torso, and hanging from its upper end it comes a little along
+    /// with the shoulder.
+    func stiffVertices(_ stiff: Stiff, _ pose: PuppetPose, _ body: PuppetStance) -> [Double] {
+        let turn = -facing * stiff.turn * pose.push
+        return M.grid(stiff.corners.count) { body.torso(M.rotateAbout(stiff.corners[$0], stiff.at, turn)) }
     }
 
     // -- the arm
@@ -1386,6 +1720,16 @@ final class PuppetFigure {
         let s: PuppetPoint, w: PuppetPoint
         let l1: Double, l2: Double, l3: Double
         let hand: Double, lean: Double, shift: Double
+
+        /// How much of its length the arm is asked for.
+        var asked: Double { M.vdist(s, w) / (l1 + l2) }
+    }
+
+    /// How much the tip is right before him (0 to 1), for one who sets things down there in a way of his own.
+    private func closeBy(_ tip: PuppetPoint) -> Double {
+        guard let close else { return 0.0 }
+        let far = facing * (tip.x - hS.x) / (reachLen.0 + reachLen.1)
+        return M.smooth((close.from - far) / (close.from - close.to))
     }
 
     /// Shoulder, wrist, bone lengths and hand angle for a hand tip at `tip`, when the body gives
@@ -1394,39 +1738,53 @@ final class PuppetFigure {
     /// `turn` for the hand while it rests.
     private func armAt(_ tip: PuppetPoint, _ away: Double, _ n: Double, _ breath: Double, _ sway: Double, _ grip: Double,
                        _ life: Double, _ slide: Double, _ turn: Double) -> ArmAt {
-        let lean = leanMax * n + sway + life
+        let lean = leanMax * (leanFirst == 1.0 ? n : pow(n, leanFirst)) + sway + life
         let shift = shiftMax * n + slide
         let grow = 1.0 + (growMax - 1.0) * n
-        let l1 = M.lerp(homeLen.0, reachLen.0, away) * grow
+        var l1 = M.lerp(homeLen.0, reachLen.0, away) * grow
         let l2 = M.lerp(homeLen.1, reachLen.1, away) * grow
         let l3 = M.lerp(homeLen.2, handLen(grip), away) * grow
         let out = handNear + M.wrapAngle(handFar - handNear) * n
         var hand = homeHand + M.wrapAngle(out - homeHand) * away
         if turn != 0.0 { hand += facing * turn * (1.0 - away) }
         var s = withTorso(M.vlerp(hS, rS, M.smooth(away)), lean, shift, breath)
-        s = P(s.x + facing * protractMax * n, s.y)
+        s = P(s.x + facing * protractMax * n, s.y - rise * away)
+        if let close {
+            let c = closeBy(tip) * away
+            hand += facing * close.hand * c
+            l1 *= 1.0 - (1.0 - close.upper) * c
+        }
         let w = P(tip.x - l3 * cos(hand), tip.y - l3 * sin(hand))
         return ArmAt(s: s, w: w, l1: l1, l2: l2, l3: l3, hand: hand, lean: lean, shift: shift)
     }
 
     /// The grid of one hand on the wrist: [x0, y0, x1, y1, ...], gone the share m of its way to another
-    /// hand (move: how far each corner goes for that, in the drawing's own pixels).
-    func handVertices(_ hd: Hand, _ wrist: PuppetPoint, _ turn: Double, _ scale: Double, _ move: [Double], _ m: Double) -> [Double] {
+    /// hand (move: how far each corner goes for that, in the drawing's own pixels; other: that hand).
+    /// `fore`: where the forearm points. What of the drawing lies before the wrist goes with it, softly.
+    func handVertices(_ hd: Hand, _ wrist: PuppetPoint, _ turn: Double, _ scale: Double, _ move: [Double], _ m: Double,
+                      to other: Hand, fore: Double) -> [Double] {
+        var bent = 0.0, along = P(0, 0)
+        if var came = hd.fore {
+            if let there = other.fore {         // (as the forearm comes into the other one, turned as this one is)
+                came += m * M.wrapAngle(there - other.angle + hd.angle - came)
+            }
+            bent = M.wrapAngle(fore - turn - came)
+            along = P(cos(came), sin(came))
+        }
         let c = cos(turn) * scale, s = sin(turn) * scale
         let x0 = hd.box[0] - hd.W.x, y0 = hd.box[1] - hd.W.y
-        var out: [Double] = []
-        out.reserveCapacity(move.count)
-        var k = 0
-        for r in 0...hd.rows {
-            for q in 0...hd.cols {
-                let x = x0 + Double(q) * handCell + m * move[k]
-                let y = y0 + Double(r) * handCell + m * move[k + 1]
-                k += 2
-                out.append(wrist.x + x * c - y * s)
-                out.append(wrist.y + x * s + y * c)
+        return M.grid((hd.rows + 1) * (hd.cols + 1)) { k in
+            let (r, q) = k.quotientAndRemainder(dividingBy: hd.cols + 1)
+            let x = x0 + Double(q) * handCell + m * move[2 * k]
+            let y = y0 + Double(r) * handCell + m * move[2 * k + 1]
+            // (from 6 px before the wrist on, over 30 px)
+            let w = bent == 0.0 ? 0.0 : M.smooth((6.0 - x * along.x - y * along.y) / 30.0) * (1.0 - (hd.held?[k] ?? 0.0))
+            if w > 0.0 {
+                let c = cos(turn + w * bent) * scale, s = sin(turn + w * bent) * scale
+                return P(wrist.x + x * c - y * s, wrist.y + x * s + y * c)
             }
+            return P(wrist.x + x * c - y * s, wrist.y + x * s + y * c)
         }
-        return out
     }
 
     /// How much of an arm's length is left for the elbow while the body begins to come along.
@@ -1451,24 +1809,27 @@ final class PuppetFigure {
     func reach(_ tip0: PuppetPoint, _ away: Double, _ breath: Double = 0.0, _ sway: Double = 0.0, _ grip: Double = 0.0,
                _ life: Double = 0.0, _ act: AtHome? = nil) -> PuppetPose {
         let straight = 1.0 - 0.015 * away       // out over the board the elbow never locks; at home it is as painted
-        let home = act.map { homeAct(sway + life, breath, $0) } ?? homeTip(life)
+        var home = act.map { homeAct(sway + life, breath, $0) } ?? homeTip(life)
         let slide = act?.slide ?? 0.0, turn = act?.turn ?? 0.0
         var tip = tip0
         if away < 1.0 && (act != nil || (life != 0.0 && homeFollows > 0.0)) {     // a hand at the face goes with the face
             tip = P(tip.x + (home.x - hT.x) * (1.0 - away), tip.y + (home.y - hT.y) * (1.0 - away))
         }
 
+        func at(_ n: Double) -> ArmAt { armAt(tip, away, n, breath, sway, grip, life, slide, turn) }
         func gap(_ n: Double, _ bent: Double) -> Double {
-            let q = armAt(tip, away, n, breath, sway, grip, life, slide, turn)
+            let q = at(n)
             return M.vdist(q.s, q.w) - (q.l1 + q.l2) * bent
         }
 
-        let lo = always * away
+        var lo = always * away
+        if let near {                           // (for what is close beside him he does not lean: his arm would only fold up)
+            lo *= M.smooth((at(lo).asked - near.from) / (near.to - near.from))
+        }
+        lo -= lo * closeBy(tip)
         // the body starts to give a little before the arm is straight, more and more the farther it is: a
         // body that waited until then, and stopped dead when the arm could bend again, made the elbow jump
-        let q0 = armAt(tip, away, lo, breath, sway, grip, life, slide, turn)
-        let asked = M.vdist(q0.s, q0.w) / (q0.l1 + q0.l2)
-        let soft = Self.easeIn * away
+        let asked = at(lo).asked, soft = Self.easeIn * away
         var bent = straight
         if soft > 0.0 && asked > straight - soft {
             bent = straight - soft * exp(-(asked - (straight - soft)) / soft)
@@ -1492,12 +1853,15 @@ final class PuppetFigure {
             n = b
         }
         n = Self.nearly(n, 1.0, 1.0 - Self.give)
-        let q = armAt(tip, away, n, breath, sway, grip, life, slide, turn)
+        let q = at(n)
         let s = q.s
         var w = q.w, l1 = q.l1, l2 = q.l2
         let l3 = q.l3, hand = q.hand
         var d = M.vdist(s, w)
         var stretch = 1.0
+        if let foreNear, away > 0.0 {
+            l2 *= 1.0 - foreNear.most * M.smooth((foreNear.from - d / (l1 + l2)) / (foreNear.from - foreNear.to)) * away
+        }
         let far = d / (l1 + l2), may = Self.nearly(far, straight, Self.sleeve * away)
         if far > may {                          // nearly straight, or still too far: the sleeve gives a little, then the hand falls short
             let extra = d / may - (l1 + l2)
@@ -1518,9 +1882,25 @@ final class PuppetFigure {
         let e2 = P(s.x + a * ux + hgt * uy, s.y + a * uy - hgt * ux)
         // of the two ways to bend, the one with the lower elbow (bend > 0) or the higher (bend < 0)
         var e = (e1.y > e2.y) == (bend > 0) ? e1 : e2
+        if let close, away > 0.0 {
+            // an elbow that would go behind him stays at his side, and the forearm comes toward us instead
+            let back = atan2(-facing * (e.x - s.x), e.y - s.y), most = Self.nearly(back, close.back, close.soft)
+            if most < back {
+                let a = M.lerp(back, most, away)
+                e = P(s.x - facing * l1 * sin(a), s.y + l1 * cos(a))
+            }
+        }
         if away <= 0.0 && lies > 0.0 {
             let along = liesAt.along * d, aside = liesAt.aside
             e = M.vlerp(e, P(s.x + along * ux - aside * uy, s.y + along * uy + aside * ux), lies)
+        }
+        if away <= 0.0, let leans {
+            // his elbow leans on something: his forearm turns about it, and a head that goes further leaves the fist
+            e = hE
+            let d = max(M.vdist(e, w), 1e-3), more = d / homeLen.1 - 1.0
+            let give = more > 0.0 ? leans.longer : leans.shorter
+            w = M.vlerp(e, w, homeLen.1 * (1.0 + give * tanh(more / give)) / d)
+            home = P(w.x + l3 * cos(hand), w.y + l3 * sin(hand))
         }
         let t = P(w.x + l3 * cos(hand), w.y + l3 * sin(hand))
         var p = PuppetPose()
@@ -1531,29 +1911,55 @@ final class PuppetFigure {
         p.body = n
         p.stretch = stretch
         p.grip = grip
+        p.push = pushMax * n
+        p.lift = rise * away
         p.nod = nodMax * n
         p.joints = (s, e, w, t)
         let grow = 1.0 + (growMax - 1.0) * n
         p.across = M.lerp(acrossHome, scale, away) * grow * (1.0 + 0.3 * (stretch - 1.0))
         p.handK = M.lerp(handHome, scale, away) * grow
         p.home = home
+        p.turned = away > 0.0 ? 1.0 : 0.0
+        p.film = away > 0.0 ? p.across : 1.0
         return p
     }
 
     /// The pose at the share e of a swing between home (e = 0, as painted) and the hand's tip at
     /// `far`, out over the board (e = 1), made the way an arm does it: the wrist goes over on a low
     /// bow, the elbow follows from it (so it stays on the knee at first and never jumps), and the hand
-    /// turns toward the board early.
+    /// turns toward the board early. An arm that turns over goes the way of a real one (`PuppetWay`).
     func swing(_ far: PuppetPoint, _ e: Double, _ breath: Double = 0.0, _ sway: Double = 0.0, _ grip: Double = 0.0,
                _ life: Double = 0.0, _ act: AtHome? = nil) -> PuppetPose {
         let p1 = reach(far, 1.0, breath, sway, grip, life, act)
         if e >= 1.0 { return p1 }
         let p0 = reach(hT, 0.0, breath, sway, 0.0, life, act)
         if e <= 0.0 { return p0 }
-        let n = M.lerp(p0.body, p1.body, e)
-        let lean = M.lerp(p0.lean, p1.lean, e), shift = M.lerp(p0.shift, p1.shift, e)
-        var s = withTorso(M.vlerp(hS, rS, M.smooth(e)), lean, shift, breath)
-        s = P(s.x + facing * protractMax * n, s.y)
+        let u = follow == 1.0 ? e : pow(e, follow)      // (the arm goes first, the body comes after it)
+        let n = M.lerp(p0.body, p1.body, u)
+        var p = PuppetPose()
+        p.lean = M.lerp(p0.lean, p1.lean, u)
+        p.shift = M.lerp(p0.shift, p1.shift, u)
+        p.breath = breath
+        p.body = n
+        p.grip = grip
+        p.push = pushMax * n
+        p.lift = rise * u
+        p.away = e
+        p.stretch = M.lerp(1.0, p1.stretch, e)
+        p.nod = M.lerp(p0.nod, p1.nod, u)
+        let th = M.smooth(e * swingThin)        // the sleeve and the hand get their own size early in the swing
+        p.across = M.lerp(p0.across, p1.across, th)
+        p.handK = M.lerp(p0.handK, p1.handK, th)
+        p.home = p0.home
+        var s = withTorso(M.vlerp(hS, rS, M.smooth(e)), p.lean, p.shift, breath)
+        s = P(s.x + facing * protractMax * n, s.y - rise * u)
+        if let way {
+            let q = way.at(e, from: p0.joints, to: p1.joints)
+            p.joints = (s, q.e, q.w, q.t)
+            p.turned = e
+            p.film = M.lerp(1.0, p1.across, e)  // (the pictures of the way are as big as the painting)
+            return p
+        }
         let w = M.arc(p0.joints.w, p1.joints.w, e, swingBow)
         let b0 = [M.vsub(p0.joints.e, p0.joints.s), M.vsub(p0.joints.w, p0.joints.e), M.vsub(p0.joints.t, p0.joints.w)]
         let b1 = [M.vsub(p1.joints.e, p1.joints.s), M.vsub(p1.joints.w, p1.joints.e), M.vsub(p1.joints.t, p1.joints.w)]
@@ -1579,24 +1985,14 @@ final class PuppetFigure {
             let along = liesAt.along * d, aside = liesAt.aside
             el = M.vlerp(el, P(s.x + along * ux - aside * uy, s.y + along * uy + aside * ux), lying)
         }
-        // the hand turns toward the board ahead of the arm, as a hand does that knows where it is going
-        let h0 = M.angleOf(b0[2]), h1 = M.angleOf(b1[2])
-        let hand = h0 + M.wrapAngle(h1 - h0) * (1.0 - pow(1.0 - e, handLead))
-        let t = P(w.x + l3 * cos(hand), w.y + l3 * sin(hand))
-        let th = M.smooth(e * swingThin)        // the sleeve and the hand get their own size early in the swing
-        var p = PuppetPose()
-        p.lean = lean
-        p.shift = shift
-        p.breath = breath
-        p.body = n
-        p.grip = grip
-        p.away = e
-        p.stretch = M.lerp(1.0, p1.stretch, e)
-        p.nod = M.lerp(p0.nod, p1.nod, e)
-        p.joints = (s, el, w, t)
-        p.across = M.lerp(p0.across, p1.across, th)
-        p.handK = M.lerp(p0.handK, p1.handK, th)
-        p.home = p0.home
+        // the hand turns toward the board ahead of the arm, as a hand does that knows where it is going, and on its
+        // wrist: only the bend between it and the forearm changes
+        let k = 1.0 - pow(1.0 - e, handLead)
+        let was = M.wrapAngle(M.angleOf(b0[2]) - M.angleOf(b0[1])), then = M.wrapAngle(M.angleOf(b1[2]) - M.angleOf(b1[1]))
+        let hand = M.angleOf(M.vsub(w, el)) + M.lerp(was, then, k)
+        p.joints = (s, el, w, P(w.x + l3 * cos(hand), w.y + l3 * sin(hand)))
+        p.turned = 1.0
+        p.film = 1.0
         return p
     }
 }
@@ -2636,8 +3032,8 @@ final class PuppetScene {
                 openness = st.openness
                 if let ft = fig.fistTime { openness = min(openness, M.clamp(((1.0 - u) * dur - ft.0) / (ft.1 - ft.0))) }
             } else {                            // the fingers let go, the hand comes off the piece and the arm swings back, in one sweep
-                tip = P(was.x, was.y - 0.35 * squarePx(d.i, d.j) * M.ease(u / 0.34))
-                swing = 1.0 - M.ease((u - 0.06) / 0.94)
+                tip = P(was.x, was.y - 0.35 * squarePx(d.i, d.j) * M.ease(u / 0.55))
+                swing = 1.0 - M.ease(u)
                 row = M.lerp(d.j, 8.0, M.smooth((u - 0.10) / 0.90))
                 if let p {                      // a taken piece goes home in the hand and is put away
                     held = p
@@ -3311,12 +3707,9 @@ final class PuppetScene {
         return (t0, tDown, tHome)
     }
 
-    /// Everything to draw at time t, back to front. With `alive` false nobody breathes, sways or watches.
-    func frame(at t: Double, alive: Bool = true) -> [PuppetItem] {
-        let state = run(t)
-
-        var items: [PuppetItem] = []
-        var poses: [(fig: PuppetFigure, pose: PuppetPose, row: Double, held: PuppetPiece?, openness: Double)] = []
+    /// Where the two are at time t, each with his arm, in the order of `PuppetSide.allCases`.
+    private func portraits(at t: Double, alive: Bool, _ state: [HandState]) -> [PuppetPortrait] {
+        var players: [PuppetPortrait] = []
         for (n, side) in PuppetSide.allCases.enumerated() {
             let fig = figs[side]!
             let st = state[n]
@@ -3346,7 +3739,7 @@ final class PuppetScene {
                 pose.blow = fig.isInTheWind ? t : nil
                 pose.stir = hypot(act.across, act.down) + abs(act.turn) * fig.homeLen.2
                 pose.out = out
-                poses.append((fig, pose, st.row, st.held, st.openness))
+                players.append(PuppetPortrait(fig, pose, row: st.row, held: st.held, openness: st.openness))
                 continue
             }
             let breath = alive ? 0.0035 * sin(2 * Double.pi * t / 4.3 + ph) : 0.0
@@ -3362,10 +3755,22 @@ final class PuppetScene {
                 pose.nod += living.1
             }
             pose.out = out
-            poses.append((fig, pose, st.row, st.held, st.openness))
+            players.append(PuppetPortrait(fig, pose, row: st.row, held: st.held, openness: st.openness))
         }
+        return players
+    }
 
-        var bodyGrid: [[Double]?] = [nil, nil]
+    /// Where shoulder, elbow, wrist and fingertips of an arm are at time t when nobody breathes or watches. A
+    /// joint that hops on its way is looked for in these.
+    func joints(of side: PuppetSide, at t: Double) -> PuppetJoints {
+        portraits(at: t, alive: false, run(t))[side == .player ? 0 : 1].pose.joints
+    }
+
+    /// Everything to draw at time t, back to front. With `alive` false nobody breathes, sways or watches.
+    func frame(at t: Double, alive: Bool = true) -> [PuppetItem] {
+        let state = run(t), players = portraits(at: t, alive: alive, state)
+        var items: [PuppetItem] = []
+
         if !movers.isEmpty {                    // the animals, behind everyone
             var took: Double?                   // seconds since the player last took a piece
             for m in moves where m.mover == .player && m.took != nil && m.land <= t && (took == nil || t - m.land < took!) {
@@ -3383,118 +3788,11 @@ final class PuppetScene {
             }
         }
 
-        func body(_ n: Int) {
-            let (fig, pose, _, _, _) = poses[n]
-            let name = fig.side.rawValue
-            let v = fig.bodyVertices(pose.lean, pose.shift, pose.nod, pose.breath, look: pose.look, swell: pose.swell, blow: pose.blow)
-            bodyGrid[n] = v
-            items.append(.mesh(name: name + "-body", cols: fig.cols, rows: fig.rows, vertices: v, alpha: 1.0))
-            if pose.lids > 0.003, fig.acting?.lids == true {
-                items.append(.mesh(name: name + "-lids", cols: fig.cols, rows: fig.rows, vertices: v, alpha: pose.lids))
-            }
-            if fig.patch {
-                var a = (1.0 - M.smooth(M.vdist(pose.joints.t, pose.home) / fig.patchSpan)) * (1.0 - pose.out)
-                a *= 1.0 - (fig.strip != nil ? M.smooth((pose.stir - 7.0) / 9.0) : M.smooth(pose.stir / 2.5))
-                if a > 0.003 {
-                    items.append(.mesh(name: name + "-patch", cols: fig.cols, rows: fig.rows,
-                                       vertices: fig.strip.map { painted($0, n) } ?? v, alpha: a))
-                }
-            }
-        }
-
-        /// A grid that goes with the arm as painted, where that arm is now. It is as thick as the reaching
-        /// arm, and its hand as big as the reaching hand, so that the one can give way to the other.
-        func painted(_ limb: PuppetLimb, _ n: Int) -> [Double] {
-            let (fig, pose, _, _, _) = poses[n]
-            // the painted hand keeps its own length (a fist is shorter than an open hand)
-            let (s, e, w, tp) = pose.joints
-            let len = M.vdist(w, tp)
-            let hl = len == 0 ? 1.0 : len
-            let big = pose.handK / fig.handHome
-            let k = fig.homeLen.2 * big / hl
-            return limb.vertices((s, e, w, P(w.x + (tp.x - w.x) * k, w.y + (tp.y - w.y) * k)), pose.across / fig.acrossHome, hand: big)
-        }
-
-        func arm(_ n: Int) {
-            let (fig, pose, _, held, openness) = poses[n]
-            let name = fig.side.rawValue
-            if let held, !held.gone {
-                pieceItem(&items, held, fig, pose.joints.t)
-            }
-            // the reaching arm comes in under the painted one, which then lets go: no see-through moment
-            let f = max(fig.rest != nil ? M.clamp((M.vdist(pose.joints.t, pose.home) - fig.fadeFrom) / (fig.fadeTo - fig.fadeFrom)) : 1.0,
-                        pose.out)
-            var a = M.smooth(M.clamp(f * 2.0))
-            if a > 0.003 {                      // the upper arm, under the hand and the forearm
-                items.append(.mesh(name: name + "-armu", cols: fig.armU.cols, rows: fig.armU.rows,
-                                   vertices: fig.armU.vertices(pose.joints, pose.across), alpha: a))
-                if fig.cover, let grid = bodyGrid[n] {      // the coat lies over the shoulder joint
-                    items.append(.mesh(name: name + "-cover", cols: fig.cols, rows: fig.rows, vertices: grid, alpha: a))
-                }
-            }
-            if a > 0.003, !fig.hands.isEmpty {
-                // the hand on the wrist: a fist near home, open on the way, pinching when it takes a piece.
-                // Each is whole while it has half the say or more, so nothing shows through as they swap.
-                let w = pose.joints.w, tp = pose.joints.t
-                let travel = M.vdist(tp, pose.home)
-                let ang = M.angleOf(M.vsub(tp, w))
-                var fist = 0.0
-                if fig.hands["fist"] != nil {
-                    if fig.fistTime != nil {
-                        fist = 1.0 - openness
-                    } else if let ft = fig.fistTurn {
-                        let turn = abs(M.wrapAngle(ang - fig.homeHand))
-                        fist = 1.0 - M.clamp((turn - ft.0) / (ft.1 - ft.0))
-                    } else {
-                        fist = 1.0 - M.clamp((travel - fig.fistFrom) / (fig.fistTo - fig.fistFrom))
-                    }
-                    fist *= 1.0 - pose.out
-                }
-                let one = fist > 0.0 ? "fist" : "open", two = fist > 0.0 && pose.grip < 0.5 ? "open" : "pinch"
-                let bends = fig.morphs[one + "-" + two]
-                if let bends, let from = fig.hands[one], let to = fig.hands[two], let there = bends.moves[one], let back = bends.moves[two] {
-                    // the first drawing bends toward the second, the second comes in over it from the same
-                    // shape: the fingers move, and nothing shows through
-                    // (how closed the hand is comes in smoothly as it is)
-                    let m = fist > 0.0 ? M.smooth(1.0 - fist) : pose.grip
-                    let out = (1.0 - M.smooth((m - bends.go.from) / bends.go.over)) * a, come = M.smooth((m - bends.come.from) / bends.come.over) * a
-                    if out > 0.003 {
-                        items.append(.mesh(name: name + "-hand-" + one, cols: from.cols, rows: from.rows,
-                                           vertices: fig.handVertices(from, w, ang - from.angle, pose.handK * from.scale, there, m), alpha: out))
-                    }
-                    if come > 0.003 {
-                        items.append(.mesh(name: name + "-hand-" + two, cols: to.cols, rows: to.rows,
-                                           vertices: fig.handVertices(to, w, ang - to.angle, pose.handK * to.scale, back, 1.0 - m), alpha: come))
-                    }
-                }
-                let share: [(String, Double)] = bends != nil ? [] : [("open", (1.0 - fist) * (1.0 - pose.grip)),
-                                                 ("pinch", (1.0 - fist) * pose.grip), ("fist", fist)]
-                for (hn, part) in share {
-                    // a swap is quick, like a cut between two drawings. The one with half the say or more
-                    // is whole, so nothing shows through; the other one is on its way in or out
-                    guard let hd = fig.hands[hn] else { continue }
-                    let ha = M.smooth(M.clamp((part - 0.42) / 0.08)) * a
-                    if ha > 0.003 {
-                        items.append(.sprite(name: name + "-hand-" + hn, x: w.x, y: w.y, scale: pose.handK * hd.scale,
-                                             alpha: ha, turn: ang - hd.angle))
-                    }
-                }
-            }
-            if a > 0.003 {
-                items.append(.mesh(name: name + "-arm", cols: fig.arm.cols, rows: fig.arm.rows,
-                                   vertices: fig.arm.vertices(pose.joints, pose.across), alpha: a))
-            }
-            a = 1.0 - M.smooth(M.clamp(f * 2.0 - 1.0))
-            if let rest = fig.rest, a > 0.003 {
-                items.append(.mesh(name: name + "-rest", cols: rest.cols, rows: rest.rows, vertices: painted(rest, n), alpha: a))
-            }
-        }
-
         // a body whose arm is in front of it is drawn first; one whose arm comes from behind it, last
-        for n in [1, 0] where poses[n].fig.armLayer == "front" {
-            body(n)
+        for n in [1, 0] where players[n].fig.armLayer == "front" {
+            items += players[n].bodyItems()
         }
-        let heldNow = poses.compactMap { $0.held }
+        let heldNow = players.compactMap { $0.held }
         let standing = pieces.filter { p in !p.gone && !heldNow.contains { $0 === p } }
         for p in standing {                     // the soft shadows first, all of them on the board
             shadowItem(&items, p)
@@ -3503,7 +3801,7 @@ final class PuppetScene {
             shadowItem(&items, p)
         }
         // the hands in the order of the rows they are over (the player's first when both are over one)
-        let arms = poses[0].row <= poses[1].row ? [0, 1] : [1, 0]
+        let arms = players[0].row <= players[1].row ? [0, 1] : [1, 0]
         // pieces from the far row to the near one; `standing` is in id order, which settles a tie
         let order = standing.enumerated().sorted { a, b in
             if a.element.j != b.element.j { return a.element.j < b.element.j }
@@ -3525,10 +3823,13 @@ final class PuppetScene {
             next < arms.count ? 1.0 - M.smooth((before(p, arms[next]) - Pace.passed) / (1.0 - Pace.passed)) : 1.0
         }
 
-        /// An arm, and once more over it, as solid as they are in front of it, the pieces it is just
-        /// passing: they come in front of a sleeve (or go behind it) little by little.
+        /// An arm (with what it holds, when that is off the board), and once more over it, as solid as they
+        /// are in front of it, the pieces it is just passing: they come in front of a sleeve (or go behind
+        /// it) little by little.
         func passOver(_ n: Int) {
-            arm(arms[n])
+            let player = players[arms[n]]
+            if let held = player.held, !held.gone { pieceItem(&items, held, player.fig, player.pose.joints.t) }
+            items += player.armItems()
             for (_, p) in order {
                 let b = before(p, arms[n]), f = M.smooth(b / Pace.passed) * behind(p, n + 1)
                 if b < 1.0, f > 0.003 { pieceItem(&items, p, nil, nil, solid: f) }
@@ -3548,8 +3849,8 @@ final class PuppetScene {
             passOver(ai)
             ai += 1
         }
-        for n in [1, 0] where poses[n].fig.armLayer != "front" {
-            body(n)
+        for n in [1, 0] where players[n].fig.armLayer != "front" {
+            items += players[n].bodyItems()
         }
         return items
     }
@@ -3594,27 +3895,7 @@ final class PuppetScene {
     /// Every mesh this rig has: where its sprite lies in the painting, and its grid.
     func meshInfo() -> [String: PuppetMeshInfo] {
         var out: [String: PuppetMeshInfo] = [:]
-        for side in PuppetSide.allCases {
-            let fig = figs[side]!
-            let name = side.rawValue
-            let body = PuppetMeshInfo(box: (fig.box[0], fig.box[1], fig.box[2], fig.box[3]), cell: fig.cell, cols: fig.cols, rows: fig.rows)
-            out[name + "-body"] = body
-            if fig.patch { out[name + "-patch"] = body }
-            if fig.cover { out[name + "-cover"] = body }
-            if fig.acting?.lids == true { out[name + "-lids"] = body }
-            let b = fig.armBox
-            out[name + "-arm"] = PuppetMeshInfo(box: (b[0], b[1], b[2], b[3]), cell: fig.arm.cell, cols: fig.arm.cols, rows: fig.arm.rows)
-            out[name + "-armu"] = PuppetMeshInfo(box: (b[0], b[1], b[2], b[3]), cell: fig.armU.cell, cols: fig.armU.cols, rows: fig.armU.rows)
-            if !fig.morphs.isEmpty {
-                for (hn, hd) in fig.hands {
-                    out[name + "-hand-" + hn] = PuppetMeshInfo(box: (hd.box[0], hd.box[1], hd.box[2], hd.box[3]), cell: fig.handCell, cols: hd.cols, rows: hd.rows)
-                }
-            }
-            if let rest = fig.rest {
-                let r = rest.box
-                out[name + "-rest"] = PuppetMeshInfo(box: (r[0], r[1], r[2], r[3]), cell: rest.cell, cols: rest.cols, rows: rest.rows)
-            }
-        }
+        for side in PuppetSide.allCases { out.merge(figs[side]!.meshInfo()) { $1 } }
         for mover in movers {
             let b = mover.box
             let info = PuppetMeshInfo(box: (b[0], b[1], b[2], b[3]), cell: mover.cell, cols: mover.cols, rows: mover.rows)

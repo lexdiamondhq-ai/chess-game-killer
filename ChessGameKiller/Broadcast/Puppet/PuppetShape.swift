@@ -12,18 +12,21 @@ struct PuppetFigures {
 }
 
 /// Draws where both players, their hands and their animals are: a small picture of the whole
-/// painting, as large as the films' shapes and read the same way: white where they are, black where
-/// they are not, half gray at an edge.
+/// painting, read as the films' shapes are: white where they are, black where they are not, half gray
+/// at an edge. It is twice as fine, or a bow's string and the arrows on a back would be lost in it.
 ///
-/// - While everybody is at rest it is the still's own mask, to the gray: what each body, painted arm
-///   and animal has of that mask moves along with its picture (`PuppetCover`).
-/// - An arm that is out, and its hand, hide what they cover.
+/// - A player's pictures hide all they cover, wherever he leans and reaches; what an animal has of the
+///   still's own mask moves along with its picture (`PuppetCover`).
+/// - What never moves, a chair or the legs under the table, is what is left of the still's mask.
 /// - In the Hunter's camp the weather paints the whole wood anew, his table too, with the pieces of
 ///   the still. The real game is played there, so there the table and its pieces hide it as well.
 ///
 /// The graphics chip draws it in the weather's own round, just before the weather that reads it: no
 /// waiting, nothing read back, no second clock. It belongs to the weather's desk alone.
 final class PuppetShape: @unchecked Sendable {
+    /// Its size in pixels.
+    static let width = 2 * BroadcastShapes.width, height = 2 * BroadcastShapes.height
+
     let kit: PuppetKit
     /// Its place among what is drawn: no texture of the kit's has this number.
     private static let still = -1
@@ -40,12 +43,9 @@ final class PuppetShape: @unchecked Sendable {
     private let stillPaint: MTLRenderPipelineState
     private let paintedPaint: MTLRenderPipelineState
     private let wholePaint: MTLRenderPipelineState
-    /// Used again and again, so that drawing asks for no new memory: one sheet for each picture of
-    /// the weather that can be under way, and one more.
-    private var corners: [Float] = []
-    private var draws: [PuppetDraw] = []
-    private var sheets: [MTLBuffer]
-    private var turn = 0
+    /// What is drawn at this moment, and the sheets the chip reads it from.
+    private var moment = PuppetMoment()
+    private var sheets: PuppetSheets
 
     /// Takes a moment: made away from the main thread.
     /// - Parameter shapes: the hall's own masks.
@@ -63,20 +63,20 @@ final class PuppetShape: @unchecked Sendable {
                             soft: 3, to: &fixed, width: width, height: height)
         }
 
-        func texture(_ pixels: [UInt8]?) throws -> MTLTexture {
+        func texture(_ pixels: [UInt8]) throws -> MTLTexture {
             let plan = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .r8Unorm, width: width, height: height, mipmapped: false)
-            // The canvas is the chip's own; the other two are only read.
-            plan.usage = pixels == nil ? [.renderTarget, .shaderRead] : .shaderRead
-            if pixels == nil { plan.storageMode = .private }
             guard let texture = device.makeTexture(descriptor: plan) else { throw PuppetKit.Failure.noMetal }
-            if let pixels {
-                texture.replace(region: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0, withBytes: pixels, bytesPerRow: width)
-            }
+            texture.replace(region: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0, withBytes: pixels, bytesPerRow: width)
             return texture
         }
         mask = try texture(shapes.rest)
         self.fixed = try texture(fixed)
-        canvas = try texture(nil)
+        // The canvas is the chip's own: drawn on here, and read by the weather.
+        let plan = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .r8Unorm, width: Self.width, height: Self.height, mipmapped: false)
+        plan.usage = [.renderTarget, .shaderRead]
+        plan.storageMode = .private
+        guard let canvas = device.makeTexture(descriptor: plan) else { throw PuppetKit.Failure.noMetal }
+        self.canvas = canvas
 
         func paint(_ fragment: String) throws -> MTLRenderPipelineState {
             let plan = MTLRenderPipelineDescriptor()
@@ -96,11 +96,7 @@ final class PuppetShape: @unchecked Sendable {
         paintedPaint = try paint("puppetHidesPainted")
         wholePaint = try paint("puppetHidesWhole")
 
-        let room = 8_192 * PuppetDrawList.floatsPerVertex * MemoryLayout<Float>.stride
-        sheets = try (0..<3).map { _ -> MTLBuffer in
-            guard let sheet = device.makeBuffer(length: room, options: .storageModeShared) else { throw PuppetKit.Failure.noMetal }
-            return sheet
-        }
+        sheets = try PuppetSheets(on: device, corners: 12_288)
     }
 
     /// The little board with its pieces, the still's and the real game's, in the painting's pixels.
@@ -129,17 +125,8 @@ final class PuppetShape: @unchecked Sendable {
     /// - Returns: their shape, ready for whatever comes later in the same commands. Nil when it can't
     ///   be drawn; then the still's mask has to do.
     func draw(_ items: [PuppetItem], with commands: MTLCommandBuffer) -> MTLTexture? {
-        PuppetDrawList.buildShape(items, art: kit.art, still: Self.still, pieces: overTable, vertices: &corners, draws: &draws)
-        let bytes = corners.count * MemoryLayout<Float>.stride
-        turn = (turn + 1) % sheets.count
-        if sheets[turn].length < bytes {
-            guard let larger = kit.device.makeBuffer(length: bytes + bytes / 2, options: .storageModeShared) else { return nil }
-            sheets[turn] = larger
-        }
-        let sheet = sheets[turn]
-        corners.withUnsafeBytes { raw in
-            if let from = raw.baseAddress { sheet.contents().copyMemory(from: from, byteCount: raw.count) }
-        }
+        PuppetDrawList.buildShape(items, art: kit.art, numbers: kit.numbers, still: Self.still, pieces: overTable, into: &moment)
+        guard let sheet = sheets.write(moment) else { return nil }
 
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = canvas
@@ -148,10 +135,10 @@ final class PuppetShape: @unchecked Sendable {
         pass.colorAttachments[0].storeAction = .store
         guard let brush = commands.makeRenderCommandEncoder(descriptor: pass) else { return nil }
         var lies = Self.lies
-        brush.setVertexBuffer(sheet, offset: 0, index: 0)
+        brush.setVertexBuffer(sheet.memory, offset: 0, index: 0)
         brush.setVertexBytes(&lies, length: MemoryLayout<SIMD4<Float>>.stride, index: 1)
         brush.setFragmentTexture(mask, index: 1)
-        for draw in draws {
+        for draw in moment.draws {
             if draw.texture == Self.still {
                 brush.setRenderPipelineState(stillPaint)
                 brush.setFragmentTexture(fixed, index: 0)
@@ -164,9 +151,7 @@ final class PuppetShape: @unchecked Sendable {
                     brush.setRenderPipelineState(wholePaint)
                 }
             }
-            brush.drawIndexedPrimitives(type: .triangle, indexCount: draw.indexCount, indexType: .uint16, indexBuffer: kit.numbers,
-                                        indexBufferOffset: draw.indexStart * MemoryLayout<UInt16>.stride, instanceCount: 1,
-                                        baseVertex: draw.baseVertex, baseInstance: 0)
+            sheet.draw(draw, list: kit.list, with: brush)
         }
         brush.endEncoding()
         return canvas

@@ -180,8 +180,9 @@ extension BroadcastWeatherPainter {
             return (device, queue, try device.makeLibrary(source: BroadcastWeatherShader.source, options: nil))
         }
 
-        /// - Parameter living: for a living painting, not for films. There more of the two moves (the
-        ///   Hunter's horse tosses its head), so less of them may be painted into what lies behind.
+        /// - Parameter living: for a living painting, not for films. There more of the two moves: the
+        ///   Hunter's horse tosses its head, so less of them may be painted into what lies behind, and the
+        ///   King leans off his throne, so the storm goes right up to it.
         init(_ hall: BroadcastHall, living: Bool = false) throws {
             self.hall = hall
             let (device, queue, library) = try Self.shop.get()
@@ -211,18 +212,23 @@ extension BroadcastWeatherPainter {
             glassPaint = try paint("weatherGlass", "weatherGlassColor")
 
             let blank = try Self.gray([0], 1, 1, on: device)
+            /// A living painting's own picture of it, where there is one.
+            func own(_ part: String, _ type: String) -> URL? {
+                living ? Bundle.main.url(forResource: "weather-\(hall.rawValue)-\(part)-living", withExtension: type) : nil
+            }
             func picture(_ part: String) throws -> MTLTexture {
-                let name = "weather-\(hall.rawValue)-\(part)"
-                guard let url = (living ? Bundle.main.url(forResource: name + "-living", withExtension: "jpg") : nil)
-                        ?? Bundle.main.url(forResource: name, withExtension: "jpg") else { return blank }
+                guard let url = own(part, "jpg") ?? Bundle.main.url(forResource: "weather-\(hall.rawValue)-\(part)", withExtension: "jpg")
+                else { return blank }
                 return try Self.picture(url, mask: shapes.mask(part), small: part == "sky", on: device, queue)
             }
             plate = try Bundle.main.url(forResource: hall.plate, withExtension: "jpg").map {
                 try Self.picture($0, mask: nil, small: true, longest: 480, on: device, queue)
             }
             guard let bolts = Bundle.main.url(forResource: "weather-bolts", withExtension: "jpg") else { throw Failure.noPicture("weather-bolts") }
+            let ours = try own("ours", "png").map { try Self.picture($0, mask: nil, small: false, on: device, queue) }
+                ?? shapes.mask("ours").map { try Self.gray($0.pixels, $0.width, $0.height, on: device) }
             pictures = [try picture("sky"),
-                        try shapes.mask("ours").map { try Self.gray($0.pixels, $0.width, $0.height, on: device) } ?? blank,
+                        ours ?? blank,
                         try Self.picture(bolts, mask: nil, small: false, on: device, queue),
                         try picture("extra"),
                         try picture("fires")]

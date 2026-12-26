@@ -9,29 +9,31 @@ import Foundation
 ///
 /// Nothing here knows Metal, so it can be checked anywhere.
 enum PuppetCover {
-    /// Nothing of its own: shut eyes, a coat's edge, the painting's own strip over an arm all lie on
-    /// something that hides it already; a shadow, or a fire's light on a wall, hides nothing.
+    /// Nothing of its own: shut eyes, the mouth of a sleeve, the painting's own strip over an arm all lie
+    /// on something that hides it already; a shadow, or a fire's light on a wall, hides nothing.
     case nothing
-    /// What the still has in front there: a player's body, his arm as painted, an animal. An
-    /// animal's picture has some of the wood or the sky round it, so the still's own mask says
-    /// which part of it counts, and that part goes wherever the picture goes.
+    /// What the still has in front there: an animal. Its picture has some of the wood or the sky
+    /// round it, so the still's own mask says which part of it counts, and that part goes wherever
+    /// the picture goes.
     case painted
-    /// All of its picture: the arm that is out over the table, and its hand. The still knows
-    /// nothing of them.
+    /// All of its picture: a player, whose pictures are cut out along his edge. When he leans in, more
+    /// of him shows than the still knows of, and of an arm that is out it knows nothing.
     case whole
     /// A piece on the little table: where the weather's own picture would lie over the table.
     case piece
 
-    /// - Parameter item: a picture's name, as the scene calls it (`PuppetItem`).
-    init(_ item: String) {
+    /// - Parameters:
+    ///   - item: a picture's name, as the scene calls it (`PuppetItem`).
+    ///   - hall: whose painting it is.
+    init(_ item: String, in hall: BroadcastHall) {
         if item == "shadow" || item.hasPrefix("light-") || item.hasSuffix("-lids") {
             self = .nothing
         } else if item.hasPrefix("mover-") {
-            self = .painted
+            // The Hunter's horse is cut out like its rider: it tosses its head clear of all the still has of it.
+            self = hall == .hunter && item == "mover-horse" ? .whole : .painted
         } else if let side = PuppetSide.allCases.first(where: { item.hasPrefix($0.rawValue + "-") }) {
             switch item.dropFirst(side.rawValue.count + 1) {
-            case "body", "rest": self = .painted
-            case "patch", "cover": self = .nothing
+            case "patch", "cuff": self = .nothing
             default: self = .whole
             }
         } else {

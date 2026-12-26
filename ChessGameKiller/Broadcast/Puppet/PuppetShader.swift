@@ -17,9 +17,11 @@ enum PuppetShader {
         float solid;
     };
 
+    // at: read where the triangle really covers the pixel. At the rim of one that a fold has pressed thin,
+    // the pixel's middle may lie far outside of it, and so in another part of the picture.
     struct PuppetSeen {
         float4 position [[position]];
-        float2 at;
+        float2 at [[centroid_perspective]];
         float solid;
     };
 

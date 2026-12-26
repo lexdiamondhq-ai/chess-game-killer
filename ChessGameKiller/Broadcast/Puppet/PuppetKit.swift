@@ -52,25 +52,29 @@ final class PuppetKit: @unchecked Sendable {
     let textures: [MTLTexture]
     /// The clean plate's place among the textures.
     private let plate: Int
-    /// The corners' numbers of every triangle: the four-cornered picture's first, then each mesh's painted cells.
-    let numbers: MTLBuffer
+    /// The corners' numbers of every triangle: the four-cornered picture's first, then each mesh's painted
+    /// cells. `list` has the same for the graphics chip.
+    let numbers: [UInt16]
+    let list: MTLBuffer
     /// How much of each place in the painting its moving parts cover while everybody is at rest, as
     /// small as the weather's own masks (`BroadcastShapes`): what the players' shape needs (`PuppetShape`).
     let covered: [UInt8]
     private let platePaint: MTLRenderPipelineState
     private let overPaint: MTLRenderPipelineState
+    /// At how many places of each pixel the chip looks. Where a sheet folds over (a bent elbow, a cloak
+    /// that gives way), its edge is a triangle's and not its picture's own soft one: looked at only
+    /// once a pixel, it would be a tiny stair that crawls as the arm moves. Every chip can do four.
+    private static let looks = 4
     /// Two pictures may be under way at a time.
     private let free = DispatchSemaphore(value: 2)
     /// Where the pictures are painted, one after the other. Never on the main thread: a busy
     /// screen can keep the next picture's canvas waiting.
     private let desk = DispatchQueue(label: "broadcast.puppet", qos: .userInteractive, autoreleaseFrequency: .workItem)
-    /// The desk's own: this moment's corners and drawings, and the sheets the chip reads them
-    /// from (one for each picture that can be under way, and one more). All are used again and
-    /// again, so drawing asks for no new memory.
-    private var corners: [Float] = []
-    private var draws: [PuppetDraw] = []
-    private var sheets: [MTLBuffer]
-    private var turn = 0
+    /// The desk's own: what is drawn at this moment, and the sheets the chip reads it from.
+    private var moment = PuppetMoment()
+    private var sheets: PuppetSheets
+    /// The desk's own, too: what a picture is painted on before it goes to the screen (`roughCanvas(like:)`).
+    private var rough: MTLTexture?
 
     /// The graphics chip. The weather over a living painting reads the painting's own pictures
     /// (`PuppetShape`), so both must have asked for the very same one.
@@ -110,6 +114,7 @@ final class PuppetKit: @unchecked Sendable {
         var numbers = PuppetDrawList.quad
         var covered = [UInt8](repeating: 0, count: BroadcastShapes.width * BroadcastShapes.height)
         let meshes = scene.meshInfo(), whole = Set(scene.spriteNames())
+        let resting = Set(scene.frame(at: 0, alive: false).map(\.name))
         let prefix = Self.name(hall, "")
         var files: [URL] = bundle.urls(forResourcesWithExtension: "png", subdirectory: nil) ?? []
         files += bundle.urls(forResourcesWithExtension: "jpg", subdirectory: nil) ?? []
@@ -139,8 +144,8 @@ final class PuppetKit: @unchecked Sendable {
                 entry.anchorX = anchor.x
                 entry.anchorY = anchor.y
             }
-            entry.hides = PuppetCover(item)
-            if entry.hides == .painted {
+            entry.hides = PuppetCover(item, in: hall)
+            if resting.contains(item), entry.hides == .whole || entry.hides == .painted {
                 PuppetCover.lay(rgba: picture.bytes, width: picture.width, height: picture.height,
                                 left: Int(entry.left.rounded()), top: Int(entry.top.rounded()),
                                 into: &covered, mapWidth: BroadcastShapes.width, mapHeight: BroadcastShapes.height)
@@ -169,18 +174,16 @@ final class PuppetKit: @unchecked Sendable {
         guard let list = device.makeBuffer(bytes: numbers, length: numbers.count * MemoryLayout<UInt16>.stride, options: .storageModeShared) else {
             throw Failure.noMetal
         }
-        self.numbers = list
-        let room = 16_384 * PuppetDrawList.floatsPerVertex * MemoryLayout<Float>.stride
-        sheets = try (0..<3).map { _ -> MTLBuffer in
-            guard let sheet = device.makeBuffer(length: room, options: .storageModeShared) else { throw Failure.noMetal }
-            return sheet
-        }
+        self.numbers = numbers
+        self.list = list
+        sheets = try PuppetSheets(on: device, corners: 16_384)
 
         func paint(_ fragment: String, over: Bool) throws -> MTLRenderPipelineState {
             let plan = MTLRenderPipelineDescriptor()
             plan.vertexFunction = library.makeFunction(name: "puppetCorner")
             plan.fragmentFunction = library.makeFunction(name: fragment)
             guard plan.vertexFunction != nil, plan.fragmentFunction != nil else { throw Failure.noFunction(fragment) }
+            plan.rasterSampleCount = Self.looks
             let target = plan.colorAttachments[0]!
             target.pixelFormat = .bgra8Unorm
             target.isBlendingEnabled = over
@@ -242,40 +245,29 @@ final class PuppetKit: @unchecked Sendable {
     func paint(_ items: [PuppetItem], lies: SIMD4<Float>, on surface: CAMetalLayer) -> Bool {
         guard free.wait(timeout: .now()) == .success else { return false }
         desk.async { [self] in
-            PuppetDrawList.build(items, art: art, plate: plate, vertices: &corners, draws: &draws)
-            let bytes = corners.count * MemoryLayout<Float>.stride
-            guard bytes > 0, let canvas = surface.nextDrawable(), let commands = queue.makeCommandBuffer() else {
+            PuppetDrawList.build(items, art: art, numbers: numbers, plate: plate, into: &moment)
+            guard let canvas = surface.nextDrawable(), let rough = roughCanvas(like: canvas.texture),
+                  let commands = queue.makeCommandBuffer(), let sheet = sheets.write(moment) else {
                 free.signal()
                 return
             }
-            turn = (turn + 1) % sheets.count
-            if sheets[turn].length < bytes {
-                guard let larger = device.makeBuffer(length: bytes + bytes / 2, options: .storageModeShared) else {
-                    free.signal()
-                    return
-                }
-                sheets[turn] = larger
-            }
-            let sheet = sheets[turn]
-            corners.withUnsafeBytes { raw in
-                if let from = raw.baseAddress { sheet.contents().copyMemory(from: from, byteCount: bytes) }
-            }
 
             let pass = MTLRenderPassDescriptor()
-            pass.colorAttachments[0].texture = canvas.texture
+            pass.colorAttachments[0].texture = rough
+            pass.colorAttachments[0].resolveTexture = canvas.texture
             pass.colorAttachments[0].loadAction = .clear
             pass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1)
-            pass.colorAttachments[0].storeAction = .store
+            pass.colorAttachments[0].storeAction = .multisampleResolve
             guard let brush = commands.makeRenderCommandEncoder(descriptor: pass) else {
                 free.signal()
                 return
             }
             var lies = lies
-            brush.setVertexBuffer(sheet, offset: 0, index: 0)
+            brush.setVertexBuffer(sheet.memory, offset: 0, index: 0)
             brush.setVertexBytes(&lies, length: MemoryLayout<SIMD4<Float>>.stride, index: 1)
             var onPlate: Bool?
             var shown = -1
-            for draw in draws {
+            for draw in moment.draws {
                 let isPlate = draw.texture == plate
                 if isPlate != onPlate {
                     brush.setRenderPipelineState(isPlate ? platePaint : overPaint)
@@ -285,9 +277,7 @@ final class PuppetKit: @unchecked Sendable {
                     brush.setFragmentTexture(textures[draw.texture], index: 0)
                     shown = draw.texture
                 }
-                brush.drawIndexedPrimitives(type: .triangle, indexCount: draw.indexCount, indexType: .uint16, indexBuffer: numbers,
-                                            indexBufferOffset: draw.indexStart * MemoryLayout<UInt16>.stride, instanceCount: 1,
-                                            baseVertex: draw.baseVertex, baseInstance: 0)
+                sheet.draw(draw, list: list, with: brush)
             }
             brush.endEncoding()
             commands.present(canvas)
@@ -295,5 +285,25 @@ final class PuppetKit: @unchecked Sendable {
             commands.commit()
         }
         return true
+    }
+
+    /// A canvas as large as the screen's with a color for each of a pixel's `looks`, which the chip mixes
+    /// into one when the picture is done. It never leaves the chip, so on a phone it takes no memory.
+    private func roughCanvas(like canvas: MTLTexture) -> MTLTexture? {
+        if let rough, rough.width == canvas.width, rough.height == canvas.height { return rough }
+        let plan = MTLTextureDescriptor()
+        plan.textureType = .type2DMultisample
+        plan.pixelFormat = canvas.pixelFormat
+        plan.width = canvas.width
+        plan.height = canvas.height
+        plan.sampleCount = Self.looks
+        plan.usage = .renderTarget
+        #if targetEnvironment(simulator)
+        plan.storageMode = .private
+        #else
+        plan.storageMode = .memoryless
+        #endif
+        rough = device.makeTexture(descriptor: plan)
+        return rough
     }
 }

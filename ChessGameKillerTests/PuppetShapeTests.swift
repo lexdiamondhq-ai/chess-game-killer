@@ -7,7 +7,7 @@ import XCTest
 @MainActor
 final class PuppetShapeTests: XCTestCase {
     private let start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
-    private let width = BroadcastShapes.width, height = BroadcastShapes.height
+    private let width = PuppetShape.width, height = PuppetShape.height
 
     /// The halls whose kit is in the app.
     private var halls: [BroadcastHall] { BroadcastHall.allCases.filter { PuppetKit.isInBundle($0) } }
@@ -21,7 +21,7 @@ final class PuppetShapeTests: XCTestCase {
     private func grays(_ shape: PuppetShape, _ items: [PuppetItem]) throws -> [UInt8] {
         let (device, queue, _) = try PuppetKit.shop.get()
         // Rows of a length that every chip takes.
-        let row = 512
+        let row = 768
         let page = try XCTUnwrap(device.makeBuffer(length: row * height, options: .storageModeShared))
         let commands = try XCTUnwrap(queue.makeCommandBuffer())
         let picture = try XCTUnwrap(shape.draw(items, with: commands))
@@ -54,8 +54,9 @@ final class PuppetShapeTests: XCTestCase {
         }
     }
 
-    /// While both sit still the weather keeps off the very places it always kept off; when a hand
-    /// goes out over the table, it keeps off the arm too, and only while the arm is there.
+    /// While both sit still the weather keeps off the very places it always kept off, and off what the
+    /// still's mask was too coarse for: a bow's string, the arrows, the Hunter's horse. When a hand goes
+    /// out over the table, it keeps off the arm too, and only while the arm is there.
     func testTheWeatherKeepsOffWhoeverIsThere() throws {
         try needChip()
         try XCTSkipIf(halls.isEmpty, "No hall has its kit in the app")
@@ -69,24 +70,26 @@ final class PuppetShapeTests: XCTestCase {
 
             // The Hunter's table counts as well, so the table is looked at on its own.
             let table = PuppetShape.table(of: hall, playedIn: kit.playArea).insetBy(dx: -24, dy: -24)
-            let small = CGFloat(width) / BroadcastLayout.scene.width
-            var other = 0
+            let small = CGFloat(width) / BroadcastLayout.scene.width, finer = width / BroadcastShapes.width
+            var bare = 0, more = 0
             for y in 0..<height {
                 for x in 0..<width where !table.contains(CGPoint(x: (CGFloat(x) + 0.5) / small, y: (CGFloat(y) + 0.5) / small)) {
-                    let place = y * width + x
-                    if abs(hidden(still[place]) - hidden(shapes.rest[place])) > 0.5 { other += 1 }
+                    let change = hidden(still[y * width + x]) - hidden(shapes.rest[y / finer * BroadcastShapes.width + x / finer])
+                    if change < -0.5 { bare += 1 } else if change > 0.5 { more += 1 }
                 }
             }
-            // A thin line here and there along an edge, out of 57,600 places.
-            XCTAssertLessThan(other, 900, "\(hall.rawValue): the shape at rest is not the still's")
+            // Out of 230,400 places, a thin line here and there along an edge: 460 to 840 of them.
+            XCTAssertLessThan(bare, 1_600, "\(hall.rawValue): the weather is laid over somebody at rest")
+            // Up to 4,130, in the Hunter's camp.
+            XCTAssertLessThan(more, 6_000, "\(hall.rawValue): the weather keeps off places where nobody is")
 
             let times = scene.play(at: 1, mover: .rival, from: "a7", to: "a5")
             let out = try grays(shape, scene.frame(at: (times.lift + times.land) / 2, alive: false))
             let reached = still.indices.filter { hidden(still[$0]) < 0.1 && hidden(out[$0]) > 0.9 }.count
-            XCTAssertGreaterThan(reached, 60, "\(hall.rawValue): the weather is laid over an arm that is out")
+            XCTAssertGreaterThan(reached, 240, "\(hall.rawValue): the weather is laid over an arm that is out")
             let home = try grays(shape, scene.frame(at: times.done + 3, alive: false))
             let left = still.indices.filter { abs(hidden(still[$0]) - hidden(home[$0])) > 0.5 }.count
-            XCTAssertLessThan(left, 300, "\(hall.rawValue): the shape of an arm that is home again stays behind")
+            XCTAssertLessThan(left, 1_200, "\(hall.rawValue): the shape of an arm that is home again stays behind")
         }
     }
 
