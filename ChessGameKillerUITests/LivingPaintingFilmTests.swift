@@ -37,12 +37,31 @@ final class LivingPaintingFilmTests: TapTestCase {
     func testLionheart() { film("lionheart") }
     func testTheAshenKing() { film("masters") }
 
+    /// He castles: his hand sets the king down and goes back for the rook, and the big board's rook waits for it.
+    /// Your rook takes his knight, and there is hardly another answer.
+    func testTheAshenKingCastles() {
+        film("masters", after: "e2e4-e7e5-g1f3-b8c6-f1b5-g8f6-e1g1-f6e4-f1e1-e4d6-f3e5-f8e7-b5f1-c6e5",
+             showing: "e5, black Knight", turns: [[("e1", "e5")], [("d2", "d4"), ("b1", "c3")]])
+    }
+
     private func film(_ rival: String) {
-        // A move each, and a pawn of his for you to take.
+        // A move each, and a pawn of his for you to take. What you play then depends a little on his answers:
+        // each time the first of these that the rules allow.
+        film(rival, after: "e2e4-d7d5", showing: "d5, black Pawn", turns: [
+            [("e4", "d5")],
+            [("g1", "f3"), ("f1", "e2"), ("b1", "c3")],
+            [("f1", "e2"), ("b1", "c3"), ("d2", "d4")],
+            [("e1", "g1"), ("b1", "c3"), ("d2", "d4")],
+            [("b1", "c3"), ("d2", "d4"), ("a2", "a3"), ("h2", "h3")],
+        ])
+    }
+
+    /// Films a game that goes on after these moves, with that piece of his on the board.
+    private func film(_ rival: String, after moves: String, showing piece: String, turns: [[(from: String, to: String)]]) {
         launch(["-showcase", "game", "-showcase3D", "YES", "-showcaseRival", rival, "-showcaseClock", "none",
-                "-showcaseMoves", "e2e4-d7d5", "-showcaseDNA", "YES", "-showcaseArmy", "fresh", "-showcaseHints", "NO",
+                "-showcaseMoves", moves, "-showcaseDNA", "YES", "-showcaseArmy", "fresh", "-showcaseHints", "NO",
                 "-livingPaintingsPace", "\(Self.pace)"])
-        see("The game is not on the screen") { $0.last("d5, black Pawn") != nil }
+        see("The game is not on the screen") { $0.last(piece) != nil }
         XCUIDevice.shared.orientation = .landscapeLeft
         see("On its side the phone does not show the rival's hall as a living painting") {
             $0.screen.width > $0.screen.height && $0.last(identifier: "broadcast-challenger-living") != nil
@@ -55,14 +74,6 @@ final class LivingPaintingFilmTests: TapTestCase {
         addTeardownBlock { [self] in _ = camera(name, "cut", hears: "done", within: 180) }
         guard camera(name, "roll", hears: "rolling", within: 90) else { return fail("The recording never started") }
         wait(1.2)
-        // What you play depends a little on his answers: each time the first of these that the rules allow.
-        let turns: [[(from: String, to: String)]] = [
-            [("e4", "d5")],
-            [("g1", "f3"), ("f1", "e2"), ("b1", "c3")],
-            [("f1", "e2"), ("b1", "c3"), ("d2", "d4")],
-            [("e1", "g1"), ("b1", "c3"), ("d2", "d4")],
-            [("b1", "c3"), ("d2", "d4"), ("a2", "a3"), ("h2", "h3")],
-        ]
         for (played, moves) in turns.enumerated() {
             guard let before = glimpse({ self.blackPieces($0) }) else { return fail("The board can't be read") }
             guard let move = play(moves) else {
