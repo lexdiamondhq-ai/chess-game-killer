@@ -7,9 +7,9 @@ masters: one folder for each hall, named as in the app (ashenKing, cub, apprenti
            sky.png    the backdrop without what moves in it: the painted bolts, the rain, the dragons,
                       and in the Hunter's forest his horse's head with the bow and the arrows on its back
            extra.png  what else moves: the Berserker's banner, the King's dragons, the Lionheart's
-                      gold banners, the Cub's lantern, the Apprentice's wall behind the smoke
-           fires.png  the flames, cut out; for the Apprentice his stove's smoke, 105 pictures of
-                      it, three to a cell: the red one, the green one and the blue one
+                      gold banners, the Cub's lantern, the Apprentice's wall behind the painted
+                      smoke (the smoke that moves is drawn by the shader alone: `curl`)
+           fires.png  the flames, cut out
            ours.png   how much of the painting is the weather's to draw, white all of it: 960 by 540, or
                       1920 by 1080 where a player leans away from what stands behind him (the King from
                       his throne, the Berserker from his spears)

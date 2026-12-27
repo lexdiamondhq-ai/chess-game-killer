@@ -81,6 +81,7 @@ struct PuppetPortrait {
         if let lap = fig.lap { out.add(side + "-lap", lap.limb.cols, lap.limb.rows, fig.lapVertices(lap, body), 1.0) }
         if fig.fringe { out.add(side + "-fringe", fig.cols, fig.rows, grid, 1.0) }
         if let stiff = fig.stiff { out.add(side + "-stiff", stiff.cols, stiff.rows, fig.stiffVertices(stiff, pose, body), 1.0) }
+        for (n, (hang, grid, alpha)) in fig.hanging(body).enumerated() { out.add(side + "-hang\(n)", hang.cols, hang.rows, grid, alpha) }
         if fig.acting?.lids == true { out.add(side + "-lids", fig.cols, fig.rows, grid, pose.lids) }
         out.add(side + "-patch", fig.cols, fig.rows, fig.strip.map { painted($0) } ?? grid, patched)
         return out.items
@@ -351,6 +352,7 @@ extension PuppetFigure {
         for (part, isThere) in onBody where isThere { add(name + part, box, cell, cols, rows) }
         if let lap { add(name + "-lap", lap.limb) }
         if let stiff { add(name + "-stiff", stiff.box, stiff.cell, stiff.cols, stiff.rows) }
+        for (n, hang) in hangs.enumerated() { add(name + "-hang\(n)", hang.box, hang.cell, hang.cols, hang.rows) }
         if let rest { add(name + "-rest", rest) }
         if !morphs.isEmpty {
             for (hand, hd) in hands { add(name + "-hand-" + hand, hd.box, handCell, hd.cols, hd.rows) }

@@ -25,7 +25,7 @@ final class BroadcastWeatherTests: XCTestCase {
     func testEveryScenesPicturesAreInTheApp() throws {
         let theirs: [BroadcastHall: [String]] = [
             .ashenKing: ["sky", "extra", "fires"], .berserker: ["sky", "extra"], .lionheart: ["extra", "fires"],
-            .hunter: ["sky", "fires"], .cub: ["extra"], .apprentice: ["extra", "fires"],
+            .hunter: ["sky", "fires"], .cub: ["extra"], .apprentice: ["extra"],
         ]
         XCTAssertNotNil(Bundle.main.url(forResource: "weather-bolts", withExtension: "jpg"))
         for hall in BroadcastHall.allCases {
@@ -54,6 +54,37 @@ final class BroadcastWeatherTests: XCTestCase {
             let theirs = shapes.reach.filter { $0 >= edge }.count
             XCTAssertGreaterThan(theirs, shapes.rest.filter { $0 >= edge }.count + 500, "\(hall): they move")
             XCTAssertLessThan(Double(theirs) / Double(shapes.reach.count), 0.65, "\(hall): and they leave room")
+        }
+    }
+
+    /// The two make the moves themselves, so at every move an arm goes out over the table and home again:
+    /// nothing may land on the glass where it is about to pass, from the shoulder to the fingertips.
+    func testNothingLandsWhereAnArmWillPass() throws {
+        for hall in BroadcastHall.allCases {
+            let shapes = try XCTUnwrap(BroadcastShapes(hall: hall), hall.rawValue)
+            let rig = try XCTUnwrap(Bundle.main.url(forResource: "puppet-\(hall.rawValue)-rig", withExtension: "json"), hall.rawValue)
+            let pieces = try XCTUnwrap(Bundle.main.url(forResource: "puppet-\(hall.rawValue)-pieces", withExtension: "json"), hall.rawValue)
+            let scene = PuppetScene(rig: try JSONDecoder().decode(PuppetRig.self, from: Data(contentsOf: rig)),
+                                    pieces: try JSONDecoder().decode(PuppetPieces.self, from: Data(contentsOf: pieces)), playerColor: "w")
+            for (side, piece, from, to) in [(PuppetSide.player, "wQ", "h1", "h8"), (.player, "wQ", "b1", "a8"), (.player, "wP", "e2", "e4"),
+                                            (.rival, "bQ", "h8", "h1"), (.rival, "bQ", "b8", "a1"), (.rival, "bP", "e7", "e5")] {
+                scene.setPosition([from: piece])
+                let home = scene.play(at: 0, mover: side, from: from, to: to).done
+                var missed: [String] = []
+                for t in stride(from: 0.0, through: home, by: 0.05) {
+                    let arm = scene.joints(of: side, at: t)
+                    for (a, b) in [(arm.s, arm.e), (arm.e, arm.w), (arm.w, arm.t)] {
+                        for f in [0.0, 0.25, 0.5, 0.75, 1.0] {
+                            // The painting is 1920 by 1080.
+                            let x = a.x + (b.x - a.x) * f, y = a.y + (b.y - a.y) * f
+                            let column = min(BroadcastShapes.width - 1, max(0, Int(x / 1920 * Double(BroadcastShapes.width))))
+                            let row = min(BroadcastShapes.height - 1, max(0, Int(y / 1080 * Double(BroadcastShapes.height))))
+                            if shapes.reach[row * BroadcastShapes.width + column] < BroadcastShapes.edge { missed.append("\(Int(x)), \(Int(y)) after \(t) s") }
+                        }
+                    }
+                }
+                XCTAssertTrue(missed.isEmpty, "\(hall), \(side.rawValue) \(from) to \(to): \(missed.count) places, \(missed.first ?? "")")
+            }
         }
     }
 
@@ -136,6 +167,32 @@ final class BroadcastWeatherTests: XCTestCase {
     }
 
     /// iOS's Dim Flashing Lights: the storm stays, without its lightning.
+    /// There are only five drawings of a bolt, but none comes down twice at the same place and as large.
+    func testNoTwoStrikesAreAlike() {
+        for hall in [BroadcastHall.berserker, .ashenKing] {
+            var weather = BroadcastWeather(hall: hall)
+            var seen: [SIMD4<Float>] = [], next = 20.0
+            for i in 0..<Int(180 / tick) {
+                if Double(i) * tick > next {
+                    weather.pieceFell()
+                    next += 20
+                }
+                weather.step(tick)
+                let lines = weather.now(part: whole)
+                for (light, hangs, cell, round) in [(2, 3, 4, 5), (6, 7, 8, 9)].map({ (lines[$0.0].x, lines[$0.1], lines[$0.2], lines[$0.3]) })
+                where light > 0 && !seen.contains(hangs) {
+                    seen.append(hangs)
+                    let right = hangs.x + abs(hangs.z) * cell.z
+                    XCTAssertTrue(hangs.x < round.x && round.x < right, "\(hall): it hangs under its light")
+                    XCTAssertTrue(right > 60 && hangs.x < 1860 && hangs.y < 80, "\(hall): in the sky one sees: \(hangs)")
+                }
+            }
+            XCTAssertGreaterThan(seen.count, 35, "\(hall): every strike its own")
+            let places = seen.sorted { $0.x < $1.x }
+            for (a, b) in zip(places, places.dropFirst()) { XCTAssertFalse(abs(a.x - b.x) < 0.5 && abs(a.z - b.z) < 0.01, "\(hall): \(a)") }
+        }
+    }
+
     func testDimFlashingLightsTakesTheLightningAway() {
         for hall in BroadcastHall.allCases {
             XCTAssertEqual(flashes(over: hall, seconds: 60, captures: 6, dimmed: true), [], hall.rawValue)
@@ -157,6 +214,19 @@ final class BroadcastWeatherTests: XCTestCase {
                 let atTheTable = (560...1240).contains(middle) && sparks.from.y > 560
                 XCTAssertEqual(sparks.how.x, atTheTable ? behind : before, "\(hall.rawValue): the fire at \(middle)")
             }
+        }
+    }
+
+    /// The stove's smoke is drawn piece by piece (`curl` in the shader). A piece too few, and a strand would
+    /// end in the middle of the air; behind the sparks and the dust it is the first thing to be drawn.
+    func testTheStovesSmokeIsWhole() throws {
+        for hall in BroadcastHall.allCases {
+            let things = hall.flying(hard: 1, gust: 1), smoke = things.filter { $0.how.x == BroadcastWeather.Kind.smoke.rawValue }
+            XCTAssertEqual(smoke.count, hall == .apprentice ? 1 : 0, hall.rawValue)
+            guard let smoke = smoke.first else { continue }
+            XCTAssertEqual(Float(smoke.count), smoke.go.x * smoke.go.y, "All pieces of every strand")
+            XCTAssertEqual(smoke.how.y, 0, "The shader finds the strand by the number, so they start at 0")
+            XCTAssertEqual(things.first?.how.x, smoke.how.x, "Sparks and dust fly in front of it")
         }
     }
 
@@ -292,6 +362,24 @@ final class BroadcastWeatherTests: XCTestCase {
         }
     }
 
+    /// The stove's smoke never comes back to where it was, and it climbs without a jump.
+    func testTheStovesSmokeIsNeverTwiceTheSame() throws {
+        let kit = try BroadcastWeatherPainter.Kit(.apprentice)
+        let plate = try pixels(of: try XCTUnwrap(BroadcastStage.still(for: .apprentice)?.cgImage))
+        var weather = BroadcastWeather(hall: .apprentice)
+        run(&weather, 2)
+        let first = try picture(of: weather, by: kit, over: plate)
+        run(&weather, tick)
+        let next = try picture(of: weather, by: kit, over: plate)
+        // Where it climbs, from the stove to under the ceiling (in the test's pictures, half as large as the scene).
+        let air = CGRect(x: 785, y: 110, width: 110, height: 200)
+        XCTAssertLessThan(difference(first, next, in: air), 2.5, "It moves a little from one picture to the next")
+        for seconds in [5.465, 11, 17, 30] {
+            run(&weather, seconds)
+            XCTAssertGreaterThan(difference(first, try picture(of: weather, by: kit, over: plate), in: air), 5, "\(seconds) s later it is another curl")
+        }
+    }
+
     /// What lies on the glass in front of each scene (`BroadcastGlass`), as Metal draws it: a little,
     /// round the board and never on it.
     func testPicturesOfTheGlass() throws {
@@ -415,6 +503,18 @@ final class BroadcastWeatherTests: XCTestCase {
         var sum = 0
         for i in stride(from: 1, to: a.count, by: 4) { sum += abs(Int(a[i]) - Int(b[i])) }
         return Double(sum) / Double(a.count / 4)
+    }
+
+    /// The same in one part of the two.
+    private func difference(_ a: [UInt8], _ b: [UInt8], in part: CGRect) -> Double {
+        var sum = 0
+        for y in Int(part.minY)..<Int(part.maxY) {
+            for x in Int(part.minX)..<Int(part.maxX) {
+                let i = (y * Self.width + x) * 4 + 1
+                sum += abs(Int(a[i]) - Int(b[i]))
+            }
+        }
+        return Double(sum) / Double(part.width * part.height)
     }
 
     private func save(_ pixels: [UInt8], _ name: String) throws {

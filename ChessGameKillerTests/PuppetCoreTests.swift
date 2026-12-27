@@ -321,12 +321,13 @@ final class PuppetCoreTests: XCTestCase {
         XCTAssertNotNil(find("puppet-cub-plate", "jpg"), "The Cub's painting is missing")
         let meshes = scene.meshInfo()
         // the hands are among them too: their fingers bend. The Cub's arm turns over on its way: twenty pictures
-        // of it, hand and all, one after the other, and a sleeve for each bend of his elbow
+        // of it, hand and all, one after the other, and a sleeve for each bend of his elbow. The paws of the knight's
+        // pelt hang free, with his chest painted on behind them
         let needed = Set(meshes.keys.filter { !PuppetScene.canDoWithout($0) }), turns = needed.filter { $0.hasPrefix("rival-turn") }
         XCTAssertEqual(turns.count, 20)
         XCTAssertEqual(needed.subtracting(turns),
                        ["player-body", "player-patch", "player-arm", "player-arm-home", "player-reachu", "player-armu-home", "player-rest",
-                        "player-hand-fist", "player-hand-open", "player-hand-pinch",
+                        "player-hand-fist", "player-hand-open", "player-hand-pinch", "player-hang0", "player-hang1", "player-hang2",
                         "rival-body", "rival-patch", "rival-knee", "rival-cover", "rival-cover-home", "rival-rest",
                         "rival-reach", "rival-reachu", "rival-cuff", "rival-hand-open", "rival-hand-pinch",
                         "rival-bent", "rival-bent33", "rival-bent35", "rival-bent38",
@@ -1307,6 +1308,44 @@ final class PuppetCoreTests: XCTestCase {
             XCTAssertLessThan(steps.fist, 0.5, "\(to), \(tempo) times as fast")
             XCTAssertLessThan(steps.fur, 0.3, "\(to), \(tempo) times as fast")
             XCTAssertTrue(opened, "\(to): never open")
+        }
+    }
+
+    /// The paws of the wolf's pelt hang over his chest from two clasps. However far he leans they hang straight down, and
+    /// his chest is painted on behind them; as long as he sits as he was painted, the painting shows them.
+    func testThePawsOfHisPeltHangDownHoweverFarHeLeans() throws {
+        let scene = try cub(), info = scene.meshInfo(), rest = scene.frame(at: 0, alive: false)
+        for n in 0...2 { XCTAssertNil(mesh("player-hang\(n)", rest), "The painting has them") }
+        let times = scene.play(at: 0.5, mover: .player, from: "h1", to: "h7", capture: "h7")
+        let far = scene.frame(at: times.land, alive: false)
+        /// How far a corner of a picture has gone from where it was painted.
+        func way(_ name: String, _ col: Int, _ row: Int, _ items: [PuppetItem]) throws -> (x: Double, y: Double) {
+            let grid = try XCTUnwrap(info[name]), v = try XCTUnwrap(mesh(name, items), name).vertices, k = 2 * (row * (grid.cols + 1) + col)
+            return (v[k] - grid.box.0 - Double(col) * grid.cell, v[k + 1] - grid.box.1 - Double(row) * grid.cell)
+        }
+        XCTAssertEqual(mesh("player-hang0", far)?.alpha, 1, "His chest behind them")
+        let body = try XCTUnwrap(info["player-body"])
+        for name in ["player-hang1", "player-hang2"] {
+            let paw = try XCTUnwrap(info[name]), col = paw.cols / 2, x = paw.box.0 + Double(col) * paw.cell, foot = paw.box.1 + Double(paw.rows) * paw.cell
+            let clasp = try way(name, col, 0, far), low = try way(name, col, paw.rows, far), above = try way(name, col, paw.rows - 3, far)
+            XCTAssertGreaterThan(clasp.x, 40, "\(name): he leans far")
+            XCTAssertEqual(low.x, clasp.x, accuracy: 6, "\(name) hangs straight down from its clasp")
+            XCTAssertEqual(low.x, above.x, accuracy: 0.01, "\(name) is not stretched")
+            XCTAssertEqual(low.y, above.y, accuracy: 0.01, "\(name) is not stretched")
+            let behind = try way("player-body", Int((x - body.box.0) / body.cell), Int((foot - body.box.1) / body.cell), far)
+            XCTAssertLessThan(behind.x, clasp.x - 25, "\(name): his belly does not come along that far")
+        }
+        // they come in where the painting has them, and swing evenly
+        var last: [String: (x: Double, y: Double)] = [:], were: [String: (x: Double, y: Double)] = [:]
+        for step in 0...Int((times.done + 0.5) * 60) {
+            let items = scene.frame(at: Double(step) / 60, alive: false)
+            for name in ["player-hang1", "player-hang2"] {
+                guard mesh(name, items) != nil, let grid = info[name] else { (last[name], were[name]) = (nil, nil); continue }
+                let now = try way(name, grid.cols / 2, grid.rows, items)
+                if last[name] == nil { XCTAssertLessThan(hypot(now.x, now.y), 1, "\(name) at \(step)") }
+                if let a = last[name], let b = were[name] { XCTAssertLessThan(hypot(now.x - 2 * a.x + b.x, now.y - 2 * a.y + b.y), 1.6, "\(name) hops at \(step)") }
+                (were[name], last[name]) = (last[name], now)
+            }
         }
     }
 

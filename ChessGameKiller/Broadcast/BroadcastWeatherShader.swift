@@ -68,15 +68,19 @@ enum BroadcastWeatherShader {
     }
 
     /// Clouds that roll for ever: two copies of the painted sky slide with the wind and take turns
-    /// to show, every place in its own time, and their contrast is kept while they mix.
+    /// to show, every place in its own time, and their contrast is kept while they mix. Each time a copy
+    /// comes round it is bent another way, so that no cloud comes back as it was.
     float3 clouds(TEX sky, float2 p, float2 size, float2 way, float turns, float t) {
         float n = noise(p * 0.0031 + 3.0) * 1.3;
-        float a = fract(turns + n); float b = fract(a + 0.5);
+        float a = turns + n; float b = a + 0.5; float one = floor(a); float two = floor(b); a -= one; b -= two;
         float w = 1.0 - abs(2.0 * a - 1.0); w = w * w * (3.0 - 2.0 * w);
         float2 boil = float2(noise(p * 0.011 + float2(t * 0.10, 9.0)), noise(p * 0.011 + float2(4.0, t * 0.12))) - 0.5;
         float2 q = p + boil * 20.0;
-        float3 x = ROLLSOFT(sky, (q - way * (a - 0.5)) / size, 0.0).rgb;
-        float3 y = ROLLSOFT(sky, (q - way * (b - 0.5)) / size, 0.0).rgb;
+        float2 c = p * 0.0012 + float2(one * 7.3, 20.0); float2 d = p * 0.0012 + float2(two * 7.3 + 3.7, 60.0);
+        float2 bentOne = (float2(noise(c), noise(c + 11.0)) - 0.5) * float2(420.0, 110.0);
+        float2 bentTwo = (float2(noise(d), noise(d + 11.0)) - 0.5) * float2(420.0, 110.0);
+        float3 x = ROLLSOFT(sky, (q - way * (a - 0.5) + bentOne) / size, 0.0).rgb;
+        float3 y = ROLLSOFT(sky, (q - way * (b - 0.5) + bentTwo) / size, 0.0).rgb;
         float3 mean = ROLLSOFT(sky, p / size, 5.0).rgb;
         return mean + (mix(y, x, w) - mean) / sqrt(w * w + (1.0 - w) * (1.0 - w));
     }
@@ -462,45 +466,31 @@ enum BroadcastWeatherShader {
         return over(o, float3(1.0, 0.93, 0.84), 0.26 * mist * smoothstep(600.0, 860.0, p.y));
     }
 
-    /// One of the 105 pictures of the stove's smoke, by its number: how thick it is at q (0 to 1 over
-    /// the picture). The sheet has seven cells to a row and three pictures in each: its red, its green
-    /// and its blue.
-    float puff(TEX sheet, float2 q, float number) {
-        float cell = floor(number / 3.0); float third = number - cell * 3.0; float row = floor(cell / 7.0);
-        float2 at = (float2(cell - row * 7.0, row) + clamp(q, float2(0.006, 0.002), float2(0.994, 0.998))) / float2(7.0, 5.0);
-        float3 k = LOOKSOFT(sheet, at, 0.0).rgb;
-        return third < 0.5 ? k.r : (third < 1.5 ? k.g : k.b);
+    /// Where the smoke is now that left the Apprentice's stove `age` seconds ago, seen from the place it rises
+    /// from. The smoke is a thin sheet, and k (-1 to 1) says which strand of it. It leaves the stove together,
+    /// swings from side to side as it climbs, so that it rolls into curls, opens like a ribbon that turns, and
+    /// high up the room takes it apart. What sets its swing never comes back to where it was, so no two curls
+    /// are the same. more: how hard the fire draws (0 to 1).
+    float2 curl(float age, float k, float t, float more) {
+        float s = t - age; float grown = smoothstep(0.2, 7.0, age); float open = grown * k; float apart = 16.0 * smoothstep(4.5, 14.0, age);
+        float swing = 1.55 * s + 0.75 * sin(0.37 * s + 1.0) + 0.42 * sin(0.83 * s + 2.6) + 0.85 * open + 0.40 * grown * sin(0.9 * s + 2.1 * k);
+        float wide = 0.76 + 0.24 * sin(0.53 * s + 4.0 + 0.6 * sin(0.21 * s));
+        float x = 74.0 * (1.0 - exp(-age / 3.4)) * wide * (1.0 + 0.42 * open) * sin(swing) + k * (5.0 + 1.1 * age) * cos(0.8 * s + 0.5 * sin(0.31 * s))
+            - 70.0 * smoothstep(0.6, 7.0, age) + 20.0 * smoothstep(8.0, 15.0, age);
+        float y = 44.0 * age - 7.0 * (1.0 - exp(-age / 0.8)) - 0.62 * age * age
+            + 25.0 * smoothstep(0.4, 5.0, age) * wide * (1.0 + 0.4 * open) * sin(2.0 * swing + 0.35) + 5.0 * open * sin(0.7 * s + 0.4);
+        x += apart * (sin(0.021 * y - 0.55 * t + 1.9 * k) + 0.6 * sin(0.043 * y - 0.95 * t + 3.3 * k + 1.0)) + more * 30.0 * smoothstep(0.0, 9.0, age) * sin(0.7 * t - 0.007 * y);
+        y += 0.6 * apart * sin(0.031 * x + 0.4 * t + 2.3 * k);
+        return float2(x, -y);
     }
 
-    /// One of its two plumes, from picture `first` to `last`, `gone` (0 to 1) of the way through.
-    /// High up it climbs a little faster than it was painted.
-    float plume(TEX sheet, float2 q, float first, float last, float gone) {
-        q.y += (gone - 0.5) * 0.12 * (1.0 - smoothstep(0.10, 0.85, q.y));
-        if (q.x < 0.0 || q.x > 1.0 || q.y < 0.0 || q.y > 1.0) { return 0.0; }
-        float n = first + saturate(gone) * (last - first); float i = floor(n);
-        return mix(puff(sheet, q, i), puff(sheet, q, min(i + 1.0, last)), n - i);
-    }
-
-    /// The painter's own smoke, out of the two plumes that climb the longest. Each dissolves into the
-    /// other as it ends, and the air bends them, never twice the same way.
-    float smoke(TEX sheet, float2 q, float t, float more) {
-        q.x += (noise(float2(q.y * 3.6 + t * 0.42, 5.0)) - 0.5) * (0.22 + 0.24 * more) * (1.0 - q.y);
-        float at = fract(t / 5.465) * 5.465; float one = smoothstep(0.0, 1.0, at) - smoothstep(3.275, 4.275, at);
-        float s = 0.0;
-        if (one > 0.002) { s += one * plume(sheet, q, 0.0, 59.0, at / 4.275); }
-        if (one < 0.998) { s += (1.0 - one) * plume(sheet, q, 60.0, 104.0, (at > 2.2 ? at - 3.275 : at + 2.19) / 3.19); }
-        return s * (1.0 + 0.5 * more);
-    }
-
-    // The Apprentice's cellar: smoke curls up from the stove, the stove and the lantern flicker, and
-    // dust floats in the moonlight.
+    // The Apprentice's cellar: the stove and the lantern flicker. The stove's smoke and the dust in the
+    // moonlight fly (`bit`).
     float4 cellar(WITH TEX sky, TEX shape, TEX sheet, TEX wall, TEX fires, TEX who, float2 p) {
         if (p.x < 1500.0 || p.y > 680.0) { return float4(0.0); }
         float4 o = float4(0.0); float2 q = (p - float2(1560.0, 20.0)) / float2(240.0, 652.0);
         // his wall as it is behind the painted smoke, which hangs still
         if (q.x > 0.004 && q.x < 0.996 && q.y > 0.002 && q.y < 0.998) { float4 w = LOOKSOFT(wall, q, 0.0); o = float4(w.rgb, 1.0) * w.a; }
-        float s = min(1.0, smoke(fires, q, now[0].x, now[0].w));
-        o = over(o, mix(float3(0.76, 0.66, 0.60), float3(0.62, 0.60, 0.62), saturate((658.0 - p.y) / 420.0)), 0.92 * s);
         o = lit(o, cellarLight(PASS p));
         return o * (1.0 - people(who, p));
     }
@@ -611,6 +601,21 @@ enum BroadcastWeatherShader {
             float shine = 0.35 + 0.65 * abs(sin(t * (0.5 + 0.8 * chance(i + 4.0)) + i));
             tint = float4(mix(float3(0.72, 0.84, 1.0) * moonbeam(at) * 1.3, float3(1.0, 0.66, 0.32), go.x) * shine * how.z, 0.0);
             look.z = 1.0;
+        } else if (how.x < 13.5) {
+            // the stove's smoke. go: how many strands, each of how many pieces, how old it gets (s). from.xy: where it rises
+            float strand = floor(i / go.y); float kept = go.z / go.y;
+            // more of the strands lie at the sheet's two edges, as where a ribbon folds
+            float k = sin(1.5708 * (2.0 * strand / (go.x - 1.0) - 1.0));
+            float age = (i - strand * go.y + (c.y * 0.5 + 0.5)) * kept;
+            float2 at = curl(age, k, t, now[0].w); float2 along = curl(age + kept * 0.5, k, t, now[0].w) - curl(max(0.0, age - kept * 0.5), k, t, now[0].w);
+            along = along / max(length(along), 0.001);
+            float r = (3.6 + 0.62 * age) * how.w; place = from.xy + at + float2(-along.y, along.x) * c.x * r;
+            // thicker and thinner along each strand; it thins out as it climbs, here sooner and there later
+            float s = t - age; float own = 0.55 + 0.45 * sin(1.1 * s + 5.1 * strand + 1.5 * sin(0.6 * s + strand));
+            float there = smoothstep(0.0, 0.35, age) * (1.0 - smoothstep(0.40 * go.z, go.z - 0.5, age + 1.8 * sin(0.45 * s + 2.2 * k)));
+            float a = min(1.0, own * there * how.z / r);
+            float3 color = mix(float3(0.76, 0.66, 0.60), float3(0.62, 0.60, 0.62), saturate(-at.y / 420.0));
+            tint = float4(color * a, a);
         }
     }
 
@@ -634,6 +639,8 @@ enum BroadcastWeatherShader {
         } else if (look.w < 8.5) {
             float d = dot(look.xy, look.xy); a = exp(-d * 4.2) - 0.015;
             a = max(a, 0.0) * (1.0 - people(who, p) * look.z);
+        } else if (look.w > 12.5) {
+            a = 1.0 - look.x * look.x; a *= a * (1.0 - people(who, p));
         } else if (look.w > 11.5) {
             float d = dot(look.xy, look.xy); a = max(exp(-d * 3.6) - 0.027, 0.0) * (1.0 - people(who, p) * look.z);
         } else {

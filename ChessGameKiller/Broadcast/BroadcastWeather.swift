@@ -45,6 +45,20 @@ struct BroadcastWeather {
             self.light = light
             self.strength = strength
         }
+
+        /// The same drawing as another strike, so that the few there are never come down twice alike:
+        /// turned round under its light, a little to one side, a little larger or smaller.
+        /// - Parameter n: any number. The same one gives the same strike again.
+        func another(_ n: Double) -> Strike {
+            let size = Float(0.88 + 0.24 * BroadcastWeather.chance(n + 0.31))
+            let aside = Float(120 * BroadcastWeather.chance(n + 0.57) - 60)
+            let turned = BroadcastWeather.chance(n + 0.83) < 0.5
+            // How far it reaches to the left and to the right of its light.
+            let left = light.x - hangs.x, right = hangs.x + abs(hangs.z) * bolt.cell.z - light.x
+            let wide = hangs.z * size
+            return Strike(bolt, light.x + aside - (turned ? right : left) * size, hangs.y, turned ? -wide : wide, hangs.w * size,
+                          light: [light.x + aside, light.y, light.z, light.w], strength)
+        }
     }
 
     /// What flies in the air, by the numbers the shader's `bit` knows it by.
@@ -52,6 +66,8 @@ struct BroadcastWeather {
         case farRain = 0, rain, nearRain, splash, spark
         case farSnow, snow, nearSnow, blurredSnow
         case farLeaf, leaf, nearLeaf, dust
+        /// A short piece of one strand of the stove's smoke. The shader puts the pieces together.
+        case smoke
         /// A spark from a fire that burns behind the two players: a hand held out before it hides it.
         case sparkBehind = 4.25
     }
@@ -105,6 +121,7 @@ struct BroadcastWeather {
     private var nextStrike = 42.2
     private var strikes = 0
     private var lastStrike = -1
+    private var captures = 0
     /// Which picture of its flight each of the King's dragons is at, and how often it has come round.
     private var flown = [(at: 40.0, rounds: 0), (at: 2.0, rounds: 0)]
     /// When the last breath left each mouth: your challenger's, the rival's (or his bull's), his horse's.
@@ -125,8 +142,9 @@ struct BroadcastWeather {
         struckAt = time
         before = (gust, flare)
         let big = hall.bigStrikes
+        captures += 1
         if flashes, !big.isEmpty {
-            live = big.map { ($0, time, 1, hurried) }
+            live = big.enumerated().map { ($1.another(Double(captures * 2 + $0) + 0.5), time, 1, hurried) }
         }
         nextStrike = max(nextStrike, time + 4.2)
     }
@@ -192,7 +210,7 @@ struct BroadcastWeather {
         }
         lastStrike = index
         strikes += 1
-        live = live.suffix(1) + [(all[index], time, 0.8 + 0.2 * Self.chance(Double(strikes) + 9), false)]
+        live = live.suffix(1) + [(all[index].another(Double(strikes)), time, 0.8 + 0.2 * Self.chance(Double(strikes) + 9), false)]
         nextStrike = time + (3 + 3.5 * Self.chance(Double(strikes) * 5.3 + 2)) * hall.strikesApart
     }
 
@@ -356,8 +374,8 @@ extension BroadcastHall {
         }
     }
 
-    /// The strikes a storm's sky has, one every three to six and a half seconds. Over the Lionheart's
-    /// roof only their light is seen, and they come half as often.
+    /// The strikes a storm's sky has, one every three to six and a half seconds, each time a little
+    /// another (`Strike.another`). Over the Lionheart's roof only their light is seen, and they come half as often.
     var strikes: [BroadcastWeather.Strike] {
         switch self {
         case .berserker:
@@ -374,7 +392,7 @@ extension BroadcastHall {
                     .init(.crawl, 1240, -10, 1.1, 1.1, light: [1540, 70, 420, 150], 0.80),
                     .init(.tall, 90, -60, 1.1, 1.0, light: [300, 100, 300, 210], 0.82),
                     .init(.far, 1440, -20, 1.1, 1.1, light: [1600, 80, 280, 180], 0.78),
-                    .init(.painted, 700, -30, -1.05, 1.1, light: [480, 110, 340, 190], 0.82),
+                    .init(.painted, 130, -30, -1.05, 1.1, light: [480, 110, 340, 190], 0.82),
                     .init(.tall, 1290, -60, 1.0, 0.95, light: [1470, 50, 300, 190], 0.82),
                     .init(.crawl, 40, 0, 1.0, 1.05, light: [380, 80, 400, 160], 0.78),
                     .init(.left, 1560, -40, -1.1, 1.1, light: [1790, 80, 300, 190], 0.80)]
@@ -473,8 +491,10 @@ extension BroadcastHall {
                     .init(.farLeaf, 22, first: 3000, strength: gust), .init(.leaf, 26, first: 4000, strength: gust),
                     .init(.nearLeaf, 9, first: 5000, strength: gust, go: [1, 0, 0, 0])]
         case .apprentice:
-            // Dust in the moonlight, and by the lantern and the stove (`go`), and the stove's sparks.
-            return [.init(.dust, 70, first: 0, strength: 0.9, size: 1.1, from: [1010, 150, 460, 420]),
+            // The stove's smoke: 30 strands of 110 pieces each, 17 seconds old at its end. Before it dust in the
+            // moonlight, and by the lantern and the stove (`go`), and the stove's sparks.
+            return [.init(.smoke, 30 * 110, first: 0, strength: 0.75, from: [1741, 672, 0, 0], go: [30, 110, 17, 0]),
+                    .init(.dust, 70, first: 0, strength: 0.9, size: 1.1, from: [1010, 150, 460, 420]),
                     .init(.dust, 16, first: 1000, strength: 0.34, from: [830, 480, 400, 260], go: [1, 0, 0, 0]),
                     .init(.dust, 12, first: 2000, strength: 0.34, from: [1590, 560, 250, 260], go: [1, 0, 0, 0]),
                     .init(.spark, 7, first: 4000, strength: 0.8, size: 0.7, from: [1668, 742, 94, 60], go: [-40, 60, 50, 110]),

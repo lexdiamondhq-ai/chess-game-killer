@@ -882,6 +882,21 @@ struct PuppetRig: Decodable {
             var isSound: Bool { box.count == 4 && grid > 0 && cols > 0 && rows > 0 && at.count == 2 }
         }
 
+        /// A piece of what hangs over his chest (the paws of a pelt): it hangs from `at`, and from `soft` px further
+        /// down it hangs straight down. One without them lies on him: his chest behind the others.
+        struct Hang: Decodable {
+            let box: [Double]
+            let grid: Double
+            let cols: Int
+            let rows: Int
+            let at: [Double]?
+            let soft: Double?
+
+            var isSound: Bool {
+                box.count == 4 && grid > 0 && cols > 0 && rows > 0 && (soft == nil) == (at == nil) && soft ?? 1 > 0 && at?.count ?? 2 == 2
+            }
+        }
+
         let box: [Double]
         let grid: Double
         let cols: Int
@@ -903,9 +918,10 @@ struct PuppetRig: Decodable {
         let fringe: Bool?
         let lap: Lap?
         let stiff: Stiff?
+        let hangs: [Hang]?
 
         enum CodingKeys: String, CodingKey {
-            case box, grid, cols, rows, hip, neck, chin, knee, stays, fringe, lap, stiff
+            case box, grid, cols, rows, hip, neck, chin, knee, stays, fringe, lap, stiff, hangs
             case wTorso = "w_torso"
             case wHead = "w_head"
             case wWind = "w_wind"
@@ -914,7 +930,7 @@ struct PuppetRig: Decodable {
 
         var isSound: Bool {
             guard box.count == 4, grid > 0, cols > 0, rows > 0, hip.count == 2, neck.count == 2,
-                  lap?.cut.isSound ?? true, stiff?.isSound ?? true else { return false }
+                  lap?.cut.isSound ?? true, stiff?.isSound ?? true, hangs?.allSatisfy(\.isSound) ?? true else { return false }
             return [wTorso, wHead, wWind, wShoulder].allSatisfy { w in
                 w.map { $0.count == rows + 1 && $0.allSatisfy { $0.count == cols + 1 } } ?? true
             }
@@ -1282,11 +1298,18 @@ struct PuppetStance {
             let x = q.x - neck.x, y = q.y - neck.y
             q = M.vlerp(q, P(neck.x + x * nodC - y * nodS + look, neck.y + x * nodS + y * nodC), h.head)
         }
-        if let air, h.wind > 0 {
-            let g = air.at(h.ripple)
-            q = P(q.x + g.x * h.wind, q.y + g.y * h.wind)
+        if h.wind > 0 {
+            let g = gust(h)
+            q = P(q.x + g.x, q.y + g.y)
         }
         return M.vlerp(h.at, q, h.torso)
+    }
+
+    /// How far the wind pushes a point of him.
+    func gust(_ h: PuppetHold) -> PuppetPoint {
+        guard let air, h.wind > 0 else { return P(0, 0) }
+        let g = air.at(h.ripple)
+        return P(g.x * h.wind, g.y * h.wind)
     }
 }
 
@@ -1329,6 +1352,19 @@ final class PuppetFigure {
         let corners: [PuppetPoint]
     }
 
+    /// A piece of what hangs over his chest from a clasp, or his chest behind it.
+    struct Hang {
+        let box: [Double]
+        let cell: Double
+        let cols: Int
+        let rows: Int
+        /// Its corners as they would go with his body, and how much each hangs instead: 0 ... 1.
+        let corners: [PuppetHold]
+        let loose: [Double]
+        /// Where it hangs from. (The wind is not in it: that has every corner where it is.) None: it lies on him.
+        let from: PuppetHold?
+    }
+
     let side: PuppetSide
     /// +1 looks to the right (the player), -1 to the left.
     let facing: Double
@@ -1349,6 +1385,7 @@ final class PuppetFigure {
     let fringe: Bool
     let lap: Lap?
     let stiff: Stiff?
+    let hangs: [Hang]
     let armLayer: String
     let hS: PuppetPoint, hE: PuppetPoint, hW: PuppetPoint, hT: PuppetPoint
     /// The shoulder once the arm is out.
@@ -1523,6 +1560,13 @@ final class PuppetFigure {
         stiff = b.stiff.map { s in
             Stiff(box: s.box, cell: s.grid, cols: s.cols, rows: s.rows, at: P(s.at[0], s.at[1]), turn: s.turn,
                   corners: Self.grid(s.box, s.grid, s.cols, s.rows))
+        }
+        hangs = (b.hangs ?? []).map { h in
+            let places = Self.grid(h.box, h.grid, h.cols, h.rows)
+            var from = h.at.map { hold(P($0[0], $0[1])) }
+            from?.wind = 0.0
+            let loose = places.map { p in from.map { M.smooth((p.y - $0.at.y) / (h.soft ?? 1.0)) } ?? 0.0 }
+            return Hang(box: h.box, cell: h.grid, cols: h.cols, rows: h.rows, corners: places.map { hold($0) }, loose: loose, from: from)
         }
 
         let a = spec.arm
@@ -1727,6 +1771,30 @@ final class PuppetFigure {
         let turn = -facing * stiff.turn * pose.push
         return M.grid(stiff.corners.count) { body.torso(M.rotateAbout(stiff.corners[$0], stiff.at, turn)) }
     }
+
+    /// What hangs over his chest now, each piece with its grid and how much of it shows: up at its clasp it goes with
+    /// his body, further down it hangs straight down, however far he leans.
+    /// As long as nothing hangs otherwise than it was painted the painting shows it, and there is none of this. Then
+    /// the pieces come in over the painted ones, where those are, and what lies behind them comes in under them, softly.
+    func hanging(_ body: PuppetStance) -> [(hang: Hang, grid: [Double], alpha: Double)] {
+        var most = 0.0
+        let grids = hangs.map { hang in
+            let clasp = hang.from.map { body.place($0) }
+            return M.grid(hang.corners.count) { k in
+                let hold = hang.corners[k], loose = hang.loose[k], q = body.place(hold)
+                guard let from = hang.from, let clasp, loose > 0 else { return q }
+                let gust = body.gust(hold)
+                let d = P(clasp.x + hold.at.x - from.at.x + gust.x - q.x, clasp.y + hold.at.y - from.at.y + gust.y - q.y)
+                most = max(most, (d.x * d.x + d.y * d.y).squareRoot() * loose)
+                return P(q.x + d.x * loose, q.y + d.y * loose)
+            }
+        }
+        let own = M.smooth(most / Self.hangsAt)
+        return own > 0.003 ? zip(hangs, grids).map { ($0, $1, $0.from == nil ? own : 1.0) } : []
+    }
+
+    /// What hangs from him is a thing of its own, all of it, once it hangs so far (px) from where it was painted.
+    private static let hangsAt = 5.0
 
     // -- the arm
 
@@ -2232,6 +2300,8 @@ final class PuppetPiece {
         let alpha: Double
         let back: Double
         let front: Double
+        /// It was another piece there, or on its way into one: see `turning(into:)`.
+        let turning: (kind: Character, share: Double)?
     }
 
     let id: Int
@@ -2256,6 +2326,8 @@ final class PuppetPiece {
     var back = 0.0
     /// 1: it stands in front of the others of its own row (a taken piece as the hand comes for it).
     var front = 0.0
+    /// On its way into another piece: what it was, what it becomes, how far it is. See `looks`.
+    var grown: (from: Character, into: Character, share: Double)?
     /// Set when the position is put back: see `glideAt`.
     var glide: Glide?
     /// Its place in a pile of taken pieces, once it is taken.
@@ -2288,6 +2360,7 @@ final class PuppetPiece {
         inHand = false
         back = 0.0
         front = 0.0
+        grown = nil
         if glide != nil { glideAt(t) }
     }
 
@@ -2309,6 +2382,9 @@ final class PuppetPiece {
             alpha = M.lerp(g.alpha, 1.0, M.smooth(u / 0.4))
             back = g.back * (1.0 - M.smooth(u / 0.4))
             front = g.front * (1.0 - M.smooth(u / 0.4))
+            if let was = g.turning {
+                grown = (was.kind, kind0, was.share + (1.0 - was.share) * M.clamp((u - 0.25) / 0.5))
+            }
             if u < 0.5 { kind = g.kind }
         case .appear:
             alpha = M.smooth(u)
@@ -2322,6 +2398,27 @@ final class PuppetPiece {
             back = g.back
             front = g.front
         }
+    }
+
+    /// What it has to do to be the piece `kind`: what it is now and how far it is on the way, or nil.
+    func turning(into kind: Character) -> (kind: Character, share: Double)? {
+        if let grown {
+            if grown.into == kind { return (grown.from, grown.share) }
+            if grown.from == kind { return (grown.into, 1.0 - grown.share) }
+        }
+        return self.kind != kind ? (self.kind, 0.0) : nil
+    }
+
+    /// What is seen of it: which piece, how big, how much of it is there. A piece that becomes another one
+    /// grows into it: the tall one comes over the small one while it is no taller, then it grows.
+    func looks() -> [(kind: Character, size: Double, there: Double)] {
+        guard var (a, b, w) = grown else { return [(kind, 1.0, 1.0)] }
+        let height = PuppetScene.height
+        if height[a]! > height[b]! {            // a move taken back: the same way backwards
+            (a, b, w) = (b, a, 1.0 - w)
+        }
+        let h = M.lerp(height[a]!, height[b]!, M.smooth(w))
+        return [(a, h / height[a]!, 1.0 - M.smooth((w - 0.25) / 0.25)), (b, h / height[b]!, M.smooth(w / 0.35))]
     }
 }
 
@@ -3088,7 +3185,9 @@ final class PuppetScene {
                     wasKind = demote
                 }
                 if let into {                   // it becomes another piece as it comes down
-                    h = M.lerp(PuppetScene.height[wasKind]!, PuppetScene.height[into]!, M.smooth((u - 0.64) / 0.36))
+                    let w = M.clamp((u - 0.64) / 0.36)
+                    h = M.lerp(PuppetScene.height[wasKind]!, PuppetScene.height[into]!, M.smooth(w))
+                    p.grown = 0.0 < w && w < 1.0 ? (wasKind, into, w) : nil
                     if u >= 0.82 { p.kind = into }
                 }
             }
@@ -3209,6 +3308,28 @@ final class PuppetScene {
 
     // -- the life in the one who watches
 
+    /// How far a player leans in to think (0 ... 1): from half a second after a piece of the other's has come
+    /// down, over `dur` seconds, until the next hand sets out, his own or, when moves are taken back, the
+    /// other's once more. Two landings may count for a moment (the older one dies away while the newer one has
+    /// not begun): the stronger one is what he does, so he never starts afresh with a jump.
+    private func thinks(_ side: PuppetSide, _ t: Double, over dur: Double) -> Double {
+        var gone = -1e9                         // a landing before a hand that set out this long ago is over
+        for m in moves where m.t0 <= t - 0.4 && m.t0 > gone {
+            gone = m.t0
+        }
+        var best = 0.0
+        for m in moves {
+            let land = m.land
+            if m.mover == side || land > t || land < gone || land <= resetAt { continue }
+            var w = M.smooth((t - land - 0.5) / dur)
+            for q in moves where land < q.t0 && q.t0 <= t {
+                w *= 1.0 - M.smooth((t - q.t0) / 0.4)
+            }
+            best = max(best, w)
+        }
+        return best
+    }
+
     /// The small movements of a player beyond his own reach: he watches the other's hand set a
     /// piece down (a nod toward the board), starts a little when a piece of his is taken, leans in
     /// while it is his move, and hangs his head once his king is down. In radians. Only what has
@@ -3216,7 +3337,6 @@ final class PuppetScene {
     private func lifeRaw(_ side: PuppetSide, _ t: Double) -> (lean: Double, nod: Double) {
         let deg = PuppetScene.lifeDegrees
         var lean = 0.0, nod = 0.0, watch = 0.0
-        var land: Double?
         for m in moves {
             if m.t0 > t || m.mover == side { continue }
             let x = t - m.land
@@ -3229,16 +3349,10 @@ final class PuppetScene {
                     nod -= M.radians(deg.startNod) * s
                 }
             }
-            if x >= 0.0 && m.land > resetAt && (land == nil || m.land > land!) {
-                land = m.land
-            }
         }
         nod += M.radians(deg.watchNod) * watch
-        if let land {
-            var think = M.smooth((t - land - 0.5) / 2.5)
-            for m in moves where m.mover == side && land < m.t0 && m.t0 <= t {
-                think *= 1.0 - M.smooth((t - m.t0) / 0.4)
-            }
+        var think = thinks(side, t, over: 2.5)
+        if think > 0.0 {
             if let over {
                 think *= 1.0 - M.smooth((t - over.t) / 0.6)
             }
@@ -3298,7 +3412,6 @@ final class PuppetScene {
         var v = [Double](repeating: 0.0, count: PuppetChannel.allCases.count)
         guard let plan = fig.acting else { return v }
         var idle = 1.0, watch = 0.0
-        var land: Double?
         var hurt = 0, glad = 0
         var felt: [(act: PuppetAct, begun: Double, k: Double)] = []
         for m in moves {
@@ -3322,9 +3435,6 @@ final class PuppetScene {
                 felt.append((fig.hurt[hurt % fig.hurt.count], m.land, PuppetAct.worth[took] ?? 1.0))
                 hurt += 1
             }
-            if x >= 0.0 && m.land > resetAt && (land == nil || m.land > land!) {
-                land = m.land
-            }
         }
         var ended = 1.0
         if let over, t >= over.t {
@@ -3338,11 +3448,8 @@ final class PuppetScene {
         // he watches the other's hand, and leans in on his own turn
         v[nod] += M.radians(2.8) * watch * ended
         v[look] += 2.0 * watch * ended
-        if let land {
-            var think = M.smooth((t - land - 0.5) / 2.0) * ended
-            for m in moves where m.mover == side && land < m.t0 && m.t0 <= t {
-                think *= 1.0 - M.smooth((t - m.t0) / 0.4)
-            }
+        let think = thinks(side, t, over: 2.0) * ended
+        if think > 0.0 {
             v[lean] += M.radians(1.1) * think
             v[nod] += M.radians(0.8) * think
         }
@@ -3424,16 +3531,16 @@ final class PuppetScene {
     private func glideFrom(_ p: PuppetPiece, _ src: PuppetPiece?, _ t: Double) -> Double {
         guard let src else {
             p.glide = PuppetPiece.Glide(how: .appear, i: p.i0, j: p.j0, lift: 0.0, t0: t, t1: t + 0.3, tilt: 0.0, kind: p.kind0,
-                                        alpha: 0.0, back: 0.0, front: 0.0)
+                                        alpha: 0.0, back: 0.0, front: 0.0, turning: nil)
             return t + 0.3
         }
         let way = hypot(src.i - p.i0, src.j - p.j0)
-        if way < 1e-6 && src.lift < 1e-6 && abs(src.tilt) < 1e-6 && src.kind == p.kind0 && src.alpha >= 1.0 && src.back <= 0.0 && src.front <= 0.0 {
+        if way < 1e-6 && src.lift < 1e-6 && abs(src.tilt) < 1e-6 && src.turning(into: p.kind0) == nil && src.alpha >= 1.0 && src.back <= 0.0 && src.front <= 0.0 {
             return t                            // it stands where it stood
         }
         let dur = 0.30 + 0.12 * M.clamp(way / 4.0)
         p.glide = PuppetPiece.Glide(how: .from, i: src.i, j: src.j, lift: src.lift, t0: t, t1: t + dur, tilt: src.tilt, kind: src.kind,
-                                    alpha: src.alpha, back: src.back, front: src.front)
+                                    alpha: src.alpha, back: src.back, front: src.front, turning: src.turning(into: p.kind0))
         return t + dur
     }
 
@@ -3590,7 +3697,7 @@ final class PuppetScene {
         for q in old where !used.contains(q.id) {       // nothing like it is in the new position: it fades where it is
             let p = PuppetPiece(pieces.count, q.color, q.kind, q.i, q.j)
             p.glide = PuppetPiece.Glide(how: .vanish, i: q.i, j: q.j, lift: q.lift, t0: t, t1: t + 0.3, tilt: q.tilt, kind: q.kind,
-                                        alpha: q.alpha, back: q.back, front: q.front)
+                                        alpha: q.alpha, back: q.back, front: q.front, turning: nil)
             pieces.append(p)
         }
         // the hands go home from wherever they are, keeping for a moment the speed they had
@@ -4031,7 +4138,14 @@ final class PuppetScene {
             return
         }
         let q = footPoint(p.i, p.j, p.lift)
-        items.append(.sprite(name: name, x: q.x, y: q.y, scale: s, alpha: p.alpha * solid, turn: p.tilt))
+        guard p.grown != nil else {
+            items.append(.sprite(name: name, x: q.x, y: q.y, scale: s, alpha: p.alpha * solid, turn: p.tilt))
+            return
+        }
+        for look in p.looks() where look.there > 0.003 {
+            let name = String(p.color) + String(look.kind) + (p.color == playerColor ? "A" : "B")
+            items.append(.sprite(name: name, x: q.x, y: q.y, scale: s * look.size, alpha: p.alpha * solid * look.there, turn: p.tilt))
+        }
     }
 
     // -- for the drawer

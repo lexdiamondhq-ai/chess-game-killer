@@ -74,13 +74,14 @@ writes down every call and every number that comes back:
              (`idleFrom`): takes on both sides, moves taken back while both still act, a jump, an
              ending, a draw
 
-The Python must be the engine the Swift was ported from (`puppet-engine7`, 27 December 2026, 8.33). Its arms
+The Python must be the engine the Swift was ported from (`puppet-engine7`, 27 December 2026, 8.34). Its arms
 are one piece from the shoulder to the wrist. One that turns over as it goes out is seen in a row of pictures
 of that way, each giving way to the next, and its upper arm in a row of sleeves, by how far the elbow is bent.
 The players lean in from the hips for what is far away. The body takes the whole of a step to go from what the one
 place asks of it to what the next one does, and stays with an arm that begins to bend a little longer, so neither
 it nor an elbow ever hops. One that shows the same side all the way (the knight's) changes its look near home part
-by part, each between distances of its own, and his hand is a fist by his knee however fast it goes. A set made
+by part, each between distances of its own, and his hand is a fist by his knee however fast it goes. The paws of
+his wolf's pelt hang from their clasps, straight down however far he leans, and not stretched with his chest. A set made
 with an earlier engine does not fit: its hands take other ways at other times, and its arms are cut otherwise.
 
 A frame is taken every 0.05 to 0.25 seconds and at every start, middle and end of every step of
@@ -101,7 +102,7 @@ folder (shut eyes and animals it only names: a kit may do without them). `--game
 `--tolerance X` sets how far apart two numbers may be (1e-6 unless given). It ends with `OK` and
 exit code 0, or says where the first differences are and ends with 1.
 
-On the six kits as they are packed in the app (27 December 2026), 38 games each:
+On the six kits as they were packed for the app with 8.33 (27 December 2026), 38 games each. 8.34 stands the same check:
 
     hall             frames    numbers compared   the same to the last bit   largest difference (px)
     the Cub          30,013     1,005,734,962                       94.56 %                   1.1e-12
