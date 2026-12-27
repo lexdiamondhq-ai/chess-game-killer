@@ -4,8 +4,8 @@ import XCTest
 /// Undo and Hints in a rival's scene, with the phone on its side (Alex's pick "In your corner",
 /// 2026-12-24).
 ///
-/// The pictures show where they sit. Only real taps show that they answer there, with the films and
-/// the weather running behind them, and that the Ashen King's hall has neither.
+/// The pictures show where they sit. Only real taps show that they answer there, with the living
+/// painting and the weather running behind them, and that the Ashen King's hall has neither.
 final class SidewaysTapTests: TapTestCase {
     override func tearDown() {
         // The tests after this one find the phone upright.

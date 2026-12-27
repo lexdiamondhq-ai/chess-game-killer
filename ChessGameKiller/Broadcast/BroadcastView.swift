@@ -1,7 +1,7 @@
 import ChessKit
 import SwiftUI
 
-/// Where everything in the King's hall sits on a sideways phone. The films are drawn 1920 by
+/// Where everything in the King's hall sits on a sideways phone. The scenes are painted 1920 by
 /// 1080 and fill the screen; a phone is wider than that, so the picture loses a little of its
 /// top and more of its foot (the table's pedestal), never its sides, where the dragons are.
 struct BroadcastLayout: Equatable {
@@ -13,10 +13,10 @@ struct BroadcastLayout: Equatable {
     /// Whose scene: where the board may float differs.
     var hall: BroadcastHall = .ashenKing
 
-    /// Points for each of the film's pixels.
+    /// Points for each of the scene's pixels.
     var scale: CGFloat { max(size.width / Self.scene.width, size.height / Self.scene.height) }
 
-    /// The film's frame on the screen.
+    /// The scene's frame on the screen.
     var sceneFrame: CGRect {
         let width = Self.scene.width * scale
         let height = Self.scene.height * scale
@@ -24,7 +24,7 @@ struct BroadcastLayout: Equatable {
                       width: width, height: height)
     }
 
-    /// The screen's height for a height in the film.
+    /// The screen's height for a height in the scene.
     func y(_ sceneY: CGFloat) -> CGFloat { sceneFrame.minY + sceneY * scale }
 
     /// The board floats between the two heads, down to the pieces on the table: a third bigger
@@ -47,11 +47,11 @@ struct BroadcastLayout: Equatable {
 }
 
 /// The King's hall: the game against the Ashen King with the phone on its side (and, the same
-/// way, the Cub's forest: `BroadcastHall`). His films and
-/// your challenger's play behind the real board, which is played on as always and floats in the
-/// sky with no frame around it; each clock sits by its player's name, and 3D / Flat, Undo and
-/// Hints by your challenger. Turning the phone upright brings back the game screen with
-/// everything else.
+/// way, the Cub's forest and the rest: `BroadcastHall`). He and your challenger sit at a stone
+/// table and make every move of the game by hand on the little board between them. The real board
+/// is played on as always and floats before them in the sky with no frame around it; each clock
+/// sits by its player's name, and 3D / Flat, Undo and Hints by your challenger. Turning the phone
+/// upright brings back the game screen with everything else.
 struct BroadcastView: View {
     let match: MatchController
     let theme: BoardTheme
@@ -82,7 +82,7 @@ struct BroadcastView: View {
                 ZStack(alignment: .topLeading) {
                     scene(layout.sceneFrame)
                     if let puppet = stage.puppet {
-                        // The living painting, where the films were: it draws the hall and both players itself.
+                        // The living painting draws the hall and both players itself.
                         PuppetLayer(surface: puppet.surface)
                             .frame(width: geo.size.width, height: geo.size.height)
                             .allowsHitTesting(false)
@@ -93,7 +93,7 @@ struct BroadcastView: View {
                             .frame(width: geo.size.width, height: geo.size.height)
                     }
                 }
-                // Never farther than the film reaches over the screen's edge.
+                // Never farther than the scene reaches over the screen's edge.
                 .modifier(BroadcastJolt(drop: min(hall.jolt, max(0, -layout.sceneFrame.minY)), stamps: stage.stamps))
                 foot(height: geo.size.height)
                 // No frame and no shadow: the board hangs in the storm.
@@ -112,7 +112,7 @@ struct BroadcastView: View {
                 corners(safe: geo.safeAreaInsets)
                     .frame(width: geo.size.width, height: geo.size.height)
             }
-            // The film is taller than the screen: everything hangs from the top, not the middle.
+            // The scene is taller than the screen: everything hangs from the top, not the middle.
             .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
             .clipped()
             .coordinateSpace(.named(Self.screen))
@@ -130,7 +130,7 @@ struct BroadcastView: View {
         .onChange(of: BroadcastStage.Beat(match)) { old, new in
             stage.follow(from: old, to: new)
             guard new.over != old.over || new.game != old.game else { return }
-            // The ending plays first; then its words.
+            // First the ending; then its words.
             withAnimation(.easeInOut(duration: 0.8).delay(new.over ? stage.wordsAfter : 0)) { showsResult = new.over }
         }
         .onChange(of: scenePhase) { _, phase in stage.setPaused(phase != .active) }
@@ -138,25 +138,12 @@ struct BroadcastView: View {
         .onChange(of: dimsFlashes) { stage.setWeather(!reduceMotion, flashes: !dimsFlashes) }
     }
 
-    /// The still plate, and over it the King's film, the dragons' wing beats in the sky, and
-    /// the challenger's film, cut to his shape.
+    /// The still, until the living painting is ready.
     private func scene(_ frame: CGRect) -> some View {
         ZStack {
             if let plate = BroadcastStage.still(for: hall) {
                 Image(uiImage: plate)
                     .resizable()
-            }
-            if let king = stage.king {
-                BroadcastFilm(view: king.view)
-            }
-            if let sky = stage.sky {
-                // The dragons' wing beats: only the top of the sky, where they fly.
-                BroadcastFilm(view: sky)
-                    .frame(height: frame.height * BroadcastScript.skyShare)
-                    .frame(maxHeight: .infinity, alignment: .top)
-            }
-            if let knight = stage.knight {
-                BroadcastFilm(view: knight.view)
             }
         }
         .frame(width: frame.width, height: frame.height)
@@ -165,7 +152,7 @@ struct BroadcastView: View {
         .accessibilityHidden(true)
     }
 
-    /// What moves behind the players, over the films: first its light on them, then the air itself.
+    /// What moves behind the players: first its light on the scene, then the air itself.
     private func weatherLayers(_ painter: BroadcastWeatherPainter) -> some View {
         ZStack {
             BroadcastWeatherLayer(surface: painter.glow)
@@ -209,11 +196,10 @@ struct BroadcastView: View {
     }
 
     /// A mark on the challenger's name plate for the tap tests alone, which no player sees or
-    /// hears: whether the hall behind him is its films or the living painting, and, when the
-    /// painting was asked for and its kit could not be read, why.
+    /// hears: whether the living painting is up, and, when its kit could not be read, why.
     private var challengerMark: String {
         if stage.puppet != nil { return "broadcast-challenger-living" }
-        if let reason = stage.puppetFailure { return "broadcast-challenger-films: \(reason)" }
+        if let reason = stage.puppetFailure { return "broadcast-challenger-still: \(reason)" }
         return "broadcast-challenger"
     }
 

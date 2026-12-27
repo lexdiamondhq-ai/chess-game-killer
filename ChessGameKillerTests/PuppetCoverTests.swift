@@ -39,10 +39,10 @@ final class PuppetCoverTests: XCTestCase {
         return art
     }
 
-    private func shape(of items: [PuppetItem], pieces: Bool) -> [PuppetDraw] {
+    private func shape(of items: [PuppetItem]) -> [PuppetDraw] {
         var moment = PuppetMoment(vertices: [1, 2, 3], draws: [], folded: [7])
         let numbers = PuppetDrawList.quad + PuppetDrawList.indices(cols: 2, rows: 1, painted: [true, true])
-        PuppetDrawList.buildShape(items, art: art, numbers: numbers, still: -1, pieces: pieces, into: &moment)
+        PuppetDrawList.buildShape(items, art: art, numbers: numbers, still: -1, into: &moment)
         let draws = moment.draws
         XCTAssertEqual(moment.vertices.count, (4 + 4 * max(0, draws.filter { $0.indexCount == 6 }.count - 1) + 6 * draws.filter { $0.indexCount == 12 }.count)
                        * PuppetDrawList.floatsPerVertex, "no corners of what is left out")
@@ -61,9 +61,8 @@ final class PuppetCoverTests: XCTestCase {
         let still = PuppetDraw(texture: -1, indexStart: 0, indexCount: 6, baseVertex: 0)
         let bull = PuppetDraw(texture: 2, indexStart: 6, indexCount: 12, baseVertex: 4, cut: SIMD4<Float>(0.25, 0.25, 30 / 1920, 20 / 1080))
         let body = PuppetDraw(texture: 2, indexStart: 6, indexCount: 12, baseVertex: 10)
-        XCTAssertEqual(shape(of: items, pieces: false), [still, bull, body, PuppetDraw(texture: 2, indexStart: 6, indexCount: 12, baseVertex: 16)])
-        XCTAssertEqual(shape(of: items, pieces: true), [still, bull, body, PuppetDraw(texture: 6, indexStart: 0, indexCount: 6, baseVertex: 16),
-                                                        PuppetDraw(texture: 2, indexStart: 6, indexCount: 12, baseVertex: 20)])
+        XCTAssertEqual(shape(of: items), [still, bull, body, PuppetDraw(texture: 6, indexStart: 0, indexCount: 6, baseVertex: 16),
+                                          PuppetDraw(texture: 2, indexStart: 6, indexCount: 12, baseVertex: 20)])
     }
 
     /// A hand's picture has an anchor and a grid: whole or bent, the same picture is drawn, and a bent

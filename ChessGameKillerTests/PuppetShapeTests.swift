@@ -10,9 +10,6 @@ final class PuppetShapeTests: XCTestCase {
     private let start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
     private let width = PuppetShape.width, height = PuppetShape.height
 
-    /// The halls whose kit is in the app.
-    private var halls: [BroadcastHall] { BroadcastHall.allCases.filter { PuppetKit.isInBundle($0) } }
-
     /// A machine without a graphics chip can prove nothing about the drawing: its tests are skipped.
     private func needChip() throws {
         try XCTSkipIf(PuppetKit.chip == nil, "No graphics chip on this machine")
@@ -40,23 +37,6 @@ final class PuppetShapeTests: XCTestCase {
         return all
     }
 
-    /// Where the weather paints over the still in a living painting: a mask of its own, where the hall has one.
-    private func paintedOver(_ hall: BroadcastHall, _ shapes: BroadcastShapes) throws -> (width: Int, height: Int, pixels: [UInt8]) {
-        guard let url = Bundle.main.url(forResource: "weather-\(hall.rawValue)-ours-living", withExtension: "png") else {
-            return try XCTUnwrap(shapes.mask("ours"), hall.rawValue)
-        }
-        let image = try XCTUnwrap(UIImage(contentsOfFile: url.path)?.cgImage, hall.rawValue)
-        var pixels = [UInt8](repeating: 0, count: image.width * image.height)
-        try pixels.withUnsafeMutableBytes { raw in
-            let context = try XCTUnwrap(CGContext(data: raw.baseAddress, width: image.width, height: image.height, bitsPerComponent: 8,
-                                                  bytesPerRow: image.width, space: CGColorSpaceCreateDeviceGray(),
-                                                  bitmapInfo: CGImageAlphaInfo.none.rawValue))
-            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-        }
-        XCTAssertGreaterThan(pixels.filter { $0 > 200 }.count, 100_000, "\(hall.rawValue): the mask is there to be read")
-        return (image.width, image.height, pixels)
-    }
-
     /// How much of a place the weather leaves alone, as its shader reads a gray.
     private func hidden(_ gray: UInt8) -> Double {
         let t = min(1, max(0, (Double(gray) / 255 - 0.30) / 0.32))
@@ -77,8 +57,7 @@ final class PuppetShapeTests: XCTestCase {
     /// out over the table, it keeps off the arm too, and only while the arm is there.
     func testTheWeatherKeepsOffWhoeverIsThere() throws {
         try needChip()
-        try XCTSkipIf(halls.isEmpty, "No hall has its kit in the app")
-        for hall in halls {
+        for hall in BroadcastHall.allCases {
             let shapes = try XCTUnwrap(BroadcastShapes(hall: hall), hall.rawValue)
             let kit = try PuppetKit(hall, playerColor: "w")
             let scene = kit.scene
@@ -116,7 +95,6 @@ final class PuppetShapeTests: XCTestCase {
     /// beside the board once a piece is taken.
     func testTheWeatherNeverLiesOverAPiece() throws {
         try needChip()
-        try XCTSkipIf(halls.isEmpty, "No hall has its kit in the app")
         let game: [(mover: PuppetSide, from: String, to: String, takes: Bool)] = [
             (.player, "e2", "e4", false), (.rival, "d7", "d5", false), (.player, "e4", "d5", true), (.rival, "d8", "d5", true),
             (.player, "b1", "c3", false), (.rival, "d5", "a2", true), (.player, "c3", "a2", true),
@@ -125,9 +103,10 @@ final class PuppetShapeTests: XCTestCase {
             let col = Int(x * Double(wide) / Double(BroadcastLayout.scene.width)), row = Int(y * Double(high) / Double(BroadcastLayout.scene.height))
             return map[min(high - 1, max(0, row)) * wide + min(wide - 1, max(0, col))]
         }
-        for hall in halls {
+        for hall in BroadcastHall.allCases {
             let shapes = try XCTUnwrap(BroadcastShapes(hall: hall), hall.rawValue)
-            let ours = try paintedOver(hall, shapes)
+            // Where the weather paints over the still.
+            let ours = try XCTUnwrap(shapes.mask("ours"), hall.rawValue)
             let kit = try PuppetKit(hall, playerColor: "w")
             kit.scene.setPosition(PuppetNotation.placement(fen: start))
             let shape = try PuppetShape(kit: kit, shapes: shapes)

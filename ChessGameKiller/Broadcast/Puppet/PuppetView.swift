@@ -3,9 +3,9 @@ import QuartzCore
 import SwiftUI
 import UIKit
 
-/// Draws a hall's living painting where its films were: the clean plate and, over it, whatever
-/// the scene shows at this moment (`PuppetScene.frame(at:)`): both players, their arms and hands,
-/// the pieces on the little table and their shadows.
+/// Draws a hall's living painting: the clean plate and, over it, whatever the scene shows at this
+/// moment (`PuppetScene.frame(at:)`): both players, their arms and hands, the pieces on the little
+/// table and their shadows.
 ///
 /// It keeps the scene's clock, which stands still while the game is out of sight. Each picture
 /// is worked out on the main thread (the scene is the main thread's) and painted away from it
@@ -75,10 +75,10 @@ final class PuppetPainter {
         along = { [weak weather] in weather?.companion(at: $0) }
     }
 
-    /// How long both players have sat still by now, in the scene's seconds. Nil while a hand is out
-    /// or on its way.
-    var calmFor: Double? {
-        let calm = now - max(kit.scene.busyUntil.values.max() ?? 0, 0) - 0.5
+    /// How long one of the two has sat still by now, in the scene's seconds. Nil while his hand is
+    /// out or on its way.
+    func calmFor(_ side: PuppetSide) -> Double? {
+        let calm = now - max(kit.scene.busyUntil[side] ?? 0, 0) - 0.5
         return calm > 0 ? calm : nil
     }
 
@@ -217,7 +217,7 @@ final class PuppetSurface: UIView {
     func start(on device: MTLDevice) {
         metal.device = device
         metal.pixelFormat = .bgra8Unorm
-        // The films' numbers and a picture's look the same on the phone, so nothing is converted.
+        // The phone shows a picture's numbers as they are, so nothing is converted.
         metal.colorspace = CGColorSpace(name: CGColorSpace.sRGB)
         metal.framebufferOnly = true
         // The plate fills it: nothing behind shows through, and nothing behind is drawn for it.

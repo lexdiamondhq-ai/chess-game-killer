@@ -19,16 +19,6 @@ final class PuppetKit: @unchecked Sendable {
         case noMetal, noFunction(String), noFile(String), noPicture(String)
     }
 
-    /// The switch: off unless this is set (Settings has no row for it; a build is started with
-    /// `-livingPaintings YES`).
-    static let switchKey = "livingPaintings"
-
-    /// Whether this hall is drawn as a living painting instead of films: only when it is switched
-    /// on and the hall's kit is in the app.
-    static func isOn(for hall: BroadcastHall, defaults: UserDefaults = .standard, bundle: Bundle = .main) -> Bool {
-        defaults.bool(forKey: switchKey) && isInBundle(hall, bundle)
-    }
-
     /// Whether the hall's kit is in the app: its rig, its pieces and its plate.
     static func isInBundle(_ hall: BroadcastHall, _ bundle: Bundle = .main) -> Bool {
         [("rig", "json"), ("pieces", "json"), ("plate", "jpg")].allSatisfy {
@@ -156,7 +146,7 @@ final class PuppetKit: @unchecked Sendable {
             art[item] = entry
         }
         // A kit with a picture missing would show a player without his body, or a move without
-        // its piece: better the films. Shut eyes or an animal that is not there is simply not drawn.
+        // its piece: better the still. Shut eyes or an animal that is not there is simply not drawn.
         let needed = (Array(meshes.keys) + scene.spriteNames()).filter { !PuppetScene.canDoWithout($0) }
         if let missing = needed.sorted().first(where: { art[$0] == nil }) { throw Failure.noPicture(Self.name(hall, missing)) }
         self.textures = textures
@@ -204,7 +194,7 @@ final class PuppetKit: @unchecked Sendable {
 
     /// A picture's pixels, four bytes each, its color already multiplied by how solid it is: what
     /// the blending wants. Drawn in the picture's own colors, so its numbers stay as they are
-    /// (the phone shows a film's numbers and a picture's the same way).
+    /// (the phone shows them that way too).
     private static func pixels(of url: URL) throws -> (bytes: [UInt8], width: Int, height: Int) {
         let name = url.lastPathComponent
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),

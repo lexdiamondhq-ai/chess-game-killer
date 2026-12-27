@@ -2,9 +2,9 @@
 /// comes with its place in the painting, its place in its picture and how solid it is
 /// (`PuppetDrawList`), and each picture is laid over what is behind it.
 ///
-/// The pictures hold a film's numbers as they are and already multiplied by how solid each pixel
-/// is, and nothing is converted on the way to the screen, so the painting looks as the workshop
-/// drew it.
+/// The pictures hold the painting's numbers as they are and already multiplied by how solid each
+/// pixel is, and nothing is converted on the way to the screen, so the painting looks as the
+/// workshop drew it.
 enum PuppetShader {
     static let source = """
     #include <metal_stdlib>

@@ -9,9 +9,9 @@ import Foundation
 /// and a little mist from the stove for the Apprentice.
 ///
 /// About six at a time, round the board and never on it, nor on the little board on the table, a
-/// button, a name, a clock, a face or one of the two players, wherever his film has him or is
-/// about to have him. Now and then a drop slides down a little and leaves a thin wet line before it
-/// fades (Alex's pick that day: "Some run down").
+/// button, a name, a clock, a face or one of the two players, wherever he comes while the game goes
+/// on. Now and then a drop slides down a little and leaves a thin wet line before it fades (Alex's
+/// pick that day: "Some run down").
 ///
 /// This is its clock, as `BroadcastWeather` is the weather's: it knows nothing of drawing, and
 /// `lines` is what the shader (`BroadcastWeatherShader`) is told for one picture.
@@ -126,18 +126,15 @@ struct BroadcastGlass {
     struct Pane {
         var size: CGSize
         /// What stays clear: the board, the words under it, the buttons, the names and the clocks,
-        /// and the little board on the table in the film.
+        /// and the little board on the table in the scene.
         var boxes: [CGRect] = []
         /// And the faces: the middle of each, and how far it reaches.
         var faces: [(at: CGPoint, reach: Double)] = []
-        /// Whether one of the two players is behind a part of the glass just now, wherever his film
-        /// has him (`BroadcastShapes.Standing`): nothing lands in front of a player, and what lies
-        /// where one leans to is wiped off.
+        /// Whether one of the two players is behind a part of the glass, or comes there at any time
+        /// while the game goes on (`BroadcastShapes.comesBehind`): nothing lands there. A thing that
+        /// landed where a head was about to swing would have to be wiped off a moment later, which
+        /// flickers.
         var players: ((CGRect) -> Bool)?
-        /// Whether one of them is there or comes there at any time while the game goes on: nothing
-        /// lands there either. A thing that landed where a head was about to swing was wiped off
-        /// a moment later, which flickered, most of all beside the Hunter's horse.
-        var comes: ((CGRect) -> Bool)?
     }
 
     let hall: BroadcastHall
@@ -288,22 +285,20 @@ struct BroadcastGlass {
     /// Whether it has room: on the glass, clear of what stays clear, and not touching another.
     private func fits(_ drop: Drop, on pane: Pane) -> Bool {
         let reach = drop.reach
-        guard CGRect(origin: .zero, size: size).insetBy(dx: 2, dy: 2).contains(reach),
-              isClear(reach, on: pane, landing: true) else { return false }
+        guard CGRect(origin: .zero, size: size).insetBy(dx: 2, dy: 2).contains(reach), isClear(reach, on: pane) else { return false }
         let room = reach.insetBy(dx: -Self.apart, dy: -Self.apart)
         return !drops.contains { $0.reach.intersects(room) }
     }
 
-    /// - Parameter landing: it is about to land, and keeps off where a player is about to come, too.
-    private func isClear(_ reach: CGRect, on pane: Pane, landing: Bool = false) -> Bool {
+    /// Whether nothing that stays clear is behind a part of the glass, or near it.
+    private func isClear(_ reach: CGRect, on pane: Pane) -> Bool {
         let room = reach.insetBy(dx: -Self.margin, dy: -Self.margin)
         if pane.boxes.contains(where: { !$0.isEmpty && $0.intersects(room) }) { return false }
         let onFace = pane.faces.contains { face in
             let dx = max(room.minX - face.at.x, 0, face.at.x - room.maxX), dy = max(room.minY - face.at.y, 0, face.at.y - room.maxY)
             return dx * dx + dy * dy < CGFloat(face.reach * face.reach)
         }
-        let behind = landing ? pane.comes ?? pane.players : pane.players
-        return !onFace && !(behind?(room) ?? false)
+        return !onFace && !(pane.players?(room) ?? false)
     }
 
     /// Slow at both ends, 0 to 1.
@@ -324,10 +319,10 @@ struct BroadcastGlass {
     // MARK: For the picture
 
     /// What the shader is told, three lines for each thing: its first lines say what each number is.
-    /// - Parameter part: the part of the film on the screen: x, y, width, height.
+    /// - Parameter part: the part of the scene on the screen: x, y, width, height.
     func lines(part: SIMD4<Float>) -> [SIMD4<Float>] {
         guard size.width > 1 else { return [] }
-        // The film's pixels for each point.
+        // The scene's pixels for each point.
         let scale = Double(part.z) / Double(size.width)
         func place(_ at: CGPoint, _ size: Double, _ number: Float) -> SIMD4<Float> {
             [part.x + Float(Double(at.x) * scale), part.y + Float(Double(at.y) * scale), Float(size * scale), number]
@@ -378,24 +373,23 @@ struct BroadcastGlass {
 }
 
 extension BroadcastGlass.Pane {
-    /// The glass of a screen with a scene's film on it.
+    /// The glass of a screen with a hall's scene on it.
     /// - Parameters:
-    ///   - film: where the whole film lies on the screen (`BroadcastLayout.sceneFrame`).
+    ///   - scene: where the whole scene lies on the screen (`BroadcastLayout.sceneFrame`).
     ///   - clear: the parts of the screen the view keeps clear.
-    ///   - table: the board on the table, in the film's pixels, where it is not the still's: a living
-    ///     painting has the real game there (`PuppetPainter.playArea`).
-    ///   - players: where the two players are in their films just now, and where they come.
-    init(size: CGSize, film: CGRect, hall: BroadcastHall, clear: [CGRect] = [], table: CGRect? = nil,
-         players: BroadcastShapes.Standing? = nil) {
-        let scale = film.width / BroadcastLayout.scene.width
-        // The board on the table is in the film, so it lies where the film does.
+    ///   - table: the board on the table, in the scene's pixels, where it is not the still's: the
+    ///     living painting has the real game there (`PuppetPainter.playArea`).
+    ///   - players: knows where the two players come.
+    init(size: CGSize, scene: CGRect, hall: BroadcastHall, clear: [CGRect] = [], table: CGRect? = nil,
+         players: BroadcastShapes? = nil) {
+        let scale = scene.width / BroadcastLayout.scene.width
+        // The board on the table is in the scene, so it lies where the scene does.
         let table = table ?? hall.table
-        let onTable = CGRect(x: film.minX + table.minX * scale, y: film.minY + table.minY * scale,
+        let onTable = CGRect(x: scene.minX + table.minX * scale, y: scene.minY + table.minY * scale,
                              width: table.width * scale, height: table.height * scale)
         self.init(size: size, boxes: clear + [onTable], faces: hall.faces.map { face in
-            (CGPoint(x: film.minX + CGFloat(face.x) * scale, y: film.minY + CGFloat(face.y) * scale), face.z * Double(scale))
-        }, players: players.map { standing in { standing.isBehind($0, film: film) } },
-                  comes: players.map { standing in { standing.comesBehind($0, film: film) } })
+            (CGPoint(x: scene.minX + CGFloat(face.x) * scale, y: scene.minY + CGFloat(face.y) * scale), face.z * Double(scale))
+        }, players: players.map { shapes in { shapes.comesBehind($0, scene: scene) } })
     }
 }
 
@@ -445,7 +439,7 @@ extension BroadcastHall {
         }
     }
 
-    /// The board on the table between the two players, with its pieces, in the film's pixels:
+    /// The board on the table between the two players, with its pieces, in the scene's pixels:
     /// nothing lands on it either, nor on the hand that moves a piece there. Measured on the stills.
     var table: CGRect {
         switch self {
@@ -457,16 +451,15 @@ extension BroadcastHall {
         }
     }
 
-    /// The faces in the still, in the film's pixels: x, y, and how far each reaches. Your
+    /// The faces in the still, in the scene's pixels: x, y, and how far each reaches. Your
     /// challenger's and his wolf's, the rival's and his animal's. Measured on the stills by hand: a
     /// scene that is painted again needs them measured again.
     ///
     /// The two players, the Berserker's bull and the Hunter's horse move, and the glass is told
-    /// where they are and where they come by their films (`Pane.players`, `Pane.comes`). The
-    /// animals of the Cub's wood are in no film's shapes, so they are kept dry here, whole: the two
-    /// owls and the fox, who only turn their heads; the two little birds, who flutter where they
-    /// sit; and the horse, who lifts its head from the hay as high as its withers, and higher when
-    /// the game is over (looked at in every film of his).
+    /// where they come (`Pane.players`). The animals of the Cub's wood are not in that, so they are
+    /// kept dry here, whole: the two owls and the fox, who only turn their heads; the two little
+    /// birds, who flutter where they sit; and the horse, who lifts its head from the hay as high as
+    /// its withers, and higher when the game is over.
     var faces: [SIMD3<Double>] {
         let knight: [SIMD3<Double>] = [[472, 400, 82], [320, 530, 80]]
         switch self {

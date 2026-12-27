@@ -2,8 +2,7 @@ import Foundation
 import Metal
 
 /// Both players of a living painting at one moment, for whoever has to stay behind them: the weather
-/// (`BroadcastWeatherPainter`). Films have their players' shapes traced beforehand
-/// (`BroadcastShapes`); here everybody leans and reaches as the game goes, so their shape is drawn
+/// (`BroadcastWeatherPainter`). Everybody leans and reaches as the game goes, so their shape is drawn
 /// from the painting's own items.
 struct PuppetFigures {
     let kit: PuppetKit
@@ -12,14 +11,16 @@ struct PuppetFigures {
 }
 
 /// Draws where both players, their hands and their animals are: a small picture of the whole
-/// painting, read as the films' shapes are: white where they are, black where they are not, half gray
-/// at an edge. It is twice as fine, or a bow's string and the arrows on a back would be lost in it.
+/// painting, white where they are, black where they are not, half gray at an edge. It is twice as
+/// fine as the still's own mask (`BroadcastShapes.rest`), or a bow's string and the arrows on a back
+/// would be lost in it.
 ///
 /// - A player's pictures hide all they cover, wherever he leans and reaches; what an animal has of the
 ///   still's own mask moves along with its picture (`PuppetCover`).
 /// - What never moves, a chair or the legs under the table, is what is left of the still's mask.
+/// - The pieces on the little table hide it as well: the rings where drops burst, the light on the water.
 /// - In the Hunter's camp the weather paints the whole wood anew, his table too, with the pieces of
-///   the still. The real game is played there, so there the table and its pieces hide it as well.
+///   the still. The real game is played there, so there the whole table hides it.
 ///
 /// The graphics chip draws it in the weather's own round, just before the weather that reads it: no
 /// waiting, nothing read back, no second clock. It belongs to the weather's desk alone.
@@ -38,8 +39,6 @@ final class PuppetShape: @unchecked Sendable {
     private let mask: MTLTexture
     private let fixed: MTLTexture
     private let canvas: MTLTexture
-    /// Whether the weather's own picture lies over the table here.
-    private let overTable: Bool
     private let stillPaint: MTLRenderPipelineState
     private let paintedPaint: MTLRenderPipelineState
     private let wholePaint: MTLRenderPipelineState
@@ -56,8 +55,7 @@ final class PuppetShape: @unchecked Sendable {
 
         var fixed = PuppetCover.still(rest: shapes.rest, covered: kit.covered, width: width, height: height)
         let table = Self.table(of: kit.hall, playedIn: kit.playArea)
-        overTable = Self.isPaintedOver(table, by: shapes.mask("ours"))
-        if overTable {
+        if Self.isPaintedOver(table, by: shapes.mask("ours")) {
             let small = Double(width) / Double(BroadcastLayout.scene.width)
             PuppetCover.add(box: (x: table.minX * small, y: table.minY * small, width: table.width * small, height: table.height * small),
                             soft: 3, to: &fixed, width: width, height: height)
@@ -125,7 +123,7 @@ final class PuppetShape: @unchecked Sendable {
     /// - Returns: their shape, ready for whatever comes later in the same commands. Nil when it can't
     ///   be drawn; then the still's mask has to do.
     func draw(_ items: [PuppetItem], with commands: MTLCommandBuffer) -> MTLTexture? {
-        PuppetDrawList.buildShape(items, art: kit.art, numbers: kit.numbers, still: Self.still, pieces: overTable, into: &moment)
+        PuppetDrawList.buildShape(items, art: kit.art, numbers: kit.numbers, still: Self.still, into: &moment)
         guard let sheet = sheets.write(moment) else { return nil }
 
         let pass = MTLRenderPassDescriptor()

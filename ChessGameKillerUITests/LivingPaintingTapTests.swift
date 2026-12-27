@@ -1,8 +1,8 @@
 import UIKit
 import XCTest
 
-/// The living painting behind a rival's game, with the phone on its side (a test build's switch,
-/// `-livingPaintings YES`): the two players' hands move the real pieces on the little table.
+/// The living painting behind a rival's game, with the phone on its side: the two players' hands
+/// move the real pieces on the little table.
 ///
 /// Whether the hands look right is for a person to judge, from the pictures this prints on its
 /// way ("TAPSHOT"). What a test can hold the painting to is the game: the hall really is drawn
@@ -18,8 +18,7 @@ final class LivingPaintingTapTests: TapTestCase {
     func testTheHandsMoveThePiecesInTheCubsForest() {
         // Two plies in, yours to move, against the Cub.
         launch(["-showcase", "game", "-showcase3D", "YES", "-showcaseRival", "cub", "-showcaseClock", "none",
-                "-showcaseMoves", "e2e4-e7e5", "-showcaseDNA", "YES", "-showcaseArmy", "fresh", "-showcaseHints", "NO",
-                "-livingPaintings", "YES"])
+                "-showcaseMoves", "e2e4-e7e5", "-showcaseDNA", "YES", "-showcaseArmy", "fresh", "-showcaseHints", "NO"])
         see("The game is not on the screen") { $0.last("e5, black Pawn") != nil }
         XCUIDevice.shared.orientation = .landscapeLeft
         // The challenger's name plate carries the mark once the painting is up (BroadcastView).
@@ -62,7 +61,7 @@ final class LivingPaintingTapTests: TapTestCase {
         }
 
         // Your move is on the big board at once, as ever.
-        see("Your knight is not on f3: with the living painting on, your own move did not land") {
+        see("Your knight is not on f3: your own move did not land") {
             $0.last(startingWith: "f3, white Knight") != nil
         }
         // His waits for his hand, and comes.

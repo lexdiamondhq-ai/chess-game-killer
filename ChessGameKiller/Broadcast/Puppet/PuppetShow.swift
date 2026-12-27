@@ -2,15 +2,14 @@ import ChessKit
 import QuartzCore
 import UIKit
 
-/// Runs a hall's living painting for one game, in the films' place (`BroadcastStage` starts one
-/// when the painting is switched on and the hall has its kit, `PuppetKit.isOn`).
+/// Runs a hall's living painting for one game (`BroadcastStage` starts one when the scene opens).
 ///
 /// - Your move is on the big board at once, as always; your challenger's hand then makes it on
 ///   the little table.
-/// - The rival's move waits for his hand, as it waited for his film: his hand sets out as soon
-///   as the move is chosen and your piece stands on the table, and the big board gets the move when
-///   its own piece will come down together with the one in his hand. The move's sound and tap belong
-///   to that touchdown, where the game already plays them.
+/// - The rival's move waits for his hand: it sets out as soon as the move is chosen and your piece
+///   stands on the table, and the big board gets the move when its own piece will come down together
+///   with the one in his hand. The move's sound and tap belong to that touchdown, where the game
+///   already plays them.
 /// - A move taken back, a new game, a game that ends, the app leaving the screen: the scene
 ///   follows (`PuppetDirector`).
 ///
@@ -35,7 +34,7 @@ final class PuppetShow {
 
     /// The painting is ready to be shown.
     var onReady: ((PuppetPainter) -> Void)?
-    /// The kit could not be read: the hall goes back to its films.
+    /// The kit could not be read: the hall's still is all there is.
     var onFailure: (() -> Void)?
     /// Why it could not be read, in a few words for a test's log. Nil while nothing went wrong.
     private(set) var failure: String?
@@ -228,7 +227,7 @@ final class PuppetShow {
     private func rivalActs(_ uci: String) async {
         guard let match else { return }
         let run = self.run, promise = promises
-        // His clock waits while his hand is out, as it waited for his film.
+        // His clock waits while his hand is out.
         let side = match.game.activeColor
         let heldClock = match.clock?.running == side
         if heldClock { match.clock?.hold() }
@@ -272,9 +271,17 @@ final class PuppetShow {
         guard let squares = Notation.squares(of: uci) else { return 0 }
         let promotion = uci.count == 5
         // What it takes: the piece on the square it goes to, or the pawn it passes.
-        let taken: Piece.Kind? = BroadcastScript.captures(uci: uci, in: game) ? (game.piece(at: squares.to)?.kind ?? .pawn) : nil
+        let taken: Piece.Kind? = captures(uci, in: game) ? (game.piece(at: squares.to)?.kind ?? .pawn) : nil
         return SculptedBoardScene.touchdown(from: squares.from, to: squares.to,
                                             knight: !promotion && game.piece(at: squares.from)?.kind == .knight,
                                             taken: taken, lifted: false)
+    }
+
+    /// Whether a move takes a piece, read before it is played: something stands on the square it
+    /// goes to, or a pawn leaves its file for the pawn it passes.
+    static func captures(_ uci: String, in game: GameModel) -> Bool {
+        guard let squares = Notation.squares(of: uci) else { return false }
+        if game.piece(at: squares.to) != nil { return true }
+        return game.piece(at: squares.from)?.kind == .pawn && uci.first != uci.dropFirst(2).first
     }
 }

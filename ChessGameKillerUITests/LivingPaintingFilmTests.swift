@@ -41,7 +41,7 @@ final class LivingPaintingFilmTests: TapTestCase {
         // A move each, and a pawn of his for you to take.
         launch(["-showcase", "game", "-showcase3D", "YES", "-showcaseRival", rival, "-showcaseClock", "none",
                 "-showcaseMoves", "e2e4-d7d5", "-showcaseDNA", "YES", "-showcaseArmy", "fresh", "-showcaseHints", "NO",
-                "-livingPaintings", "YES", "-livingPaintingsPace", "\(Self.pace)"])
+                "-livingPaintingsPace", "\(Self.pace)"])
         see("The game is not on the screen") { $0.last("d5, black Pawn") != nil }
         XCUIDevice.shared.orientation = .landscapeLeft
         see("On its side the phone does not show the rival's hall as a living painting") {

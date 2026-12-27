@@ -2,10 +2,10 @@ import Foundation
 
 /// How a picture of a living painting hides the weather behind it.
 ///
-/// The weather lies over the whole painting, films or not, and stays behind whoever sits in front
-/// of it by a small picture of where they are (`BroadcastShapes`). A living painting's players lean
-/// and reach on their own, so for them that picture is made anew for each moment, from the very
-/// items the painting is drawn from (`PuppetShape`). This says what of them counts.
+/// The weather lies over the whole painting, and stays behind whoever sits in front of it by a
+/// small picture of where they are. The players lean and reach as the game goes, so that picture is
+/// made anew for each moment, from the very items the painting is drawn from (`PuppetShape`). This
+/// says what of them counts.
 ///
 /// Nothing here knows Metal, so it can be checked anywhere.
 enum PuppetCover {
@@ -19,7 +19,7 @@ enum PuppetCover {
     /// All of its picture: a player, whose pictures are cut out along his edge. When he leans in, more
     /// of him shows than the still knows of, and of an arm that is out it knows nothing.
     case whole
-    /// A piece on the little table: where the weather's own picture would lie over the table.
+    /// A piece on the little table: all of its picture too. The rain's rings, and light on the water, stay behind it.
     case piece
 
     /// - Parameters:

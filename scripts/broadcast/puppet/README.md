@@ -165,7 +165,8 @@ does not turn over has its sleeve and its forearm a second time, as they look ne
 the fur that lies under his cuff there is not in that one). What stays
 put when the body leans has a picture of its own (`-knee`, `-chin`, `-lap`). Where the hall has its life there are
 both players' shut eyes `<side>-lids`, `mover-<name>` and `mover-<name>-lids`, and `light-<name>`, a wall as it
-looks when the fire near it burns high. It prints every size and the total. The rig is written as the app reads it
+looks when the fire near it burns high, or water that catches its light: parts of it may move like any mover's, but it
+hides nothing of the weather. It prints every size and the total. The rig is written as the app reads it
 (`tools/kit_slim.py`): without the workshop's notes, weights to a thousandth. A mover without see-through parts is
 written as a JPEG when that is smaller. Pictures are not cropped or shrunk: a mesh's corner (0, 0) is its picture's
 top-left pixel. The cut-outs carry the painting's own colour under all their see-through pixels, which is a third

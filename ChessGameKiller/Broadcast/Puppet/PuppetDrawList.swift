@@ -179,18 +179,15 @@ enum PuppetDrawList {
     }
 
     /// What of one moment hides the weather behind it, back to front: what never moves first, then
-    /// both players, their hands and their animals (`PuppetCover`). For the small picture that the
-    /// weather keeps behind (`PuppetShape`).
-    /// - Parameters:
-    ///   - still: the texture of what never moves.
-    ///   - pieces: whether the pieces on the table hide it too: only where the weather's own picture
-    ///     would lie over the table.
-    static func buildShape(_ items: [PuppetItem], art: [String: PuppetArt], numbers: [UInt16], still: Int, pieces: Bool,
+    /// both players, their hands, their animals and the pieces on the table (`PuppetCover`). For the
+    /// small picture that the weather keeps behind (`PuppetShape`).
+    /// - Parameter still: the texture of what never moves.
+    static func buildShape(_ items: [PuppetItem], art: [String: PuppetArt], numbers: [UInt16], still: Int,
                            sceneWidth: Double = 1920, sceneHeight: Double = 1080, into moment: inout PuppetMoment) {
         moment.clear()
         moment.draws.append(whole(still, sceneWidth, sceneHeight, &moment.vertices))
         for item in items {
-            guard let picture = art[item.name], picture.hides != .nothing, picture.hides != .piece || pieces,
+            guard let picture = art[item.name], picture.hides != .nothing,
                   var draw = drawing(of: item, as: picture, numbers, &moment) else { continue }
             if picture.hides == .painted {
                 draw.cut = SIMD4(Float(picture.left / sceneWidth), Float(picture.top / sceneHeight),

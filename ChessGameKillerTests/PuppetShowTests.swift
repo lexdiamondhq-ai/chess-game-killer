@@ -6,14 +6,11 @@ import UIKit
 import XCTest
 @testable import ChessGameKiller
 
-/// The living painting inside the app: its switch, its shader and kits on the graphics chip, and
-/// the real game's moves reaching the scene, the rival's landing with his hand.
+/// The living painting inside the app: its shader and kits on the graphics chip, and the real
+/// game's moves reaching the scene, the rival's landing with his hand.
 @MainActor
 final class PuppetShowTests: XCTestCase {
     private let start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
-
-    /// The halls whose kit is in the app.
-    private var halls: [BroadcastHall] { BroadcastHall.allCases.filter { PuppetKit.isInBundle($0) } }
 
     private struct TookTooLong: Error {
         let what: String
@@ -45,36 +42,14 @@ final class PuppetShowTests: XCTestCase {
         }.count
     }
 
-    // MARK: The switch
+    // MARK: On the screen
 
-    func testTheSwitchIsOffUnlessAskedFor() throws {
-        let name = "puppet-tests-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
-        defer { defaults.removePersistentDomain(forName: name) }
-        for hall in BroadcastHall.allCases {
-            XCTAssertFalse(PuppetKit.isOn(for: hall, defaults: defaults), hall.rawValue)
-        }
-        defaults.set(true, forKey: PuppetKit.switchKey)
-        for hall in BroadcastHall.allCases {
-            XCTAssertEqual(PuppetKit.isOn(for: hall, defaults: defaults), PuppetKit.isInBundle(hall), hall.rawValue)
-        }
-        XCTAssertFalse(UserDefaults.standard.bool(forKey: PuppetKit.switchKey), "Nobody gets a living painting without asking")
-    }
-
-    /// A glance at the Control Center must not set the scene up anew in the middle of a move. The films'
-    /// halls close with it, as they always have, and every hall closes when the app leaves the screen.
-    func testAGlanceAwayLeavesOnlyTheLivingPaintingUp() throws {
-        let name = "puppet-tests-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
-        defer { defaults.removePersistentDomain(forName: name) }
-        for living in [false, true] {
-            defaults.set(living, forKey: PuppetKit.switchKey)
-            for hall in BroadcastHall.allCases {
-                XCTAssertTrue(BroadcastStage.staysOpen(hall, while: .active, defaults: defaults), hall.rawValue)
-                XCTAssertEqual(BroadcastStage.staysOpen(hall, while: .inactive, defaults: defaults), living && PuppetKit.isInBundle(hall), hall.rawValue)
-                XCTAssertFalse(BroadcastStage.staysOpen(hall, while: .background, defaults: defaults), hall.rawValue)
-            }
-        }
+    /// A glance at the Control Center must not set the scene up anew in the middle of a move. It closes
+    /// when the app leaves the screen.
+    func testAGlanceAwayLeavesTheSceneUp() {
+        XCTAssertTrue(BroadcastStage.staysOpen(while: .active))
+        XCTAssertTrue(BroadcastStage.staysOpen(while: .inactive))
+        XCTAssertFalse(BroadcastStage.staysOpen(while: .background))
     }
 
     // MARK: What is in the app
@@ -91,8 +66,7 @@ final class PuppetShowTests: XCTestCase {
 
     func testEveryKitInTheAppCanBeDrawn() throws {
         try needChip()
-        try XCTSkipIf(halls.isEmpty, "No hall has its kit in the app")
-        for hall in halls {
+        for hall in BroadcastHall.allCases {
             XCTAssertNoThrow(try PuppetKit(hall, playerColor: "w"), hall.rawValue)
             XCTAssertNoThrow(try PuppetKit(hall, playerColor: "b"), hall.rawValue)
         }
@@ -102,11 +76,10 @@ final class PuppetShowTests: XCTestCase {
     /// picture, and every mesh comes on the grid its picture was cut for: nothing is left out.
     func testEverythingTheSceneShowsHasItsPicture() throws {
         try needChip()
-        try XCTSkipIf(halls.isEmpty, "No hall has its kit in the app")
         let moves: [(PuppetSide, String)] = [(.player, "e2e4"), (.rival, "d7d5"), (.player, "e4d5"), (.rival, "d8d5"),
                                              (.player, "g1f3"), (.rival, "c8g4"), (.player, "f1e2"), (.rival, "b8c6"),
                                              (.player, "e1g1"), (.rival, "e8c8")]
-        for hall in halls {
+        for hall in BroadcastHall.allCases {
             let kit = try PuppetKit(hall, playerColor: "w")
             let scene = kit.scene
             // The painting itself lies over an arm at rest, where the two meet. That patch may be empty (nothing
@@ -149,8 +122,7 @@ final class PuppetShowTests: XCTestCase {
 
     func testThePaintersClockStandsWhileTheGameIsAway() async throws {
         try needChip()
-        try XCTSkipIf(halls.isEmpty, "No hall has its kit in the app")
-        let hall = try XCTUnwrap(halls.first)
+        let hall = BroadcastHall.ashenKing
         let painter = PuppetPainter(kit: try PuppetKit(hall, playerColor: "w"))
         defer { painter.stop() }
         let first = painter.now
@@ -191,15 +163,13 @@ final class PuppetShowTests: XCTestCase {
     /// round every hand in motion.
     func testTheWeatherComesUpWithThePaintingsOwnPictures() async throws {
         try needChip()
-        try XCTSkipIf(halls.isEmpty, "No hall has its kit in the app")
-        let hall = try XCTUnwrap(halls.first)
+        let hall = BroadcastHall.ashenKing
         let painter = PuppetPainter(kit: try PuppetKit(hall, playerColor: "w"))
-        let weather = BroadcastWeatherPainter(kit: try BroadcastWeatherPainter.Kit(hall, living: true), flashes: true) { BroadcastWeather.Films() }
+        let weather = BroadcastWeatherPainter(kit: try BroadcastWeatherPainter.Kit(hall), flashes: true)
         defer {
             painter.stop()
             weather.stop()
         }
-        XCTAssertTrue(weather.weather.living, "The dragons fly as over the painting from the start: they must not hop when it takes over")
         await painter.prepare(weather)
         painter.bring(weather)
         XCTAssertEqual(weather.table, painter.playArea, "Nothing lands on the real game")
@@ -256,7 +226,6 @@ final class PuppetShowTests: XCTestCase {
     /// Then a move taken back puts the little table where the game is.
     func testTheRivalsMoveLandsWithHisHand() async throws {
         try needChip()
-        try XCTSkipIf(!PuppetKit.isInBundle(.cub), "The Cub's kit is not in the app")
         let match = MatchController(engine: FakeEngine(), sounds: nil)
         match.start(.init(opponent: .computer, playerColor: .white, level: .beginner))
         let show = PuppetShow(match: match, hall: .cub, handsMove: true)
@@ -309,7 +278,6 @@ final class PuppetShowTests: XCTestCase {
     /// side while you are picking.
     func testYourChallengerMakesAPawnsLastMoveOnceYouHavePicked() async throws {
         try needChip()
-        try XCTSkipIf(!PuppetKit.isInBundle(.cub), "The Cub's kit is not in the app")
         for picksWhenItOpens in [false, true] {
             let match = MatchController(engine: nil, sounds: nil)
             let position = try XCTUnwrap(Position(fen: "7k/P7/8/8/8/8/8/K7 w - - 0 1"))
@@ -351,7 +319,6 @@ final class PuppetShowTests: XCTestCase {
     /// after that, he stays down.
     func testTheEndingLastsUntilTheKingLies() async throws {
         try needChip()
-        try XCTSkipIf(!PuppetKit.isInBundle(.cub), "The Cub's kit is not in the app")
         let match = MatchController(engine: nil, sounds: nil)
         match.start(.init(opponent: .computer, playerColor: .white, level: .beginner))
         let show = PuppetShow(match: match, hall: .cub, handsMove: true)
@@ -374,7 +341,6 @@ final class PuppetShowTests: XCTestCase {
 
     func testWithoutMotionTheRivalsMoveDoesNotWait() async throws {
         try needChip()
-        try XCTSkipIf(!PuppetKit.isInBundle(.cub), "The Cub's kit is not in the app")
         let match = MatchController(engine: FakeEngine(), sounds: nil)
         match.start(.init(opponent: .computer, playerColor: .white, level: .beginner))
         let show = PuppetShow(match: match, hall: .cub, handsMove: false)
