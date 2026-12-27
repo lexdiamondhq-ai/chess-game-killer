@@ -68,7 +68,8 @@ enum PuppetCover {
                 for (i, col) in cols.enumerated() {
                     // Laid over what is there already.
                     let own = sums[i] / (each * each), at = row * mapWidth + col
-                    map[at] = UInt8(min(255, own + Int(map[at]) * (255 - own) / 255))
+                    let under = Int(map[at]) * (255 - own) / 255
+                    map[at] = UInt8(min(255, own + under))
                 }
             }
         }
@@ -84,7 +85,10 @@ enum PuppetCover {
     static func still(rest: [UInt8], covered: [UInt8], width: Int, height: Int) -> [UInt8] {
         guard rest.count == width * height, covered.count == rest.count, width > 0, height > 0 else { return rest }
         let own = covered.map { UInt8(min(255, 2 * Int($0))) }
-        let left = zip(rest, own).map { UInt8(Int($0) * (255 - Int($1)) / 255) }
+        let left = zip(rest, own).map { there, gone -> UInt8 in
+            let stays = Int(there) * (255 - Int(gone))
+            return UInt8(stays / 255)
+        }
         let near = spread(own, by: 3, width: width, height: height)
         // What is wider than two pixels comes back whole.
         let thick = spread(shrink(left, by: 1, width: width, height: height), by: 2, width: width, height: height)
