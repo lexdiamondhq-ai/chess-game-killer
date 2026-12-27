@@ -1,4 +1,5 @@
 import Metal
+import UIKit
 import XCTest
 @testable import ChessGameKiller
 
@@ -157,6 +158,59 @@ final class PuppetShowTests: XCTestCase {
                 }
             }
         }
+    }
+
+    // MARK: Its weather
+
+    /// The weather stays behind both players, so it has to show them at the very same moment as the
+    /// painting does. On a clock of its own it was a picture late every other time, and the sky flickered
+    /// round every hand in motion.
+    func testTheWeatherComesUpWithThePaintingsOwnPictures() throws {
+        try needChip()
+        try XCTSkipIf(halls.isEmpty, "No hall has its kit in the app")
+        let hall = try XCTUnwrap(halls.first)
+        let painter = PuppetPainter(kit: try PuppetKit(hall, playerColor: "w"))
+        let weather = BroadcastWeatherPainter(kit: try BroadcastWeatherPainter.Kit(hall, living: true), flashes: true) { BroadcastWeather.Films() }
+        defer {
+            painter.stop()
+            weather.stop()
+        }
+        painter.bring(weather)
+        XCTAssertEqual(weather.table, painter.playArea, "Nothing lands on the real game")
+        XCTAssertFalse(weather.comesAlong, "Until the painting has a picture, the weather keeps its own time")
+
+        // The scene's time of each picture, and the weather's in it.
+        var pictures: [(scene: Double, weather: Double, drawn: Bool)] = []
+        let along = try XCTUnwrap(painter.along)
+        painter.along = { time in
+            let companion = along(time)
+            pictures.append((time, weather.weather.time, companion != nil))
+            return companion
+        }
+        let screen = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: screen)
+        window.frame = CGRect(x: 0, y: 0, width: 874, height: 402)
+        for surface: UIView in [painter.surface, weather.glow, weather.air] {
+            surface.frame = window.bounds
+            window.addSubview(surface)
+        }
+        window.isHidden = false
+        defer { window.isHidden = true }
+        RunLoop.main.run(until: Date().addingTimeInterval(1.5))
+
+        XCTAssertGreaterThan(pictures.count, 5)
+        XCTAssertTrue(weather.comesAlong)
+        XCTAssertNotNil(weather.figures?(), "It knows where both players are")
+        XCTAssertTrue(pictures.allSatisfy { $0.drawn }, "Every picture of the painting has its weather")
+        for (before, after) in zip(pictures, pictures.dropFirst()) {
+            // A picture that comes very late moves the weather on by a tenth of a second at the most.
+            XCTAssertEqual(after.weather - before.weather, min(0.1, after.scene - before.scene), accuracy: 1e-6, "One clock for both")
+        }
+
+        painter.isPaused = true
+        let stopped = weather.weather.time
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        XCTAssertEqual(weather.weather.time, stopped, "It has no clock of its own any more")
     }
 
     // MARK: The game

@@ -294,7 +294,7 @@ final class BroadcastStage {
         show.onReady = { [weak self, weak show] painter in
             guard let self, let show, self.show === show else { return }
             self.puppet = painter
-            self.weather?.table = painter.playArea
+            self.joinWeather()
         }
         show.onFailure = { [weak self, weak show] in
             // The kit could not be read: the films, as ever.
@@ -342,14 +342,18 @@ final class BroadcastStage {
                 films.calm = (calm, calm)
                 return films
             }
-            weather.figures = { [weak self] in self?.puppet?.figures }
             weather.isPaused = self.paused
-            // What lands on the glass keeps off the board, the buttons and the names, and off the
-            // real game on the little table with the hands that play it.
+            // What lands on the glass keeps off the board, the buttons and the names.
             weather.clear = self.clear
-            weather.table = self.puppet?.playArea
             self.weather = weather
+            self.joinWeather()
         }
+    }
+
+    /// Once the painting and its weather are both there, they come up together, picture by picture.
+    private func joinWeather() {
+        guard let puppet, let weather else { return }
+        puppet.bring(weather)
     }
 
     // MARK: Following the game

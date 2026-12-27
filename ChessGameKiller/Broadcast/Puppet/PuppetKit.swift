@@ -236,13 +236,18 @@ final class PuppetKit: @unchecked Sendable {
         return texture
     }
 
+    /// Something that comes up together with one of the painting's pictures: it paints on canvases of its
+    /// own, in the picture's own commands.
+    typealias Companion = (MTLCommandBuffer) -> Void
+
     /// Paints the next picture and brings it up. A phone that can't keep up skips one.
     /// - Parameters:
     ///   - items: what the scene shows at this moment (`PuppetScene.frame(at:)`).
     ///   - lies: where the painting lies in the view (`PuppetDrawList.placement`).
+    ///   - along: what comes up with it. If this picture is skipped, so is that.
     /// - Returns: whether this picture is being painted.
     @discardableResult
-    func paint(_ items: [PuppetItem], lies: SIMD4<Float>, on surface: CAMetalLayer) -> Bool {
+    func paint(_ items: [PuppetItem], lies: SIMD4<Float>, on surface: CAMetalLayer, along: Companion? = nil) -> Bool {
         guard free.wait(timeout: .now()) == .success else { return false }
         desk.async { [self] in
             PuppetDrawList.build(items, art: art, numbers: numbers, plate: plate, into: &moment)
@@ -282,6 +287,8 @@ final class PuppetKit: @unchecked Sendable {
             brush.endEncoding()
             commands.present(canvas)
             commands.addCompletedHandler { [free] _ in free.signal() }
+            // From here on nothing can keep these commands from being sent off.
+            along?(commands)
             commands.commit()
         }
         return true

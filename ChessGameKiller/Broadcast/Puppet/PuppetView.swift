@@ -31,6 +31,8 @@ final class PuppetPainter {
     private var latest = 0.0
     /// What the latest picture was drawn from.
     private var items: [PuppetItem] = []
+    /// What comes up together with each picture, asked for at the scene's time of that picture (`bring`).
+    var along: (@MainActor (Double) -> PuppetKit.Companion?)?
 
     /// With iOS's Reduce Motion: nobody breathes and no hand moves, so a picture now and then is enough.
     var isCalm = false {
@@ -56,6 +58,15 @@ final class PuppetPainter {
     /// Both players as the latest picture has them, for the weather that stays behind them. Nil
     /// before the first: they sit as in the still then.
     var figures: PuppetFigures? { items.isEmpty ? nil : PuppetFigures(kit: kit, items: items) }
+
+    /// From the next picture on this weather comes up together with the painting. It stays behind both
+    /// players, wherever they lean and reach, and what lands on the glass keeps off the real game on the
+    /// little table and the hands that play it.
+    func bring(_ weather: BroadcastWeatherPainter) {
+        weather.figures = { [weak self] in self?.figures }
+        weather.table = playArea
+        along = { [weak weather] in weather?.companion(at: $0) }
+    }
 
     /// How long both players have sat still by now, in the scene's seconds. Nil while a hand is out
     /// or on its way.
@@ -158,7 +169,8 @@ final class PuppetPainter {
                                              view: (width: Double(size.width), height: Double(size.height)),
                                              sceneWidth: Double(BroadcastLayout.scene.width), sceneHeight: Double(BroadcastLayout.scene.height))
         items = kit.scene.frame(at: t, alive: !isCalm)
-        guard kit.paint(items, lies: [place.scaleX, place.scaleY, place.offsetX, place.offsetY], on: surface.metal) else { return }
+        guard kit.paint(items, lies: [place.scaleX, place.scaleY, place.offsetX, place.offsetY], on: surface.metal, along: along?(t))
+        else { return }
         painted += 1
         // The third picture is under way, so the first is on the screen: the painting comes up.
         if painted == 3 { surface.comeUp() }

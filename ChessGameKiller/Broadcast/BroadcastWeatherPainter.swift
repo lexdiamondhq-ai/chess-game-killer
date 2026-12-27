@@ -12,6 +12,9 @@ import UIKit
 ///
 /// It is made away from the main thread, and so is each picture: the game never waits for the
 /// weather. It fades in over the films. If it can't be made, the scene is as it was without it.
+///
+/// Over a living painting it keeps no time of its own: it comes up together with each of the
+/// painting's pictures (`companion(at:)`), sixty times a second while a hand is out.
 @MainActor
 final class BroadcastWeatherPainter {
     /// The light on the films: laid over them with a color dodge, which turns half a gray of
@@ -33,10 +36,13 @@ final class BroadcastWeatherPainter {
     private let kit: Kit
     private let films: @MainActor () -> BroadcastWeather.Films
     private var link: CADisplayLink?
-    private var lastTick: CFTimeInterval?
+    /// Its time in the latest picture, on whichever clock it goes by. Nil before the first since it stood still.
+    private var lastTick: Double?
     /// How far the weather has faded in.
     private var shown = 0.0
     private var held = false
+    /// Whether it goes by a living painting's clock (`companion(at:)`). Its own stands still then.
+    private(set) var comesAlong = false
 
     /// - Parameter films: tells what the films show at this moment. Asked for each picture.
     init(kit: Kit, flashes: Bool, films: @escaping @MainActor () -> BroadcastWeather.Films) {
@@ -58,10 +64,9 @@ final class BroadcastWeatherPainter {
         link = nil
     }
 
-    var isPaused: Bool {
-        get { link?.isPaused ?? true }
-        set {
-            link?.isPaused = newValue
+    var isPaused = false {
+        didSet {
+            link?.isPaused = isPaused || comesAlong
             lastTick = nil
         }
     }
@@ -102,23 +107,46 @@ final class BroadcastWeatherPainter {
     }
 
     private func tick(at time: CFTimeInterval) {
+        // A picture that comes late moves it on by a tenth of a second at the most.
+        let seconds = min(0.1, max(0, time - (lastTick ?? time)) * PuppetPace.current)
+        lastTick = time
+        guard let moment = step(seconds) else { return }
+        kit.paint(moment, air: air.metal, glow: glow.metal)
+    }
+
+    /// The weather for a living painting's next picture, to be painted along with it
+    /// (`PuppetPainter.along`). It stays behind both players, so it has to show them at the very same
+    /// moment: a picture late, it would leave a hole in the sky where a hand has just been, and lie over
+    /// the fingers where they are now. From the first time it is asked, it goes by the painting's clock.
+    /// - Parameter time: the painting's own time, in seconds.
+    func companion(at time: Double) -> PuppetKit.Companion? {
+        if !comesAlong {
+            comesAlong = true
+            link?.isPaused = true
+            lastTick = nil
+        }
+        let seconds = min(0.1, max(0, time - (lastTick ?? time)))
+        lastTick = time
+        guard let moment = step(seconds) else { return nil }
+        let kit = self.kit, air = self.air.metal, glow = self.glow.metal
+        return { kit.paint(moment, air: air, glow: glow, along: $0) }
+    }
+
+    /// Moves the weather on.
+    /// - Returns: what there is to paint now. Nil while it has no place on the screen.
+    private func step(_ seconds: Double) -> Kit.Moment? {
         if held != PowerPolicy.shared.isConstrained {
             held.toggle()
             setPace()
         }
-        // A picture that comes late moves it on by a tenth of a second at the most; a film, by as much
-        // as the living painting under it.
-        let most = PuppetPace.current == 1 ? 0.1 : PuppetPace.step(30)
-        let seconds = min(most, max(0, time - (lastTick ?? time)) * PuppetPace.current)
-        lastTick = time
         shown = min(1, shown + seconds / 0.9)
         let films = self.films()
         weather.step(seconds, films: films)
-        guard air.bounds.width > 1 else { return }
+        guard air.bounds.width > 1 else { return nil }
         glass.step(seconds, on: pane(films.players), gust: weather.gust, few: held)
         let part = Self.part(of: air.bounds.size)
-        kit.paint(weather, glass: glass.lines(part: part), players: films.players, figures: figures?(), part: part, shown: Float(shown),
-                  air: air.metal, glow: glow.metal)
+        return Kit.Moment(weather: weather, glass: glass.lines(part: part), players: films.players, figures: figures?(),
+                          part: part, shown: Float(shown))
     }
 
     /// The glass as it is just now: the screen, what stays clear on it, where the faces are, and
@@ -236,36 +264,63 @@ extension BroadcastWeatherPainter {
             shape = shapes.rest
         }
 
+        /// What there is to paint: the weather at one moment, and who stands before it.
+        struct Moment {
+            let weather: BroadcastWeather
+            /// What lies on the glass (`BroadcastGlass.lines`).
+            let glass: [SIMD4<Float>]
+            /// Where the two are, by their films.
+            let players: [BroadcastShapes.Player]
+            /// Where the two are in a living painting, instead.
+            let figures: PuppetFigures?
+            /// The part of the film on the screen (`BroadcastWeatherPainter.part`).
+            let part: SIMD4<Float>
+            /// How far the weather has faded in.
+            let shown: Float
+        }
+
         /// Paints the next picture and brings it up. A phone that can't keep up skips one.
-        /// - Parameters:
-        ///   - glass: what lies on the glass (`BroadcastGlass.lines`).
-        ///   - players: where the two are, by their films.
-        ///   - figures: where the two are in a living painting, instead.
-        func paint(_ weather: BroadcastWeather, glass: [SIMD4<Float>], players: [BroadcastShapes.Player], figures: PuppetFigures? = nil,
-                   part: SIMD4<Float>, shown: Float, air: CAMetalLayer, glow: CAMetalLayer) {
+        func paint(_ moment: Moment, air: CAMetalLayer, glow: CAMetalLayer) {
             guard free.wait(timeout: .now()) == .success else { return }
             desk.async { [self] in
-                let living = figures.flatMap { drawer(of: $0.kit) }
-                if living == nil { shapes.lay(players, into: &shape) }
-                guard let sky = air.nextDrawable(), let commands = queue.makeCommandBuffer() else {
+                guard let commands = queue.makeCommandBuffer(), lay(moment, on: air, glow, with: commands) else {
                     free.signal()
                     return
                 }
-                let light = glow.nextDrawable()
-                turn = (turn + 1) % who.count
-                var people: MTLTexture?
-                if let living, let figures {
-                    people = living.draw(figures.items, with: commands)
-                    if people == nil { show(shapes.rest, on: turn) }
-                } else {
-                    show(shape, on: turn)
-                }
-                draw(weather, glass: glass, part: part, shown: shown, who: turn, people: people, air: sky.texture, glow: light?.texture, with: commands)
-                commands.present(sky)
-                if let light { commands.present(light) }
-                commands.addCompletedHandler { [free] _ in free.signal() }
                 commands.commit()
             }
+        }
+
+        /// Paints the next picture in the commands of a living painting's own, so that both come up
+        /// together. For the painting's desk (`PuppetKit.paint`), which sends those commands off for sure.
+        func paint(_ moment: Moment, air: CAMetalLayer, glow: CAMetalLayer, along commands: MTLCommandBuffer) {
+            guard free.wait(timeout: .now()) == .success else { return }
+            desk.sync {
+                if !lay(moment, on: air, glow, with: commands) { free.signal() }
+            }
+        }
+
+        /// All of one picture but sending it off. Only on the desk.
+        /// - Returns: false when the screen has no canvas for it. Nothing was asked of the chip then.
+        private func lay(_ moment: Moment, on air: CAMetalLayer, _ glow: CAMetalLayer, with commands: MTLCommandBuffer) -> Bool {
+            let living = moment.figures.flatMap { drawer(of: $0.kit) }
+            if living == nil { shapes.lay(moment.players, into: &shape) }
+            guard let sky = air.nextDrawable() else { return false }
+            let light = glow.nextDrawable()
+            turn = (turn + 1) % who.count
+            var people: MTLTexture?
+            if let living, let figures = moment.figures {
+                people = living.draw(figures.items, with: commands)
+                if people == nil { show(shapes.rest, on: turn) }
+            } else {
+                show(shape, on: turn)
+            }
+            draw(moment.weather, glass: moment.glass, part: moment.part, shown: moment.shown, who: turn, people: people,
+                 air: sky.texture, glow: light?.texture, with: commands)
+            commands.present(sky)
+            if let light { commands.present(light) }
+            commands.addCompletedHandler { [free] _ in free.signal() }
+            return true
         }
 
         /// Draws this painting's players. Only on the desk. Nil if it can't be made: then they count
