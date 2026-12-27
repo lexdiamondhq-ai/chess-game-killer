@@ -49,6 +49,7 @@ final class BroadcastWeatherPainter {
         self.kit = kit
         self.films = films
         weather = BroadcastWeather(hall: kit.hall)
+        weather.living = kit.isForLiving
         weather.flashes = flashes
         glass = BroadcastGlass(hall: kit.hall, seed: .random(in: 0 ... .max))
         for surface in [glow, air] { surface.start(on: kit.device) }
@@ -134,6 +135,11 @@ final class BroadcastWeatherPainter {
         return { kit.paint(moment, air: air, glow: glow, along: $0) }
     }
 
+    /// Makes what draws this painting's players, before the first picture that needs it (`companion(at:)`).
+    func prepare(for painting: PuppetKit) async {
+        await kit.prepare(for: painting)
+    }
+
     /// Moves the weather on.
     /// - Returns: what there is to paint now. Nil while it has no place on the screen.
     private func step(_ seconds: Double) -> Kit.Moment? {
@@ -192,7 +198,10 @@ extension BroadcastWeatherPainter {
         /// The desk's own: the players' shape as last laid, and which of `who` holds it.
         private var shape: [UInt8]
         private var turn = 0
-        /// The desk's own: draws a living painting's players. Made with the first picture that has them.
+        /// Whether it goes over a living painting, and not over films.
+        let isForLiving: Bool
+        /// The desk's own: draws a living painting's players. Made ahead (`prepare(for:)`), or else with the
+        /// first picture that has them.
         private var living: PuppetShape?
         private var livingFailed = false
         private let airPaint: MTLRenderPipelineState
@@ -215,6 +224,7 @@ extension BroadcastWeatherPainter {
         ///   King leans off his throne, so the storm goes right up to it.
         init(_ hall: BroadcastHall, living: Bool = false) throws {
             self.hall = hall
+            isForLiving = living
             let (device, queue, library) = try Self.shop.get()
             self.device = device
             self.queue = queue
@@ -295,10 +305,13 @@ extension BroadcastWeatherPainter {
 
         /// Paints the next picture in the commands of a living painting's own, so that both come up
         /// together. For the painting's desk (`PuppetKit.paint`), which sends those commands off for sure.
-        func paint(_ moment: Moment, air: CAMetalLayer, glow: CAMetalLayer, along commands: MTLCommandBuffer) {
-            guard free.wait(timeout: .now()) == .success else { return }
-            desk.sync {
-                if !lay(moment, on: air, glow, with: commands) { free.signal() }
+        /// - Returns: whether it did. A phone that can't keep up skips one.
+        func paint(_ moment: Moment, air: CAMetalLayer, glow: CAMetalLayer, along commands: MTLCommandBuffer) -> Bool {
+            guard free.wait(timeout: .now()) == .success else { return false }
+            return desk.sync {
+                let laid = lay(moment, on: air, glow, with: commands)
+                if !laid { free.signal() }
+                return laid
             }
         }
 
@@ -323,6 +336,17 @@ extension BroadcastWeatherPainter {
             if let light { commands.present(light) }
             commands.addCompletedHandler { [free] _ in free.signal() }
             return true
+        }
+
+        /// Makes what draws this painting's players. That takes a moment, in which neither the painting
+        /// nor the game should have to wait.
+        func prepare(for painting: PuppetKit) async {
+            await withCheckedContinuation { (made: CheckedContinuation<Void, Never>) in
+                desk.async { [self] in
+                    _ = drawer(of: painting)
+                    made.resume()
+                }
+            }
         }
 
         /// Draws this painting's players. Only on the desk. Nil if it can't be made: then they count
@@ -383,6 +407,9 @@ extension BroadcastWeatherPainter {
                 shrink.generateMipmaps(for: texture)
                 shrink.endEncoding()
                 commands.commit()
+                // Over a living painting it is read in the painting's own commands, from another queue
+                // (`paint(_:air:glow:along:)`): it is ready before that.
+                commands.waitUntilCompleted()
             }
             return texture
         }

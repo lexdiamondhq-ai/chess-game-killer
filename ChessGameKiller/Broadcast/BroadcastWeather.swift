@@ -90,8 +90,9 @@ struct BroadcastWeather {
     private(set) var gust = 0.0
     private(set) var flare = 0.0
 
-    /// When your last capture was answered.
+    /// When your last capture was answered, and how the wind and the fires stood just then.
     private var struckAt = -99.0
+    private var before = (gust: 0.0, flare: 0.0)
     /// The clouds' turns, and the wind's own time, which runs faster in a gust: whatever waves or
     /// climbs goes by this, so that nothing jumps when the wind rises.
     private var turns = 0.0
@@ -109,6 +110,12 @@ struct BroadcastWeather {
     private var lastStrike = -1
     /// When each of the King's dragons began to beat its wings.
     private var beats = [38.5, 40.6]
+    /// It goes along with a living painting (`Puppet`). No film brings the King's dragons back there to
+    /// where they are painted, so they sail about, and their wings never quite stop (`soar`). And the
+    /// light of the Apprentice's lantern and stove reaches the far corners of his room.
+    var living = false
+    /// Which picture of its flight each dragon is at as it roams, and how often it has come round.
+    private var flown = [(at: 40.0, rounds: 0), (at: 2.0, rounds: 0)]
     /// When the last breath left each mouth: your challenger's, the rival's (or his bull's), his horse's.
     private var breathed: [Double] = [-99, -99, -99]
     private var calmFor: [Double] = [0, 0]
@@ -126,8 +133,10 @@ struct BroadcastWeather {
         // there are never more than three flashes in a second.
         let hurried = live.contains { time - $0.at < 1 }
         struckAt = time
-        if strikes, flashes, !hall.bigStrikes.isEmpty {
-            live = hall.bigStrikes.map { ($0, time, 1, hurried) }
+        before = (gust, flare)
+        let big = hall.bigStrikes(living: living)
+        if strikes, flashes, !big.isEmpty {
+            live = big.map { ($0, time, 1, hurried) }
         }
         nextStrike = max(nextStrike, time + 4.2)
         // The dragons beat their wings, one just after the other.
@@ -153,8 +162,9 @@ struct BroadcastWeather {
         }
         ours = (follow(ours.left, films.ours.left), follow(ours.right, films.ours.right))
         let since = time - struckAt
-        gust = since < 0 ? 0 : (since < 3 ? min(1, since / 0.5) : max(0, 1 - (since - 3) / 4))
-        flare = since < 0 ? 0 : exp(-since * 0.9) * min(1, since * 8)
+        // One capture soon after another finds the wind still up: it rises on from there.
+        gust = since < 0 ? 0 : (since < 3 ? max(before.gust, min(1, since / 0.5)) : max(0, 1 - (since - 3) / 4))
+        flare = since < 0 ? 0 : exp(-since * 0.9) * max(before.flare, min(1, since * 8))
         turns += seconds / 9 * (1 + 0.6 * gust)
         air += seconds * (1 + 0.5 * gust)
         let wind = hall.wind
@@ -165,11 +175,32 @@ struct BroadcastWeather {
         for i in beats.indices where time - beats[i] > Self.wingBeat + 2.2 + 3 * Self.chance(beats[i].rounded(.down) + Double(i)) {
             beats[i] = time
         }
+        for i in flown.indices {
+            flown[i].at += seconds * 24 * wingPace(i)
+            if flown[i].at >= 102 { flown[i] = (flown[i].at - 102, flown[i].rounds + 1) }
+        }
         breathe(films.calm)
     }
 
     /// The King's dragons beat their wings for this long (102 pictures), then glide a while.
     private static let wingBeat = 102.0 / 24
+
+    /// How fast a roaming dragon's pictures go by: 1 while it beats its wings. When it has spread them
+    /// at the end of its flight, it glides: they hardly move, longer one time than the next, until it
+    /// brings them down again. The storm that answers your capture lets it glide no more for a while.
+    private func wingPace(_ i: Int) -> Double {
+        let at = flown[i].at, since = time - struckAt, ending = at > 51
+        let calm = since < 0 ? 1 : Self.rise(since, Self.wingBeat, Self.wingBeat + 1)
+        let spread = ending ? Self.rise(at, 92, 98) : 1 - Self.rise(at, 2, 8)
+        let round = Double((flown[i].rounds + (ending ? 1 : 0)) * 2 + i)
+        return 1 - (0.65 + 0.2 * Self.chance(round + 60)) * spread * calm
+    }
+
+    /// From 0 at `from` softly up to 1 at `to`.
+    private static func rise(_ x: Double, _ from: Double, _ to: Double) -> Double {
+        let t = min(1, max(0, (x - from) / (to - from)))
+        return t * t * (3 - 2 * t)
+    }
 
     private mutating func lightning() {
         live.removeAll { time - $0.at >= Self.flashLasts }
@@ -238,7 +269,7 @@ struct BroadcastWeather {
     /// What the shader is told: its first lines say what each number is.
     /// - Parameter part: the part of the film on the screen: x, y, width, height.
     func now(part: SIMD4<Float>) -> [SIMD4<Float>] {
-        var out = [SIMD4<Float>](repeating: .zero, count: 16)
+        var out = [SIMD4<Float>](repeating: .zero, count: 17)
         out[0] = [Float(time), Float(1 + 0.55 * gust), Float(gust), Float(flare)]
         out[1] = part
         for (i, one) in live.prefix(2).enumerated() {
@@ -253,8 +284,12 @@ struct BroadcastWeather {
         out[10] = farLight
         out[11] = [Float(ours.left), Float(air), hall.wind.lean, Float(ours.right)]
         out[12] = [Float(fallen.x), Float(fallen.y), Float(fallen.z), Float(carried)]
-        out[13] = dragon(0)
-        out[14] = dragon(1)
+        for i in 0...1 {
+            let dragon = living ? soar(i) : (how: beat(i), lean: 0)
+            out[13 + i] = dragon.how
+            out[16][i] = dragon.lean
+        }
+        out[16].z = living ? 1 : 0
         let breaths = breathed.indices.map { i in
             let gone = (time - breathed[i]) / Self.breathLasts[i]
             return Float(gone < 1 ? gone : -1)
@@ -279,12 +314,34 @@ struct BroadcastWeather {
 
     /// One of the King's dragons: which picture of its wing beat, how far it has drifted from where
     /// it is painted, and its size.
-    private func dragon(_ i: Int) -> SIMD4<Float> {
+    private func beat(_ i: Int) -> SIMD4<Float> {
         let beat = min(101, max(0, (time - beats[i]) * 24))
         let own = i == 0 ? 0 : 2.1
         let lift = sin(min(1, beat / 101) * .pi * 2) * 5
-        return [Float(beat), Float(sin(time * 0.21 + own) * 26), Float(sin(time * 0.34 + own * 1.7) * 11 - lift),
+        return [Float(beat.rounded(.down)), Float(sin(time * 0.21 + own) * 26), Float(sin(time * 0.34 + own * 1.7) * 11 - lift),
                 Float(1 + 0.05 * sin(time * 0.13 + own))]
+    }
+
+    /// A dragon that roams, and how far it leans over (radians, clockwise). Every stroke of its wings
+    /// lifts it, nose up. On spread wings it sails ahead and sinks, nose down.
+    private func soar(_ i: Int) -> (how: SIMD4<Float>, lean: Float) {
+        let at = flown[i].at, own = i == 0 ? 0 : 2.1
+        // The one on the left looks to the right, the other to the left.
+        let ahead = i == 0 ? 1.0 : -1.0
+        // A flight from its first stroke, at picture 12, to the next one's.
+        let x = at < 12 ? at + 102 : at
+        let strokes: [(from: Double, to: Double, up: Double)] = [(12, 27, 11), (27, 48, -7), (48, 57, 5), (57, 72, -6), (72, 85, 11), (85, 114, -14)]
+        let height = strokes.reduce(-6) { $0 + $1.up * Self.rise(x, $1.from, $1.to) }
+        let sailed = 14 + 28 * (Self.rise(x, 86, 114) - Self.rise(x, 12, 80))
+        let nose = 0.036 * (2 * Self.rise(x, 12, 26) - 2 * Self.rise(x, 86, 102) - 1)
+        // While the wings hardly move, one picture runs into the next. In a beat each stands for itself.
+        let picture = at.rounded(.down)
+        let next = min(1, max(0, (at - picture - 0.5) / max(1 - wingPace(i), 0.01) + 0.5))
+        return ([Float(picture + next < 102 ? picture + next : 0),
+                 Float(sin(time * 0.19 + own) * 34 + ahead * sailed + (i == 0 ? 4 : 16)),
+                 Float(sin(time * 0.31 + own * 1.7) * 13 - height + 4),
+                 Float(1 + 0.07 * sin(time * 0.13 + own))],
+                Float(0.022 * sin(time * 0.37 + own) - ahead * nose))
     }
 
     /// The small things in the air, the farthest first.
@@ -417,13 +474,17 @@ extension BroadcastHall {
     /// How far the scene drops when a hoof comes down (`BroadcastClip.stamps`), in points.
     var jolt: Double { self == .berserker ? 3 : 2 }
 
-    /// The big strike when you take a piece: two bolts at once, one on each side of the board. None
-    /// for the King, whose own films bring the storm down on him (`BroadcastLoss`).
-    var bigStrikes: [BroadcastWeather.Strike] {
+    /// The big strike when you take a piece: two bolts at once, one on each side of the board. The
+    /// King's own films bring the storm down on him (`BroadcastLoss`), so over them there is none of
+    /// ours; a living painting (`living`) has no films, and there he gets his two.
+    func bigStrikes(living: Bool) -> [BroadcastWeather.Strike] {
         switch self {
         case .berserker:
             return [.init(.painted, 90, 20, 1.32, 1.35, light: [330, 150, 460, 260], 1.15),
                     .init(.tall, 1560, -60, -1.2, 1.12, light: [1760, 60, 460, 260], 1.15)]
+        case .ashenKing where living:
+            return [.init(.left, 110, -40, 1.32, 1.25, light: [400, 110, 460, 260]),
+                    .init(.tall, 1270, -60, 1.08, 1.02, light: [1470, 60, 430, 250])]
         case .lionheart:
             return [.init(.far, 0, 0, 1, 1, light: [880, 30, 420, 220], 0.85),
                     .init(.far, 0, 0, 1, 1, light: [1040, 30, 420, 220], 0.85)]

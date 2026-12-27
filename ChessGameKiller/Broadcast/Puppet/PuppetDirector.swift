@@ -226,14 +226,18 @@ struct PuppetClock: Equatable {
 /// can stand in for it.
 protocol PuppetStaging: AnyObject {
     func setPosition(_ placement: [String: String])
+    /// The first moment from `t` on that a hand of this side can set out: its own last move is done and
+    /// the other's piece stands.
+    func readyTime(of side: PuppetSide, from t: Double) -> Double
     func play(at t: Double, mover: PuppetSide, from: String, to: String, capture: String?,
               rook: (from: String, to: String)?, promote: Character?, tempo: Double) -> (lift: Double, land: Double, done: Double)
     func resetTo(at t: Double, placement: [String: String])
-    func end(at t: Double, loser: PuppetSide?)
+    /// - Returns: when the ending has been seen: the loser's king is down, or after a draw the last piece stands.
+    func end(at t: Double, loser: PuppetSide?) -> Double
 }
 
 /// The real scene, as the director asks for it. It stands beside `PuppetScene`, not on it, so the
-/// scene stays free to hand back the times its Python gives for `resetTo` and `end`.
+/// scene stays free to hand back the times its Python gives.
 final class PuppetSceneStage: PuppetStaging {
     let scene: PuppetScene
 
@@ -245,29 +249,35 @@ final class PuppetSceneStage: PuppetStaging {
         scene.setPosition(placement)
     }
 
+    func readyTime(of side: PuppetSide, from t: Double) -> Double {
+        // As `PuppetScene.play` has it.
+        max(t, scene.busyUntil[side] ?? 0, (scene.standsAt[side.other] ?? 0) + 0.12)
+    }
+
     func play(at t: Double, mover: PuppetSide, from: String, to: String, capture: String?,
               rook: (from: String, to: String)?, promote: Character?, tempo: Double) -> (lift: Double, land: Double, done: Double) {
         scene.play(at: t, mover: mover, from: from, to: to, capture: capture, rook: rook, promote: promote, tempo: tempo)
     }
 
     func resetTo(at t: Double, placement: [String: String]) {
-        Self.done(scene.resetTo(at: t, placement: placement))
+        scene.resetTo(at: t, placement: placement)
     }
 
-    func end(at t: Double, loser: PuppetSide?) {
-        Self.done(scene.end(at: t, loser: loser))
+    func end(at t: Double, loser: PuppetSide?) -> Double {
+        if let loser { return scene.end(at: t, loser: loser)?.down ?? t }
+        // A draw: both nod, and not while its last piece is still in a hand.
+        let stands = max(t, scene.standsAt[.player] ?? 0, scene.standsAt[.rival] ?? 0)
+        scene.end(at: stands, loser: nil)
+        return stands
     }
-
-    /// Takes whatever the scene hands back, nothing or its times: the director needs neither.
-    private static func done<Answer>(_ answer: Answer) {}
 }
 
 /// Keeps the little table in step with the game.
 ///
 /// - Your move is on the big board at once; the Wolf Knight's hand then makes it on the table.
-/// - The rival's move is acted out first: his hand sets out as soon as the move is chosen, and
-///   the big board is told when to play it so that its piece touches down as the hand sets the
-///   table's piece down (`rivalChose`).
+/// - The rival's move is acted out first: his hand sets out as soon as the move is chosen and your
+///   piece stands on the table, and the big board is told when to play it so that its piece touches
+///   down as the hand sets the table's piece down (`rivalChose`).
 /// - Whatever else happens to the game (a move taken back, a new game, a move that came some
 ///   other way), the table is simply put where the game is: the engine brings the hands home
 ///   from wherever they are and the pieces glide to their squares (`PuppetScene.resetTo`).
@@ -302,6 +312,8 @@ final class PuppetDirector {
     /// The position the staged move was chosen in.
     private var stagedFrom: [String: String]?
     private(set) var isOver = false
+    /// Who lost, once the game is over. Nobody after a draw.
+    private var loser: PuppetSide?
 
     init(scene: PuppetStaging, handsMove: Bool = true) {
         self.scene = scene
@@ -342,8 +354,10 @@ final class PuppetDirector {
         // Another move was acted out, or the table is not where the game is: that is put right first.
         if staged != nil || before != expected { put(before, at: t) }
         guard let move = PuppetNotation.move(uci: uci, on: before) else { return t }
-        let times = scene.play(at: t, mover: .rival, from: move.from, to: move.to, capture: move.capture,
-                               rook: move.rook, promote: move.promote, tempo: 1)
+        // He is only asked once he can set out. The scene would let him wait too, but take that for a game
+        // played too fast for the hands, and hurry him: he has thought while your piece was on its way.
+        let times = scene.play(at: scene.readyTime(of: .rival, from: t), mover: .rival, from: move.from, to: move.to,
+                               capture: move.capture, rook: move.rook, promote: move.promote, tempo: 1)
         expected = PuppetNotation.apply(move, to: before)
         staged = Staged(ply: ply, uci: uci, land: times.land)
         stagedFrom = before
@@ -379,14 +393,18 @@ final class PuppetDirector {
     /// The game is over. The loser lays his king down; after a draw both sit on. Without motion
     /// (`handsMove` false) the scene is asked all the same, and whoever keeps its clock jumps
     /// ahead, so the king simply lies there (`PuppetShow`).
-    func gameEnded(loser: PuppetSide?, at t: Double) {
-        guard !isOver else { return }
+    /// - Returns: when the ending has been seen (`PuppetStaging.end`). Nil if the game was over already.
+    @discardableResult
+    func gameEnded(loser: PuppetSide?, at t: Double) -> Double? {
+        guard !isOver else { return nil }
         isOver = true
-        scene.end(at: t, loser: loser)
+        self.loser = loser
+        return scene.end(at: t, loser: loser)
     }
 
-    /// iOS's Reduce Motion was switched: without motion the pieces stand where the game has them at once.
-    func setHandsMove(_ on: Bool, fen: String) {
+    /// iOS's Reduce Motion was switched: without motion the pieces stand where the game has them at
+    /// once. If it is over, the loser's king is laid down as when it ended (`gameEnded`).
+    func setHandsMove(_ on: Bool, fen: String, at t: Double) {
         guard on != handsMove else { return }
         handsMove = on
         if !on {
@@ -394,6 +412,7 @@ final class PuppetDirector {
             staged = nil
             stagedFrom = nil
             scene.setPosition(expected)
+            if isOver { _ = scene.end(at: t, loser: loser) }
         }
     }
 

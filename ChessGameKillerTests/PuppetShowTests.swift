@@ -1,4 +1,7 @@
+import ChessKit
 import Metal
+import os
+import SwiftUI
 import UIKit
 import XCTest
 @testable import ChessGameKiller
@@ -56,6 +59,22 @@ final class PuppetShowTests: XCTestCase {
             XCTAssertEqual(PuppetKit.isOn(for: hall, defaults: defaults), PuppetKit.isInBundle(hall), hall.rawValue)
         }
         XCTAssertFalse(UserDefaults.standard.bool(forKey: PuppetKit.switchKey), "Nobody gets a living painting without asking")
+    }
+
+    /// A glance at the Control Center must not set the scene up anew in the middle of a move. The films'
+    /// halls close with it, as they always have, and every hall closes when the app leaves the screen.
+    func testAGlanceAwayLeavesOnlyTheLivingPaintingUp() throws {
+        let name = "puppet-tests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        for living in [false, true] {
+            defaults.set(living, forKey: PuppetKit.switchKey)
+            for hall in BroadcastHall.allCases {
+                XCTAssertTrue(BroadcastStage.staysOpen(hall, while: .active, defaults: defaults), hall.rawValue)
+                XCTAssertEqual(BroadcastStage.staysOpen(hall, while: .inactive, defaults: defaults), living && PuppetKit.isInBundle(hall), hall.rawValue)
+                XCTAssertFalse(BroadcastStage.staysOpen(hall, while: .background, defaults: defaults), hall.rawValue)
+            }
+        }
     }
 
     // MARK: What is in the app
@@ -149,6 +168,7 @@ final class PuppetShowTests: XCTestCase {
         XCTAssertEqual(PuppetPainter.pace(lively: false, held: false, calm: false).most, 30)
         XCTAssertEqual(PuppetPainter.pace(lively: true, held: true, calm: false).most, 30, "A hot phone holds back")
         XCTAssertEqual(PuppetPainter.pace(lively: true, held: true, calm: false).sharpness, 2)
+        XCTAssertEqual(PuppetPainter.pace(lively: false, held: true, calm: false).most, 20, "and rests while nobody reaches")
         XCTAssertEqual(PuppetPainter.pace(lively: true, held: false, calm: true).most, 10, "Reduce Motion: a still picture now and then")
         for lively in [true, false] {
             for held in [true, false] {
@@ -165,7 +185,7 @@ final class PuppetShowTests: XCTestCase {
     /// The weather stays behind both players, so it has to show them at the very same moment as the
     /// painting does. On a clock of its own it was a picture late every other time, and the sky flickered
     /// round every hand in motion.
-    func testTheWeatherComesUpWithThePaintingsOwnPictures() throws {
+    func testTheWeatherComesUpWithThePaintingsOwnPictures() async throws {
         try needChip()
         try XCTSkipIf(halls.isEmpty, "No hall has its kit in the app")
         let hall = try XCTUnwrap(halls.first)
@@ -175,17 +195,27 @@ final class PuppetShowTests: XCTestCase {
             painter.stop()
             weather.stop()
         }
+        XCTAssertTrue(weather.weather.living, "The dragons fly as over the painting from the start: they must not hop when it takes over")
+        await painter.prepare(weather)
         painter.bring(weather)
         XCTAssertEqual(weather.table, painter.playArea, "Nothing lands on the real game")
         XCTAssertFalse(weather.comesAlong, "Until the painting has a picture, the weather keeps its own time")
 
         // The scene's time of each picture, and the weather's in it.
         var pictures: [(scene: Double, weather: Double, drawn: Bool)] = []
+        // How many of them were painted, and with how many the weather was: counted where they are painted.
+        let painted = OSAllocatedUnfairLock(initialState: (pictures: 0, weathers: 0))
         let along = try XCTUnwrap(painter.along)
         painter.along = { time in
             let companion = along(time)
             pictures.append((time, weather.weather.time, companion != nil))
-            return companion
+            return companion.map { companion in
+                { commands in
+                    let came = companion(commands)
+                    painted.withLock { $0 = ($0.pictures + 1, $0.weathers + (came ? 1 : 0)) }
+                    return came
+                }
+            }
         }
         let screen = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let window = UIWindow(windowScene: screen)
@@ -196,12 +226,14 @@ final class PuppetShowTests: XCTestCase {
         }
         window.isHidden = false
         defer { window.isHidden = true }
-        RunLoop.main.run(until: Date().addingTimeInterval(1.5))
+        // A test Mac may take its time.
+        _ = try await wait(for: "ten painted pictures") { painted.withLock { $0.pictures } >= 10 ? true : nil }
 
-        XCTAssertGreaterThan(pictures.count, 5)
         XCTAssertTrue(weather.comesAlong)
         XCTAssertNotNil(weather.figures?(), "It knows where both players are")
         XCTAssertTrue(pictures.allSatisfy { $0.drawn }, "Every picture of the painting has its weather")
+        let count = painted.withLock { $0 }
+        XCTAssertEqual(count.weathers, count.pictures, "and it was painted with it")
         for (before, after) in zip(pictures, pictures.dropFirst()) {
             // A picture that comes very late moves the weather on by a tenth of a second at the most.
             XCTAssertEqual(after.weather - before.weather, min(0.1, after.scene - before.scene), accuracy: 1e-6, "One clock for both")
@@ -209,7 +241,7 @@ final class PuppetShowTests: XCTestCase {
 
         painter.isPaused = true
         let stopped = weather.weather.time
-        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        try await Task.sleep(for: .milliseconds(300))
         XCTAssertEqual(weather.weather.time, stopped, "It has no clock of its own any more")
     }
 
@@ -228,7 +260,9 @@ final class PuppetShowTests: XCTestCase {
         var ready: PuppetPainter?
         show.onReady = { ready = $0 }
         show.begin()
+        XCTAssertNil(match.rivalStage, "Before the kit is there the rival's reply keeps the pause it has off the stage")
         let painter = try await wait(for: "the kit") { ready }
+        XCTAssertNotNil(match.rivalStage)
         XCTAssertEqual(show.director?.expected, PuppetNotation.placement(fen: start))
 
         // What the view does: it tells the show whenever the game has moved on.
@@ -264,6 +298,74 @@ final class PuppetShowTests: XCTestCase {
         match.undo()
         look()
         XCTAssertEqual(show.director?.expected, PuppetNotation.placement(fen: match.game.fen), "A move taken back")
+    }
+
+    /// Your pawn reaches the last rank. While you pick what it becomes, it has not left its square on the
+    /// little table; then your challenger's hand makes the move. The same when the phone is turned on its
+    /// side while you are picking.
+    func testYourChallengerMakesAPawnsLastMoveOnceYouHavePicked() async throws {
+        try needChip()
+        try XCTSkipIf(!PuppetKit.isInBundle(.cub), "The Cub's kit is not in the app")
+        for picksWhenItOpens in [false, true] {
+            let match = MatchController(engine: nil, sounds: nil)
+            let position = try XCTUnwrap(Position(fen: "7k/P7/8/8/8/8/8/K7 w - - 0 1"))
+            match.start(.init(opponent: .computer, playerColor: .white, level: .beginner), from: position)
+            func step() {
+                match.tap(.a7)
+                match.tap(.a8)
+                XCTAssertNotNil(match.game.pendingPromotion)
+            }
+            if picksWhenItOpens { step() }
+            let show = PuppetShow(match: match, hall: .cub, handsMove: true)
+            defer { show.end() }
+            var ready: PuppetPainter?
+            show.onReady = { ready = $0 }
+            show.begin()
+            let painter = try await wait(for: "the kit") { ready }
+            var beat = BroadcastStage.Beat(match)
+            func look() {
+                let now = BroadcastStage.Beat(match)
+                if now != beat { show.follow(from: beat, to: now) }
+                beat = now
+            }
+            func hands() -> [PuppetEvent] { painter.scene.events.filter { $0.kind == .landed && $0.from == "a7" && $0.to == "a8" } }
+
+            if !picksWhenItOpens { step() }
+            look()
+            XCTAssertEqual(show.director?.expected["a7"], "wP")
+            XCTAssertNil(show.director?.expected["a8"])
+            XCTAssertEqual(hands().count, 0)
+            match.promote(to: .queen)
+            look()
+            XCTAssertEqual(show.director?.expected["a8"], "wQ")
+            XCTAssertNil(show.director?.expected["a7"])
+            XCTAssertEqual(hands().map(\.mover), [.player], "Your challenger's hand carries it there")
+        }
+    }
+
+    /// You give up: the words come once your king lies on the table. And when Reduce Motion is switched on
+    /// after that, he stays down.
+    func testTheEndingLastsUntilTheKingLies() async throws {
+        try needChip()
+        try XCTSkipIf(!PuppetKit.isInBundle(.cub), "The Cub's kit is not in the app")
+        let match = MatchController(engine: nil, sounds: nil)
+        match.start(.init(opponent: .computer, playerColor: .white, level: .beginner))
+        let show = PuppetShow(match: match, hall: .cub, handsMove: true)
+        defer { show.end() }
+        var ready: PuppetPainter?
+        show.onReady = { ready = $0 }
+        show.begin()
+        let painter = try await wait(for: "the kit") { ready }
+        func down() -> Double? { painter.scene.events.last { $0.kind == .kingDown }?.time }
+
+        let beat = BroadcastStage.Beat(match)
+        match.resign()
+        let now = painter.now
+        let seen = try XCTUnwrap(show.follow(from: beat, to: BroadcastStage.Beat(match)))
+        XCTAssertEqual(now + seen, try XCTUnwrap(down()), accuracy: 0.1)
+
+        show.setHandsMove(false)
+        XCTAssertGreaterThan(painter.now, try XCTUnwrap(down()), "He lies there at once")
     }
 
     func testWithoutMotionTheRivalsMoveDoesNotWait() async throws {

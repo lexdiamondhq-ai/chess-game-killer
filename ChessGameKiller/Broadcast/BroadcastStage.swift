@@ -87,6 +87,10 @@ final class BroadcastStage {
     @ObservationIgnored private var stormAt: CFTimeInterval?
     /// The endings are playing, or waiting on the last move's film.
     @ObservationIgnored private var ended = false
+    /// Seconds from the end of the game until the result's words: the ending plays first. In a living
+    /// painting they wait until the loser's hand has laid his king down.
+    @ObservationIgnored private(set) var wordsAfter = BroadcastStage.ending
+    private static let ending = 3.5
     /// The dragons' film is on show: not during a storm or an ending, where the sky is the King's.
     @ObservationIgnored private var skyShown = false
     /// Whether the scene should have its weather, and whether that may flash.
@@ -121,6 +125,14 @@ final class BroadcastStage {
     private static let skyURL = Bundle.main.url(forResource: BroadcastScript.skyFilm, withExtension: "mp4")
 
     // MARK: On and off the screen
+
+    /// Whether a hall that is on screen stays there in this phase of the app. The films' halls close as
+    /// soon as the app is not in front, and open again on their still. A living painting has the real game
+    /// on its table, and perhaps a hand in the middle of a move: it waits out a glance at the Control Center
+    /// or at a notification just as it is (`setPaused`), and only goes when the app does.
+    static func staysOpen(_ hall: BroadcastHall, while phase: ScenePhase, defaults: UserDefaults = .standard) -> Bool {
+        phase == .active || (phase == .inactive && PuppetKit.isOn(for: hall, defaults: defaults))
+    }
 
     /// The scene came on screen for this game.
     /// - Parameters:
@@ -353,7 +365,12 @@ final class BroadcastStage {
     /// Once the painting and its weather are both there, they come up together, picture by picture.
     private func joinWeather() {
         guard let puppet, let weather else { return }
-        puppet.bring(weather)
+        Task { @MainActor [weak self] in
+            await puppet.prepare(weather)
+            // Unless the scene is gone, or the weather unwanted, by now.
+            guard let self, self.puppet === puppet, self.weather === weather else { return }
+            puppet.bring(weather)
+        }
     }
 
     // MARK: Following the game
@@ -361,20 +378,26 @@ final class BroadcastStage {
     /// What of the game the scene follows.
     struct Beat: Equatable {
         var game: Int
+        /// How many moves are made. The game counts a pawn on the last rank at once; here it has moved
+        /// when you have picked what it becomes, and a pawn that steps back never did.
         var ply: Int
         var over: Bool
 
         @MainActor
         init(_ match: MatchController) {
             game = match.gameNumber
-            ply = match.game.plyCount
+            ply = match.game.plyCount - (match.game.pendingPromotion == nil ? 0 : 1)
             over = match.isOver
         }
     }
 
     /// The game moved on from `old` to `new`.
     func follow(from old: Beat, to new: Beat) {
-        if let show { return show.follow(from: old, to: new) }
+        wordsAfter = Self.ending
+        if let show {
+            if let seen = show.follow(from: old, to: new) { wordsAfter = max(Self.ending, seen + 0.3) }
+            return
+        }
         guard let match, king != nil else { return }
         if new.game != old.game {
             newGame()

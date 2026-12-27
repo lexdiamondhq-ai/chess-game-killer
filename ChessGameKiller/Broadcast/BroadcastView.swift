@@ -131,7 +131,7 @@ struct BroadcastView: View {
             stage.follow(from: old, to: new)
             guard new.over != old.over || new.game != old.game else { return }
             // The ending plays first; then its words.
-            withAnimation(.easeInOut(duration: 0.8).delay(new.over ? 3.5 : 0)) { showsResult = new.over }
+            withAnimation(.easeInOut(duration: 0.8).delay(new.over ? stage.wordsAfter : 0)) { showsResult = new.over }
         }
         .onChange(of: scenePhase) { _, phase in stage.setPaused(phase != .active) }
         .onChange(of: reduceMotion) { stage.setWeather(!reduceMotion, flashes: !dimsFlashes) }

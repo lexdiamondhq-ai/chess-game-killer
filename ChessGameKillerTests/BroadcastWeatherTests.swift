@@ -19,8 +19,13 @@ final class BroadcastWeatherTests: XCTestCase {
             XCTAssertNoThrow(try BroadcastWeatherPainter.Kit(hall), hall.rawValue)
             XCTAssertNoThrow(try BroadcastWeatherPainter.Kit(hall, living: true), hall.rawValue)
         }
-        // The Hunter's horse tosses its head in his living painting: behind it is the forest without it.
+        // Three halls have a picture of their own for the living painting, where the players lean and move
+        // more than in their films. Without it the scene would still be drawn, a little wrong. The Hunter's
+        // horse tosses its head: behind it is the forest without it.
         XCTAssertNotNil(Bundle.main.url(forResource: "weather-hunter-sky-living", withExtension: "jpg"))
+        for hall in [BroadcastHall.ashenKing, .berserker] {
+            XCTAssertNotNil(Bundle.main.url(forResource: "weather-\(hall.rawValue)-ours-living", withExtension: "png"), hall.rawValue)
+        }
     }
 
     func testThePlayersShapesAreThereForEveryFilm() throws {
@@ -200,9 +205,10 @@ final class BroadcastWeatherTests: XCTestCase {
     /// Never more than three flashes in a second, the most that is safe for everyone's eyes, however
     /// fast the pieces fall.
     func testTheSkyNeverFlashesMoreThanThreeTimesInASecond() {
-        for hall in BroadcastHall.allCases {
+        // Over the living painting the King has a big strike of ours, too; the other halls' are the same.
+        for (hall, living) in BroadcastHall.allCases.map({ ($0, false) }) + [(.ashenKing, true)] {
             for apart in [nil, 6.1, 2.9, 0.7] as [Double?] {
-                let rises = flashes(over: hall, seconds: 150, captures: apart)
+                let rises = flashes(over: hall, seconds: 150, captures: apart, living: living)
                 let worst = rises.map { first in rises.filter { $0 >= first && $0 < first + 1 }.count }.max() ?? 0
                 XCTAssertLessThanOrEqual(worst, 3, "\(hall), a piece every \(apart ?? 0) s")
             }
@@ -248,15 +254,16 @@ final class BroadcastWeatherTests: XCTestCase {
     // MARK: Following the game
 
     func testTheStormAnswersWhenYouTakeAPiece() {
-        for hall in BroadcastHall.allCases {
+        for (hall, living) in BroadcastHall.allCases.flatMap({ [($0, false), ($0, true)] }) {
             var weather = BroadcastWeather(hall: hall)
+            weather.living = living
             run(&weather, 1)
             XCTAssertEqual(weather.gust, 0)
             weather.pieceFell(strikes: true)
             run(&weather, 0.2)
             let big = weather.now(part: whole)
             let bolts = [big[2].x, big[6].x].filter { $0 > 0.5 }.count
-            XCTAssertEqual(bolts, hall.bigStrikes.count, "\(hall): his big strike")
+            XCTAssertEqual(bolts, hall.bigStrikes(living: living).count, "\(hall): his big strike")
             run(&weather, 0.8)
             XCTAssertEqual(weather.gust, 1, accuracy: 0.001, "\(hall): the wind has risen")
             XCTAssertGreaterThan(weather.flying.reduce(0) { $0 + $1.count }, BroadcastWeather(hall: hall).flying.reduce(0) { $0 + $1.count },
@@ -264,8 +271,19 @@ final class BroadcastWeatherTests: XCTestCase {
             run(&weather, 7)
             XCTAssertEqual(weather.gust, 0, accuracy: 0.001, "\(hall): and it is calm again")
         }
-        XCTAssertEqual(BroadcastHall.berserker.bigStrikes.count, 2)
-        XCTAssertEqual(BroadcastHall.ashenKing.bigStrikes.count, 0, "The King's own films bring the storm down on him")
+        // Taking again soon doesn't still the wind first, or whatever waves in it would jump.
+        for apart in [0.7, 2, 4, 5.5] {
+            var weather = BroadcastWeather(hall: .cub), last = 0.0
+            for i in 0..<Int(12 / tick) {
+                if [1, 1 + apart, 1 + 2 * apart].contains(where: { Int($0 / tick) == i }) { weather.pieceFell(strikes: false) }
+                weather.step(tick)
+                XCTAssertGreaterThan(weather.gust, last - 0.02, "The wind drops at once, \(Double(i) * tick) s, taking every \(apart) s")
+                last = weather.gust
+            }
+        }
+        XCTAssertEqual(BroadcastHall.berserker.bigStrikes(living: false).count, 2)
+        XCTAssertEqual(BroadcastHall.ashenKing.bigStrikes(living: false).count, 0, "The King's own films bring the storm down on him")
+        XCTAssertEqual(BroadcastHall.ashenKing.bigStrikes(living: true).count, 2, "A living painting has no films that could")
     }
 
     /// A film whose own sky moves keeps it. Once an ending has played out, the weather is back.
@@ -291,6 +309,35 @@ final class BroadcastWeatherTests: XCTestCase {
             if i > 60 { brightest = max(brightest, weather.now(part: whole)[2].x) }
         }
         XCTAssertEqual(brightest, 0)
+    }
+
+    /// Over a living painting the sky is the King's dragons' own: they never hang still there, and
+    /// nothing about them jumps. Over his films, which have them as they are painted, they don't lean.
+    func testTheDragonsRoamOverALivingPainting() {
+        var weather = BroadcastWeather(hall: .ashenKing)
+        weather.living = true
+        weather.step(1.0 / 60)
+        var last = weather.now(part: whole), still = [0, 0]
+        for i in 1..<3600 {
+            if i == 1500 { weather.pieceFell(strikes: false) }
+            weather.step(1.0 / 60)
+            let now = weather.now(part: whole)
+            for (dragon, line) in [13, 14].enumerated() {
+                let (was, here) = (last[line], now[line])
+                // After 102 pictures its flight comes round.
+                let on = (here.x - was.x + 102).truncatingRemainder(dividingBy: 102)
+                still[dragon] = on == 0 ? still[dragon] + 1 : 0
+                guard (0..<102).contains(here.x), on < 1.01, still[dragon] < 6 else {
+                    return XCTFail("Dragon \(dragon + 1) at \(Double(i) / 60) s: picture \(was.x), then \(here.x)")
+                }
+                guard abs(here.y - was.y) < 1, abs(here.z - was.z) < 1, abs(here.y) < 70, abs(here.z) < 30 else {
+                    return XCTFail("Dragon \(dragon + 1) at \(Double(i) / 60) s: from \(was) to \(here)")
+                }
+            }
+            last = now
+        }
+        XCTAssertNotEqual(last[16].x, 0)
+        XCTAssertEqual(BroadcastWeather(hall: .ashenKing).now(part: whole)[16], .zero)
     }
 
     /// Breath leaves a mouth only in the calm film, where the mouth is where it was drawn.
@@ -415,9 +462,11 @@ final class BroadcastWeatherTests: XCTestCase {
     }
 
     /// When the light over a scene jumped up, as an eye would see it.
-    private func flashes(over hall: BroadcastHall, seconds: Double, captures apart: Double?, dimmed: Bool = false) -> [Double] {
+    private func flashes(over hall: BroadcastHall, seconds: Double, captures apart: Double?, dimmed: Bool = false,
+                         living: Bool = false) -> [Double] {
         var weather = BroadcastWeather(hall: hall)
         weather.flashes = !dimmed
+        weather.living = living
         var rises: [Double] = [], last: Float = 0, now = 0.0, next = 3.0
         while now < seconds {
             weather.step(tick)

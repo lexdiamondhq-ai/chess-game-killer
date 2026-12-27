@@ -72,9 +72,9 @@ final class LivingPaintingFilmTests: TapTestCase {
                 return fail("None of \(moves) could be played")
             }
             print("TAPNOTE film \(name): \(move.from) to \(move.to), \(stamp())")
-            // Your challenger's hand goes out and comes home, and his goes out as yours lets go: four
-            // seconds in all when both take something.
-            wait(5.5)
+            // Your challenger's hand goes out and comes home, and his goes out as yours lets go: almost
+            // seven seconds in all when both take something.
+            wait(7.5)
             // His pieces but for the one you may have taken stand as before until he has moved.
             let left = before.filter { !$0.hasPrefix("\(move.to), ") }
             guard glimpse(for: 480, { self.blackPieces($0) == left ? nil : true }) != nil else {

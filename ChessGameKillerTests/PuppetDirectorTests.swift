@@ -18,11 +18,15 @@ final class PuppetDirectorTests: XCTestCase {
         }
         var calls: [Call] = []
         var last: [String: String] = [:]
+        /// Until then no hand can set out.
+        var busyUntil = 0.0
 
         func setPosition(_ placement: [String: String]) {
             last = placement
             calls.append(.set(count: placement.count))
         }
+
+        func readyTime(of side: PuppetSide, from t: Double) -> Double { max(t, busyUntil) }
 
         func play(at t: Double, mover: PuppetSide, from: String, to: String, capture: String?,
                   rook: (from: String, to: String)?, promote: Character?, tempo: Double) -> (lift: Double, land: Double, done: Double) {
@@ -35,8 +39,9 @@ final class PuppetDirectorTests: XCTestCase {
             calls.append(.reset(at: t, count: placement.count))
         }
 
-        func end(at t: Double, loser: PuppetSide?) {
+        func end(at t: Double, loser: PuppetSide?) -> Double {
             calls.append(.end(at: t, loser: loser))
+            return loser == nil ? t : t + 3.2
         }
 
         var plays: Int { calls.filter { if case .play = $0 { return true } else { return false } }.count }
@@ -288,6 +293,68 @@ final class PuppetDirectorTests: XCTestCase {
         XCTAssertEqual(stage.resets, 0)
     }
 
+    /// His move is chosen while your piece is still on its way. He waits until it stands, and then takes
+    /// all the time he always takes: the wait was yours, so there is nothing for him to make good.
+    func testHeSetsOutOnceYourPieceStandsAndDoesNotHurry() {
+        let stage = Stage()
+        let director = PuppetDirector(scene: stage)
+        director.open(fen: afterE4)
+        stage.busyUntil = 11.5
+        XCTAssertEqual(director.rivalChose("e7e5", fen: afterE4, ply: 1, flight: 0.45, at: 10), 11.5 + 1.3 - 0.45, accuracy: 1e-9)
+        XCTAssertEqual(stage.calls.last, .play(side: .rival, from: "e7", to: "e5", capture: nil, rookFrom: nil, rookTo: nil, promote: nil, at: 11.5))
+        XCTAssertEqual(director.staged?.land ?? 0, 12.8, accuracy: 1e-9)
+    }
+
+    /// The Cub's scene, as it is in the app.
+    private func cub() throws -> PuppetScene {
+        func read<Kit: Decodable>(_ type: Kit.Type, _ name: String) throws -> Kit {
+            let url = try XCTUnwrap(Bundle.main.url(forResource: name, withExtension: "json"), "\(name).json is missing")
+            return try JSONDecoder().decode(type, from: Data(contentsOf: url))
+        }
+        return PuppetScene(rig: try read(PuppetRig.self, "puppet-cub-rig"), pieces: try read(PuppetPieces.self, "puppet-cub-pieces"), playerColor: "w")
+    }
+
+    /// The same with the real scene: however early his reply is chosen, his hand takes as long for it as for
+    /// any move. Left to the scene he would be up to twice as quick after you took a piece (`PuppetScene.hurry`).
+    func testHisReplyIsAsCalmAsAnyMove() throws {
+        let before = "rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq d6 0 2"
+        let after = "rnbqkbnr/ppp1pppp/8/3P4/8/8/PPPP1PPP/RNBQKBNR b KQkq - 0 2"
+        let scene = try cub()
+        let director = PuppetDirector(scene: scene)
+        director.open(fen: before)
+        guard case let .played(_, true, _, yours) = director.follow(fen: after, ply: 3, last: (uci: "e4d5", fenBefore: before, byPlayer: true), at: 1)
+        else { return XCTFail("Your challenger's hand takes the pawn") }
+        let playAt = director.rivalChose("d8d5", fen: after, ply: 3, flight: 0.5, at: 1.3)
+        let setsOut = try XCTUnwrap(scene.standsAt[.player]) + 0.12
+        let land = try XCTUnwrap(director.staged).land
+        XCTAssertGreaterThan(setsOut, yours, "He waits until the pawn you took is off the board, too")
+        XCTAssertEqual(playAt, land - 0.5, accuracy: 1e-9)
+
+        let calm = try cub()
+        calm.setPosition(PuppetNotation.placement(fen: after))
+        let times = calm.play(at: 20, mover: .rival, from: "d8", to: "d5", capture: "d5")
+        XCTAssertEqual(land - setsOut, times.land - 20, accuracy: 1e-9)
+    }
+
+    /// The game ends with your move. It has been seen once the king lies there; and after a draw nobody nods
+    /// while your piece is still in your challenger's hand.
+    func testAnEndingWaitsForTheLastPiece() throws {
+        for loser in [PuppetSide.rival, nil] {
+            let scene = try cub()
+            let director = PuppetDirector(scene: scene)
+            director.open(fen: start)
+            guard case let .played(_, _, _, land) = director.follow(fen: afterE4, ply: 1, last: (uci: "e2e4", fenBefore: start, byPlayer: true), at: 2)
+            else { return XCTFail("Your challenger's hand makes your move") }
+            let seen = try XCTUnwrap(director.gameEnded(loser: loser, at: 2))
+            if loser == nil {
+                XCTAssertEqual(seen, land, accuracy: 1e-9)
+            } else {
+                XCTAssertEqual(seen, try XCTUnwrap(scene.events.last { $0.kind == .kingDown }).time, accuracy: 1e-9)
+                XCTAssertGreaterThan(seen, land + 1)
+            }
+        }
+    }
+
     func testNewsOfYourMoveComingAfterHisHandSetOutChangesNothing() {
         let stage = Stage()
         let director = PuppetDirector(scene: stage)
@@ -458,8 +525,8 @@ final class PuppetDirectorTests: XCTestCase {
         let stage = Stage()
         let director = PuppetDirector(scene: stage)
         director.open(fen: start)
-        director.gameEnded(loser: .player, at: 12)
-        director.gameEnded(loser: .player, at: 13)
+        XCTAssertEqual(director.gameEnded(loser: .player, at: 12) ?? 0, 15.2, accuracy: 1e-9, "when the king is down")
+        XCTAssertNil(director.gameEnded(loser: .player, at: 13))
         XCTAssertEqual(stage.calls, [.set(count: 32), .end(at: 12, loser: .player)])
         // Nothing is acted once the game is over.
         XCTAssertEqual(director.rivalChose("e7e5", fen: afterE4, ply: 1, flight: 0.3, at: 14), 14, accuracy: 1e-9)
@@ -486,7 +553,7 @@ final class PuppetDirectorTests: XCTestCase {
         let director = PuppetDirector(scene: stage)
         director.open(fen: afterE4)
         _ = director.rivalChose("e7e5", fen: afterE4, ply: 1, flight: 0.3, at: 10)
-        director.setHandsMove(false, fen: afterE4)
+        director.setHandsMove(false, fen: afterE4, at: 10.05)
         XCTAssertFalse(director.handsMove)
         XCTAssertNil(director.staged)
         XCTAssertEqual(stage.calls.last, .set(count: 32))
@@ -494,7 +561,24 @@ final class PuppetDirectorTests: XCTestCase {
         // The move then lands on the big board alone, and the table follows it at once.
         XCTAssertEqual(director.follow(fen: afterE4E5, ply: 2, last: (uci: "e7e5", fenBefore: afterE4, byPlayer: false), at: 10.1), .reset)
         XCTAssertEqual(stage.last, PuppetNotation.placement(fen: afterE4E5))
-        director.setHandsMove(true, fen: afterE4E5)
+        director.setHandsMove(true, fen: afterE4E5, at: 10.2)
         XCTAssertTrue(director.handsMove)
+    }
+
+    /// Reduce Motion is switched on when the game is long over: the king that was laid down doesn't stand up.
+    func testSwitchingMotionOffLeavesTheKingLying() {
+        for loser in [PuppetSide.rival, .player, nil] {
+            let stage = Stage()
+            let director = PuppetDirector(scene: stage)
+            director.open(fen: afterE4)
+            director.gameEnded(loser: loser, at: 5)
+            director.setHandsMove(false, fen: afterE4, at: 60)
+            XCTAssertEqual(Array(stage.calls.suffix(2)), [.set(count: 32), .end(at: 60, loser: loser)])
+            // And in the next game there is nobody to lay down.
+            director.newGame(fen: start, at: 70)
+            director.setHandsMove(true, fen: start, at: 71)
+            director.setHandsMove(false, fen: start, at: 72)
+            XCTAssertEqual(stage.calls.last, .set(count: 32))
+        }
     }
 }

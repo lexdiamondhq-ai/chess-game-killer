@@ -8,9 +8,9 @@ import UIKit
 /// - Your move is on the big board at once, as always; your challenger's hand then makes it on
 ///   the little table.
 /// - The rival's move waits for his hand, as it waited for his film: his hand sets out as soon
-///   as the move is chosen, and the big board gets the move when its own piece will come down
-///   together with the one in his hand. The move's sound and tap belong to that touchdown, where
-///   the game already plays them.
+///   as the move is chosen and your piece stands on the table, and the big board gets the move when
+///   its own piece will come down together with the one in his hand. The move's sound and tap belong
+///   to that touchdown, where the game already plays them.
 /// - A move taken back, a new game, a game that ends, the app leaving the screen: the scene
 ///   follows (`PuppetDirector`).
 ///
@@ -45,6 +45,8 @@ final class PuppetShow {
     var onHoof: (() -> Void)?
     /// Counts your captures, so that a stamp is not felt when the next one has cut it short.
     private var captures = 0
+    /// The kit, while it is being read.
+    private var reading: Task<(PuppetKit?, String?), Never>?
 
     /// - Parameter handsMove: false with iOS's Reduce Motion.
     init(match: MatchController, hall: BroadcastHall, handsMove: Bool) {
@@ -56,7 +58,7 @@ final class PuppetShow {
     // MARK: On and off the screen
 
     /// The scene came on screen. The kit is read away from the main thread; until it is there the
-    /// still plate shows and the game goes on without waiting for anybody's hand.
+    /// still plate shows and the game goes on as it does off the stage, waiting for nobody's hand.
     func begin() {
         guard let match else { return }
         run += 1
@@ -65,22 +67,22 @@ final class PuppetShow {
         // Played slowly for a film: the big board's pieces fly as slowly as the hands move.
         if PuppetPace.current != 1 { SculptedBoardScene.motionScale = 1 / PuppetPace.current }
         #endif
-        match.rivalStage = { [weak self] uci in
-            await self?.rivalActs(uci)
-        }
         let hall = self.hall
         let playerColor: Character = match.game.humanColors.contains(.white) ? "w" : "b"
+        let reading = Task.detached(priority: .userInitiated) { () -> (PuppetKit?, String?) in
+            do {
+                let kit = try PuppetKit(hall, playerColor: playerColor)
+                return (kit, nil)
+            } catch {
+                return (nil, String("\(error)".prefix(160)))
+            }
+        }
+        self.reading = reading
         Task { @MainActor [weak self] in
-            let read = await Task.detached(priority: .userInitiated) { () -> (PuppetKit?, String?) in
-                do {
-                    let kit = try PuppetKit(hall, playerColor: playerColor)
-                    return (kit, nil)
-                } catch {
-                    return (nil, String("\(error)".prefix(160)))
-                }
-            }.value
+            let read = await reading.value
             // Unless the scene is gone by now.
             guard let self, self.run == run, let match = self.match else { return }
+            self.reading = nil
             guard let kit = read.0 else {
                 self.failure = read.1
                 self.onFailure?()
@@ -90,7 +92,7 @@ final class PuppetShow {
             kit.scene.idleFrom = .random(in: 0..<600)
             let painter = PuppetPainter(kit: kit)
             let director = PuppetDirector(scene: kit.scene, handsMove: self.handsMove)
-            director.open(fen: match.game.fen)
+            director.open(fen: Self.table(of: match.game))
             if match.isOver {
                 // A game already over when the phone turned: the loser's king lies there.
                 self.ended = true
@@ -101,8 +103,20 @@ final class PuppetShow {
             painter.isPaused = self.paused
             self.painter = painter
             self.director = director
+            // From here on the rival's move waits for his hand, and that is all the pause it needs. Before,
+            // it kept the one it has off the stage: it never comes while your own piece is still in the air.
+            match.rivalStage = { [weak self] uci in
+                await self?.rivalActs(uci)
+            }
             self.onReady?(painter)
         }
+    }
+
+    /// The position on the little table: the game's. While you are still picking what a pawn becomes, that
+    /// pawn has not left its square: your challenger's hand makes the move once you have.
+    private static func table(of game: GameModel) -> String {
+        guard game.pendingPromotion != nil else { return game.fen }
+        return game.positionFENs.dropLast().last ?? game.fen
     }
 
     /// Far enough ahead on the scene's clock for anything asked of it to be done.
@@ -114,6 +128,8 @@ final class PuppetShow {
         promises += 1
         match?.rivalStage = nil
         match = nil
+        reading?.cancel()
+        reading = nil
         painter?.stop()
         painter = nil
         director = nil
@@ -130,22 +146,29 @@ final class PuppetShow {
         guard on != handsMove else { return }
         handsMove = on
         guard let match, let painter, let director else { return }
-        director.setHandsMove(on, fen: match.game.fen)
+        director.setHandsMove(on, fen: Self.table(of: match.game), at: painter.now)
         painter.isCalm = !on
+        // The game is over, and the king lies there already.
+        if !on, ended { painter.skip(Self.longAgo) }
         painter.stir()
     }
 
     // MARK: Following the game
 
     /// The game moved on from `old` to `new`.
-    func follow(from old: BroadcastStage.Beat, to new: BroadcastStage.Beat) {
-        guard let match, let painter, let director else { return }
+    /// - Returns: when that ended it, the seconds until the ending has been seen: the loser's king is down,
+    ///   or after a draw the last piece stands. Nil otherwise, and without motion, where nothing is waited for.
+    @discardableResult
+    func follow(from old: BroadcastStage.Beat, to new: BroadcastStage.Beat) -> Double? {
+        guard let match, let painter, let director else { return nil }
         let now = painter.now
+        let fen = Self.table(of: match.game)
+        var seen: Double?
         if new.game != old.game {
             run += 1
             promises += 1
             ended = false
-            director.newGame(fen: match.game.fen, at: now)
+            director.newGame(fen: fen, at: now)
         } else {
             if new.ply < old.ply { promises += 1 }
             var last: (uci: String, fenBefore: String, byPlayer: Bool)?
@@ -154,18 +177,23 @@ final class PuppetShow {
                 last = (uci: played.uci, fenBefore: played.fenBefore, byPlayer: byPlayer)
                 if byPlayer { replyNotBefore = now + Self.calmPause(after: played, in: match.game) }
             }
-            let followed = director.follow(fen: match.game.fen, ply: new.ply, last: last, at: now)
+            let followed = director.follow(fen: fen, ply: new.ply, last: last, at: now)
             if case let .played(byPlayer, capture, _, land) = followed, byPlayer, capture, !match.isOver {
                 answerCapture(at: land)
             }
         }
         if new.over, !old.over || new.game != old.game {
             ended = true
-            director.gameEnded(loser: Self.loser(of: match), at: now)
-            // Without motion nobody is seen laying a king down: it simply lies there.
-            if !handsMove { painter.skip(Self.longAgo) }
+            let done = director.gameEnded(loser: Self.loser(of: match), at: now)
+            if handsMove {
+                seen = done.map { ($0 - now) / PuppetPace.current }
+            } else {
+                // Without motion nobody is seen laying a king down: it simply lies there.
+                painter.skip(Self.longAgo)
+            }
         }
         painter.stir()
+        return seen
     }
 
     /// Who lost, for the scene: nobody after a draw.
@@ -210,7 +238,7 @@ final class PuppetShow {
                 clock.release(next)
             }
         }
-        // Before the kit is there, and once the game is over, the move simply lands.
+        // Once the scene is gone or the game is over, the move simply lands.
         guard let painter, let director, !ended else { return }
         guard handsMove else {
             // Without motion no hand is waited for, but the reply keeps the pause it has off the

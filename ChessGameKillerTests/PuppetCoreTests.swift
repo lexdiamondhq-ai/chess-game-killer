@@ -531,6 +531,66 @@ final class PuppetCoreTests: XCTestCase {
         XCTAssertEqual(b.done - 5, (a.done - 5) / 2, accuracy: 1e-9)
     }
 
+    /// The piece that is taken is shoved aside by the one that comes down. It rocks, and stands
+    /// upright again until the hand is back for it.
+    func testATakenPieceRocksAndStandsAgain() throws {
+        let scene = try cub()
+        scene.setPosition(["e1": "wK", "e8": "bK", "e4": "wP", "d5": "bP"])
+        let square = scene.ij("d5")
+        let taken = try XCTUnwrap(scene.pieces.first { $0.i == Double(square.i) && $0.j == Double(square.j) })
+        let take = scene.play(at: 1, mover: .player, from: "e4", to: "d5", capture: "d5")
+        let degree = Double.pi / 180
+        var most = 0.0, was = 0.0
+        for step in 0...Int((take.land + 0.3 - 1) * 240) {
+            let t = 1 + Double(step) / 240
+            _ = scene.frame(at: t)
+            XCTAssertLessThan(abs(taken.tilt - was), 2 * degree, "it does not jerk (at \(t))")
+            was = taken.tilt
+            most = max(most, abs(was))
+            if t >= take.land { XCTAssertEqual(was, 0, accuracy: 1e-9, "it stands (at \(t))") }
+        }
+        XCTAssertGreaterThan(most, 8 * degree)
+        XCTAssertLessThan(most, 14 * degree)
+        XCTAssertEqual(taken.i - Double(square.i), 0.5, accuracy: 1e-9)
+    }
+
+    /// Castling: when the king stands, the rook is lifted over him, on both wings, by both hands, and
+    /// when the move is taken back as well.
+    func testACastlingRookGoesOverItsKing() throws {
+        let home = ["e1": "wK", "a1": "wR", "h1": "wR", "e8": "bK", "a8": "bR", "h8": "bR"]
+        let castlings: [(mover: PuppetSide, king: (from: String, to: String), rook: (from: String, to: String))] = [
+            (.player, ("e1", "g1"), ("h1", "f1")), (.player, ("e1", "c1"), ("a1", "d1")),
+            (.rival, ("e8", "g8"), ("h8", "f8")), (.rival, ("e8", "c8"), ("a8", "d8")),
+        ]
+        for castling in castlings {
+            let scene = try cub(), corner = scene.ij(castling.rook.from), file = Double(scene.ij(castling.king.to).j)
+            scene.setPosition(home)
+            let rook = try XCTUnwrap(scene.pieces.first { $0.i == Double(corner.i) && $0.j == Double(corner.j) })
+            let head = try XCTUnwrap(PuppetScene.height["K"]) * scene.pieceScale.1
+
+            /// How often the rook passes the king's file between two moments, each time over his head.
+            func passes(_ from: Double, _ to: Double) -> Int {
+                var before = rook.j, count = 0
+                for step in 0...Int((to - from) * 120) {
+                    _ = scene.frame(at: from + Double(step) / 120)
+                    if (before - file) * (rook.j - file) < 0 {
+                        count += 1
+                        XCTAssertGreaterThan(rook.lift, head, "\(castling.rook) at \(from + Double(step) / 120)")
+                    }
+                    before = rook.j
+                }
+                return count
+            }
+            let go = scene.play(at: 1, mover: castling.mover, from: castling.king.from, to: castling.king.to, rook: castling.rook)
+            XCTAssertEqual(passes(1, go.done), 1)
+            XCTAssertEqual(scene.placementNow()[castling.rook.to]?.last, "R")
+            let stands = scene.resetTo(at: go.done + 0.5, placement: home)
+            XCTAssertEqual(scene.lastReset, .hands)
+            XCTAssertEqual(passes(go.done + 0.5, stands), 1)
+            XCTAssertEqual(rook.j, Double(corner.j))
+        }
+    }
+
     func testPiecesThatAreMissingStandBesideTheBoard() throws {
         let scene = try cub()
         var placement = Self.start

@@ -42,6 +42,7 @@ enum BroadcastWeatherShader {
     // now[12] distances the rain or the snow has fallen, far, middle and near, and the wind's way
     // now[13] and now[14] what else moves in this hall: the King's two dragons (picture, x, y, size)
     // now[15] how far a breath has gone (0 to 1, less than 0: none): the knight's, the rival's, the horse's; and how fast the wind blows
+    // now[16] how far each dragon leans over (radians, clockwise); 1 over a living painting, 0 over films
 
     float chance(float n) { n = fract(n * 0.1031); n *= n + 33.33; n *= n + n; return fract(n); }
     float chance2(float2 p) {
@@ -145,6 +146,12 @@ enum BroadcastWeatherShader {
         return exp(-dot(d, d) * 1.4) * smoothstep(0.24, 0.66, curl + 0.16) * smoothstep(0.0, 0.10, u) * pow(1.0 - u, 1.2);
     }
     float4 over(float4 o, float3 c, float a) { return float4(c, 1.0) * a + o * (1.0 - a); }
+    /// What is laid over the film, lit as the light's own layer lights the film (its color dodge): bright
+    /// colors take less of it, and nothing gets brighter than full. Or a line would show where the one
+    /// ends and the other begins.
+    float4 lit(float4 o, float light) {
+        return float4(min(o.rgb + light * min(o.rgb, o.a - o.rgb), float3(o.a)), o.a);
+    }
 
     /// A painted fire that burns: its own picture climbs through its own shape, over and over, and
     /// the heat bends it. at: its corner in the film and on the fires' sheet; size: how large;
@@ -205,6 +212,17 @@ enum BroadcastWeatherShader {
         float2 s = p - float2(1400.0, 170.0); float along = dot(s, float2(-0.78, 0.62)); float off = dot(s, float2(0.62, 0.78)); float wide = 88.0 + 0.16 * along;
         return smoothstep(-40.0, 120.0, along) * smoothstep(640.0, 240.0, along) * exp(-off * off / (wide * wide));
     }
+    /// What the light of the Apprentice's lantern and of his stove does to the far corners of the room:
+    /// the arches, high up on the wall, the floor. It reaches them softly, more a breath than a flicker.
+    /// And the moon in his window grows paler and brighter, as clouds go by.
+    float farCorners(float t, float2 p) {
+        float lamp = 0.45 * flicker(t, 1.0) + 0.55 * noise(float2(t * 0.9, 21.0));
+        float stove = 0.45 * flicker(t, 5.0) + 0.55 * noise(float2(t * 1.1, 25.0));
+        return lamp * (0.28 * blob(p, float2(40.0, 540.0), float2(140.0, 360.0)) + 0.26 * blob(p, float2(260.0, 100.0), float2(330.0, 190.0))
+                     + 0.24 * blob(p, float2(650.0, 130.0), float2(260.0, 240.0)) + 0.24 * blob(p, float2(840.0, 1010.0), float2(620.0, 180.0)))
+             + stove * 0.28 * blob(p, float2(1820.0, 270.0), float2(260.0, 400.0))
+             + 0.30 * noise(float2(t * 0.22, 5.0)) * blob(p, float2(1390.0, 200.0), float2(190.0, 200.0));
+    }
     float cellarLight(WITH float2 p) {
         float t = now[0].x; float flare = now[0].w;
         // flames behind the stove's grate
@@ -213,7 +231,8 @@ enum BroadcastWeatherShader {
         return grate * (0.62 * smoothstep(0.30, 0.72, lick) + 0.30 * flare)
              + (0.24 + 0.16 * flare) * glow(t, p, float2(1023.0, 690.0), float2(430.0, 300.0), 1.0)
              + (0.30 + 0.45 * flare) * glow(t, p, float2(1712.0, 790.0), float2(270.0, 250.0), 5.0)
-             + (0.10 + 0.14 * noise(float2(t * 0.22, 5.0)) + 0.20 * flare) * moonbeam(p);
+             + (0.10 + 0.14 * noise(float2(t * 0.22, 5.0)) + 0.20 * flare) * moonbeam(p)
+             + now[16].z * farCorners(t, p);
     }
     float ruinLight(WITH float2 p) {
         float t = now[0].x; float flare = 1.0 + 0.8 * now[0].w;
@@ -248,7 +267,7 @@ enum BroadcastWeatherShader {
                     c = mix(c, k.rgb * shade * (1.0 + 0.5 * (now[2].x + now[6].x)), k.a);
                 }
             }
-            o = float4(c, 1.0) * open;
+            o = float4(min(c, float3(1.0)), 1.0) * open;
         }
         // the far fire and its light on the water, never still
         float fa = flicker(t, 1.0) * 0.7 + flicker(t * 1.31, 4.0) * 0.3;
@@ -260,13 +279,21 @@ enum BroadcastWeatherShader {
         return over(o, float3(0.60, 0.64, 0.70), 0.42 * breath(p, float2(1652.0, 530.0), float2(-170.0, 44.0), 92.0, now[15].y, 2.0));
     }
 
-    /// One of the King's dragons over the clouds c. how: which picture of its flight, how far it has
-    /// drifted (x, y), its size. home: its corner in the film; first: its first picture on the sheet.
-    float3 dragon(TEX beasts, float3 c, float3 haze, float2 p, float2 home, float4 how, float first) {
-        float2 q = (p - home - how.yz - 148.0) / how.w + 148.0;
+    /// How much light a dragon's picture n lets through at q, its own place in it.
+    float dragonAt(TEX beasts, float n, float2 q) {
+        float row = floor(n / 14.0);
+        return LOOKSOFT(beasts, (float2(n - row * 14.0, row) * 222.0 + clamp(q * 0.75, 1.0, 221.0)) / float2(3108.0, 3330.0), 0.0).r;
+    }
+
+    /// One of the King's dragons over the clouds c. how: which picture of its flight (between two: how
+    /// far the one has run into the next), how far it has drifted (x, y), its size. lean: how far it
+    /// leans over. home: its corner in the film; first: its first picture on the sheet.
+    float3 dragon(TEX beasts, float3 c, float3 haze, float2 p, float2 home, float4 how, float lean, float first) {
+        float2 q = p - home - how.yz - 148.0;
+        q = float2(q.x + lean * q.y, q.y - lean * q.x) / how.w + 148.0;
         if (q.x < 1.0 || q.y < 1.0 || q.x > 295.0 || q.y > 295.0) { return c; }
-        float n = first + floor(how.x); float row = floor(n / 14.0);
-        float through = LOOKSOFT(beasts, (float2(n - row * 14.0, row) * 222.0 + clamp(q * 0.75, 1.0, 221.0)) / float2(3108.0, 3330.0), 0.0).r;
+        float n = floor(how.x); float through = dragonAt(beasts, first + n, q);
+        if (how.x > n) { through = mix(through, dragonAt(beasts, first + (n > 100.5 ? 0.0 : n + 1.0), q), how.x - n); }
         return mix(c, haze * through, smoothstep(0.03, 0.20, 1.0 - through));
     }
 
@@ -278,15 +305,15 @@ enum BroadcastWeatherShader {
         if (open > 0.003) {
             float3 c = stormSky(PASS sky, sheet, p, float2(-mix(50.0, 220.0, saturate(1.0 - p.y / 500.0)), 0.0));
             float3 haze = ROLLSOFT(sky, p / float2(1920.0, 600.0), 6.0).rgb * (1.0 + 0.30 * min(1.0, now[2].x + now[6].x));
-            c = dragon(beasts, c, haze, p, float2(146.0, 0.0), now[13], 0.0);
-            c = dragon(beasts, c, haze, p, float2(1180.0, 10.0), now[14], 102.0);
-            o = float4(c, 1.0) * open;
+            c = dragon(beasts, c, haze, p, float2(136.0, 0.0), now[13], now[16].x, 0.0);
+            c = dragon(beasts, c, haze, p, float2(1180.0, 10.0), now[14], now[16].y, 102.0);
+            o = float4(min(c, float3(1.0)), 1.0) * open;
         }
         if (p.y > 560.0) {
             float4 f = burning(fires, p, float4(572.0, 572.0, 0.0, 0.0), float2(124.0, 170.0), t, 1.0, now[0].w)
                      + burning(fires, p, float4(1800.0, 766.0, 124.0, 0.0), float2(146.0, 202.0), t, 5.0, now[0].w);
             // what is laid over the film is lit as the film is
-            f.rgb *= 1.0 + throneLight(PASS p);
+            f = lit(f, throneLight(PASS p));
             f *= (1.0 - men) * side(PASS p); o = f + o * (1.0 - f.a);
         }
         o.rgb += stormAir(PASS p) * (1.0 - open);
@@ -333,7 +360,7 @@ enum BroadcastWeatherShader {
             o = f + o * (1.0 - f.a);
         }
         // what is laid over the film is lit as the film is
-        o.rgb *= 1.0 + ruinLight(PASS p);
+        o = lit(o, ruinLight(PASS p));
         float men = people(who, p); o *= (1.0 - men) * side(PASS p);
         // a strike above the roof: its light falls through the hole and hangs in the wet air
         float flash = min(1.2, now[2].x + now[6].x); float2 s = p - float2(950.0, -160.0);
@@ -361,13 +388,13 @@ enum BroadcastWeatherShader {
             float eyes = blob(p, a, float2(5.0, 4.0)) + blob(p, b, float2(5.0, 4.0));
             float shut = fract(run / 6.1 + seed) < 0.028 ? 1.0 : 0.0;
             c = mix(c, c * 0.16, eyes * shut) + float3(0.50, 0.42, 0.30) * eyes * (1.0 - shut) * (0.25 + 0.55 * flare);
-            o = float4(c, 1.0) * open;
+            o = float4(min(c, float3(1.0)), 1.0) * open;
         }
         if (p.y > 500.0 && p.y < 760.0) {
             float4 f = burning(fires, p, float4(881.0, 566.0, 0.0, 0.0), float2(208.0, 170.0), t, 3.0, 1.6 * flare) * (1.0 - men) * side(PASS p);
             o = f + o * (1.0 - f.a);
         }
-        o.rgb *= 1.0 + campLight(PASS p);
+        o = lit(o, campLight(PASS p));
         o = over(o, float3(0.60, 0.57, 0.60), 0.46 * breath(p, float2(528.0, 434.0), float2(150.0, 14.0), 74.0, now[15].x, 1.0));
         o = over(o, float3(0.58, 0.48, 0.45), 0.42 * breath(p, float2(1262.0, 548.0), float2(-130.0, 22.0), 66.0, now[15].y, 2.0));
         o = over(o, float3(0.72, 0.47, 0.32), 0.52 * breath(p, float2(1608.0, 388.0), float2(-250.0, -80.0), 118.0, now[15].z, 3.0));
@@ -390,7 +417,7 @@ enum BroadcastWeatherShader {
             float hot = smoothstep(0.62, 0.95, k.g); k.rgb *= 1.0 + hot * (0.30 * flicker(t, 2.0) - 0.16);
             o = float4(mix(wall.rgb, k.rgb, k.a), 1.0) * max(wall.a, k.a) * (1.0 - men);
         }
-        o.rgb *= 1.0 + woodLight(PASS p);
+        o = lit(o, woodLight(PASS p));
         // low enough to drift in front of everyone
         float mist = smoothstep(0.36, 0.80, billow(float2(p.x - now[12].w * 0.6, p.y * 1.7) * 0.0044 + float2(0.0, t * 0.02)));
         return over(o, float3(1.0, 0.93, 0.84), 0.26 * mist * smoothstep(600.0, 860.0, p.y));
@@ -435,7 +462,7 @@ enum BroadcastWeatherShader {
         if (q.x > 0.004 && q.x < 0.996 && q.y > 0.002 && q.y < 0.998) { float4 w = LOOKSOFT(wall, q, 0.0); o = float4(w.rgb, 1.0) * w.a; }
         float s = min(1.0, smoke(fires, q, now[0].x, now[0].w));
         o = over(o, mix(float3(0.76, 0.66, 0.60), float3(0.62, 0.60, 0.62), saturate((658.0 - p.y) / 420.0)), 0.92 * s);
-        o.rgb *= 1.0 + cellarLight(PASS p);
+        o = lit(o, cellarLight(PASS p));
         return o * (1.0 - people(who, p));
     }
 
@@ -561,7 +588,8 @@ enum BroadcastWeatherShader {
             a = smoothstep(0.17, 0.02, d) * 0.8;
             float2 k = float2(abs(look.x) - 0.10 - 0.34 * u, look.y - 0.45 + 1.15 * u * (1.25 - u));
             a += smoothstep(0.16, 0.02, length(k)) * 0.9 + smoothstep(0.13, 0.02, length(k + float2(0.10, 0.22 * u))) * 0.6;
-            // it bursts on the ground or the table: a hand held out over them hides it
+            // it bursts on the ground or the table: a player before it hides it, over a living painting a hand
+            // held out as well (the films' outlines of the players end above the little table)
             a *= 1.0 - people(who, p);
         } else if (look.w < 4.5) {
             float d = length(look.xy); a = (smoothstep(0.42, 0.10, d) + 0.35 * exp(-d * d * 5.0)) * (1.0 - people(who, p) * look.z);

@@ -2186,7 +2186,7 @@ final class PuppetPiece {
     /// How high above the board, in squares.
     var lift = 0.0
     var alpha = 1.0
-    /// Leaning, in radians (pushed aside, or a king laid down).
+    /// Leaning, in radians (it rocks when it is pushed aside, and a king is laid down).
     var tilt = 0.0
     var gone = false
     /// While a hand carries it off the board.
@@ -2290,6 +2290,12 @@ final class PuppetScene {
         static let lifted = 0.18
         /// ... and a taken piece is out of the other's way.
         static let clear = 0.34
+        /// So far, in squares, the piece that is taken is shoved aside by the one that comes down ...
+        static let aside = 0.5
+        /// ... it rocks by so many degrees, and stands again.
+        static let rocks = 11.0
+        /// So far, in squares, the foot of a castling rook passes over the king's head.
+        static let overHim = 0.08
         /// How high over a piece the hand comes in, in squares.
         static let hover = 0.62
         /// A piece comes in front of a sleeve while the hand goes this many rows.
@@ -2319,7 +2325,8 @@ final class PuppetScene {
         var demote: Character?
         var victim: PuppetPiece?
         var push = 0.0
-        var tilt = 0.0
+        /// `bring`: how high the piece has to go at least, in squares (a rook over its king).
+        var over = 0.0
         /// `back`: how high the piece was when the position was put back, and how high its bow is.
         var lift0 = 0.0
         var bow = 0.0
@@ -2699,7 +2706,7 @@ final class PuppetScene {
             victim = at[key(c.i, c.j)]
         }
         // the piece that is taken is nudged on, away from the hand; on the farthest row back toward it, or no arm would reach it
-        let nudge = (0 < ti && ti < 7) || (ti == 0) == (mover == .player) ? 0.42 : -0.42
+        let nudge = (0 < ti && ti < 7) || (ti == 0) == (mover == .player) ? Pace.aside : -Pace.aside
         let push = victim != nil && capture == to ? nudge * fig.facing : 0.0
         var over = carry(piece, fI, fJ, tI, tJ)
         over.promote = promote
@@ -2714,25 +2721,19 @@ final class PuppetScene {
             let c = ij(capture)
             let ci = Double(c.i), cj = Double(c.j)
             // over to the piece that is taken (nudged aside, or for en passant the pawn that was passed)
-            let tilt = M.radians(16) * (push > 0 ? 1 : (push < 0 ? -1 : 0))
             var next = carry(victim, tI, tJ, 0.0, 0.0)
             next.i = ci + push
             next.j = cj
-            next.tilt = tilt
             let tHold = add(nextTime(tI, tJ, ci + push, cj), .next, next)
             let tAway: Double
             if let s = spot(mover) {            // it is stood beside the board, on the taker's side
                 victim.slot = freeSlot(mover)
                 let off = M.clamp(M.vdist(footPoint(ci + push, cj), footPoint(s.x, s.y)) / 300.0)
-                var aside = carry(victim, ci + push, cj, s.x, s.y)
-                aside.tilt = tilt
-                tAway = add(Pace.bring.0 + Pace.bring.1 * off, .bring, aside)
+                tAway = add(Pace.bring.0 + Pace.bring.1 * off, .bring, carry(victim, ci + push, cj, s.x, s.y))
                 add(Pace.home.0 + Pace.home.1 * far, .home, data(nil, s.x, s.y))
                 pile[mover]!.append(victim)
             } else {
-                var home = data(victim, ci + push, cj)
-                home.tilt = tilt
-                tAway = add(Pace.home.0 + Pace.home.1 * far, .home, home)
+                tAway = add(Pace.home.0 + Pace.home.1 * far, .home, data(victim, ci + push, cj))
             }
             tOff = tHold + Pace.clear * (tAway - tHold)
             at[key(c.i, c.j)] = nil
@@ -2745,8 +2746,10 @@ final class PuppetScene {
                 next.i = ri
                 next.j = rj
                 add(nextTime(tI, tJ, ri, rj), .next, next)
-                let off = M.clamp(M.vdist(footPoint(ri, rj), footPoint(si, sj)) / 300.0)
-                tRookLand = add(Pace.bring.0 + Pace.bring.1 * off, .bring, carry(rp, ri, rj, si, sj))
+                var over = carry(rp, ri, rj, si, sj)
+                over.over = hop(rj, tJ, sj)
+                let off = M.clamp((M.vdist(footPoint(ri, rj), footPoint(si, sj)) + 2.0 * over.over * squarePx(ri, rj)) / 300.0)
+                tRookLand = add(Pace.bring.0 + Pace.bring.1 * off, .bring, over)
                 at[key(r.i, r.j)] = nil
                 if let rp { at[key(s.i, s.j)] = rp }
                 last = (si, sj)
@@ -2773,6 +2776,13 @@ final class PuppetScene {
             history = []
         }
         return (tLift, tLand, done)
+    }
+
+    /// How high, in squares, a castling rook goes on its way from file j0 to j1, so that it passes
+    /// over the king who stands on file j between them.
+    private func hop(_ j0: Double, _ j: Double, _ j1: Double) -> Double {
+        let s = (j - j0) / (j1 - j0)            // the share of the way at which it is over him; an arch is 2 sqrt(s (1 - s)) high there
+        return (PuppetScene.height["K"]! * pieceScale.1 + Pace.overHim) / (2.0 * (s * (1.0 - s)).squareRoot())
     }
 
     /// How long a hand takes from the piece it let go of to the next one it takes, in seconds.
@@ -2813,16 +2823,16 @@ final class PuppetScene {
         let (ti, tj) = ij(h.to)
         let piece = h.piece, victim = h.victim, rp = h.rp
         let k = 1.0 / (tempo * hurry(t0 - t))
-        // what goes where, in order: (piece, from, to, the kind it stops being)
-        var back: [(p: PuppetPiece, a: PuppetPoint, b: PuppetPoint, demote: Character?)] = []
+        // what goes where, in order: (piece, from, to, the kind it stops being, how high it has to go)
+        var back: [(p: PuppetPiece, a: PuppetPoint, b: PuppetPoint, demote: Character?, over: Double)] = []
         if let rook = h.rook, let rp {
             let a = ij(rook.to), b = ij(rook.from)
-            back.append((rp, P(Double(a.i), Double(a.j)), P(Double(b.i), Double(b.j)), nil))
+            back.append((rp, P(Double(a.i), Double(a.j)), P(Double(b.i), Double(b.j)), nil, hop(Double(a.j), Double(tj), Double(b.j))))
         }
-        back.append((piece, P(Double(ti), Double(tj)), P(Double(fi), Double(fj)), h.promote))
+        back.append((piece, P(Double(ti), Double(tj)), P(Double(fi), Double(fj)), h.promote, 0.0))
         if let victim, let capture = h.capture {
             let c = ij(capture)
-            back.append((victim, spotAt(mover, victim.slot ?? 0), P(Double(c.i), Double(c.j)), nil))
+            back.append((victim, spotAt(mover, victim.slot ?? 0), P(Double(c.i), Double(c.j)), nil, 0.0))
         }
         let far = M.clamp(M.vdist(footPoint(back[0].a.x, back[0].a.y), fig.hT) / 520.0)
         var steps: [Step] = []
@@ -2850,9 +2860,10 @@ final class PuppetScene {
                 next.j = a.y
                 tGrab = add(nextTime(l.x, l.y, a.x, a.y), .next, next)
             }
-            let way = M.clamp(M.vdist(footPoint(a.x, a.y), footPoint(b.x, b.y)) / 300.0)
+            let way = M.clamp((M.vdist(footPoint(a.x, a.y), footPoint(b.x, b.y)) + 2.0 * item.over * squarePx(a.x, a.y)) / 300.0)
             var over = carry(p, a.x, a.y, b.x, b.y)
             over.demote = item.demote
+            over.over = item.over
             tStand = add(Pace.bring.0 + Pace.bring.1 * way, .bring, over)
             if p === piece {
                 tLift = tGrab + Pace.lifted * (tStand - tGrab)
@@ -2933,11 +2944,11 @@ final class PuppetScene {
         let p = d.piece
         let hgt = p.map { PuppetScene.height[$0.kind]! } ?? 1.0
 
-        /// The hand's tip when it holds a piece that stands on (i, j), `lift` over the board and leaning.
-        func over(_ i: Double, _ j: Double, _ lift: Double = 0.0, _ h: Double? = nil, _ tilt: Double = 0.0) -> PuppetPoint {
+        /// The hand's tip when it holds a piece that stands on (i, j), `lift` over the board.
+        func over(_ i: Double, _ j: Double, _ lift: Double = 0.0, _ h: Double? = nil) -> PuppetPoint {
             let f = footPoint(i, j, lift)
             let r = (h ?? hgt) * pieceScale.1 * squarePx(i, j) * PuppetScene.grab
-            return P(f.x + r * sin(tilt) - gx, f.y - r * cos(tilt) - gy)
+            return P(f.x - gx, f.y - r - gy)
         }
 
         var held: PuppetPiece?
@@ -2958,17 +2969,15 @@ final class PuppetScene {
         case .bring:                            // up with the piece, over, and down on its square: one low arch
             let wide = M.vdist(footPoint(d.i0, d.j0), footPoint(d.i1, d.j1))
             let sq = squarePx(M.lerp(d.i0, d.i1, 0.5), M.lerp(d.j0, d.j1, 0.5))
-            let top = min(0.22 + 0.28 * wide / sq, 1.15)        // how high it goes, in squares
+            let top = max(min(0.22 + 0.28 * wide / sq, 1.15), d.over)       // how high it goes, in squares
             let q = M.arch(M.ease(u), wide, top * sq)
             var i = M.lerp(d.i0, d.i1, q.across), j = M.lerp(d.j0, d.j1, q.across), lift = top * q.up
             var h = hgt
-            let tilt = d.tilt * (1.0 - M.ease(u / 0.45))        // a piece that was nudged aside stands up straight in the hand
             if u >= 1.0 { (i, j, lift) = (d.i1, d.j1, 0.0) }
             if let p {
                 p.i = i
                 p.j = j
                 p.lift = lift
-                p.tilt = tilt
                 held = u < 1.0 ? p : nil
                 var into = d.promote, wasKind = p.kind0
                 if let demote = d.demote {      // a move taken back: the piece is the pawn it was again
@@ -2980,15 +2989,15 @@ final class PuppetScene {
                     if u >= 0.82 { p.kind = into }
                 }
             }
-            if let v = d.victim {               // the piece that is taken is nudged aside as the other comes down
-                let e = M.ease((u - 0.62) / 0.34)
-                v.i = d.i1 + d.push * e
-                v.tilt = M.radians(16) * e * (d.push > 0 ? 1 : -1)
+            if let v = d.victim {               // the piece that is taken is shoved aside as the other comes down: it rocks and stands again
+                let w = M.clamp((u - 0.60) / 0.40)
+                v.i = d.i1 + d.push * M.ease((u - 0.62) / 0.34)
+                v.tilt = M.radians(Pace.rocks) * (d.push > 0 ? 1 : -1) * M.smooth(w / 0.4) * (1.0 - M.smooth((w - 0.4) / 0.6))
             }
-            tip = over(i, j, lift, h, tilt)
+            tip = over(i, j, lift, h)
             row = j
         case .next:                             // the fingers let go, the hand goes over in a low arch and takes the next piece
-            let to = over(d.i, d.j, 0.0, nil, d.tilt)
+            let to = over(d.i, d.j)
             let wide = M.vdist(was, to)
             let high = 0.34 * squarePx(d.i0, d.j0) + 0.12 * wide
             let q = M.arch(M.ease(u), wide, high)
@@ -3038,7 +3047,6 @@ final class PuppetScene {
                 if let p {                      // a taken piece goes home in the hand and is put away
                     held = p
                     p.inHand = true
-                    p.tilt = d.tilt * (1.0 - M.ease(u / 0.45))
                     p.alpha = 1.0 - M.smooth((u - 0.45) / 0.4)
                     p.gone = u >= 1.0
                 } else {

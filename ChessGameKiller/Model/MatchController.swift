@@ -227,6 +227,10 @@ final class MatchController {
     /// reaches the piece first. Handed the move the rival chose (UCI), it returns when the
     /// move should land on the board. Nil, as everywhere else, plays the move at once.
     @ObservationIgnored var rivalStage: (@MainActor (String) async -> Void)?
+    /// The move he is acting out there just now, and the position he chose it in. When the game goes out of
+    /// sight before it has landed, he makes this very move once it is back, and doesn't think again: his hand
+    /// was on that piece already.
+    @ObservationIgnored private var acting: (fen: String, uci: String, vote: CrowdVote?, way: RivalWay?)?
 
     /// The rival's latest remark, shown for a few seconds in its line by the board.
     private(set) var rivalLine: RivalLine?
@@ -1143,6 +1147,7 @@ final class MatchController {
         gradeIsPending = false
         rivalLandsAt = nil
         rivalWay = nil
+        acting = nil
         clearVerdictLine()
         hints = []
         cachedHints = []
@@ -1453,7 +1458,14 @@ final class MatchController {
         // The crowd first: the move real players chose here, while the position is a common one.
         var chosen: String?
         var vote: CrowdVote?
-        if let book = crowdBook, !bookOver, game.plyCount < Self.crowdBookPlies {
+        // One of his own kind of moves, when the search's move turns out to be one.
+        var way: RivalWay?
+        if let acting, acting.fen == fen {
+            // The game was out of sight while his hand was out: he goes on with that move.
+            chosen = acting.uci
+            vote = acting.vote
+            way = acting.way
+        } else if let book = crowdBook, !bookOver, game.plyCount < Self.crowdBookPlies {
             let source = current.level.crowdSource
             let position = await book.position(fen: fen, source: source)
             guard gen == generation, !Task.isCancelled else { return }
@@ -1465,8 +1477,6 @@ final class MatchController {
         }
         // The engine can miss an answer (a search it was still finishing, a stop it
         // never acknowledged). Ask again before giving up, with a little more time.
-        // One of his own kind of moves, when the search's move turns out to be one.
-        var way: RivalWay?
         if chosen == nil {
             // His strength is in the search, and may change with the stage of the game.
             let search = current.level.search(at: fen)
@@ -1512,9 +1522,11 @@ final class MatchController {
         // On a stage (the King's hall) the rival's hand goes out first, and the move lands
         // when it reaches the piece.
         if let chosen, let rivalStage {
+            acting = (fen, chosen, vote, way)
             await rivalStage(chosen)
             guard gen == generation, !Task.isCancelled else { return }
         }
+        acting = nil
         isComputerThinking = false
 
         // The rival plays what its search found: its level is in the search itself (see

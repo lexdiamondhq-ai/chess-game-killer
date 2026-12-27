@@ -25,6 +25,8 @@ final class PuppetPainter {
     /// Something was just asked of the scene: drawn at the full rate until then, on the scene's clock.
     private var stirredUntil = 0.0
     private var painted = 0
+    /// The latest picture that was painted: when, on the phone's clock, and how large.
+    private var last = (at: 0.0, size: CGSize.zero)
     /// The latest time anybody was given. The scene is never asked for an earlier one: a picture
     /// that comes late (the main thread was busy) must not show a moment from before the last
     /// thing asked of the scene.
@@ -58,6 +60,11 @@ final class PuppetPainter {
     /// Both players as the latest picture has them, for the weather that stays behind them. Nil
     /// before the first: they sit as in the still then.
     var figures: PuppetFigures? { items.isEmpty ? nil : PuppetFigures(kit: kit, items: items) }
+
+    /// Makes ready what the weather needs of this painting (`bring`), away from the main thread.
+    func prepare(_ weather: BroadcastWeatherPainter) async {
+        await weather.prepare(for: kit)
+    }
 
     /// From the next picture on this weather comes up together with the painting. It stays behind both
     /// players, wherever they lean and reach, and what lands on the glass keeps off the real game on the
@@ -143,11 +150,12 @@ final class PuppetPainter {
     }
 
     /// Pictures a second, and pixels for each point at the most. A hand in motion gets sixty; two
-    /// players who only breathe, thirty; a hot phone or Low Power Mode never more than thirty,
-    /// and coarser; a calm scene (Reduce Motion) ten.
+    /// players who only breathe, thirty; a hot phone or Low Power Mode half as many for a hand, twenty
+    /// for the two, and coarser; a calm scene (Reduce Motion) looks ten times a second whether there
+    /// is anything new to draw.
     nonisolated static func pace(lively: Bool, held: Bool, calm: Bool) -> (least: Float, most: Float, sharpness: CGFloat) {
         if calm { return (5, 10, held ? 2 : 3) }
-        if held { return (20, 30, 2) }
+        if held { return lively ? (20, 30, 2) : (15, 20, 2) }
         return lively ? (30, 60, 3) : (20, 30, 3)
     }
 
@@ -163,6 +171,9 @@ final class PuppetPainter {
         }
         let size = surface.bounds.size
         guard size.width > 1, size.height > 1 else { return }
+        // Nobody moves and nothing was asked of the scene: the picture that is up still holds. Once a
+        // second it is drawn all the same, so whatever the screen lost comes back.
+        if isCalm, !busy, painted >= 3, size == last.size, host - last.at < 1 { return }
         let frame = BroadcastLayout(size: size).sceneFrame
         let place = PuppetDrawList.placement(frame: (x: Double(frame.minX), y: Double(frame.minY),
                                                      width: Double(frame.width), height: Double(frame.height)),
@@ -172,6 +183,7 @@ final class PuppetPainter {
         guard kit.paint(items, lies: [place.scaleX, place.scaleY, place.offsetX, place.offsetY], on: surface.metal, along: along?(t))
         else { return }
         painted += 1
+        last = (host, size)
         // The third picture is under way, so the first is on the screen: the painting comes up.
         if painted == 3 { surface.comeUp() }
     }

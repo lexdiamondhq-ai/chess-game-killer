@@ -57,9 +57,9 @@ writes down every call and every number that comes back:
     endedge, endedge2  a board with no room for him anywhere: only then does he go down over his edge
     endshut, endnone   a king shut in on both sides (carried to where he has room); a table with no such king
     endback  a move taken back after the king is laid down, and mate again
-    odd      the rare ways through a position put back: a jump while a taken piece, still leaning,
-             is in the hand; a takeback as a pawn becomes a rook in the hand; a jump in the middle
-             of a hurried hand's fastest hop (it coasts on, held to 1500 px a second)
+    odd      the rare ways through a position put back: a jump while a taken piece is in the hand; a
+             takeback as a pawn becomes a rook in the hand; a jump in the middle of a hurried hand's
+             fastest hop (it coasts on, held to 1500 px a second)
     again    the position the table already shows is asked for: at rest, after four moves that lead
              back to it, with a piece in the air, with a taken piece on its way off, while a move is
              being taken back, and a jump asked for twice. Nothing is touched
@@ -74,7 +74,7 @@ writes down every call and every number that comes back:
              (`idleFrom`): takes on both sides, moves taken back while both still act, a jump, an
              ending, a draw
 
-The Python must be the engine the Swift was ported from (`puppet-engine7`, 26 December 2026, 8.25). Its arms
+The Python must be the engine the Swift was ported from (`puppet-engine7`, 27 December 2026, 8.26). Its arms
 are one piece from the shoulder to the wrist. One that turns over as it goes out is seen in a row of pictures
 of that way, each giving way to the next, and its upper arm in a row of sleeves, by how far the elbow is bent.
 The players lean in from the hips for what is far away, and an elbow follows its hand without a hop. A set made
@@ -98,17 +98,17 @@ folder (shut eyes and animals it only names: a kit may do without them). `--game
 `--tolerance X` sets how far apart two numbers may be (1e-6 unless given). It ends with `OK` and
 exit code 0, or says where the first differences are and ends with 1.
 
-On the six kits as they are packed in the app (26 December 2026), 36 games each:
+On the six kits as they are packed in the app (27 December 2026), 38 games each:
 
     hall             frames    numbers compared   the same to the last bit   largest difference (px)
-    the Cub          29,492         967,833,301                   94.35 %                   1.1e-12
-    the Apprentice   29,126         825,236,275                   93.54 %                   1.1e-12
-    the Hunter       29,524         671,385,610                   93.50 %                   9.7e-13
-    the Berserker    29,493         372,896,299                   93.79 %                   9.1e-13
-    Lionheart        29,686         336,503,374                   91.04 %                   1.1e-12
-    the Ashen King   30,302       1,563,021,078                   88.36 %                   1.6e-12
+    the Cub          30,001         986,299,795                   94.35 %                   1.1e-12
+    the Apprentice   29,736         842,951,900                   93.54 %                   9.1e-13
+    the Hunter       30,032         683,144,655                   93.50 %                   9.7e-13
+    the Berserker    30,009         378,906,090                   93.79 %                   1.1e-12
+    Lionheart        30,212         342,538,749                   91.03 %                   1.4e-12
+    the Ashen King   30,834       1,590,766,476                   88.36 %                   5.2e-12
 
-Together 4.7 billion numbers, none further apart than 1.6e-12 of a pixel: what the two
+Together 4.8 billion numbers, none further apart than 5.2e-12 of a pixel: what the two
 machines' cosines round differently in the last digit.
 Run with line coverage, these games go through every line of the engine but the Swift's own extras
 (`isSound`, `playArea`, a scale given to `init`, the guards against nonsense, which `PuppetCoreTests` tries)
@@ -125,8 +125,9 @@ and one tie-break for two pieces on the very same spot:
 `puppet-golden-cub.json` (every item of every frame boiled down to one to three numbers), eleven
 small scenes for moves taken back (by the hands, in the air, six at once, with the hands not
 allowed), a position the table already shows, the king laid down (on the board, carried to a
-clear square first, over the edge of a full board, not at all after a draw), hands that hurry
-and the table with life off, a whole game on every hall's kit, that no shoulder, elbow, wrist or hand jumps on its way in any
+clear square first, over the edge of a full board, not at all after a draw), a taken piece that
+is shoved aside and stands again, a castling rook that goes over its king, hands that hurry and
+the table with life off, a whole game on every hall's kit, that no shoulder, elbow, wrist or hand jumps on its way in any
 hall, near or far, that an arm goes from one picture of its way to the next without showing what is behind
 it, and what must always be true of the table; and, on the
 Cub's rig with a life of the test's own, that both blink, that an animal answers what the player

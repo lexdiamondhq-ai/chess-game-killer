@@ -1,4 +1,5 @@
 import Metal
+import UIKit
 import XCTest
 @testable import ChessGameKiller
 
@@ -37,6 +38,23 @@ final class PuppetShapeTests: XCTestCase {
         var all = [UInt8]()
         for y in 0..<height { all.append(contentsOf: bytes[(y * row)..<(y * row + width)]) }
         return all
+    }
+
+    /// Where the weather paints over the still in a living painting: a mask of its own, where the hall has one.
+    private func paintedOver(_ hall: BroadcastHall, _ shapes: BroadcastShapes) throws -> (width: Int, height: Int, pixels: [UInt8]) {
+        guard let url = Bundle.main.url(forResource: "weather-\(hall.rawValue)-ours-living", withExtension: "png") else {
+            return try XCTUnwrap(shapes.mask("ours"), hall.rawValue)
+        }
+        let image = try XCTUnwrap(UIImage(contentsOfFile: url.path)?.cgImage, hall.rawValue)
+        var pixels = [UInt8](repeating: 0, count: image.width * image.height)
+        try pixels.withUnsafeMutableBytes { raw in
+            let context = try XCTUnwrap(CGContext(data: raw.baseAddress, width: image.width, height: image.height, bitsPerComponent: 8,
+                                                  bytesPerRow: image.width, space: CGColorSpaceCreateDeviceGray(),
+                                                  bitmapInfo: CGImageAlphaInfo.none.rawValue))
+            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        }
+        XCTAssertGreaterThan(pixels.filter { $0 > 200 }.count, 100_000, "\(hall.rawValue): the mask is there to be read")
+        return (image.width, image.height, pixels)
     }
 
     /// How much of a place the weather leaves alone, as its shader reads a gray.
@@ -109,7 +127,7 @@ final class PuppetShapeTests: XCTestCase {
         }
         for hall in halls {
             let shapes = try XCTUnwrap(BroadcastShapes(hall: hall), hall.rawValue)
-            let ours = try XCTUnwrap(shapes.mask("ours"), hall.rawValue)
+            let ours = try paintedOver(hall, shapes)
             let kit = try PuppetKit(hall, playerColor: "w")
             kit.scene.setPosition(PuppetNotation.placement(fen: start))
             let shape = try PuppetShape(kit: kit, shapes: shapes)

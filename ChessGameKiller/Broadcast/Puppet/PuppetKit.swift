@@ -122,6 +122,8 @@ final class PuppetKit: @unchecked Sendable {
         files.removeAll { $0.lastPathComponent == prefix + "plate.jpg" }
         files.sort { $0.lastPathComponent < $1.lastPathComponent }
         for url in files {
+            // The phone may have been turned back meanwhile.
+            try Task.checkCancellation()
             let item = String(url.deletingPathExtension().lastPathComponent.dropFirst(prefix.count))
             let picture = try Self.pixels(of: url)
             var entry = PuppetArt(texture: textures.count, width: Double(picture.width), height: Double(picture.height))
@@ -237,8 +239,8 @@ final class PuppetKit: @unchecked Sendable {
     }
 
     /// Something that comes up together with one of the painting's pictures: it paints on canvases of its
-    /// own, in the picture's own commands.
-    typealias Companion = (MTLCommandBuffer) -> Void
+    /// own, in the picture's own commands, and says whether it did.
+    typealias Companion = (MTLCommandBuffer) -> Bool
 
     /// Paints the next picture and brings it up. A phone that can't keep up skips one.
     /// - Parameters:
@@ -287,7 +289,7 @@ final class PuppetKit: @unchecked Sendable {
             brush.endEncoding()
             commands.present(canvas)
             // From here on nothing can keep these commands from being sent off.
-            along?(commands)
+            _ = along?(commands)
             // Last of all, so what comes along has given back its own place when the next picture may start.
             commands.addCompletedHandler { [free] _ in free.signal() }
             commands.commit()

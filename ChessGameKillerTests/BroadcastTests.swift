@@ -550,6 +550,58 @@ final class BroadcastTests: XCTestCase {
         XCTAssertEqual(match.game.lastPlayed?.uci, asked.first)
     }
 
+    /// You look at the Control Center while his hand is on a piece. Back in the game he moves that very piece:
+    /// the engine, asked again, might well choose another.
+    func testAfterAGlanceAwayHeGoesOnWithTheMoveHeWasMaking() async throws {
+        let engine = FakeEngine()
+        let match = MatchController(engine: engine, sounds: nil)
+        var asked: [String] = []
+        var release = false
+        match.rivalStage = { uci in
+            asked.append(uci)
+            while !release, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(10)) }
+        }
+        func wait(_ what: String, until done: () -> Bool) async {
+            let deadline = ContinuousClock.now + .seconds(10)
+            while !done(), ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(20)) }
+            XCTAssertTrue(done(), what)
+        }
+        match.start(.init(opponent: .computer, playerColor: .white, level: .grandmaster))
+        match.tap(.e2)
+        match.tap(.e4)
+        await wait("his hand sets out") { asked.count == 1 }
+        match.suspend()
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(match.game.plyCount, 1, "Nothing lands while nobody looks")
+        match.resume()
+        await wait("his hand goes on") { asked.count == 2 }
+        release = true
+        await wait("the move lands") { match.game.plyCount == 2 }
+        XCTAssertEqual(match.game.lastPlayed?.uci, asked.first)
+        XCTAssertEqual(Set(asked).count, 1)
+        let thought = await engine.moveRequests
+        XCTAssertEqual(thought, 1, "He doesn't think again")
+    }
+
+    /// A pawn on the last rank has moved once you have picked what it becomes: no hand sets out for it
+    /// before, and one that steps back never moved.
+    func testAPawnHasMovedOnceYouHavePickedWhatItBecomes() throws {
+        let match = MatchController(engine: nil, sounds: nil)
+        let position = try XCTUnwrap(Position(fen: "7k/P7/8/8/8/8/8/K7 w - - 0 1"))
+        match.start(.init(opponent: .computer, playerColor: .white, level: .beginner), from: position)
+        let before = BroadcastStage.Beat(match)
+        for picks in [false, true] {
+            match.tap(.a7)
+            match.tap(.a8)
+            XCTAssertNotNil(match.game.pendingPromotion)
+            XCTAssertEqual(BroadcastStage.Beat(match), before, "You are still picking")
+            if picks { match.promote(to: .queen) } else { match.cancelPromotion() }
+            XCTAssertNil(match.game.pendingPromotion)
+            XCTAssertEqual(BroadcastStage.Beat(match).ply, before.ply + (picks ? 1 : 0))
+        }
+        XCTAssertEqual(match.game.lastPlayed?.uci, "a7a8q")
+    }
+
     func testANewGameDropsAMoveStillBeingActedOut() async throws {
         let match = MatchController(engine: FakeEngine(), sounds: nil)
         var release = false
