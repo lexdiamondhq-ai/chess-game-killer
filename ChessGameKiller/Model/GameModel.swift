@@ -44,6 +44,10 @@ struct PlayedMove: Equatable {
     let isCapture: Bool
     let isCastle: Bool
     let givesCheck: Bool
+    /// How much later than the king a castled rook sets off on the board. Only where a hand is seen making
+    /// the move (the rival's, in a hall played sideways): it sets the king down and goes back for the rook.
+    /// 0 everywhere else, where the two go together.
+    var rookWait: TimeInterval = 0
 
     /// A pawn reached the last rank and became a piece ("e7e8q").
     var isPromotion: Bool { uci.count == 5 }
@@ -299,8 +303,9 @@ final class GameModel {
     }
 
     /// Plays a move given in engine notation ("e2e4", "e7e8q"). Returns false if it isn't legal.
+    /// - Parameter rookWait: when it is castling, how much later the rook sets off (`PlayedMove.rookWait`).
     @discardableResult
-    func playEngineMove(_ uci: String) -> Bool {
+    func playEngineMove(_ uci: String, rookWait: TimeInterval = 0) -> Bool {
         guard (uci.count == 4 || uci.count == 5), pendingPromotion == nil, !isGameOver else { return false }
         guard let squares = Notation.squares(of: uci) else { return false }
         let from = squares.from
@@ -315,7 +320,12 @@ final class GameModel {
             guard let letter = uci.last, let kind = Self.promotionKind(letter) else { return false }
             promotion = kind
         }
-        return play(from: from, to: to, promotion: promotion)
+        guard play(from: from, to: to, promotion: promotion) else { return false }
+        // A rook that gives check goes with its king: the check is called as he lands.
+        if rookWait > 0, let played = lastPlayed, played.isCastle, !played.givesCheck {
+            lastPlayed?.rookWait = rookWait
+        }
+        return true
     }
 
     /// Takes back the last move, or cancels a promotion in progress.

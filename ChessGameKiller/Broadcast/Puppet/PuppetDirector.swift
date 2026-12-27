@@ -222,6 +222,58 @@ struct PuppetClock: Equatable {
     }
 }
 
+/// How much the painting asks of the phone. One that can't keep up skips pictures (`PuppetKit.paint`), and a
+/// reaching arm is seen to stutter. So it is asked for a little less instead, a step at a time: first a
+/// softer weather, then a softer painting, and only at last half as many pictures, which come evenly.
+struct PuppetEffort: Equatable {
+    /// Pixels for each point, of the painting and of the weather over it, and pictures a second: at the most.
+    struct Step: Equatable {
+        let painting: CGFloat
+        let weather: CGFloat
+        let pictures: Float
+    }
+
+    static let steps = [Step(painting: 3, weather: 2, pictures: 60), Step(painting: 3, weather: 1.5, pictures: 60),
+                        Step(painting: 2.5, weather: 1, pictures: 60), Step(painting: 2, weather: 1, pictures: 60),
+                        Step(painting: 2, weather: 1, pictures: 30)]
+
+    /// How many steps less than all it is asked for.
+    private(set) var down: Int
+    /// The pictures of a hand in motion asked for lately, and how many of them it skipped.
+    private var asked = 0
+    private var skipped = 0
+    /// Whether it fell short the last time they were counted. Once is nothing: a phone can be busy.
+    private var fellShort = false
+
+    init(down: Int = 0) {
+        self.down = min(max(0, down), Self.steps.count - 1)
+    }
+
+    var step: Step { Self.steps[down] }
+
+    /// A picture of a hand in motion was asked for. They are counted sixty at a time; when the phone skips
+    /// more than one in ten, twice running, it is asked for a step less.
+    /// - Returns: whether that has just happened.
+    mutating func note(painted: Bool) -> Bool {
+        asked += 1
+        if !painted { skipped += 1 }
+        guard asked == 60 else { return false }
+        let short = skipped > 6
+        let less = short && fellShort && down < Self.steps.count - 1
+        if less { down += 1 }
+        fellShort = short && !less
+        asked = 0
+        skipped = 0
+        return less
+    }
+
+    /// Another painting opens. Perhaps the phone was only busy with something else, so it is asked for a
+    /// step more again.
+    mutating func tryAgain() {
+        self = PuppetEffort(down: down - 1)
+    }
+}
+
 /// What the director asks of the scene. `PuppetScene` does all of it (`PuppetSceneStage`); a test
 /// can stand in for it.
 protocol PuppetStaging: AnyObject {
@@ -232,6 +284,8 @@ protocol PuppetStaging: AnyObject {
     func play(at t: Double, mover: PuppetSide, from: String, to: String, capture: String?,
               rook: (from: String, to: String)?, promote: Character?, tempo: Double) -> (lift: Double, land: Double, done: Double)
     func resetTo(at t: Double, placement: [String: String])
+    /// When all that this side's hand was given to set down stands: after castling the rook, which comes last.
+    func standsTime(of side: PuppetSide) -> Double
     /// - Returns: when the ending has been seen: the loser's king is down, or after a draw the last piece stands.
     func end(at t: Double, loser: PuppetSide?) -> Double
 }
@@ -263,6 +317,10 @@ final class PuppetSceneStage: PuppetStaging {
         scene.resetTo(at: t, placement: placement)
     }
 
+    func standsTime(of side: PuppetSide) -> Double {
+        scene.standsAt[side] ?? 0
+    }
+
     func end(at t: Double, loser: PuppetSide?) -> Double {
         if let loser { return scene.end(at: t, loser: loser)?.down ?? t }
         // A draw: both nod, and not while its last piece is still in a hand.
@@ -277,7 +335,8 @@ final class PuppetSceneStage: PuppetStaging {
 /// - Your move is on the big board at once; the Wolf Knight's hand then makes it on the table.
 /// - The rival's move is acted out first: his hand sets out as soon as the move is chosen and your
 ///   piece stands on the table, and the big board is told when to play it so that its piece touches
-///   down as the hand sets the table's piece down (`rivalChose`).
+///   down as the hand sets the table's piece down (`rivalChose`). When he castles, the big board's
+///   rook waits until his hand has gone back for the little one (`Staged.rookWait`).
 /// - Whatever else happens to the game (a move taken back, a new game, a move that came some
 ///   other way), the table is simply put where the game is: the engine brings the hands home
 ///   from wherever they are and the pieces glide to their squares (`PuppetScene.resetTo`).
@@ -301,6 +360,8 @@ final class PuppetDirector {
         let ply: Int
         let uci: String
         let land: Double
+        /// When he castles: how long after his king the rook stands, which the same hand goes back for.
+        var rookWait = 0.0
     }
 
     private let scene: PuppetStaging
@@ -359,7 +420,8 @@ final class PuppetDirector {
         let times = scene.play(at: scene.readyTime(of: .rival, from: t), mover: .rival, from: move.from, to: move.to,
                                capture: move.capture, rook: move.rook, promote: move.promote, tempo: 1)
         expected = PuppetNotation.apply(move, to: before)
-        staged = Staged(ply: ply, uci: uci, land: times.land)
+        let rookWait = move.rook == nil ? 0 : max(0, scene.standsTime(of: .rival) - times.land)
+        staged = Staged(ply: ply, uci: uci, land: times.land, rookWait: rookWait)
         stagedFrom = before
         return max(t, times.land - flight)
     }

@@ -151,6 +151,7 @@ final class BroadcastTests: XCTestCase {
         match.rivalStage = { uci in
             asked.append(uci)
             while !release, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(10)) }
+            return 0
         }
         match.start(.init(opponent: .computer, playerColor: .white, level: .grandmaster))
         match.tap(.e2)
@@ -165,6 +166,47 @@ final class BroadcastTests: XCTestCase {
         XCTAssertEqual(match.game.lastPlayed?.uci, asked.first)
     }
 
+    /// He castles with one hand, king first: the big board's rook sets off, and is heard, when the stage says
+    /// his hand has gone back for it. Off the stage the two go together, heard as one sound with two tocks.
+    func testHisCastledRookComesDownWithHisHand() async throws {
+        let before = "4k2r/pppppppp/8/8/8/8/PPPPPPPP/4K3 w k - 0 1"
+        let castles = [EngineLine(moves: ["e8g8"], evaluation: .centipawns(0))]
+        for staged in [true, false] {
+            let sounds = TimedSounds()
+            let after = "4k2r/pppppppp/8/8/8/P7/1PPPPPPP/4K3 b k - 0 1"
+            let match = MatchController(engine: FakeEngine(scripted: [after: castles]), sounds: sounds)
+            match.landingDelay = { _ in 0.25 }
+            if staged { match.rivalStage = { _ in 1.2 } }
+            match.start(.init(opponent: .computer, playerColor: .white, level: .grandmaster), from: try XCTUnwrap(Position(fen: before)))
+            match.tap(.a2)
+            match.tap(.a3)
+            XCTAssertEqual(match.game.fen, after)
+            let deadline = ContinuousClock.now + .seconds(10)
+            while match.game.plyCount < 2, ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(20)) }
+            let played = try XCTUnwrap(match.game.lastPlayed)
+            XCTAssertEqual(played.uci, "e8g8")
+            XCTAssertEqual(played.rookWait, staged ? 1.2 : 0)
+            let heard = sounds.played.filter { $0.sound != .move }
+            XCTAssertEqual(heard.map { $0.sound }, staged ? [.rivalMove, .rivalMove] : [.castle])
+            XCTAssertEqual(heard.map { $0.delay }, staged ? [0.25, 1.45] : [0.25])
+        }
+    }
+
+    /// A rook that gives check as it arrives doesn't wait: the check is called as the king lands. And a wait
+    /// means nothing for any other move.
+    func testOnlyAQuietCastledRookWaits() throws {
+        let game = GameModel(position: try XCTUnwrap(Position(fen: "4k2r/8/8/8/8/8/8/4K3 b k - 0 1")))
+        XCTAssertTrue(game.playEngineMove("e8g8", rookWait: 1.2))
+        XCTAssertEqual(game.lastPlayed?.rookWait, 1.2)
+        let checking = GameModel(position: try XCTUnwrap(Position(fen: "4k2r/8/8/8/8/8/8/5K2 b k - 0 1")))
+        XCTAssertTrue(checking.playEngineMove("e8g8", rookWait: 1.2))
+        let castled = try XCTUnwrap(checking.lastPlayed)
+        XCTAssertTrue(castled.isCastle)
+        XCTAssertEqual(castled.rookWait, castled.givesCheck ? 0 : 1.2)
+        XCTAssertTrue(checking.playEngineMove("f1e2", rookWait: 1.2))
+        XCTAssertEqual(checking.lastPlayed?.rookWait, 0)
+    }
+
     /// You look at the Control Center while his hand is on a piece. Back in the game he moves that very piece:
     /// the engine, asked again, might well choose another.
     func testAfterAGlanceAwayHeGoesOnWithTheMoveHeWasMaking() async throws {
@@ -175,6 +217,7 @@ final class BroadcastTests: XCTestCase {
         match.rivalStage = { uci in
             asked.append(uci)
             while !release, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(10)) }
+            return 0
         }
         func wait(_ what: String, until done: () -> Bool) async {
             let deadline = ContinuousClock.now + .seconds(10)
@@ -223,6 +266,7 @@ final class BroadcastTests: XCTestCase {
         var release = false
         match.rivalStage = { _ in
             while !release, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(10)) }
+            return 0
         }
         match.start(.init(opponent: .computer, playerColor: .white, level: .grandmaster))
         match.tap(.e2)

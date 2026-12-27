@@ -20,6 +20,8 @@ final class PuppetDirectorTests: XCTestCase {
         var last: [String: String] = [:]
         /// Until then no hand can set out.
         var busyUntil = 0.0
+        /// When all that the last hand was given stands: a rook 1.2 s after its king.
+        var allStands = 0.0
 
         func setPosition(_ placement: [String: String]) {
             last = placement
@@ -31,6 +33,7 @@ final class PuppetDirectorTests: XCTestCase {
         func play(at t: Double, mover: PuppetSide, from: String, to: String, capture: String?,
                   rook: (from: String, to: String)?, promote: Character?, tempo: Double) -> (lift: Double, land: Double, done: Double) {
             calls.append(.play(side: mover, from: from, to: to, capture: capture, rookFrom: rook?.from, rookTo: rook?.to, promote: promote, at: t))
+            allStands = t + (rook == nil ? 1.3 : 2.5)
             return (t + 0.8, t + 1.3, t + 2.0)
         }
 
@@ -38,6 +41,8 @@ final class PuppetDirectorTests: XCTestCase {
             last = placement
             calls.append(.reset(at: t, count: placement.count))
         }
+
+        func standsTime(of side: PuppetSide) -> Double { allStands }
 
         func end(at t: Double, loser: PuppetSide?) -> Double {
             calls.append(.end(at: t, loser: loser))
@@ -241,6 +246,39 @@ final class PuppetDirectorTests: XCTestCase {
         XCTAssertEqual(clock.picture(at: 70.5), stood + 0.5, accuracy: 1e-9, "the first picture is as far on as it is")
         clock.skip(30)
         XCTAssertEqual(clock.picture(at: 70.6), stood + 30.6, accuracy: 1e-9)
+    }
+
+    /// A picture skipped now and then is nothing. A phone that falls short for two seconds running is asked for a
+    /// step less, and so on until it keeps up, each step simpler than the last; the next painting asks for a step
+    /// more again.
+    func testAPhoneThatFallsShortIsAskedForLess() {
+        var effort = PuppetEffort()
+        XCTAssertEqual(effort.step, PuppetEffort.Step(painting: 3, weather: 2, pictures: 60), "All of it, to begin with")
+        /// A second of a hand in motion, in which the phone skips some of the pictures.
+        func second(skipping skips: Int) -> Bool {
+            let less = (0..<60).map { effort.note(painted: $0 >= skips) }
+            XCTAssertFalse(less.dropLast().contains(true), "They are counted sixty at a time")
+            return less.last ?? false
+        }
+        for skips in [0, 6, 3, 40, 0, 40, 6] {
+            XCTAssertFalse(second(skipping: skips), "One bad second is nothing")
+        }
+        XCTAssertEqual(effort.down, 0)
+        for step in 1..<PuppetEffort.steps.count {
+            let before = effort.step
+            XCTAssertFalse(second(skipping: 15))
+            XCTAssertTrue(second(skipping: 15))
+            XCTAssertEqual(effort.down, step)
+            XCTAssertNotEqual(effort.step, before)
+            XCTAssertLessThanOrEqual(effort.step.painting, before.painting)
+            XCTAssertLessThanOrEqual(effort.step.weather, before.weather)
+            XCTAssertLessThanOrEqual(effort.step.pictures, before.pictures)
+        }
+        for _ in 0..<4 { XCTAssertFalse(second(skipping: 15), "There is nothing less to ask for") }
+        effort.tryAgain()
+        XCTAssertEqual(effort.down, PuppetEffort.steps.count - 2)
+        for _ in PuppetEffort.steps { effort.tryAgain() }
+        XCTAssertEqual(effort, PuppetEffort())
     }
 
     func testThePaintingPlaysAtItsOwnPaceUnlessAFilmAsksForLess() {
@@ -496,6 +534,40 @@ final class PuppetDirectorTests: XCTestCase {
         _ = director2.rivalChose("g2g1q", fen: pawn, ply: 60, flight: 0.3, at: 0)
         XCTAssertEqual(stage2.calls.last, .play(side: .rival, from: "g2", to: "g1", capture: nil, rookFrom: nil, rookTo: nil, promote: "Q", at: 0))
         XCTAssertEqual(director2.expected["g1"], "bQ")
+    }
+
+    /// He castles with one hand: his king first, then the rook. The big board's rook waits for that, so that
+    /// each of the two comes down there as his hand sets the little one down.
+    func testHisRookWaitsForHisHand() throws {
+        let stage = Stage()
+        let director = PuppetDirector(scene: stage)
+        let before = "r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R b KQkq - 0 1"
+        director.open(fen: before)
+        XCTAssertEqual(director.rivalChose("e8g8", fen: before, ply: 9, flight: 0.45, at: 10), 10 + 1.3 - 0.45, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(director.staged).rookWait, 1.2, accuracy: 1e-9)
+        let plain = PuppetDirector(scene: Stage())
+        plain.open(fen: before)
+        _ = plain.rivalChose("h7h5", fen: before, ply: 9, flight: 0.45, at: 10)
+        XCTAssertEqual(try XCTUnwrap(plain.staged).rookWait, 0, "Any other move has one piece to set down")
+
+        for (castles, corner, squares) in [("e8g8", "h8", 2.0), ("e8c8", "a8", 3.0)] {
+            let scene = try cub(), home = scene.ij(corner)
+            let real = PuppetDirector(scene: scene)
+            real.open(fen: before)
+            let rook = try XCTUnwrap(scene.pieces.first { $0.i == Double(home.i) && $0.j == Double(home.j) })
+            _ = real.rivalChose(castles, fen: before, ply: 9, flight: 0.45, at: 1)
+            let staged = try XCTUnwrap(real.staged)
+            // On the table, too: as his king comes down the rook has not moved; it is in his hand until the
+            // big board's comes down, and then it stands.
+            let stands = staged.land + staged.rookWait
+            _ = scene.frame(at: staged.land)
+            XCTAssertEqual(rook.j, Double(home.j), castles)
+            _ = scene.frame(at: stands - 0.1)
+            XCTAssertGreaterThan(rook.lift, 0.03, castles)
+            _ = scene.frame(at: stands + 0.01)
+            XCTAssertEqual(rook.lift, 0, castles)
+            XCTAssertEqual(abs(rook.j - Double(home.j)), squares, castles)
+        }
     }
 
     func testAMoveThatDoesNotExplainTheGameIsNotActed() {

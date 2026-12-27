@@ -15,6 +15,9 @@ import UIKit
 final class PuppetPainter {
     let surface = PuppetSurface()
 
+    /// What this phone was seen to manage. It is known until the app is closed.
+    static var effort = PuppetEffort()
+
     private let kit: PuppetKit
     private var clock: PuppetClock
     private var link: CADisplayLink?
@@ -35,6 +38,8 @@ final class PuppetPainter {
     private var items: [PuppetItem] = []
     /// What comes up together with each picture, asked for at the scene's time of that picture (`bring`).
     var along: (@MainActor (Double) -> PuppetKit.Companion?)?
+    /// The weather over it.
+    private weak var weather: BroadcastWeatherPainter?
 
     /// With iOS's Reduce Motion: nobody breathes and no hand moves, so a picture now and then is enough.
     var isCalm = false {
@@ -47,6 +52,7 @@ final class PuppetPainter {
         surface.start(on: kit.device)
         let link = CADisplayLink(target: Ticker(self), selector: #selector(Ticker.tick))
         self.link = link
+        Self.effort.tryAgain()
         setPace()
         link.add(to: .main, forMode: .common)
     }
@@ -73,6 +79,8 @@ final class PuppetPainter {
         weather.figures = { [weak self] in self?.figures }
         weather.table = playArea
         along = { [weak weather] in weather?.companion(at: $0) }
+        self.weather = weather
+        setPace()
     }
 
     /// How long one of the two has sat still by now, in the scene's seconds. Nil while his hand is
@@ -140,13 +148,15 @@ final class PuppetPainter {
         }
     }
 
-    /// How often it draws and how finely: see `pace`.
+    /// How often it draws and how finely: see `pace`, and no more than the phone was seen to manage.
     private func setPace() {
-        let pace = Self.pace(lively: lively, held: held, calm: isCalm)
-        let least = PuppetPace.pictures(pace.least), most = PuppetPace.pictures(pace.most)
+        let pace = Self.pace(lively: lively, held: held, calm: isCalm), step = Self.effort.step
+        let wanted = min(pace.most, step.pictures)
+        let least = PuppetPace.pictures(min(pace.least, wanted)), most = PuppetPace.pictures(wanted)
         link?.preferredFrameRateRange = CAFrameRateRange(minimum: least, maximum: most, preferred: most)
-        clock.step = PuppetPace.step(pace.most)
-        surface.sharpness = pace.sharpness
+        clock.step = PuppetPace.step(wanted)
+        surface.sharpness = min(pace.sharpness, step.painting)
+        weather?.sharpness = step.weather
     }
 
     /// Pictures a second, and pixels for each point at the most. A hand in motion gets sixty; two
@@ -180,8 +190,14 @@ final class PuppetPainter {
                                              view: (width: Double(size.width), height: Double(size.height)),
                                              sceneWidth: Double(BroadcastLayout.scene.width), sceneHeight: Double(BroadcastLayout.scene.height))
         items = kit.scene.frame(at: t, alive: !isCalm)
-        guard kit.paint(items, lies: [place.scaleX, place.scaleY, place.offsetX, place.offsetY], on: surface.metal, along: along?(t))
-        else { return }
+        let paints = kit.paint(items, lies: [place.scaleX, place.scaleY, place.offsetX, place.offsetY], on: surface.metal, along: along?(t))
+        // Not in its first second (much is being made ready then), nor while it is filmed, a hand in motion
+        // tells whether the phone keeps up.
+        if lively, !held, !isCalm, painted > 60, PuppetPace.current == 1, Self.effort.note(painted: paints) {
+            NSLog("The living painting asks less of this phone: step %ld", Self.effort.down)
+            setPace()
+        }
+        guard paints else { return }
         painted += 1
         last = (host, size)
         // The third picture is under way, so the first is on the screen: the painting comes up.

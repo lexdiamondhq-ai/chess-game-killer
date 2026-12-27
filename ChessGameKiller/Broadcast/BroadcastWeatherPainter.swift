@@ -38,6 +38,11 @@ final class BroadcastWeatherPainter {
     private var link: CADisplayLink?
     /// Its time in the latest picture, on whichever clock it goes by. Nil before the first since it stood still.
     private var lastTick: Double?
+    /// Pixels for each point at the most. The living painting asks for fewer on a phone that can't keep up
+    /// (`PuppetEffort`).
+    var sharpness: CGFloat = 2 {
+        didSet { if sharpness != oldValue { setPace() } }
+    }
     /// How far the weather has faded in.
     private var shown = 0.0
     private var held = false
@@ -104,7 +109,7 @@ final class BroadcastWeatherPainter {
     private func setPace() {
         let least = PuppetPace.pictures(held ? 15 : 24), rate = PuppetPace.pictures(held ? 20 : 30)
         link?.preferredFrameRateRange = CAFrameRateRange(minimum: least, maximum: rate, preferred: rate)
-        air.sharpness = held ? 1 : 2
+        air.sharpness = held ? 1 : sharpness
     }
 
     private func tick(at time: CFTimeInterval) {

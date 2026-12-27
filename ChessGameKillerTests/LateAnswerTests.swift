@@ -198,7 +198,7 @@ final class LateAnswerTests: XCTestCase {
     /// rival's that lands was chosen for exactly the position it is played in.
     func testNoOrderOfAnswersPutsAMoveOnTheWrongBoard() async {
         // On a stage the rival waits only the shortest time before a reply.
-        match.rivalStage = { _ in }
+        match.rivalStage = { _ in 0 }
         var dice: UInt64 = 20_261_223
         func roll(_ sides: Int) -> Int {
             dice = dice &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407

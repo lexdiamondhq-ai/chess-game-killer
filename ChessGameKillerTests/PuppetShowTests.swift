@@ -219,6 +219,28 @@ final class PuppetShowTests: XCTestCase {
         XCTAssertEqual(weather.weather.time, stopped, "It has no clock of its own any more")
     }
 
+    /// On a phone that was seen to fall short, the painting and its weather are drawn less finely; and the next
+    /// painting asks for a step more again.
+    func testAPhoneThatFellShortIsSparedInBothLayers() throws {
+        try needChip()
+        let known = PuppetPainter.effort
+        defer { PuppetPainter.effort = known }
+        for (before, now) in [(0, 0), (2, 1), (4, 3)] {
+            PuppetPainter.effort = PuppetEffort(down: before)
+            let painter = PuppetPainter(kit: try PuppetKit(.cub, playerColor: "w"))
+            let weather = BroadcastWeatherPainter(kit: try BroadcastWeatherPainter.Kit(.cub), flashes: true)
+            defer {
+                painter.stop()
+                weather.stop()
+            }
+            painter.bring(weather)
+            let step = PuppetEffort.steps[now]
+            XCTAssertEqual(PuppetPainter.effort.down, now)
+            XCTAssertEqual(painter.surface.sharpness, step.painting)
+            XCTAssertEqual(weather.air.sharpness, step.weather)
+        }
+    }
+
     // MARK: The game
 
     /// The promise itself, with the real game: the rival's move waits for his hand, and is played

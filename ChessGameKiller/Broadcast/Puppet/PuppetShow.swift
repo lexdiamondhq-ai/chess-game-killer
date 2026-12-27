@@ -105,7 +105,7 @@ final class PuppetShow {
             // From here on the rival's move waits for his hand, and that is all the pause it needs. Before,
             // it kept the one it has off the stage: it never comes while your own piece is still in the air.
             match.rivalStage = { [weak self] uci in
-                await self?.rivalActs(uci)
+                await self?.rivalActs(uci) ?? 0
             }
             self.onReady?(painter)
         }
@@ -224,8 +224,9 @@ final class PuppetShow {
 
     /// The rival has chosen his move. His hand sets out for the piece; this returns when the big
     /// board should play the move, so that both pieces come down together.
-    private func rivalActs(_ uci: String) async {
-        guard let match else { return }
+    /// - Returns: how much later than his king a castled rook comes down (`MatchController.rivalStage`).
+    private func rivalActs(_ uci: String) async -> TimeInterval {
+        guard let match else { return 0 }
         let run = self.run, promise = promises
         // His clock waits while his hand is out.
         let side = match.game.activeColor
@@ -238,20 +239,22 @@ final class PuppetShow {
             }
         }
         // Once the scene is gone or the game is over, the move simply lands.
-        guard let painter, let director, !ended else { return }
+        guard let painter, let director, !ended else { return 0 }
         guard handsMove else {
             // Without motion no hand is waited for, but the reply keeps the pause it has off the
             // stage: it never comes while your own piece is still in the air.
             await painter.wait(until: replyNotBefore) { [weak self] in self?.run == run && self?.promises == promise }
-            return
+            return 0
         }
         // In the scene's seconds, as everything the director is told.
         let flight = Self.boardFlight(of: uci, in: match.game) * PuppetPace.current
         let playAt = director.rivalChose(uci, fen: match.game.fen, ply: match.game.plyCount, flight: flight, at: painter.now)
+        let rookWait = director.staged?.rookWait ?? 0
         painter.stir()
         // Until his hand is nearly down, or until the move is taken back: then nothing is owed to
         // his hand any more, and your clock should not wait for it.
         await painter.wait(until: playAt) { [weak self] in self?.run == run && self?.promises == promise }
+        return rookWait / PuppetPace.current
     }
 
     /// Seconds the rival's reply keeps from your move when no hand is waited for: until your own

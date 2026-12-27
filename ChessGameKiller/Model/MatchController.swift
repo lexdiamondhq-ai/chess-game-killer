@@ -225,8 +225,9 @@ final class MatchController {
 
     /// Set while the rival's move is acted out before it lands: the King's hall, where his hand
     /// reaches the piece first. Handed the move the rival chose (UCI), it returns when the
-    /// move should land on the board. Nil, as everywhere else, plays the move at once.
-    @ObservationIgnored var rivalStage: (@MainActor (String) async -> Void)?
+    /// move should land on the board, and how much later than his king a castled rook lands
+    /// (`PlayedMove.rookWait`). Nil, as everywhere else, plays the move at once.
+    @ObservationIgnored var rivalStage: (@MainActor (String) async -> TimeInterval)?
     /// The move he is acting out there just now, and the position he chose it in. When the game goes out of
     /// sight before it has landed, he makes this very move once it is back, and doesn't think again: his hand
     /// was on that piece already.
@@ -1521,9 +1522,10 @@ final class MatchController {
         guard gen == generation, !Task.isCancelled else { return }
         // On a stage (the King's hall) the rival's hand goes out first, and the move lands
         // when it reaches the piece.
+        var rookWait: TimeInterval = 0
         if let chosen, let rivalStage {
             acting = (fen, chosen, vote, way)
-            await rivalStage(chosen)
+            rookWait = await rivalStage(chosen)
             guard gen == generation, !Task.isCancelled else { return }
         }
         acting = nil
@@ -1534,7 +1536,7 @@ final class MatchController {
         // The name of the person's piece it takes, read while that piece still stands.
         let fallen = chosen.flatMap { namedVictim(of: $0) }
         var moved = false
-        if let chosen { moved = game.playEngineMove(chosen) }
+        if let chosen { moved = game.playEngineMove(chosen, rookWait: rookWait) }
         // A move of the rival's own choosing: a fallback's is no part of how he plays.
         let ownMove = moved
         crowdVote = moved && vote?.uci == chosen ? vote : nil
@@ -1546,7 +1548,7 @@ final class MatchController {
             return
         }
         engineFailed = !engineAnswered
-        rivalLandsAt = ContinuousClock().now + .seconds(landingDelay(played) + Self.settleSeconds)
+        rivalLandsAt = ContinuousClock().now + .seconds(landingDelay(played) + played.rookWait + Self.settleSeconds)
         moveLanded(played, way: ownMove ? way : nil, fallen: ownMove ? fallen : nil)
     }
 
@@ -1662,7 +1664,13 @@ final class MatchController {
         } else if move.isCastle {
             // Two soft tocks, king then rook, whoever castles: the rival's castling is two
             // pieces set down as well.
-            sounds.play(.castle, after: landing)
+            if move.rookWait > 0 {
+                // His hand goes back for the rook, so each is heard as it comes down.
+                sounds.play(.rivalMove, after: landing)
+                sounds.play(.rivalMove, after: landing + move.rookWait)
+            } else {
+                sounds.play(.castle, after: landing)
+            }
         } else if byRival {
             sounds.play(move.isCapture ? .rivalCapture : .rivalMove, after: landing)
         } else if move.isCapture {
