@@ -131,6 +131,18 @@ struct PuppetPortrait {
         (1.0 - M.smooth(M.clamp((m - 0.7) / 0.3)), M.smooth(M.clamp(m / 0.8)))
     }
 
+    /// The grid of the arm that reaches, all of one piece.
+    private func reaching() -> [Double] {
+        let v = fig.whole.vertices(pose, on: body), joints = pose.joints
+        return fig.sleeveTuck?.tucked(v, bone: M.angleOf(M.vsub(joints.e, joints.s)), away: M.vdist(joints.t, pose.home), out: pose.out) ?? v
+    }
+
+    /// The grid of his forearm as painted, on the arm that moves.
+    private func forearm(_ away: Double) -> [Double] {
+        let v = fig.fore.vertices(pose.joints, pose.across)
+        return fig.cuffTuck?.tucked(v, bone: fore, away: away, out: pose.out) ?? v
+    }
+
     /// A grid that goes with the arm as painted, where that arm is now. It is as thick as the reaching
     /// arm, and its hand as big as the reaching hand, so that the one can give way to the other.
     private func painted(_ limb: PuppetLimb) -> [Double] {
@@ -157,20 +169,27 @@ struct PuppetPortrait {
     /// are the painting's; its reaching look comes in under them, which then let go.
     private func plain(_ a: Double, _ away: Double, _ out: inout Layers) {
         let g = max(fig.homeParts.isEmpty ? 1.0 : M.clamp((away - fig.homeFrom) / (fig.homeTo - fig.homeFrom)), pose.out)
-        out.add(side + "-reachu", fig.whole.cols, fig.whole.rows, fig.whole.vertices(pose, on: body), a * M.smooth(M.clamp(g * 2.0)))
+        out.add(side + "-reachu", fig.whole.cols, fig.whole.rows, reaching(), a * M.smooth(M.clamp(g * 2.0)))
         if fig.homeParts.contains("armu") {
             out.add(side + "-armu-home", fig.upper.cols, fig.upper.rows, fig.upper.vertices(pose.joints, pose.across),
                     a * (1.0 - M.smooth(M.clamp(g * 2.0 - 1.0))))
         }
         hand(fist: fist(away), a, &out)
-        out.add(side + "-arm", fig.fore.cols, fig.fore.rows, fig.fore.vertices(pose.joints, pose.across), a)
+        // the lower fur of his cuff lies behind his forearm on the painting: it comes out from there by distances of its own
+        let c = fig.cuffHome.map { max(M.clamp((away - $0.0) / ($0.1 - $0.0)), pose.out) } ?? 1.0, v = forearm(away)
+        out.add(side + "-arm", fig.fore.cols, fig.fore.rows, v, a * M.smooth(M.clamp(c * 2.0)))
+        if fig.cuffHome != nil {
+            out.add(side + "-arm-home", fig.fore.cols, fig.fore.rows, v, a * (1.0 - M.smooth(M.clamp(c * 2.0 - 1.0))))
+        }
     }
 
     /// How much of a fist his hand is: near home, and not over the board.
     private func fist(_ away: Double) -> Double {
         guard fig.hands["fist"] != nil else { return 0.0 }
         var open = openness
-        if fig.fistTime == nil {
+        if fig.fistTime != nil {
+            if let near = fig.fistHome { open = min(open, M.clamp((away - near.0) / (near.1 - near.0))) }
+        } else {
             if let ft = fig.fistTurn {
                 open = M.clamp((abs(M.wrapAngle(palm - fig.homeHand)) - ft.0) / (ft.1 - ft.0))
             } else {
@@ -247,6 +266,10 @@ struct PuppetPortrait {
             let v = limb.vertices(pose.joints, pose.film, on: body)
             return way.melt.map { $0.drift(v, way.share, bone: fore, palm: (palm, limb.wh)) } ?? v
         }
+        /// ... and its fingers are as closed as the hand is.
+        func closed(_ turn: PuppetTurn, _ v: [Double]) -> [Double] {
+            pose.grip > 0.0 ? turn.closing?.drift(v, pose.grip, bone: palm) ?? v : v
+        }
 
         // the upper arms (or the whole of one that has no layers)
         var bend = PuppetSleeve.bend(pose.joints)
@@ -261,8 +284,10 @@ struct PuppetPortrait {
         } else {
             for (turn, way, w) in [(was, leaving, leaves), (next, coming, low)] {
                 guard let turn, a * w > Layers.faint else { continue }
-                if let limb = turn.limb {
-                    out.add(turn.top == nil ? turn.name : turn.name + "u", limb.cols, limb.rows, shaped(limb, way, on: body), a * w)
+                if let limb = turn.limb, turn.top == nil {
+                    out.add(turn.name, limb.cols, limb.rows, closed(turn, shaped(limb, way, on: body)), a * w)
+                } else if let limb = turn.limb {
+                    out.add(turn.name + "u", limb.cols, limb.rows, shaped(limb, way, on: body), a * w)
                 } else {
                     _ = sleeve(a * w, bend, lit: turn.lit, &out)
                 }
@@ -272,9 +297,9 @@ struct PuppetPortrait {
         cloth(a * max(was.map { $0.over ? 0.0 : leaves } ?? 0.0, next?.over == true ? 0.0 : low), over: &out)
 
         // and what lies over them
-        if let was, let top = was.top { out.add(was.name, top.cols, top.rows, shaped(top, leaving), a * leaves) }
+        if let was, let top = was.top { out.add(was.name, top.cols, top.rows, closed(was, shaped(top, leaving)), a * leaves) }
         if let next {
-            if let top = next.top { out.add(next.name, top.cols, top.rows, shaped(top, coming), a * comes) }
+            if let top = next.top { out.add(next.name, top.cols, top.rows, closed(next, shaped(top, coming)), a * comes) }
             return
         }
         if whole.cuff { out.add(side + "-cuff", whole.cols, whole.rows, whole.foreVertices(pose), a * low * other) }
@@ -299,7 +324,7 @@ struct PuppetPortrait {
         }
         for (j, share) in [(k, share.one), (k - 1, share.next)] where w * share > Layers.faint {
             guard let limb = row[j].limb else {
-                out.add(row[j].name, whole.cols, whole.rows, melted(j, whole.vertices(pose, on: body)), w * share)
+                out.add(row[j].name, whole.cols, whole.rows, melted(j, reaching()), w * share)
                 continue
             }
             let v = melted(j, limb.vertices(pose.joints, pose.film, on: body))
@@ -333,6 +358,7 @@ extension PuppetFigure {
         add(name + "-reachu", whole.box, whole.cell, whole.cols, whole.rows)
         guard !turns.isEmpty else {
             add(name + "-arm", fore)
+            if cuffHome != nil { add(name + "-arm-home", fore) }
             if homeParts.contains("armu") { add(name + "-armu-home", upper) }
             return out
         }

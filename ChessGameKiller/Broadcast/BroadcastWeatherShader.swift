@@ -172,8 +172,18 @@ enum BroadcastWeatherShader {
         float3 c = mix(y, x, w);
         // only what glows flickers
         float hot = smoothstep(0.30, 0.75, c.r - c.b * 0.6);
-        c *= 1.0 + hot * (0.42 * flicker(t * 1.7, seed) - 0.20 + 0.25 * flare);
+        float more = hot * (0.42 * flicker(t * 1.7, seed) - 0.20 + 0.25 * flare);
+        // a flame that sinks turns orange, not grey
+        c *= 1.0 + more * (more < 0.0 ? float3(0.55, 1.0, 1.7) : float3(1.0));
         return float4(c, 1.0) * cover;
+    }
+
+    /// How much of a fire is behind something that stands still, a basket's iron. at: that mask's
+    /// corner in the film and on the fires' sheet; size: how large.
+    float iron(TEX fires, float2 p, float4 at, float2 size) {
+        float2 q = p - at.xy;
+        if (q.x < 0.0 || q.y < 0.0 || q.x > size.x || q.y > size.y) { return 0.0; }
+        return LOOKSOFT(fires, (at.zw + clamp(q, float2(0.5), size - 0.5)) / 512.0, 0.0).a;
     }
 
     // How much brighter this place's film is than painted: the light of strikes and fires on people
@@ -310,8 +320,13 @@ enum BroadcastWeatherShader {
             o = float4(min(c, float3(1.0)), 1.0) * open;
         }
         if (p.y > 560.0) {
-            float4 f = burning(fires, p, float4(572.0, 572.0, 0.0, 0.0), float2(124.0, 170.0), t, 1.0, now[0].w)
-                     + burning(fires, p, float4(1800.0, 766.0, 124.0, 0.0), float2(146.0, 202.0), t, 5.0, now[0].w);
+            float4 f = burning(fires, p, float4(572.0, 572.0, 0.0, 0.0), float2(124.0, 170.0), t, 1.0, now[0].w);
+            // the big basket's burns down to its coals in a living painting (in a film those have flames of their own)
+            f += now[16].z > 0.5 ? burning(fires, p, float4(1745.0, 766.0, 0.0, 198.0), float2(175.0, 314.0), t, 5.0, 0.6 * now[0].w)
+                                 : burning(fires, p, float4(1800.0, 766.0, 124.0, 0.0), float2(146.0, 202.0), t, 5.0, now[0].w);
+            // the iron of the baskets stands still before them
+            f *= 1.0 - iron(fires, p, float4(572.0, 692.0, 280.0, 0.0), float2(124.0, 50.0));
+            f *= 1.0 - iron(fires, p, float4(1700.0, 880.0, 280.0, 60.0), float2(220.0, 200.0));
             // what is laid over the film is lit as the film is
             f = lit(f, throneLight(PASS p));
             f *= (1.0 - men) * side(PASS p); o = f + o * (1.0 - f.a);

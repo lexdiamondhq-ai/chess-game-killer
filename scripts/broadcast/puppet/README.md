@@ -74,10 +74,13 @@ writes down every call and every number that comes back:
              (`idleFrom`): takes on both sides, moves taken back while both still act, a jump, an
              ending, a draw
 
-The Python must be the engine the Swift was ported from (`puppet-engine7`, 27 December 2026, 8.26). Its arms
+The Python must be the engine the Swift was ported from (`puppet-engine7`, 27 December 2026, 8.33). Its arms
 are one piece from the shoulder to the wrist. One that turns over as it goes out is seen in a row of pictures
 of that way, each giving way to the next, and its upper arm in a row of sleeves, by how far the elbow is bent.
-The players lean in from the hips for what is far away, and an elbow follows its hand without a hop. A set made
+The players lean in from the hips for what is far away. The body takes the whole of a step to go from what the one
+place asks of it to what the next one does, and stays with an arm that begins to bend a little longer, so neither
+it nor an elbow ever hops. One that shows the same side all the way (the knight's) changes its look near home part
+by part, each between distances of its own, and his hand is a fist by his knee however fast it goes. A set made
 with an earlier engine does not fit: its hands take other ways at other times, and its arms are cut otherwise.
 
 A frame is taken every 0.05 to 0.25 seconds and at every start, middle and end of every step of
@@ -101,14 +104,14 @@ exit code 0, or says where the first differences are and ends with 1.
 On the six kits as they are packed in the app (27 December 2026), 38 games each:
 
     hall             frames    numbers compared   the same to the last bit   largest difference (px)
-    the Cub          30,001         986,299,795                   94.35 %                   1.1e-12
-    the Apprentice   29,736         842,951,900                   93.54 %                   9.1e-13
-    the Hunter       30,032         683,144,655                   93.50 %                   9.7e-13
-    the Berserker    30,009         378,906,090                   93.79 %                   1.1e-12
-    Lionheart        30,212         342,538,749                   91.03 %                   1.4e-12
-    the Ashen King   30,834       1,590,766,476                   88.36 %                   5.2e-12
+    the Cub          30,013     1,005,734,962                       94.56 %                   1.1e-12
+    the Apprentice   29,748       873,203,311                       93.84 %                   1.0e-12
+    the Hunter       30,042       685,669,520                       93.61 %                   2.3e-12
+    the Berserker    30,021       400,729,295                       94.65 %                   9.7e-13
+    Lionheart        30,228       365,979,102                       91.76 %                   1.4e-12
+    the Ashen King   30,842     1,603,871,951                       88.45 %                   2.8e-12
 
-Together 4.8 billion numbers, none further apart than 5.2e-12 of a pixel: what the two
+Together 4.9 billion numbers, none further apart than 2.8e-12 of a pixel: what the two
 machines' cosines round differently in the last digit.
 Run with line coverage, these games go through every line of the engine but the Swift's own extras
 (`isSound`, `playArea`, a scale given to `init`, the guards against nonsense, which `PuppetCoreTests` tries)
@@ -126,10 +129,12 @@ and one tie-break for two pieces on the very same spot:
 small scenes for moves taken back (by the hands, in the air, six at once, with the hands not
 allowed), a position the table already shows, the king laid down (on the board, carried to a
 clear square first, over the edge of a full board, not at all after a draw), a taken piece that
-is shoved aside and stands again, a castling rook that goes over its king, hands that hurry and
-the table with life off, a whole game on every hall's kit, that no shoulder, elbow, wrist or hand jumps on its way in any
-hall, near or far, that an arm goes from one picture of its way to the next without showing what is behind
-it, and what must always be true of the table; and, on the
+is shoved aside and stands again, is never seen through while the other one comes, and comes out from
+behind that one little by little, a castling rook that goes over its king, hands that hurry and the table
+with life off, a whole game on every hall's kit, that no shoulder, elbow, wrist or hand jumps on its way
+in any hall, near or far, that an arm goes from one picture of its way to the next without showing what
+is behind it, that the knight's hand is a fist again before it touches his knee, and what must always be
+true of the table; and, on the
 Cub's rig with a life of the test's own, that both blink, that an animal answers what the player
 takes and nothing else, that a fire's light comes and goes and moves nothing, that the bull's hoof is
 down when his kit says so, that acting gives way to a hand that goes out, that a taken piece is felt,
@@ -142,10 +147,10 @@ is made on the kit that is packed in the app, so make it again whenever the Cub'
 It runs here as it is:
 
     docker run --rm -v <repo>:/repo -w /repo/scripts/broadcast/puppet \
-        -e PUPPET_TEST_512=/repo/ChessGameKiller/Broadcast/Puppet/Kits:/repo/ChessGameKillerTests \
+        -e PUPPET_TEST_FILES=/repo/ChessGameKiller/Broadcast/Puppet/Kits:/repo/ChessGameKillerTests \
         mirror.gcr.io/library/swift:6.1-noble swift test
 
-(In Xcode the files come from the app and the tests' bundle; `PUPPET_TEST_512` is only for here.)
+(In Xcode the files come from the app and the tests' bundle; `PUPPET_TEST_FILES` is only for here.)
 
 ## Packing a hall's kit
 
@@ -155,7 +160,9 @@ writes `puppet-<hall>-rig.json`, `-pieces.json`, `-plate.jpg` and one PNG for ev
 bodies, hands, the 24 pieces and the shadow; for each player his arm as painted at rest (`-rest`) and the
 painting itself round it (`-patch`); and, for an arm that turns over, the pictures of its way (`-turn20` and so
 on), the reaching arm (`-reach`, its sleeve `-reachu`, its cuff), the sleeves for a bent elbow (`-bent...`, and
-`-lit...` in the light the arm comes into) and the cloth over his shoulder (`-cover`, `-cover-home`). What stays
+`-lit...` in the light the arm comes into) and the cloth over his shoulder (`-cover`, `-cover-home`). An arm that
+does not turn over has its sleeve and its forearm a second time, as they look near home (`-armu-home`, `-arm-home`:
+the fur that lies under his cuff there is not in that one). What stays
 put when the body leans has a picture of its own (`-knee`, `-chin`, `-lap`). Where the hall has its life there are
 both players' shut eyes `<side>-lids`, `mover-<name>` and `mover-<name>-lids`, and `light-<name>`, a wall as it
 looks when the fire near it burns high. It prints every size and the total. The rig is written as the app reads it
@@ -164,7 +171,7 @@ written as a JPEG when that is smaller. Pictures are not cropped or shrunk: a me
 top-left pixel. The cut-outs carry the painting's own colour under all their see-through pixels, which is a third
 of their size; `--trim 4` blacks it out beyond 4 pixels from the painted part (nothing seen changes). It is off
 unless asked for, except for the shut eyes and the movers, where it is always on. The six kits in the app are
-packed with `--trim 4`: 512 files, 19.9 MB together, the Ashen King's the biggest (102 files, 4.7 MB), the
+packed with `--trim 4`: 515 files, 19.8 MB together, the Ashen King's the biggest (102 files, 4.5 MB), the
 Hunter's and the Berserker's the smallest (2.6 MB each).
 
 ## A film of the real app

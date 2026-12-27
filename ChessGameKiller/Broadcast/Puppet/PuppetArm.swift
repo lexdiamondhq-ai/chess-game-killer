@@ -304,6 +304,28 @@ struct PuppetMelt {
     }
 }
 
+/// A part of an arm that is tucked in while his hand is near home (a sleeve under the fur on his shoulder, the
+/// rim of a cuff behind his forearm), and comes out from there as the hand goes.
+struct PuppetTuck {
+    private let way: PuppetMelt
+    private let from: Double, to: Double
+
+    init(_ spec: PuppetRig.Tuck.Part) {
+        way = PuppetMelt(spec.way)
+        (from, to) = (spec.span[0], spec.span[1])
+    }
+
+    /// - Parameters:
+    ///   - v: the corners of its grid as they lie on the arm.
+    ///   - bone: where its bone points.
+    ///   - away: how far the hand is from home.
+    ///   - out: 1 while the hand is at work over the board, however near to its home that is.
+    func tucked(_ v: [Double], bone: Double, away: Double, out: Double) -> [Double] {
+        let u = 1.0 - max(M.smooth(M.clamp((away - from) / (to - from))), out)
+        return u > 0.0 ? way.drift(v, u, bone: bone) : v
+    }
+}
+
 /// The way a real arm went from its rest out over the board: where elbow, wrist and fingertip were at
 /// each share of it. Where that way ends is not where he reaches now: what is missing comes in along
 /// the way, for all three alike, so that the elbow goes in one sweep to every square.
@@ -350,6 +372,8 @@ struct PuppetTurn {
     let lit: Double
     let before: PuppetMelt?
     let after: PuppetMelt?
+    /// How its fingers close. (Only the last picture of the way is ever seen with a hand that takes something.)
+    let closing: PuppetMelt?
 
     init(_ spec: PuppetRig.Turn, slides: Double, _ hold: (PuppetPoint) -> PuppetHold) {
         name = spec.pic
@@ -361,6 +385,7 @@ struct PuppetTurn {
         lit = spec.lit ?? 1.0
         before = spec.melt?.more.map { PuppetMelt($0) }
         after = spec.melt?.less.map { PuppetMelt($0) }
+        closing = spec.melt?.grip.map { PuppetMelt($0) }
     }
 }
 

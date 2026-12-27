@@ -339,8 +339,9 @@ struct BroadcastWeather {
         let next = min(1, max(0, (at - picture - 0.5) / max(1 - wingPace(i), 0.01) + 0.5))
         return ([Float(picture + next < 102 ? picture + next : 0),
                  Float(sin(time * 0.19 + own) * 34 + ahead * sailed + (i == 0 ? 4 : 16)),
-                 Float(sin(time * 0.31 + own * 1.7) * 13 - height + 4),
-                 Float(1 + 0.07 * sin(time * 0.13 + own))],
+                 // The right one keeps higher and farther off, or it seems to sit on the King's crown.
+                 Float(sin(time * 0.31 + own * 1.7) * 13 - height + (i == 0 ? 4 : -9)),
+                 Float((i == 0 ? 1 : 0.88) + 0.07 * sin(time * 0.13 + own))],
                 Float(0.022 * sin(time * 0.37 + own) - ahead * nose))
     }
 
@@ -512,17 +513,19 @@ extension BroadcastHall {
         switch self {
         case .berserker:
             return [.init(.farRain, 230 * hard, first: 0), .init(.rain, 130 * hard, first: 1000), .init(.nearRain, 34 * hard, first: 2000),
-                    .init(.splash, 9 * hard, first: 3000, from: [20, 740, 300, 170]),
-                    .init(.splash, 12 * hard, first: 3100, from: [640, 610, 560, 120]),
-                    .init(.splash, 5 * hard, first: 3200, from: [1640, 720, 280, 190]),
-                    .init(.splash, 4 * hard, first: 3300, from: [740, 800, 440, 100]),
+                    // on the mud at the far left and right, on the flooded field, and on top of the drum
+                    .init(.splash, 6 * hard, first: 3000, from: [20, 745, 185, 165]),
+                    .init(.splash, 11 * hard, first: 3100, size: 0.8, from: [640, 652, 560, 84]),
+                    .init(.splash, 3 * hard, first: 3200, from: [1760, 770, 160, 150]),
+                    .init(.splash, 4 * hard, first: 3300, size: 0.8, from: [785, 800, 380, 54]),
                     .init(.sparkBehind, 36, first: 4000, from: [846, 615, 165, 1], go: [77, 99, 165, 143])]
         case .ashenKing:
             return [.init(.farRain, 230 * hard, first: 0), .init(.rain, 130 * hard, first: 1000), .init(.nearRain, 34 * hard, first: 2000),
-                    .init(.splash, 8 * hard, first: 3000, from: [20, 800, 200, 110]),
-                    .init(.splash, 8 * hard, first: 3100, from: [690, 700, 520, 60]),
-                    .init(.splash, 7 * hard, first: 3200, size: 0.8, from: [1000, 640, 330, 90]),
-                    .init(.splash, 5 * hard, first: 3300, from: [640, 830, 560, 90]),
+                    // on the floor at the far left, on the stone table, and on the floor on either side of its foot
+                    .init(.splash, 7 * hard, first: 3000, from: [20, 830, 100, 190]),
+                    .init(.splash, 7 * hard, first: 3100, size: 0.6, from: [715, 772, 500, 84]),
+                    .init(.splash, 8 * hard, first: 3200, from: [700, 930, 110, 110]),
+                    .init(.splash, 6 * hard, first: 3300, from: [1110, 935, 100, 110]),
                     .init(.sparkBehind, 26, first: 4000, size: 0.9, from: [606, 690, 56, 10], go: [-90, 130, 130, 170]),
                     .init(.spark, 30, first: 4100, size: 1.15, from: [1840, 900, 80, 20], go: [-140, 150, 190, 260])]
         case .lionheart:
@@ -531,8 +534,10 @@ extension BroadcastHall {
                     .init(.rain, 90 * hard, first: 1000, strength: 1.1, from: [600, 0, 680, 900]),
                     .init(.nearRain, 9 * hard, first: 2000, strength: 0.9, from: [560, 0, 760, 1000]),
                     .init(.splash, 16 * hard, first: 3000, strength: 1.1, from: [690, 716, 470, 70]),
-                    .init(.splash, 10 * hard, first: 3100, size: 0.9, from: [780, 800, 330, 70]),
-                    .init(.splash, 6 * hard, first: 3200, from: [640, 900, 520, 60]),
+                    // on top of the stone table, and on the floor on either side of its foot
+                    .init(.splash, 8 * hard, first: 3100, size: 0.8, from: [765, 806, 405, 48]),
+                    .init(.splash, 4 * hard, first: 3200, from: [775, 930, 105, 120]),
+                    .init(.splash, 4 * hard, first: 3300, from: [1055, 930, 110, 120]),
                     .init(.spark, 20, first: 4000, size: 0.8, from: [144, 214, 20, 20], go: [-40, 90, 90, 130]),
                     .init(.spark, 16, first: 4100, size: 0.9, from: [1840, 60, 24, 20], go: [-60, 90, 50, 90]),
                     .init(.spark, 9, first: 4200, size: 0.7, from: [1494, 206, 16, 10], go: [-10, 50, 60, 90]),

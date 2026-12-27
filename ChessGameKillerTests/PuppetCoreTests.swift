@@ -325,7 +325,7 @@ final class PuppetCoreTests: XCTestCase {
         let needed = Set(meshes.keys.filter { !PuppetScene.canDoWithout($0) }), turns = needed.filter { $0.hasPrefix("rival-turn") }
         XCTAssertEqual(turns.count, 20)
         XCTAssertEqual(needed.subtracting(turns),
-                       ["player-body", "player-patch", "player-arm", "player-reachu", "player-armu-home", "player-rest",
+                       ["player-body", "player-patch", "player-arm", "player-arm-home", "player-reachu", "player-armu-home", "player-rest",
                         "player-hand-fist", "player-hand-open", "player-hand-pinch",
                         "rival-body", "rival-patch", "rival-knee", "rival-cover", "rival-cover-home", "rival-rest",
                         "rival-reach", "rival-reachu", "rival-cuff", "rival-hand-open", "rival-hand-pinch",
@@ -554,6 +554,65 @@ final class PuppetCoreTests: XCTestCase {
         XCTAssertEqual(taken.i - Double(square.i), 0.5, accuracy: 1e-9)
     }
 
+    /// A piece that is taken, and the one that takes its square, are whole in every picture: standing, shoved
+    /// aside, carried off, and put back again when the move is taken back. The one that comes stands in front.
+    func testATakenPieceIsNeverSeenThrough() throws {
+        for (mover, from, king) in [(PuppetSide.player, "e4", "wK"), (.rival, "e6", "bK")] {
+            let scene = try cub(), mine = mover == .player ? "wP" : "bP", other = mover == .player ? "bN" : "wN"
+            let before = ["e1": "wK", "e8": "bK", from: mine, "d5": other]
+            scene.setPosition(before)
+            let taken = try XCTUnwrap(scene.pieces.first { $0.i == Double(scene.ij("d5").i) && $0.j == Double(scene.ij("d5").j) })
+            XCTAssertEqual(taken.back, 0, "it stands where it stands")
+            let take = scene.play(at: 0.2, mover: mover, from: from, to: "d5", capture: "d5")
+            var least = 1.0, when = 0.0, back = 0.0
+            func look(_ t: Double) {
+                var solid: [String: Double] = [:]
+                for item in scene.frame(at: t) {
+                    guard case let .sprite(name, _, _, _, alpha, _) = item, [mine, other, king].contains(where: { name.hasPrefix($0) }) else { continue }
+                    solid[name] = 1 - (1 - solid[name, default: 0]) * (1 - alpha)
+                }
+                XCTAssertEqual(solid.count, 3, "at \(t)")
+                if let now = solid.values.min(), now < least { (least, when) = (now, t) }
+                back = max(back, taken.back)
+            }
+            for step in 0...Int((take.done + 0.2) * 120) { look(Double(step) / 120) }
+            XCTAssertEqual(least, 1, accuracy: 1e-9, "seen through at \(when)")
+            XCTAssertEqual(back, 1, accuracy: 1e-9, "one row further back while the other one comes")
+            XCTAssertEqual(taken.back, 0, "beside the board it stands where it stands")
+        }
+    }
+
+    /// A taken piece stands half behind the one that came for its square. While the hand that set that one down goes
+    /// over to it, it comes out in front of it little by little: they never change places from one picture to the next.
+    func testATakenPieceComesOutFromBehindLittleByLittle() throws {
+        // (all the men, so that nothing stands beside the board and there is one queen of each color)
+        var men: [String: String] = [:]
+        for (file, man) in zip("abcdefgh", "RNBQKBNR") {
+            for (row, name) in [("1", "w\(man)"), ("2", "wP"), ("7", "bP"), ("8", "b\(man)")] where man != "Q" || name.hasSuffix("P") { men["\(file)\(row)"] = name }
+        }
+        for (mover, from, to) in [(PuppetSide.player, "d4", "d5"), (.rival, "d5", "d4")] {
+            let scene = try cub(), mine = mover == .player ? "wQ" : "bQ", other = mover == .player ? "bQ" : "wQ"
+            scene.setPosition(men.merging([from: mine, to: other]) { $1 })
+            let take = scene.play(at: 0.2, mover: mover, from: from, to: to, capture: to)
+            var shares: [Double] = [], stands: Double?
+            for step in Int(take.land * 60)...Int(take.done * 60) {
+                var over = 0.0, foot = 0.0          // how much of the taken queen there is over the other one, and where she is
+                for case let .sprite(name, x, _, _, alpha, _) in scene.frame(at: Double(step) / 60) {
+                    if name.hasPrefix(other) { (over, foot) = (1 - (1 - over) * (1 - alpha), x) }
+                    if name.hasPrefix(mine) { over *= 1 - alpha }
+                }
+                if stands == nil { stands = foot }
+                shares.append(over)
+                if abs(foot - stands!) > 3 { break }                // the hand has her
+            }
+            let steps = zip(shares, shares.dropFirst()).map { $1 - $0 }
+            XCTAssertEqual(shares.first, 0)
+            XCTAssertEqual(shares.last, 1)
+            XCTAssertLessThan(steps.max() ?? 1, 0.34, "\(mover): there in less than three pictures")
+            XCTAssertGreaterThanOrEqual(steps.min() ?? -1, 0, "\(mover)")
+        }
+    }
+
     /// Castling: when the king stands, the rook is lifted over him, on both wings, by both hands, and
     /// when the move is taken back as well.
     func testACastlingRookGoesOverItsKing() throws {
@@ -745,8 +804,9 @@ final class PuppetCoreTests: XCTestCase {
             return found.first?.turn ?? .nan
         }
         XCTAssertEqual(try king("wKA", mate.scene, times.out), 0)                       // it stands until the hand is on it
-        XCTAssertEqual(try king("wKA", mate.scene, times.home + 1), 86 * degree, accuracy: 1e-12)
-        XCTAssertEqual(try king("wKA", mate.scene, times.home + 60), 86 * degree, accuracy: 1e-12)       // and it stays down
+        // (it lies on its side with its head a little lower than its foot, which is wider)
+        XCTAssertEqual(try king("wKA", mate.scene, times.home + 1), 91 * degree, accuracy: 1e-12)
+        XCTAssertEqual(try king("wKA", mate.scene, times.home + 60), 91 * degree, accuracy: 1e-12)       // and it stays down
         XCTAssertEqual(try king("bKB", mate.scene, times.home + 1), 0)
 
         // only on a board with no room anywhere does it go down over his edge
@@ -758,7 +818,7 @@ final class PuppetCoreTests: XCTestCase {
         // a king in the open is laid down on the board
         let open = try replay("open")
         let lies = try XCTUnwrap(open.ends.first ?? nil)
-        XCTAssertEqual(try king("wKB", open.scene, lies.home + 1), -86 * degree, accuracy: 1e-12)
+        XCTAssertEqual(try king("wKB", open.scene, lies.home + 1), -91 * degree, accuracy: 1e-12)
         XCTAssertEqual(try king("bKA", open.scene, lies.home + 1), 0)
         XCTAssertEqual(open.scene.events.map(\.mover), [.rival])
 
@@ -768,7 +828,7 @@ final class PuppetCoreTests: XCTestCase {
         let carried = try XCTUnwrap(carry.ends.first ?? nil)
         XCTAssertGreaterThan(carried.down - carried.out, over.down - over.out)         // the way there takes its time
         XCTAssertEqual(try king("wKA", carry.scene, carried.out), 0)
-        XCTAssertEqual(try king("wKA", carry.scene, carried.home + 1), 86 * degree, accuracy: 1e-12)
+        XCTAssertEqual(try king("wKA", carry.scene, carried.home + 1), 91 * degree, accuracy: 1e-12)
         func square(_ name: String) -> (i: Double, j: Double) {
             let (i, j) = carry.scene.ij(name)
             return (Double(i), Double(j))
@@ -1160,7 +1220,8 @@ final class PuppetCoreTests: XCTestCase {
 
     /// On its way out an arm is seen in one painted picture after the other, from the one it rests in to the one
     /// that reaches. The next comes while the last is still there, so that together they always hide what is behind
-    /// the arm; only neighbours are ever there together, and home again he looks as he is painted.
+    /// the arm; only neighbours are ever there together, and home again he looks as he is painted. They come and go
+    /// little by little.
     func testAnArmGoesFromOnePictureOfItsWayToTheNext() throws {
         let scene = try cub()
         let turns = scene.meshInfo().keys.filter { $0.hasPrefix("rival-turn") }.sorted()
@@ -1206,23 +1267,53 @@ final class PuppetCoreTests: XCTestCase {
         for step in 0...Int((times.done + 0.5) * 120) {
             let t = Double(step) / 120, items = scene.frame(at: t)
             let body = try XCTUnwrap(mesh("player-body", items)).place
-            for name in ["player-rest", "player-arm", "player-reachu", "player-armu-home", "player-hand-fist", "player-hand-open", "player-hand-pinch"] {
+            for name in ["player-rest", "player-arm", "player-arm-home", "player-reachu", "player-armu-home", "player-hand-fist", "player-hand-open", "player-hand-pinch"] {
                 if let part = mesh(name, items) { XCTAssertLessThan(part.place, body, "\(name) at \(t)") }
             }
-            let through = ["player-rest", "player-armu-home", "player-reachu"].reduce(1) { $0 * (1 - (mesh($1, items)?.alpha ?? 0)) }
-            XCTAssertLessThan(through, 0.01, "something shows through at \(t)")
+            for looks in [["player-armu-home", "player-reachu"], ["player-arm-home", "player-arm"]] {
+                let through = (["player-rest"] + looks).reduce(1) { $0 * (1 - (mesh($1, items)?.alpha ?? 0)) }
+                XCTAssertLessThan(through, 0.01, "something shows through \(looks) at \(t)")
+            }
             XCTAssertFalse(items.contains { if case let .mesh(name, _, _, _, _) = $0 { return name.hasPrefix("player-cover") } else { return false } }, "at \(t)")
         }
         let out = scene.frame(at: times.land), home = scene.frame(at: times.done + 0.5)
         for name in ["player-reachu", "player-arm", "player-hand-pinch"] { XCTAssertEqual(mesh(name, out)?.alpha, 1, name) }
-        for name in ["player-rest", "player-armu-home"] { XCTAssertNil(mesh(name, out), name) }
+        for name in ["player-rest", "player-armu-home", "player-arm-home"] { XCTAssertNil(mesh(name, out), name) }
         XCTAssertEqual(mesh("player-rest", home)?.alpha, 1)
-        for name in ["player-reachu", "player-arm", "player-armu-home"] { XCTAssertNil(mesh(name, home), name) }
+        for name in ["player-reachu", "player-arm", "player-arm-home", "player-armu-home"] { XCTAssertNil(mesh(name, home), name) }
+    }
+
+    /// The knight's hand rests on his knee as a fist. It opens only once it is clear of the knee, and is a fist again
+    /// before it touches it, however fast it goes; and the lower fur of his cuff comes out little by little.
+    func testTheKnightsHandIsAFistByHisKnee() throws {
+        for (to, tempo) in [("e3", 1.0), ("e4", 1.0), ("e4", 2.0)] {
+            let scene = try cub(), knee = scene.joints(of: .player, at: 0).t
+            let times = scene.play(at: 0.5, mover: .player, from: "e2", to: to, tempo: tempo)
+            var wasFist = 1.0, wasFur = 0.0, opened = false, steps = (fist: 0.0, fur: 0.0)
+            for step in 0...Int((times.done + 0.5) * 120) {
+                let t = Double(step) / 120, items = scene.frame(at: t, alive: false), hand = scene.joints(of: .player, at: t).t
+                guard let arm = mesh("player-reachu", items), arm.alpha > 0.99, mesh("player-rest", items) == nil else { continue }
+                let far = hypot(hand.x - knee.x, hand.y - knee.y)
+                let fist = mesh("player-hand-fist", items)?.alpha ?? 0, fur = mesh("player-arm", items)?.alpha ?? 0
+                let open = max(mesh("player-hand-open", items)?.alpha ?? 0, mesh("player-hand-pinch", items)?.alpha ?? 0)
+                XCTAssertGreaterThan(1 - (1 - fist) * (1 - open), 0.99, "\(to): a hand to be seen through at \(t)")
+                if far < 18 { XCTAssertEqual(open, 0, "\(to): \(open) open, \(far) px from his knee at \(t)") }
+                if open > 0.99, fist == 0 { opened = true }
+                steps = (max(steps.fist, abs(fist - wasFist)), max(steps.fur, abs(fur - wasFur)))
+                (wasFist, wasFur) = (fist, fur)
+            }
+            // the fingers bend, and one drawing takes over from the other in between: in three pictures or more, on a screen
+            // that shows 120 a second. The fur has no shape to go by, it takes longer
+            XCTAssertLessThan(steps.fist, 0.5, "\(to), \(tempo) times as fast")
+            XCTAssertLessThan(steps.fur, 0.3, "\(to), \(tempo) times as fast")
+            XCTAssertTrue(opened, "\(to): never open")
+        }
     }
 
     /// An arm goes out, carries, sets down and comes back in smooth sweeps: from one picture of the screen to the
-    /// next (60 a second) no joint of it changes its speed by more than a few pixels. An elbow that hops while the
-    /// arm is drawn back is what this finds, in every hall, for both, near and far.
+    /// next (60 a second) no joint of it changes its speed by more than a pixel or two. An elbow that hops while the
+    /// arm is drawn back is what this finds, and a body that snaps back into its seat (the shoulder goes with it),
+    /// in every hall, for both, near and far.
     func testNoJointJumpsOnItsWay() throws {
         for hall in ["ashenKing", "cub", "apprentice", "hunter", "berserker", "lionheart"] {
             let rig = try decode(PuppetRig.self, "puppet-\(hall)-rig"), info = try decode(PuppetPieces.self, "puppet-\(hall)-pieces")
@@ -1235,15 +1326,15 @@ final class PuppetCoreTests: XCTestCase {
                     let j = scene.joints(of: side, at: Double(step) / 60)
                     return [j.s, j.e, j.w, j.t]
                 }
-                var worst = (0.0, "")
-                for (joint, name) in ["shoulder", "elbow", "wrist", "fingertips"].enumerated() {
+                for (joint, (name, most)) in [("shoulder", 1.6), ("elbow", 2.4), ("wrist", 2.4), ("fingertips", 2.4)].enumerated() {
+                    var worst = (change: 0.0, at: 0.0)
                     for k in 1..<(way.count - 1) {
                         let a = way[k - 1][joint], b = way[k][joint], c = way[k + 1][joint]
                         let change = hypot(c.x - 2 * b.x + a.x, c.y - 2 * b.y + a.y)
-                        if change > worst.0 { worst = (change, "\(name) at \(Double(k) / 60)") }
+                        if change > worst.change { worst = (change, Double(k) / 60) }
                     }
+                    XCTAssertLessThan(worst.change, most, "\(hall), \(side.rawValue) \(from) to \(to): \(name) at \(worst.at)")
                 }
-                XCTAssertLessThan(worst.0, 3.2, "\(hall), \(side.rawValue) \(from) to \(to): \(worst.1)")
             }
         }
     }
