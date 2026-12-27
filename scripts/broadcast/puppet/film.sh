@@ -82,9 +82,12 @@ print() {
     shape=$(ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of csv=p=0:s=x "$film")
     turn="transpose=cclock,"
     [ "${shape%x*}" -gt "${shape#*x}" ] && turn=""
-    for quality in 22 25 28 31 35; do
-      ffmpeg -nostdin -v error -y -i "$film" -an \
-        -vf "settb=1/90000,setpts='if(eq(N,0),0,PREV_OUTPTS+min(PTS-PREV_INPTS,$most)*$pace)',fps=60,${turn}scale=1748:-2:flags=lanczos,format=yuv420p" \
+    # The recording is read once only: a storm's takes two gigabytes, and minutes to read.
+    ffmpeg -nostdin -v error -y -i "$film" -an \
+      -vf "settb=1/90000,setpts='if(eq(N,0),0,PREV_OUTPTS+min(PTS-PREV_INPTS,$most)*$pace)',fps=60,${turn}scale=1748:-2:flags=lanczos,format=yuv420p" \
+      -c:v libx264 -preset ultrafast -crf 10 -colorspace bt709 -color_primaries bt709 -color_trc bt709 "$name.life.mp4" || return
+    for quality in 22 26 30 35; do
+      ffmpeg -nostdin -v error -y -i "$name.life.mp4" \
         -c:v libx264 -preset medium -crf "$quality" -colorspace bt709 -color_primaries bt709 -color_trc bt709 -movflags +faststart "$name.mp4" || return
       [ "$(wc -c < "$name.mp4")" -le "$LIMIT" ] && break
     done

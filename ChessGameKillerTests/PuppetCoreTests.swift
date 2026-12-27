@@ -4,8 +4,8 @@ import XCTest
 /// The living painting's engine (PuppetCore.swift) against the workshop's Python it was ported
 /// from, on the Cub's kit as it is packed in the app.
 ///
-/// The whole proof runs on Linux (scripts/broadcast/puppet/README.md: 34 games on each hall's kit,
-/// about 200 million numbers a hall, each one compared). This is its twin on the phone's own
+/// The whole proof runs on Linux (scripts/broadcast/puppet/README.md: 38 games on each hall's kit,
+/// hundreds of millions of numbers a hall, each one compared). This is its twin on the phone's own
 /// arithmetic: one short game from puppet-golden-cub.json (ten moves, with a castling and a take),
 /// every item of every frame, and small scenes for what came later: moves taken back by the hands
 /// and by glide, a position asked for that the table already shows, the king laid down (or carried
@@ -669,7 +669,8 @@ final class PuppetCoreTests: XCTestCase {
 
     func testTheLoserLaysHisKingDown() throws {
         let degree = Double.pi / 180
-        // mated on his own first row, a pawn before him: the king goes down over his edge of the board
+        // mated on his own first row, a pawn before him: there is no room for his king to lie where it
+        // stands, so he takes it out to the middle of the board and lays it down there
         let mate = try replay("mate")
         let times = try XCTUnwrap(mate.ends.first ?? nil)
         XCTAssertGreaterThan(times.down, times.out)
@@ -684,9 +685,15 @@ final class PuppetCoreTests: XCTestCase {
             return found.first?.turn ?? .nan
         }
         XCTAssertEqual(try king("wKA", mate.scene, times.out), 0)                       // it stands until the hand is on it
-        XCTAssertEqual(try king("wKA", mate.scene, times.home + 1), -97 * degree, accuracy: 1e-12)
-        XCTAssertEqual(try king("wKA", mate.scene, times.home + 60), -97 * degree, accuracy: 1e-12)      // and it stays down
+        XCTAssertEqual(try king("wKA", mate.scene, times.home + 1), 86 * degree, accuracy: 1e-12)
+        XCTAssertEqual(try king("wKA", mate.scene, times.home + 60), 86 * degree, accuracy: 1e-12)       // and it stays down
         XCTAssertEqual(try king("bKB", mate.scene, times.home + 1), 0)
+
+        // only on a board with no room anywhere does it go down over his edge
+        let edge = try replay("edge")
+        let over = try XCTUnwrap(edge.ends.first ?? nil)
+        XCTAssertEqual(try king("wKA", edge.scene, over.home + 1), -97 * degree, accuracy: 1e-12)
+        XCTAssertLessThan(over.down - over.out, times.down - times.out)                // it isn't carried anywhere
 
         // a king in the open is laid down on the board
         let open = try replay("open")
@@ -695,11 +702,11 @@ final class PuppetCoreTests: XCTestCase {
         XCTAssertEqual(try king("bKA", open.scene, lies.home + 1), 0)
         XCTAssertEqual(open.scene.events.map(\.mover), [.rival])
 
-        // where it could only fall over the edge, behind the pieces that were taken, he carries it
-        // to the next square first and lays it down there, in plain view
+        // where it could only fall over the edge, he carries it to the next square first and lays it
+        // down there, in plain view
         let carry = try replay("carry")
         let carried = try XCTUnwrap(carry.ends.first ?? nil)
-        XCTAssertGreaterThan(carried.down - carried.out, times.down - times.out)       // the way there takes its time
+        XCTAssertGreaterThan(carried.down - carried.out, over.down - over.out)         // the way there takes its time
         XCTAssertEqual(try king("wKA", carry.scene, carried.out), 0)
         XCTAssertEqual(try king("wKA", carry.scene, carried.home + 1), 86 * degree, accuracy: 1e-12)
         func square(_ name: String) -> (i: Double, j: Double) {

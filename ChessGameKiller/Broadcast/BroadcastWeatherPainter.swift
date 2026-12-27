@@ -107,6 +107,8 @@ final class BroadcastWeatherPainter {
     }
 
     private func tick(at time: CFTimeInterval) {
+        // The screen may already have called for this picture when the painting took its clock over.
+        guard !comesAlong else { return }
         // A picture that comes late moves it on by a tenth of a second at the most.
         let seconds = min(0.1, max(0, time - (lastTick ?? time)) * PuppetPace.current)
         lastTick = time

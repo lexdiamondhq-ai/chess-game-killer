@@ -286,9 +286,10 @@ final class PuppetKit: @unchecked Sendable {
             }
             brush.endEncoding()
             commands.present(canvas)
-            commands.addCompletedHandler { [free] _ in free.signal() }
             // From here on nothing can keep these commands from being sent off.
             along?(commands)
+            // Last of all, so what comes along has given back its own place when the next picture may start.
+            commands.addCompletedHandler { [free] _ in free.signal() }
             commands.commit()
         }
         return true

@@ -51,9 +51,10 @@ writes down every call and every number that comes back:
     end0, end1, end2   the rival loses, the player loses (his hand still out), a draw
     endmid, endmid2    a king in the open is laid down on the board; then the position is put back
                        (while it is going down, and once it lies) and the game goes on
-    endrim, endrim2    a pawn before the king on his own last row: over the edge he would lie behind
-                       the pieces that were taken, so he is carried to the next square first
+    endrim, endrim2    a pawn before the king on his own last row: there is no room for him to lie on the
+                       board there, so he is carried to the next square first
     endfar, endfar2    a king on the far row, the same way
+    endedge, endedge2  a board with no room for him anywhere: only then does he go down over his edge
     endshut, endnone   a king shut in on both sides (carried to where he has room); a table with no such king
     endback  a move taken back after the king is laid down, and mate again
     odd      the rare ways through a position put back: a jump while a taken piece, still leaning,
@@ -121,11 +122,11 @@ and one tie-break for two pieces on the very same spot:
 ## The app's own test, run here
 
 `ChessGameKillerTests/PuppetCoreTests.swift` is the proof's twin for Xcode: one short game from
-`puppet-golden-cub.json` (every item of every frame boiled down to one to three numbers), ten
+`puppet-golden-cub.json` (every item of every frame boiled down to one to three numbers), eleven
 small scenes for moves taken back (by the hands, in the air, six at once, with the hands not
-allowed), a position the table already shows, the king laid down (over the edge, on the board,
-carried to a clear square first, not at all after a draw), hands that hurry and the table with
-life off, a whole game on every hall's kit, that no shoulder, elbow, wrist or hand jumps on its way in any
+allowed), a position the table already shows, the king laid down (on the board, carried to a
+clear square first, over the edge of a full board, not at all after a draw), hands that hurry
+and the table with life off, a whole game on every hall's kit, that no shoulder, elbow, wrist or hand jumps on its way in any
 hall, near or far, that an arm goes from one picture of its way to the next without showing what is behind
 it, and what must always be true of the table; and, on the
 Cub's rig with a life of the test's own, that both blink, that an animal answers what the player

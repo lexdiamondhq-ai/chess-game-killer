@@ -3562,13 +3562,12 @@ final class PuppetScene {
     }
 
     /// The game is over at time t. The loser reaches for his own king and lays it down along its
-    /// file: on the board where the two squares are free (toward the middle, or toward his own
-    /// edge), or over the edge of the board when it stands on the last row, its head on the table;
-    /// of the ways open to it, the one where the fewest pieces stand in front of it. Where it would
-    /// lie hidden behind other pieces, or has no room at all, he first carries it to the nearest
-    /// square of the board where it lies in plain view. Nobody does after a draw (`loser` nil). The
-    /// king stays down until `setPosition` or `resetTo`. Returns when his hand sets out, when the
-    /// king is down and when the hand is home, or nil when nothing is laid down.
+    /// file, on the board: where it stands, if the two squares beside it are free (toward the
+    /// middle, or toward his own edge) and nothing stands in front of it, or else he first carries it
+    /// to the nearest square where it lies in plain view. Only on a board too full for that does it go
+    /// over the edge, its head on the table. Nobody does after a draw (`loser` nil). The king stays
+    /// down until `setPosition` or `resetTo`. Returns when his hand sets out, when the king is down
+    /// and when the hand is home, or nil when nothing is laid down.
     @discardableResult
     func end(at t: Double, loser: PuppetSide?) -> (out: Double, down: Double, home: Double)? {
         guard let loser else {
@@ -3624,29 +3623,31 @@ final class PuppetScene {
             return n
         }
 
-        // where it can lie: on the board toward the middle, on the board toward his own edge, over his
-        // own edge, over the far edge; of these, the way it is hidden least, the earlier one first
-        let all: [(w: Int, deg: Double, need: Int)] = [(-out, 86.0, 2), (out, 86.0, 2), (out, 97.0, 1), (-out, 97.0, 1)]
-        let ways = all.filter { room($0.w) == $0.need }
+        // where it can lie: on the board toward the middle, on the board toward his own edge; only where
+        // neither is free, over his own edge, over the far edge. Of these, the way it is hidden least,
+        // the earlier one first
+        var ways = [-out, out].filter { room($0) == 2 }
+        let onBoard = !ways.isEmpty
+        if !onBoard { ways = [out, -out].filter { room($0) == 1 } }
         var way = out, deg = 86.0
         if !ways.isEmpty {
-            var best = 0, least = cover(ways[0].w)
+            var best = 0, least = cover(ways[0])
             for k in 1..<ways.count {
-                let c = cover(ways[k].w)
+                let c = cover(ways[k])
                 if c < least {
                     best = k
                     least = c
                 }
             }
-            way = ways[best].w
-            deg = ways[best].deg
+            way = ways[best]
+            deg = onBoard ? 86.0 : 97.0
         }
-        // Where it stands it may have no room to lie, or would lie hidden behind other pieces (a king
-        // on his last row falls over the edge, behind the pieces his side has taken). Then he picks it
-        // up and lays it down on the board where it is in plain view: the nearest square with two free
-        // squares beside it along the file and fewer pieces in front, its head toward himself if it can be.
+        // Where it stands it may have no room to lie on the board (over the edge it would hang in the air
+        // where the table is no wider than the board), or would lie hidden behind other pieces. Then he
+        // picks it up and lays it down on the board where it is in plain view: the nearest square with two
+        // free squares beside it along the file and fewer pieces in front, its head toward himself if it can be.
         var li = ki, lj = kj                    // the square it is laid down from
-        let hidden = ways.isEmpty ? 99 : cover(way)
+        let hidden = onBoard ? cover(way) : 99
         if hidden > 0 {
             // (how many pieces in front, how far to carry it, which way, the square): the least wins
             var spot: (cover: Int, far: Double, n: Int, bi: Int, bj: Int, w: Int)?

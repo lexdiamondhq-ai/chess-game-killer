@@ -63,9 +63,14 @@ final class LivingPaintingFilmTests: TapTestCase {
             [("e1", "g1"), ("b1", "c3"), ("d2", "d4")],
             [("b1", "c3"), ("d2", "d4"), ("a2", "a3"), ("h2", "h3")],
         ]
-        for moves in turns {
+        for (played, moves) in turns.enumerated() {
             guard let before = glimpse({ self.blackPieces($0) }) else { return fail("The board can't be read") }
-            guard let move = play(moves) else { return fail("None of \(moves) could be played") }
+            guard let move = play(moves) else {
+                // A strong rival gives check now and then, and none of these gets you out of it. A film
+                // of three moves each is long enough.
+                if played >= 3 { break }
+                return fail("None of \(moves) could be played")
+            }
             print("TAPNOTE film \(name): \(move.from) to \(move.to), \(stamp())")
             // Your challenger's hand goes out and comes home, and his goes out as yours lets go: four
             // seconds in all when both take something.
