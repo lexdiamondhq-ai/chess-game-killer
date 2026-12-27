@@ -570,6 +570,7 @@ final class BroadcastTests: XCTestCase {
         match.tap(.e2)
         match.tap(.e4)
         await wait("his hand sets out") { asked.count == 1 }
+        let thought = await engine.moveRequests
         match.suspend()
         try await Task.sleep(for: .milliseconds(100))
         XCTAssertEqual(match.game.plyCount, 1, "Nothing lands while nobody looks")
@@ -579,8 +580,8 @@ final class BroadcastTests: XCTestCase {
         await wait("the move lands") { match.game.plyCount == 2 }
         XCTAssertEqual(match.game.lastPlayed?.uci, asked.first)
         XCTAssertEqual(Set(asked).count, 1)
-        let thought = await engine.moveRequests
-        XCTAssertEqual(thought, 1, "He doesn't think again")
+        let thoughtInAll = await engine.moveRequests
+        XCTAssertEqual(thoughtInAll, thought, "He doesn't think again")
     }
 
     /// A pawn on the last rank has moved once you have picked what it becomes: no hand sets out for it

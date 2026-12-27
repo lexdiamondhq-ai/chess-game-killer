@@ -333,7 +333,9 @@ jobs:
     # as near the phone as a runner gets. (No runner has the phone's own iOS.) The dead vine
     # showed the same on macos-15, which is a quarter quicker, should the minutes matter more.
     runs-on: macos-26
-    timeout-minutes: 85
+    # The taps take 50 to 75 minutes, as busy as the Mac happens to be, and a simulator that
+    # hangs and is tried again adds to that: two runs were stopped at 75 with only a few to go.
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@v4
       - name: Cache Stockfish networks
@@ -358,7 +360,7 @@ jobs:
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
       - name: Tap through the app
         # Stopped before the job is, so the next step can still say what ran.
-        timeout-minutes: 75
+        timeout-minutes: 90
         env:
           ONLY_TESTS: ${{ inputs.only }}
         run: |

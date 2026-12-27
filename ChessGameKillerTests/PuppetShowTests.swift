@@ -35,11 +35,11 @@ final class PuppetShowTests: XCTestCase {
         try XCTSkipIf(MTLCreateSystemDefaultDevice() == nil, "No graphics chip on this machine")
     }
 
-    /// How many of a moment's items are there to be seen.
-    private func seen(_ items: [PuppetItem]) -> Int {
+    /// How many of a moment's items are there to be seen, without the `empty` pictures: those hold no paint.
+    private func seen(_ items: [PuppetItem], without empty: Set<String> = []) -> Int {
         items.filter { item in
             switch item {
-            case let .mesh(_, _, _, _, alpha): return alpha > 0
+            case let .mesh(name, _, _, _, alpha): return alpha > 0 && !empty.contains(name)
             case let .sprite(_, _, _, scale, alpha, _): return alpha > 0 && scale > 0
             }
         }.count
@@ -109,6 +109,10 @@ final class PuppetShowTests: XCTestCase {
         for hall in halls {
             let kit = try PuppetKit(hall, playerColor: "w")
             let scene = kit.scene
+            // The painting itself lies over an arm at rest, where the two meet. That patch may be empty (nothing
+            // lies over the Hunter's), every other picture has paint.
+            let empty = Set(kit.art.filter { $0.value.cols > 0 && $0.value.indexCount == 0 }.keys)
+            XCTAssertEqual(empty.filter { !$0.hasSuffix("-patch") }, [], "\(hall.rawValue): pictures without any paint")
             var placement = PuppetNotation.placement(fen: start)
             scene.setPosition(placement)
             var moment = PuppetMoment()
@@ -117,7 +121,7 @@ final class PuppetShowTests: XCTestCase {
             func look(at time: Double, _ what: String) {
                 let items = scene.frame(at: time)
                 PuppetDrawList.build(items, art: kit.art, numbers: kit.numbers, plate: 0, into: &moment)
-                XCTAssertEqual(moment.draws.count, seen(items) + 1,
+                XCTAssertEqual(moment.draws.count, seen(items, without: empty) + 1,
                                "\(hall.rawValue), \(what) at \(time): something has no picture, or a mesh has another grid")
                 XCTAssertEqual(moment.vertices.count % PuppetDrawList.floatsPerVertex, 0)
             }
