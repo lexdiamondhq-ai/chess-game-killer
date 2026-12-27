@@ -43,17 +43,12 @@ enum BroadcastHall: String, CaseIterable {
     }
 
     /// The lowest the board's foot may come, as a height in the scene, the widest the board may
-    /// be, and where its middle hangs, all in the scene's pixels: clear of both faces and above
-    /// the pieces on the table. A leaning head may pass behind it for a moment.
-    func boardLimits(flat: Bool) -> (floor: CGFloat, widest: CGFloat, middle: CGFloat) {
-        switch self {
-        case .ashenKing: return flat ? (733, 686, 960) : (690, 813, 960)
-        // The knight sits farther back than the rival's hood or mane, so the board hangs a
-        // little left of the middle, where the gap between the two heads is; in the middle it
-        // would cover the rival's face. The Apprentice's lantern, the Hunter's fire and the far
-        // battle's flames show below it.
-        default: return flat ? (660, 611, 905) : (550, 637, 905)
-        }
+    /// be, and where its middle hangs, all in the scene's pixels: in the gap between the two heads,
+    /// which is a little left of the middle, and high enough for the arms to be seen at work below
+    /// it. It is the same in every hall: the King's board was bigger once, but he leans over the
+    /// table now to move his pieces, and it hid his face and most of his arm.
+    static func boardLimits(flat: Bool) -> (floor: CGFloat, widest: CGFloat, middle: CGFloat) {
+        flat ? (660, 611, 905) : (550, 637, 905)
     }
 
     /// The words under the board when the game is over. A win with help, or from a set-up position,

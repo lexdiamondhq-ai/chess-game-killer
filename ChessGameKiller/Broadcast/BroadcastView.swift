@@ -10,8 +10,6 @@ struct BroadcastLayout: Equatable {
     static let topShare: CGFloat = 0.15
 
     let size: CGSize
-    /// Whose scene: where the board may float differs.
-    var hall: BroadcastHall = .ashenKing
 
     /// Points for each of the scene's pixels.
     var scale: CGFloat { max(size.width / Self.scene.width, size.height / Self.scene.height) }
@@ -27,12 +25,12 @@ struct BroadcastLayout: Equatable {
     /// The screen's height for a height in the scene.
     func y(_ sceneY: CGFloat) -> CGFloat { sceneFrame.minY + sceneY * scale }
 
-    /// The board floats between the two heads, down to the pieces on the table: a third bigger
-    /// than it was at first, so a finger finds its squares, and both faces stay in sight (Alex,
-    /// 2026-12-22). A flat board is all squares, so it is a little narrower and hangs lower.
+    /// The board floats between the two heads, big enough for a finger to find its squares, with
+    /// both faces in sight (Alex, 2026-12-22). A flat board is all squares, so it is a little
+    /// narrower and hangs lower.
     func boardFrame(aspect: CGFloat) -> CGRect {
         let flat = aspect < 1.1
-        let limits = hall.boardLimits(flat: flat)
+        let limits = BroadcastHall.boardLimits(flat: flat)
         // The standing board's picture keeps some air of its own above the far pieces.
         let top = max(flat ? 8 : 4, y(24))
         let width = max(0, min((y(limits.floor) - top) * aspect, limits.widest * scale))
@@ -73,7 +71,7 @@ struct BroadcastView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let layout = BroadcastLayout(size: geo.size, hall: hall)
+            let layout = BroadcastLayout(size: geo.size)
             let board = layout.boardFrame(aspect: BoardView.aspect(theme, setting: sculpted3D, framing: tilt.framing))
             // What lands on the glass keeps off the board, the words under it and both corners.
             let clear: [CGRect] = [board, BroadcastLayout.words(under: board)] + corner

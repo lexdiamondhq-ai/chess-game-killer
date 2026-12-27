@@ -69,7 +69,7 @@ final class BroadcastTests: XCTestCase {
         for hall in BroadcastHall.allCases {
             let faces = try XCTUnwrap(Self.faces[hall])
             for size in Self.phones {
-                let layout = BroadcastLayout(size: size, hall: hall)
+                let layout = BroadcastLayout(size: size)
                 for framing in [SculptedCamera.Framing.standing, .seated] {
                     let board = layout.boardFrame(aspect: framing.aspect)
                     let camera = SculptedCamera.fitted(aspect: Float(framing.aspect), flipped: false, framing: framing)
@@ -107,35 +107,19 @@ final class BroadcastTests: XCTestCase {
         }
     }
 
-    func testTheBoardSitsBetweenTheTwoHeadsAboveTheTable() {
+    /// The board hangs a little left of the middle, in the gap between the two heads, and high enough
+    /// for the arms to be seen under it.
+    func testTheBoardHangsBetweenTheTwoHeadsAboveTheArms() {
         for size in Self.phones {
             let layout = BroadcastLayout(size: size)
             for aspect in [CGFloat(1.01), 1.3] {
                 let board = layout.boardFrame(aspect: aspect)
-                XCTAssertEqual(board.midX, size.width / 2, accuracy: 0.5)
+                XCTAssertEqual(board.midX, layout.sceneFrame.minX + 905 * layout.scale, accuracy: 0.5)
                 XCTAssertGreaterThanOrEqual(board.minY, aspect < 1.1 ? 8 : 4)
                 XCTAssertEqual(board.width / board.height, aspect, accuracy: 0.01)
-                // Above the pieces on the table.
-                XCTAssertLessThanOrEqual(board.width, 813 * layout.scale + 0.5)
-                XCTAssertLessThanOrEqual(board.maxY, layout.y(aspect < 1.1 ? 733 : 690) + 0.5)
-                XCTAssertGreaterThan(board.width / 9, 26, "Squares a finger can find, even on the smallest phone")
-            }
-        }
-    }
-
-    /// In every scene but the King's the knight sits farther back than the rival's hood or mane, so the
-    /// board hangs left of the middle, in the gap between the two heads.
-    func testTheOtherScenesBoardStaysBetweenTheHeads() {
-        for hall in BroadcastHall.allCases where hall != .ashenKing {
-            for size in Self.phones {
-                let layout = BroadcastLayout(size: size, hall: hall)
-                for aspect in [CGFloat(1.01), 1.3] {
-                    let board = layout.boardFrame(aspect: aspect)
-                    XCTAssertEqual(board.midX, layout.sceneFrame.minX + 905 * layout.scale, accuracy: 0.5, "\(hall): in the gap between the heads")
-                    XCTAssertLessThanOrEqual(board.width, 637 * layout.scale + 0.5, hall.rawValue)
-                    XCTAssertLessThanOrEqual(board.maxY, layout.y(aspect < 1.1 ? 660 : 550) + 0.5, "\(hall): above the pieces on the table")
-                    XCTAssertGreaterThan(board.width / 9, 23, "\(hall): squares a finger can find")
-                }
+                XCTAssertLessThanOrEqual(board.width, 637 * layout.scale + 0.5)
+                XCTAssertLessThanOrEqual(board.maxY, layout.y(aspect < 1.1 ? 660 : 550) + 0.5)
+                XCTAssertGreaterThan(board.width / 9, 23, "Squares a finger can find, even on the smallest phone")
             }
         }
     }

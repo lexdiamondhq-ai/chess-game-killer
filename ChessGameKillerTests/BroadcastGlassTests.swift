@@ -12,11 +12,11 @@ final class BroadcastGlassTests: XCTestCase {
     private let tick = 1.0 / 30
     /// A phone on its side.
     private let screen = CGSize(width: 874, height: 402)
-    /// What the view keeps clear there: the standing board, which is bigger in the King's hall, the
-    /// words under it, your corner with its buttons (the King allows no Undo and no Hints, so there it
-    /// is shorter), and the rival's name and clock.
+    /// What the view keeps clear there: the standing board, the words under it, your corner with its
+    /// buttons (the King allows no Undo and no Hints, so there it is shorter), and the rival's name
+    /// and clock.
     private func clear(_ hall: BroadcastHall) -> [CGRect] {
-        let board = BroadcastLayout(size: screen, hall: hall).boardFrame(aspect: 1.25)
+        let board = BroadcastLayout(size: screen).boardFrame(aspect: 1.25)
         return [board, BroadcastLayout.words(under: board),
                 CGRect(x: 20, y: 333, width: hall == .ashenKing ? 124 : 283, height: 61), CGRect(x: 694, y: 370, width: 160, height: 24)]
     }
