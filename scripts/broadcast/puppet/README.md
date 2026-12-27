@@ -162,8 +162,8 @@ written as a JPEG when that is smaller. Pictures are not cropped or shrunk: a me
 top-left pixel. The cut-outs carry the painting's own colour under all their see-through pixels, which is a third
 of their size; `--trim 4` blacks it out beyond 4 pixels from the painted part (nothing seen changes). It is off
 unless asked for, except for the shut eyes and the movers, where it is always on. The six kits in the app are
-packed with `--trim 4`: 512 files, 19.7 MB together, the Ashen King's the biggest (102 files, 4.5 MB) and the
-Berserker's the smallest (75 files, 2.6 MB).
+packed with `--trim 4`: 512 files, 19.9 MB together, the Ashen King's the biggest (102 files, 4.7 MB), the
+Hunter's and the Berserker's the smallest (2.6 MB each).
 
 ## A film of the real app
 
