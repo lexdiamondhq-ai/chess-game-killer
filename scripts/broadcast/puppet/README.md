@@ -102,17 +102,17 @@ folder (shut eyes and animals it only names: a kit may do without them). `--game
 `--tolerance X` sets how far apart two numbers may be (1e-6 unless given). It ends with `OK` and
 exit code 0, or says where the first differences are and ends with 1.
 
-On the six kits as they were packed for the app with 8.33 (27 December 2026), 38 games each. 8.34 stands the same check:
+On the six kits as they are packed for the app with 8.34 (27 December 2026), 38 games each:
 
     hall             frames    numbers compared   the same to the last bit   largest difference (px)
-    the Cub          30,013     1,005,734,962                       94.56 %                   1.1e-12
-    the Apprentice   29,748       873,203,311                       93.84 %                   1.0e-12
-    the Hunter       30,042       685,669,520                       93.61 %                   2.3e-12
-    the Berserker    30,021       400,729,295                       94.65 %                   9.7e-13
-    Lionheart        30,228       365,979,102                       91.76 %                   1.4e-12
-    the Ashen King   30,842     1,603,871,951                       88.45 %                   2.8e-12
+    the Cub          30,013     1,019,544,381                       94.44 %                   1.1e-12
+    the Apprentice   29,748       886,880,517                       93.71 %                   1.0e-12
+    the Hunter       30,042       699,935,063                       93.44 %                   2.3e-12
+    the Berserker    30,021       500,238,208                       95.32 %                   9.7e-13
+    Lionheart        30,228       379,882,091                       91.54 %                   1.4e-12
+    the Ashen King   30,842     1,604,024,011                       88.45 %                   2.8e-12
 
-Together 4.9 billion numbers, none further apart than 2.8e-12 of a pixel: what the two
+Together 5.1 billion numbers, none further apart than 2.8e-12 of a pixel: what the two
 machines' cosines round differently in the last digit.
 Run with line coverage, these games go through every line of the engine but the Swift's own extras
 (`isSound`, `playArea`, a scale given to `init`, the guards against nonsense, which `PuppetCoreTests` tries)
