@@ -232,6 +232,7 @@ struct SculptedBoardView: View {
             selected: game.selected ?? match.heldSquare,
             targets: game.targets,
             lastMove: game.lastMove,
+            rookWait: game.lastPlayed?.rookWait ?? 0,
             checkedKing: game.checkedKing,
             // Only the best move is lit: one thing to look at.
             hints: match.bestHint.map { [SculptedHint(from: $0.from, to: $0.to, isBest: true)] } ?? [],

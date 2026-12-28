@@ -159,6 +159,9 @@ final class MoveFeelTests: XCTestCase {
         }
         XCTAssertEqual(MoveFeel.castle.taps(heavy: false).map(\.at), [0, MoveFeel.castleGap])
         XCTAssertEqual(MoveFeel.castle.taps(landing: 0.3, heavy: true).map(\.at), [0.3, 0.3 + MoveFeel.castleGap])
+        // A rook that waits for the hand that goes back for it is felt as it comes down.
+        XCTAssertEqual(MoveFeel.castle.taps(landing: 0.3, heavy: true, rookWait: 1.2).map(\.at), [0.3, 1.5])
+        XCTAssertEqual(MoveFeel.quiet.taps(landing: 0.3, heavy: true, rookWait: 1.2).map(\.at), [0.3])
         XCTAssertEqual(MoveFeel.promotion.taps(heavy: false).map(\.at), [0, MoveFeel.riseGap])
         XCTAssertEqual(MoveFeel.promotion.taps(landing: 0.3, heavy: true).map(\.at), [0.3, 0.3 + MoveFeel.riseGap])
         // Close enough to read as one move, far enough apart to be two taps.

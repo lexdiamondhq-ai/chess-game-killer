@@ -3,13 +3,13 @@ import Foundation
 /// How the weather in the sideways scenes is drawn: Metal, compiled when a scene opens.
 ///
 /// The text between the `<common>` marks is also valid WebGL once a few words are swapped, so the very
-/// same weather can be drawn over the films, and looked at, on a computer without a Mac (the page
-/// that does it is kept in the project's files, rival-landscapes/weather). That is why there are no
-/// arrays or pointers in it and every number has a point.
+/// same weather can be drawn over the living paintings, and looked at, on a computer without a Mac (the
+/// page that does it is kept in the project's files, landscape-code-scenes/workshop). That is why there
+/// are no arrays or pointers in it and every number has a point.
 ///
-/// All places are in the film's pixels (1920 by 1080). Colors are the film's own code values, laid
-/// over the films with their alpha already multiplied in: a color with no alpha is added light, which
-/// gets one before it leaves (`solid`).
+/// All places are in the scene's pixels (1920 by 1080). Colors are the painting's own code values, laid
+/// over it with their alpha already multiplied in: a color with no alpha is added light, which gets one
+/// before it leaves (`solid`).
 enum BroadcastWeatherShader {
     static let source = head + common + metal
 
@@ -31,17 +31,18 @@ enum BroadcastWeatherShader {
     // <common>
     static let common = """
     // now[0]  time, how hard it rains (1 as usual), the gust (0 to 1), the fires' flare (0 to 1)
-    // now[1]  the part of the film on the screen: x, y, width, height
+    // now[1]  the part of the scene on the screen: x, y, width, height
     // now[2]  first strike: its light, its bolt, how far down it has come (0 to 1), its warmth
     // now[3]  where the bolt hangs: x, y of its sheet's corner, how wide a sheet pixel is (minus: mirrored), how tall
     // now[4]  its place on the sheet: x, y, width, height
     // now[5]  the light in the clouds round it: x, y, width, height
     // now[6] to now[9]  the second strike, the same way
     // now[10] far light in the clouds: x, y, how strong, turns of the wind
-    // now[11] how much of the sky is ours at the left (1: all, 0: the film's), the wind's own time (it runs faster in a gust), how the rain leans (minus: to the left), how much of the sky is ours at the right
+    // now[11] the wind's own time (it runs faster in a gust), how the rain leans (minus: to the left)
     // now[12] distances the rain or the snow has fallen, far, middle and near, and the wind's way
     // now[13] and now[14] what else moves in this hall: the King's two dragons (picture, x, y, size)
     // now[15] how far a breath has gone (0 to 1, less than 0: none): the knight's, the rival's, the horse's; and how fast the wind blows
+    // now[16] how far each dragon leans over (radians, clockwise)
 
     float chance(float n) { n = fract(n * 0.1031); n *= n + 33.33; n *= n + n; return fract(n); }
     float chance2(float2 p) {
@@ -67,15 +68,19 @@ enum BroadcastWeatherShader {
     }
 
     /// Clouds that roll for ever: two copies of the painted sky slide with the wind and take turns
-    /// to show, every place in its own time, and their contrast is kept while they mix.
+    /// to show, every place in its own time, and their contrast is kept while they mix. Each time a copy
+    /// comes round it is bent another way, so that no cloud comes back as it was.
     float3 clouds(TEX sky, float2 p, float2 size, float2 way, float turns, float t) {
         float n = noise(p * 0.0031 + 3.0) * 1.3;
-        float a = fract(turns + n); float b = fract(a + 0.5);
+        float a = turns + n; float b = a + 0.5; float one = floor(a); float two = floor(b); a -= one; b -= two;
         float w = 1.0 - abs(2.0 * a - 1.0); w = w * w * (3.0 - 2.0 * w);
         float2 boil = float2(noise(p * 0.011 + float2(t * 0.10, 9.0)), noise(p * 0.011 + float2(4.0, t * 0.12))) - 0.5;
         float2 q = p + boil * 20.0;
-        float3 x = ROLLSOFT(sky, (q - way * (a - 0.5)) / size, 0.0).rgb;
-        float3 y = ROLLSOFT(sky, (q - way * (b - 0.5)) / size, 0.0).rgb;
+        float2 c = p * 0.0012 + float2(one * 7.3, 20.0); float2 d = p * 0.0012 + float2(two * 7.3 + 3.7, 60.0);
+        float2 bentOne = (float2(noise(c), noise(c + 11.0)) - 0.5) * float2(420.0, 110.0);
+        float2 bentTwo = (float2(noise(d), noise(d + 11.0)) - 0.5) * float2(420.0, 110.0);
+        float3 x = ROLLSOFT(sky, (q - way * (a - 0.5) + bentOne) / size, 0.0).rgb;
+        float3 y = ROLLSOFT(sky, (q - way * (b - 0.5) + bentTwo) / size, 0.0).rgb;
         float3 mean = ROLLSOFT(sky, p / size, 5.0).rgb;
         return mean + (mix(y, x, w) - mean) / sqrt(w * w + (1.0 - w) * (1.0 - w));
     }
@@ -120,7 +125,7 @@ enum BroadcastWeatherShader {
         return c + float3(0.58, 0.72, 0.94) * b.y * 0.55 + float3(1.0) * b.x;
     }
 
-    /// The air itself glows close to a strike, over whatever the film shows there.
+    /// The air itself glows close to a strike, over whatever stands there.
     float3 stormAir(WITH float2 p) {
         return float3(0.055, 0.075, 0.105) * (now[2].x * blob(p, now[5].xy, now[5].zw * 2.4) + now[6].x * blob(p, now[9].xy, now[9].zw * 2.4));
     }
@@ -129,9 +134,8 @@ enum BroadcastWeatherShader {
     /// edge, so the edge stays sharp however large it is drawn.
     float people(TEX who, float2 p) { return smoothstep(0.30, 0.62, LOOKSOFT(who, p / float2(1920.0, 1080.0), 0.0).r); }
 
-    /// How much of what lies behind the people is ours to draw here: less while a film moves it itself.
-    float side(WITH float2 p) { return mix(now[11].x, now[11].w, smoothstep(880.0, 990.0, p.x)); }
-    float ours(WITH TEX shape, float2 p) { return LOOKSOFT(shape, p / float2(1920.0, 1080.0), 0.0).r * side(PASS p); }
+    /// How much of the painting is the weather's to draw here: its sky, and what else lies far behind the people.
+    float ours(TEX shape, float2 p) { return LOOKSOFT(shape, p / float2(1920.0, 1080.0), 0.0).r; }
 
     /// A breath in the cold: a small cloud that leaves the mouth, spreads, rises and is gone.
     /// u: how far it has gone; way: how far it goes; size: how wide it gets.
@@ -145,9 +149,15 @@ enum BroadcastWeatherShader {
         return exp(-dot(d, d) * 1.4) * smoothstep(0.24, 0.66, curl + 0.16) * smoothstep(0.0, 0.10, u) * pow(1.0 - u, 1.2);
     }
     float4 over(float4 o, float3 c, float a) { return float4(c, 1.0) * a + o * (1.0 - a); }
+    /// What is laid over the painting, lit as the light's own layer lights the painting (its color dodge):
+    /// bright colors take less of it, and nothing gets brighter than full. Or a line would show where the
+    /// one ends and the other begins.
+    float4 lit(float4 o, float light) {
+        return float4(min(o.rgb + light * min(o.rgb, o.a - o.rgb), float3(o.a)), o.a);
+    }
 
     /// A painted fire that burns: its own picture climbs through its own shape, over and over, and
-    /// the heat bends it. at: its corner in the film and on the fires' sheet; size: how large;
+    /// the heat bends it. at: its corner in the scene and on the fires' sheet; size: how large;
     /// flare: how much higher it stands.
     float4 burning(TEX fires, float2 p, float4 at, float2 size, float t, float seed, float flare) {
         float2 q = p - at.xy; q.y = size.y - (size.y - q.y) / (1.0 + 0.35 * flare);
@@ -165,12 +175,22 @@ enum BroadcastWeatherShader {
         float3 c = mix(y, x, w);
         // only what glows flickers
         float hot = smoothstep(0.30, 0.75, c.r - c.b * 0.6);
-        c *= 1.0 + hot * (0.42 * flicker(t * 1.7, seed) - 0.20 + 0.25 * flare);
+        float more = hot * (0.42 * flicker(t * 1.7, seed) - 0.20 + 0.25 * flare);
+        // a flame that sinks turns orange, not grey
+        c *= 1.0 + more * (more < 0.0 ? float3(0.55, 1.0, 1.7) : float3(1.0));
         return float4(c, 1.0) * cover;
     }
 
-    // How much brighter this place's film is than painted: the light of strikes and fires on people
-    // and things. Drawn as half gray for the layer that lightens (color dodge): twice the gray's alpha.
+    /// How much of a fire is behind something that stands still, a basket's iron. at: that mask's
+    /// corner in the scene and on the fires' sheet; size: how large.
+    float iron(TEX fires, float2 p, float4 at, float2 size) {
+        float2 q = p - at.xy;
+        if (q.x < 0.0 || q.y < 0.0 || q.x > size.x || q.y > size.y) { return 0.0; }
+        return LOOKSOFT(fires, (at.zw + clamp(q, float2(0.5), size - 0.5)) / 512.0, 0.0).a;
+    }
+
+    // How much brighter this place is than painted: the light of strikes and fires on people and
+    // things. Drawn as half gray for the layer that lightens (color dodge): twice the gray's alpha.
     float stormLight(WITH float2 p) {
         float a = (0.50 - 0.26 * saturate(length(p - now[5].xy) / 1500.0)) * now[2].x;
         float b = (0.50 - 0.26 * saturate(length(p - now[9].xy) / 1500.0)) * now[6].x;
@@ -205,6 +225,17 @@ enum BroadcastWeatherShader {
         float2 s = p - float2(1400.0, 170.0); float along = dot(s, float2(-0.78, 0.62)); float off = dot(s, float2(0.62, 0.78)); float wide = 88.0 + 0.16 * along;
         return smoothstep(-40.0, 120.0, along) * smoothstep(640.0, 240.0, along) * exp(-off * off / (wide * wide));
     }
+    /// What the light of the Apprentice's lantern and of his stove does to the far corners of the room:
+    /// the arches, high up on the wall, the floor. It reaches them softly, more a breath than a flicker.
+    /// And the moon in his window grows paler and brighter, as clouds go by.
+    float farCorners(float t, float2 p) {
+        float lamp = 0.45 * flicker(t, 1.0) + 0.55 * noise(float2(t * 0.9, 21.0));
+        float stove = 0.45 * flicker(t, 5.0) + 0.55 * noise(float2(t * 1.1, 25.0));
+        return lamp * (0.28 * blob(p, float2(40.0, 540.0), float2(140.0, 360.0)) + 0.26 * blob(p, float2(260.0, 100.0), float2(330.0, 190.0))
+                     + 0.24 * blob(p, float2(650.0, 130.0), float2(260.0, 240.0)) + 0.24 * blob(p, float2(840.0, 1010.0), float2(620.0, 180.0)))
+             + stove * 0.28 * blob(p, float2(1820.0, 270.0), float2(260.0, 400.0))
+             + 0.30 * noise(float2(t * 0.22, 5.0)) * blob(p, float2(1390.0, 200.0), float2(190.0, 200.0));
+    }
     float cellarLight(WITH float2 p) {
         float t = now[0].x; float flare = now[0].w;
         // flames behind the stove's grate
@@ -213,7 +244,8 @@ enum BroadcastWeatherShader {
         return grate * (0.62 * smoothstep(0.30, 0.72, lick) + 0.30 * flare)
              + (0.24 + 0.16 * flare) * glow(t, p, float2(1023.0, 690.0), float2(430.0, 300.0), 1.0)
              + (0.30 + 0.45 * flare) * glow(t, p, float2(1712.0, 790.0), float2(270.0, 250.0), 5.0)
-             + (0.10 + 0.14 * noise(float2(t * 0.22, 5.0)) + 0.20 * flare) * moonbeam(p);
+             + (0.10 + 0.14 * noise(float2(t * 0.22, 5.0)) + 0.20 * flare) * moonbeam(p)
+             + farCorners(t, p);
     }
     float ruinLight(WITH float2 p) {
         float t = now[0].x; float flare = 1.0 + 0.8 * now[0].w;
@@ -222,11 +254,29 @@ enum BroadcastWeatherShader {
              + 0.18 * glow(t, p, float2(640.0, 460.0), float2(110.0, 140.0), 13.0) + 0.16 * glow(t, p, float2(738.0, 520.0), float2(90.0, 110.0), 17.0));
     }
 
+    /// Small waves on still water, 0 (a trough) to 1 (a crest): two rows of them that come toward you, one a
+    /// little faster than the other, so none lives long. They lie thin and close far out and broad near by.
+    /// edge: how high in the scene the water ends at the back.
+    float waves(float2 p, float edge, float t) {
+        float deep = max(p.y - edge, 1.0) + 26.0;
+        float2 w = float2((p.x - 905.0) / deep * 3.4, log(deep) * 17.0);
+        return noise(w + float2(t * 0.26, -t * 2.1)) * 0.52 + noise(w * float2(1.7, 1.8) + float2(-t * 0.42, -t * 3.3) + 17.0) * 0.48;
+    }
+    /// Where the Berserker's lake is open water: not the dead by the sword, not the mound with the spears.
+    float lake(float2 p) {
+        float top = mix(716.0, 638.0, smoothstep(1050.0, 1175.0, p.x));
+        float mound = smoothstep(890.0, 945.0, p.x) * smoothstep(top - 8.0, top + 2.0, p.y) * smoothstep(752.0, 740.0, p.y);
+        float sword = smoothstep(12.0, 6.0, abs(dot(p - float2(688.0, 697.0), float2(0.836, 0.549)))) * smoothstep(704.0, 698.0, p.y);
+        float bank = max(smoothstep(716.0, 690.0, p.x) * smoothstep(708.0, 698.0, p.y), saturate(1.5 * blob(p, float2(745.0, 713.0), float2(92.0, 15.0))));
+        return smoothstep(646.0, 668.0, p.y) * smoothstep(797.0, 784.0, p.y) * smoothstep(632.0, 700.0, p.x) * smoothstep(1240.0, 1180.0, p.x)
+             * (1.0 - mound) * (1.0 - sword) * (1.0 - bank);
+    }
+
     // The Berserker's battlefield: rolling clouds, a banner in the wind, lightning, a far fire.
     float4 battlefield(WITH TEX sky, TEX shape, TEX sheet, TEX cloth, TEX fires, TEX who, float2 p) {
         float t = now[0].x; float gust = now[0].z;
         float men = people(who, p);
-        float open = ours(PASS shape, p) * (1.0 - men);
+        float open = ours(shape, p) * (1.0 - men);
         float4 o = float4(0.0);
         if (open > 0.003) {
             float2 way = float2(mix(60.0, 236.0, saturate(1.0 - p.y / 540.0)), 0.0);
@@ -238,65 +288,83 @@ enum BroadcastWeatherShader {
             float2 f = p - float2(104.0, 120.0);
             if (f.x > -20.0 && f.x < 400.0 && f.y > -60.0 && f.y < 400.0) {
                 float away = pow(saturate((p.x - 132.0 + 0.35 * (p.y - 215.0)) / 215.0), 1.2);
-                float power = 0.8 + 0.7 * gust; float run = now[11].y * 5.6;
+                float power = 0.8 + 0.7 * gust; float run = now[11].x * 5.6;
                 float2 d = float2(sin(run * 0.83 - away * 5.2 + 0.6) * 8.0,
                                   sin(run - away * 6.5) * 13.0 + sin(run * 0.61 - away * 4.1 + 1.0) * 7.0) * away * power;
                 float2 at = (f - d) / float2(320.0, 300.0);
                 if (at.x > 0.0 && at.y > 0.0 && at.x < 1.0 && at.y < 1.0) {
                     float4 k = LOOKSOFT(cloth, at, 0.0);
-                    float shade = 1.0 + (0.26 * cos(run - away * 6.5) + 0.10 * cos(run * 0.61 - away * 4.1 + 1.0)) * away;
+                    // (never so bright that the sky seems to shine through its thin ends)
+                    float shade = 1.0 + (0.20 * cos(run - away * 6.5) + 0.07 * cos(run * 0.61 - away * 4.1 + 1.0) - 0.12) * away;
                     c = mix(c, k.rgb * shade * (1.0 + 0.5 * (now[2].x + now[6].x)), k.a);
                 }
             }
-            o = float4(c, 1.0) * open;
+            o = float4(min(c, float3(1.0)), 1.0) * open;
         }
-        // the far fire and its light on the water, never still
+        // the far fire, never still
         float fa = flicker(t, 1.0) * 0.7 + flicker(t * 1.31, 4.0) * 0.3;
         float2 up = float2(p.x + 10.0 * (noise(float2(p.x * 0.05, p.y * 0.03 + t * 2.6)) - 0.5), p.y);
         float fire = blob(up, float2(925.0, 575.0), float2(120.0, 62.0)); float pool = blob(p, float2(895.0, 725.0), float2(165.0, 96.0));
-        o.rgb += (fire * float3(0.46, 0.21, 0.05) * fa + pool * float3(0.24, 0.12, 0.03) * fa) * (1.0 - men) * (1.0 - open);
+        // its light lies calm on the lake, and it is the small waves that glint
+        float wave = 0.5; float water = 0.0;
+        if (p.y > 646.0 && p.y < 797.0) { water = lake(p) * (1.0 - men); wave = waves(p, 640.0, t); }
+        o = over(o, float3(0.03, 0.04, 0.06), 0.24 * water * smoothstep(0.46, 0.22, wave));
+        o.rgb += (fire * float3(0.46, 0.21, 0.05) * fa + pool * float3(0.24, 0.12, 0.03) * (0.42 + 0.20 * noise(float2(t * 0.8, 31.0)))) * (1.0 - men) * (1.0 - open);
+        o.rgb += water * smoothstep(0.52, 0.84, wave) * mix(float3(0.10, 0.125, 0.155) * (1.0 + 1.6 * (now[2].x + now[6].x)), float3(0.30, 0.165, 0.075), saturate(pool * 1.1));
         o.rgb += stormAir(PASS p) * (1.0 - open);
         // the bull snorts
         return over(o, float3(0.60, 0.64, 0.70), 0.42 * breath(p, float2(1652.0, 530.0), float2(-170.0, 44.0), 92.0, now[15].y, 2.0));
     }
 
-    /// One of the King's dragons over the clouds c. how: which picture of its flight, how far it has
-    /// drifted (x, y), its size. home: its corner in the film; first: its first picture on the sheet.
-    float3 dragon(TEX beasts, float3 c, float3 haze, float2 p, float2 home, float4 how, float first) {
-        float2 q = (p - home - how.yz - 148.0) / how.w + 148.0;
+    /// How much light a dragon's picture n lets through at q, its own place in it.
+    float dragonAt(TEX beasts, float n, float2 q) {
+        float row = floor(n / 14.0);
+        return LOOKSOFT(beasts, (float2(n - row * 14.0, row) * 222.0 + clamp(q * 0.75, 1.0, 221.0)) / float2(3108.0, 3330.0), 0.0).r;
+    }
+
+    /// One of the King's dragons over the clouds c. how: which picture of its flight (between two: how
+    /// far the one has run into the next), how far it has drifted (x, y), its size. lean: how far it
+    /// leans over. home: its corner in the scene; first: its first picture on the sheet.
+    float3 dragon(TEX beasts, float3 c, float3 haze, float2 p, float2 home, float4 how, float lean, float first) {
+        float2 q = p - home - how.yz - 148.0;
+        q = float2(q.x + lean * q.y, q.y - lean * q.x) / how.w + 148.0;
         if (q.x < 1.0 || q.y < 1.0 || q.x > 295.0 || q.y > 295.0) { return c; }
-        float n = first + floor(how.x); float row = floor(n / 14.0);
-        float through = LOOKSOFT(beasts, (float2(n - row * 14.0, row) * 222.0 + clamp(q * 0.75, 1.0, 221.0)) / float2(3108.0, 3330.0), 0.0).r;
+        float n = floor(how.x); float through = dragonAt(beasts, first + n, q);
+        if (how.x > n) { through = mix(through, dragonAt(beasts, first + (n > 100.5 ? 0.0 : n + 1.0), q), how.x - n); }
         return mix(c, haze * through, smoothstep(0.03, 0.20, 1.0 - through));
     }
 
     // The Ashen King's hall: the same storm over his ruins, his two dragons in it, braziers that burn.
     float4 throne(WITH TEX sky, TEX shape, TEX sheet, TEX beasts, TEX fires, TEX who, float2 p) {
         float t = now[0].x; float men = people(who, p);
-        float open = ours(PASS shape, p) * (1.0 - men);
+        float open = ours(shape, p) * (1.0 - men);
         float4 o = float4(0.0);
         if (open > 0.003) {
             float3 c = stormSky(PASS sky, sheet, p, float2(-mix(50.0, 220.0, saturate(1.0 - p.y / 500.0)), 0.0));
             float3 haze = ROLLSOFT(sky, p / float2(1920.0, 600.0), 6.0).rgb * (1.0 + 0.30 * min(1.0, now[2].x + now[6].x));
-            c = dragon(beasts, c, haze, p, float2(146.0, 0.0), now[13], 0.0);
-            c = dragon(beasts, c, haze, p, float2(1180.0, 10.0), now[14], 102.0);
-            o = float4(c, 1.0) * open;
+            c = dragon(beasts, c, haze, p, float2(136.0, 0.0), now[13], now[16].x, 0.0);
+            c = dragon(beasts, c, haze, p, float2(1180.0, 10.0), now[14], now[16].y, 102.0);
+            o = float4(min(c, float3(1.0)), 1.0) * open;
         }
         if (p.y > 560.0) {
             float4 f = burning(fires, p, float4(572.0, 572.0, 0.0, 0.0), float2(124.0, 170.0), t, 1.0, now[0].w)
-                     + burning(fires, p, float4(1800.0, 766.0, 124.0, 0.0), float2(146.0, 202.0), t, 5.0, now[0].w);
-            // what is laid over the film is lit as the film is
-            f.rgb *= 1.0 + throneLight(PASS p);
-            f *= (1.0 - men) * side(PASS p); o = f + o * (1.0 - f.a);
+                     // the big basket's, down to its coals
+                     + burning(fires, p, float4(1745.0, 766.0, 0.0, 198.0), float2(175.0, 314.0), t, 5.0, 0.6 * now[0].w);
+            // the iron of the baskets stands still before them
+            f *= 1.0 - iron(fires, p, float4(572.0, 692.0, 280.0, 0.0), float2(124.0, 50.0));
+            f *= 1.0 - iron(fires, p, float4(1700.0, 880.0, 280.0, 60.0), float2(220.0, 200.0));
+            // what is laid over the painting is lit as the painting is
+            f = lit(f, throneLight(PASS p));
+            f *= 1.0 - men; o = f + o * (1.0 - f.a);
         }
         o.rgb += stormAir(PASS p) * (1.0 - open);
         return o;
     }
 
     /// A banner on a wall: the bare wall behind it, and the cloth over it in the draught. at: its
-    /// corner in the film and on the sheet; size: how large, and its wall's corner on the sheet.
+    /// corner in the scene and on the sheet; size: how large, and its wall's corner on the sheet.
     /// held: 1 where something stands in front of its lower end. It is tied down there, swells in the
-    /// middle instead, and leaves the end to the film.
+    /// middle instead, and leaves the end to the painting.
     float4 banner(TEX cloth, float2 p, float4 at, float4 size, float run, float gust, float held) {
         float2 q = p - at.xy;
         if (q.x < 0.0 || q.y < 0.0 || q.x > size.x || q.y > size.y) { return float4(0.0); }
@@ -313,7 +381,7 @@ enum BroadcastWeatherShader {
     // Lionheart's hall: torches that burn, his gold banners in the draught, and the storm's cold
     // light through the broken roof.
     float4 ruin(WITH TEX sky, TEX shape, TEX sheet, TEX cloth, TEX fires, TEX who, float2 p) {
-        float t = now[0].x; float run = now[11].y; float gust = now[0].z; float flare = now[0].w;
+        float t = now[0].x; float run = now[11].x; float gust = now[0].z; float flare = now[0].w;
         float4 o = float4(0.0);
         if (p.y < 460.0) {
             o = banner(cloth, p, float4(164.0, 0.0, 0.0, 0.0), float4(186.0, 452.0, 186.0, 0.0), run, gust, 0.0)
@@ -332,28 +400,30 @@ enum BroadcastWeatherShader {
                      + burning(fires, p, float4(702.0, 456.0, 372.0, 0.0), float2(74.0, 104.0), t, 17.0, flare);
             o = f + o * (1.0 - f.a);
         }
-        // what is laid over the film is lit as the film is
-        o.rgb *= 1.0 + ruinLight(PASS p);
-        float men = people(who, p); o *= (1.0 - men) * side(PASS p);
+        // what is laid over the painting is lit as the painting is
+        o = lit(o, ruinLight(PASS p));
+        float men = people(who, p); o *= 1.0 - men;
         // a strike above the roof: its light falls through the hole and hangs in the wet air
         float flash = min(1.2, now[2].x + now[6].x); float2 s = p - float2(950.0, -160.0);
         float beam = exp(-pow(abs(s.x) / (230.0 + 0.34 * s.y), 2.0)) * exp(-s.y / 760.0);
-        o.rgb += float3(0.36, 0.47, 0.62) * flash * beam * (1.0 - 0.75 * men);
+        // (it hangs behind the little table, so that the board is no milkier than the hand above it)
+        float near = max(men, smoothstep(788.0, 800.0, p.y));
+        o.rgb += float3(0.36, 0.47, 0.62) * flash * beam * (1.0 - 0.75 * near);
         return o;
     }
 
     // The Hunter's camp: the forest is ours here, so that the painted snow no longer hangs in the
     // air. Branches move, the fire burns, breath rises, wolves blink.
     float4 camp(WITH TEX sky, TEX shape, TEX sheet, TEX extra, TEX fires, TEX who, float2 p) {
-        float2 film = float2(1920.0, 1080.0); float t = now[0].x; float run = now[11].y; float gust = now[0].z; float flare = now[0].w;
+        float t = now[0].x; float run = now[11].x; float gust = now[0].z; float flare = now[0].w;
         float men = people(who, p);
-        float open = ours(PASS shape, p) * (1.0 - men);
+        float open = ours(shape, p) * (1.0 - men);
         float4 o = float4(0.0);
         if (open > 0.003) {
             float2 sway = float2(sin(run * 1.1 + p.x * 0.006 + p.y * 0.010) + 0.6 * sin(run * 2.3 + p.x * 0.017), 0.35 * sin(run * 1.7 + p.x * 0.020));
             // his horse, his bow and his arrows are in this picture too, and they stand still
             float hold = max(smoothstep(1560.0, 1600.0, p.x), smoothstep(1350.0, 1420.0, p.x) * smoothstep(215.0, 262.0, p.y));
-            float3 c = LOOKSOFT(sky, (p + sway * (1.4 + 4.6 * gust) * saturate(1.0 - p.y / 620.0) * (1.0 - hold)) / film, 0.0).rgb;
+            float3 c = LOOKSOFT(sky, (p + sway * (1.4 + 4.6 * gust) * saturate(1.0 - p.y / 620.0) * (1.0 - hold)) / float2(1920.0, 1080.0), 0.0).rgb;
             // three wolves watch from the dark
             float2 a = float2(264.3, 352.7); float2 b = float2(277.9, 352.7); float seed = 0.0;
             if (p.x > 430.0) { a = float2(600.5, 572.0); b = float2(620.6, 572.0); seed = 0.37; }
@@ -361,13 +431,13 @@ enum BroadcastWeatherShader {
             float eyes = blob(p, a, float2(5.0, 4.0)) + blob(p, b, float2(5.0, 4.0));
             float shut = fract(run / 6.1 + seed) < 0.028 ? 1.0 : 0.0;
             c = mix(c, c * 0.16, eyes * shut) + float3(0.50, 0.42, 0.30) * eyes * (1.0 - shut) * (0.25 + 0.55 * flare);
-            o = float4(c, 1.0) * open;
+            o = float4(min(c, float3(1.0)), 1.0) * open;
         }
         if (p.y > 500.0 && p.y < 760.0) {
-            float4 f = burning(fires, p, float4(881.0, 566.0, 0.0, 0.0), float2(208.0, 170.0), t, 3.0, 1.6 * flare) * (1.0 - men) * side(PASS p);
+            float4 f = burning(fires, p, float4(881.0, 566.0, 0.0, 0.0), float2(208.0, 170.0), t, 3.0, 1.6 * flare) * (1.0 - men);
             o = f + o * (1.0 - f.a);
         }
-        o.rgb *= 1.0 + campLight(PASS p);
+        o = lit(o, campLight(PASS p));
         o = over(o, float3(0.60, 0.57, 0.60), 0.46 * breath(p, float2(528.0, 434.0), float2(150.0, 14.0), 74.0, now[15].x, 1.0));
         o = over(o, float3(0.58, 0.48, 0.45), 0.42 * breath(p, float2(1262.0, 548.0), float2(-130.0, 22.0), 66.0, now[15].y, 2.0));
         o = over(o, float3(0.72, 0.47, 0.32), 0.52 * breath(p, float2(1608.0, 388.0), float2(-250.0, -80.0), 118.0, now[15].z, 3.0));
@@ -377,7 +447,7 @@ enum BroadcastWeatherShader {
     // The Cub's wood: the lantern swings on its branch, mist drifts along the ground, and the sun
     // comes and goes between the birches.
     float4 wood(WITH TEX sky, TEX shape, TEX sheet, TEX lantern, TEX fires, TEX who, float2 p) {
-        float t = now[0].x; float run = now[11].y; float gust = now[0].z; float men = people(who, p);
+        float t = now[0].x; float run = now[11].x; float gust = now[0].z; float men = people(who, p);
         float4 o = float4(0.0);
         float2 q = p - float2(1430.0, 56.0);
         if (q.x > -40.0 && q.x < 170.0 && q.y > 0.0 && q.y < 262.0) {
@@ -390,52 +460,38 @@ enum BroadcastWeatherShader {
             float hot = smoothstep(0.62, 0.95, k.g); k.rgb *= 1.0 + hot * (0.30 * flicker(t, 2.0) - 0.16);
             o = float4(mix(wall.rgb, k.rgb, k.a), 1.0) * max(wall.a, k.a) * (1.0 - men);
         }
-        o.rgb *= 1.0 + woodLight(PASS p);
+        o = lit(o, woodLight(PASS p));
         // low enough to drift in front of everyone
         float mist = smoothstep(0.36, 0.80, billow(float2(p.x - now[12].w * 0.6, p.y * 1.7) * 0.0044 + float2(0.0, t * 0.02)));
         return over(o, float3(1.0, 0.93, 0.84), 0.26 * mist * smoothstep(600.0, 860.0, p.y));
     }
 
-    /// One of the 105 pictures of the stove's smoke, by its number: how thick it is at q (0 to 1 over
-    /// the picture). The sheet has seven cells to a row and three pictures in each: its red, its green
-    /// and its blue.
-    float puff(TEX sheet, float2 q, float number) {
-        float cell = floor(number / 3.0); float third = number - cell * 3.0; float row = floor(cell / 7.0);
-        float2 at = (float2(cell - row * 7.0, row) + clamp(q, float2(0.006, 0.002), float2(0.994, 0.998))) / float2(7.0, 5.0);
-        float3 k = LOOKSOFT(sheet, at, 0.0).rgb;
-        return third < 0.5 ? k.r : (third < 1.5 ? k.g : k.b);
+    /// Where the smoke is now that left the Apprentice's stove `age` seconds ago, seen from the place it rises
+    /// from. The smoke is a thin sheet, and k (-1 to 1) says which strand of it. It leaves the stove together,
+    /// swings from side to side as it climbs, so that it rolls into curls, opens like a ribbon that turns, and
+    /// high up the room takes it apart. What sets its swing never comes back to where it was, so no two curls
+    /// are the same. more: how hard the fire draws (0 to 1).
+    float2 curl(float age, float k, float t, float more) {
+        float s = t - age; float grown = smoothstep(0.2, 7.0, age); float open = grown * k; float apart = 16.0 * smoothstep(4.5, 14.0, age);
+        float swing = 1.55 * s + 0.75 * sin(0.37 * s + 1.0) + 0.42 * sin(0.83 * s + 2.6) + 0.85 * open + 0.40 * grown * sin(0.9 * s + 2.1 * k);
+        float wide = 0.76 + 0.24 * sin(0.53 * s + 4.0 + 0.6 * sin(0.21 * s));
+        float x = 74.0 * (1.0 - exp(-age / 3.4)) * wide * (1.0 + 0.42 * open) * sin(swing) + k * (5.0 + 1.1 * age) * cos(0.8 * s + 0.5 * sin(0.31 * s))
+            - 70.0 * smoothstep(0.6, 7.0, age) + 20.0 * smoothstep(8.0, 15.0, age);
+        float y = 44.0 * age - 7.0 * (1.0 - exp(-age / 0.8)) - 0.62 * age * age
+            + 25.0 * smoothstep(0.4, 5.0, age) * wide * (1.0 + 0.4 * open) * sin(2.0 * swing + 0.35) + 5.0 * open * sin(0.7 * s + 0.4);
+        x += apart * (sin(0.021 * y - 0.55 * t + 1.9 * k) + 0.6 * sin(0.043 * y - 0.95 * t + 3.3 * k + 1.0)) + more * 30.0 * smoothstep(0.0, 9.0, age) * sin(0.7 * t - 0.007 * y);
+        y += 0.6 * apart * sin(0.031 * x + 0.4 * t + 2.3 * k);
+        return float2(x, -y);
     }
 
-    /// The smoke of one of his films, from picture `first` to `last`, `gone` (0 to 1) of the way through.
-    /// High up it climbs a little faster than it was painted.
-    float plume(TEX sheet, float2 q, float first, float last, float gone) {
-        q.y += (gone - 0.5) * 0.12 * (1.0 - smoothstep(0.10, 0.85, q.y));
-        if (q.x < 0.0 || q.x > 1.0 || q.y < 0.0 || q.y > 1.0) { return 0.0; }
-        float n = first + saturate(gone) * (last - first); float i = floor(n);
-        return mix(puff(sheet, q, i), puff(sheet, q, min(i + 1.0, last)), n - i);
-    }
-
-    /// The painter's own smoke, out of the two films where it climbs the longest. Each dissolves into
-    /// the other as it ends, and the air bends them, never twice the same way.
-    float smoke(TEX sheet, float2 q, float t, float more) {
-        q.x += (noise(float2(q.y * 3.6 + t * 0.42, 5.0)) - 0.5) * (0.22 + 0.24 * more) * (1.0 - q.y);
-        float at = fract(t / 5.465) * 5.465; float one = smoothstep(0.0, 1.0, at) - smoothstep(3.275, 4.275, at);
-        float s = 0.0;
-        if (one > 0.002) { s += one * plume(sheet, q, 0.0, 59.0, at / 4.275); }
-        if (one < 0.998) { s += (1.0 - one) * plume(sheet, q, 60.0, 104.0, (at > 2.2 ? at - 3.275 : at + 2.19) / 3.19); }
-        return s * (1.0 + 0.5 * more);
-    }
-
-    // The Apprentice's cellar: smoke curls up from the stove, the stove and the lantern flicker, and
-    // dust floats in the moonlight.
+    // The Apprentice's cellar: the stove and the lantern flicker. The stove's smoke and the dust in the
+    // moonlight fly (`bit`).
     float4 cellar(WITH TEX sky, TEX shape, TEX sheet, TEX wall, TEX fires, TEX who, float2 p) {
         if (p.x < 1500.0 || p.y > 680.0) { return float4(0.0); }
         float4 o = float4(0.0); float2 q = (p - float2(1560.0, 20.0)) / float2(240.0, 652.0);
-        // his wall as it is behind the painted smoke, which hangs still in most of his films
+        // his wall as it is behind the painted smoke, which hangs still
         if (q.x > 0.004 && q.x < 0.996 && q.y > 0.002 && q.y < 0.998) { float4 w = LOOKSOFT(wall, q, 0.0); o = float4(w.rgb, 1.0) * w.a; }
-        float s = min(1.0, smoke(fires, q, now[0].x, now[0].w));
-        o = over(o, mix(float3(0.76, 0.66, 0.60), float3(0.62, 0.60, 0.62), saturate((658.0 - p.y) / 420.0)), 0.92 * s);
-        o.rgb *= 1.0 + cellarLight(PASS p);
+        o = lit(o, cellarLight(PASS p));
         return o * (1.0 - people(who, p));
     }
 
@@ -458,7 +514,7 @@ enum BroadcastWeatherShader {
     // Everything small that flies: rain, splashes, sparks, snow, leaves, dust. One small quad each,
     // placed by its number and the time, so that nothing has to be remembered from picture to picture.
     // how:  which kind, where its numbers start, how strong, how large (1 as drawn here)
-    // from: the part of the film it lives in or is born in: x, y, width, height
+    // from: the part of the scene it lives in or is born in: x, y, width, height
     // go:   sparks: how far they fly to the right (at least, and up to so much more), how far up (the same)
     //       leaves: 1 in front of the people, 0 behind them
     void bit(WITH int number, int corner, float4 how, float4 from, float4 go, OUT(float2) place, OUT(float4) look, OUT(float4) tint) {
@@ -473,7 +529,7 @@ enum BroadcastWeatherShader {
             float span = from.w + len + 60.0;
             float way = chance(i + 20.7) * span + fallen * (0.85 + 0.30 * chance(i + 10.3));
             float round = floor(way / span); float y = way - round * span - 40.0;
-            float lean = now[11].z * (1.0 + 0.37 * gust);
+            float lean = now[11].y * (1.0 + 0.37 * gust);
             float x = from.x + chance(i + round * 7.0 + 30.9) * (from.z + abs(lean) * span) - max(lean, 0.0) * span;
             float2 along = normalize(float2(lean, 1.0)); float2 side = float2(along.y, -along.x);
             float wide = (how.x < 0.5 ? 1.5 : (how.x < 1.5 ? 1.7 : 2.9)) * how.w;
@@ -492,12 +548,14 @@ enum BroadcastWeatherShader {
             look.z = u / 0.55;
         } else if (how.x < 4.5) {
             // a spark from a fire
-            float life = 2.2 + 1.8 * chance(i + 1.0); float u = now[11].y / life + chance(i + 2.0); float round = floor(u); u -= round;
+            float life = 2.2 + 1.8 * chance(i + 1.0); float u = now[11].x / life + chance(i + 2.0); float round = floor(u); u -= round;
             float2 at = from.xy + from.zw * float2(chance(i + round * 3.0 + 3.0), chance(i + round * 3.0 + 7.0));
             at += float2(u * (go.x + go.y * chance(i + 4.0)) + sin(u * 7.0 + i) * 11.0, -u * (go.z + go.w * chance(i + 5.0)));
             float r = (2.0 + 2.4 * chance(i + 6.0)) * how.w; place = at + c * r * 2.4;
             float on = sin(3.14159 * min(1.0, u * 1.15)) * (0.55 + 0.45 * flicker(t, i));
             tint = float4(float3(1.0, 0.52, 0.18) * on * how.z, 0.0);
+            // 4: before everyone; a little more than that: from a fire behind them
+            look.z = step(4.1, how.x);
         } else if (how.x < 8.5) {
             // snow: 5 far, 6 in the middle, 7 near, 8 so near that it is a blur. from.xy: the fire that lights it
             float k = how.x - 5.0; float own = 0.75 + 0.50 * chance(i + 10.3);
@@ -525,7 +583,7 @@ enum BroadcastWeatherShader {
             at = at - floor(at / span) * span - 60.0;
             float r = (k < 0.5 ? 8.0 : (k < 1.5 ? 14.0 : 25.0)) * (0.75 + 0.50 * chance(i + 40.1)) * how.w;
             float turn = cos(swing) * 0.9 + chance(i + 3.0) * 6.283 + now[12].w * 0.006 * own;
-            float flip = sin(now[11].y * (0.9 + 1.2 * chance(i + 4.0)) + i * 2.0);
+            float flip = sin(now[11].x * (0.9 + 1.2 * chance(i + 4.0)) + i * 2.0);
             float2 ax = float2(cos(turn), sin(turn)); float2 ay = float2(-ax.y, ax.x);
             place = at + ax * c.x * r * 0.72 * (0.20 + 0.80 * abs(flip)) + ay * c.y * r;
             float3 color = autumn(chance(i + 5.0)) * (0.84 + 0.30 * (flip * 0.5 + 0.5));
@@ -536,13 +594,28 @@ enum BroadcastWeatherShader {
             look.z = 1.0 - go.x;
         } else if (how.x < 12.5) {
             // dust in the light. go.x: 0 in the moonbeam, 1 by the lantern and the stove
-            float own = 0.5 + chance(i + 10.3); float a = now[11].y * (0.21 + 0.20 * chance(i + 1.0)) + i;
+            float own = 0.5 + chance(i + 10.3); float a = now[11].x * (0.21 + 0.20 * chance(i + 1.0)) + i;
             float2 at = from.xy + from.zw * float2(chance(i + 30.9), chance(i + 20.7)) + float2(sin(a) * 42.0 + sin(a * 2.7 + i) * 12.0, cos(a * 0.8) * 30.0 - sin(a * 1.9) * 10.0) * own;
             at.x += now[0].z * 60.0 * sin(i * 3.0 + a * 3.0); at.y -= now[0].z * 40.0 * chance(i + 7.0);
             float r = (1.3 + 1.9 * chance(i + 6.0)) * how.w; place = at + c * r * 1.7;
             float shine = 0.35 + 0.65 * abs(sin(t * (0.5 + 0.8 * chance(i + 4.0)) + i));
             tint = float4(mix(float3(0.72, 0.84, 1.0) * moonbeam(at) * 1.3, float3(1.0, 0.66, 0.32), go.x) * shine * how.z, 0.0);
             look.z = 1.0;
+        } else if (how.x < 13.5) {
+            // the stove's smoke. go: how many strands, each of how many pieces, how old it gets (s). from.xy: where it rises
+            float strand = floor(i / go.y); float kept = go.z / go.y;
+            // more of the strands lie at the sheet's two edges, as where a ribbon folds
+            float k = sin(1.5708 * (2.0 * strand / (go.x - 1.0) - 1.0));
+            float age = (i - strand * go.y + (c.y * 0.5 + 0.5)) * kept;
+            float2 at = curl(age, k, t, now[0].w); float2 along = curl(age + kept * 0.5, k, t, now[0].w) - curl(max(0.0, age - kept * 0.5), k, t, now[0].w);
+            along = along / max(length(along), 0.001);
+            float r = (3.6 + 0.62 * age) * how.w; place = from.xy + at + float2(-along.y, along.x) * c.x * r;
+            // thicker and thinner along each strand; it thins out as it climbs, here sooner and there later
+            float s = t - age; float own = 0.55 + 0.45 * sin(1.1 * s + 5.1 * strand + 1.5 * sin(0.6 * s + strand));
+            float there = smoothstep(0.0, 0.35, age) * (1.0 - smoothstep(0.40 * go.z, go.z - 0.5, age + 1.8 * sin(0.45 * s + 2.2 * k)));
+            float a = min(1.0, own * there * how.z / r);
+            float3 color = mix(float3(0.76, 0.66, 0.60), float3(0.62, 0.60, 0.62), saturate(-at.y / 420.0));
+            tint = float4(color * a, a);
         }
     }
 
@@ -559,11 +632,15 @@ enum BroadcastWeatherShader {
             a = smoothstep(0.17, 0.02, d) * 0.8;
             float2 k = float2(abs(look.x) - 0.10 - 0.34 * u, look.y - 0.45 + 1.15 * u * (1.25 - u));
             a += smoothstep(0.16, 0.02, length(k)) * 0.9 + smoothstep(0.13, 0.02, length(k + float2(0.10, 0.22 * u))) * 0.6;
+            // it bursts on the ground or the table: a player before it hides it, and a hand held out as well
+            a *= 1.0 - people(who, p);
         } else if (look.w < 4.5) {
-            float d = length(look.xy); a = smoothstep(0.42, 0.10, d) + 0.35 * exp(-d * d * 5.0);
+            float d = length(look.xy); a = (smoothstep(0.42, 0.10, d) + 0.35 * exp(-d * d * 5.0)) * (1.0 - people(who, p) * look.z);
         } else if (look.w < 8.5) {
             float d = dot(look.xy, look.xy); a = exp(-d * 4.2) - 0.015;
             a = max(a, 0.0) * (1.0 - people(who, p) * look.z);
+        } else if (look.w > 12.5) {
+            a = 1.0 - look.x * look.x; a *= a * (1.0 - people(who, p));
         } else if (look.w > 11.5) {
             float d = dot(look.xy, look.xy); a = max(exp(-d * 3.6) - 0.027, 0.0) * (1.0 - people(who, p) * look.z);
         } else {
@@ -575,7 +652,7 @@ enum BroadcastWeatherShader {
 
     // What lands on the glass in front of it all (`BroadcastGlass`): beads of water, snowflakes, a leaf, dust,
     // embers, mist. One small quad each. Its clock says where each is and how much of it is left.
-    // a: x, y in the film; its size there (a bead's radius); its kind: 0 a bead, 1 a snowflake that melts into
+    // a: x, y in the scene; its size there (a bead's radius); its kind: 0 a bead, 1 a snowflake that melts into
     //    one, 2 a leaf, 3 dust, 4 an ember, 5 mist, 6 the wet line behind a bead that runs down
     // b: how much of it is there (0 to 1); a bead: how its light comes and goes, a flake: how far it has melted,
     //    an ember: how hot it still is, a line: how far it has dried; a number of its own; a leaf: its turn,
@@ -654,7 +731,7 @@ enum BroadcastWeatherShader {
     }
 
     /// A breath of mist on the glass, soft and uneven: behind it the scene goes soft and milky. p: the place
-    /// in the film.
+    /// in the scene.
     float4 fogged(WITH TEX plate, float2 p, float2 d, float own, float3 light) {
         float lump = 0.70 + 0.55 * billow(d * 1.6 + own * 1.3);
         float a = smoothstep(1.0, 0.35, length(d) / lump) * (0.60 + 0.40 * billow(d * 3.1 + float2(own * 0.7, now[0].x * 0.05)));
@@ -711,8 +788,8 @@ enum BroadcastWeatherShader {
     """
     // </common>
 
-    /// The entry points Metal calls: for each scene one that lays its weather over the films, and one
-    /// for the layer that lightens them; the small things that fly; and what lands on the glass.
+    /// The entry points Metal calls: for each scene one that lays its weather over the painting, and one
+    /// for the layer that lightens it; the small things that fly; and what lands on the glass.
     private static let metal = #"""
 
     struct Screen { float4 at [[position]]; float2 p; };

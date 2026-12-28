@@ -92,6 +92,8 @@ struct SculptedBoardState: Equatable {
     var selected: Square?
     var targets: Set<Square> = []
     var lastMove: LastMove?
+    /// How much later than its king the rook sets off when the last move castles (`PlayedMove.rookWait`).
+    var rookWait = 0.0
     var checkedKing: Square?
     var hints: [SculptedHint] = []
     var flipped = false
@@ -851,10 +853,19 @@ final class SculptedBoardScene {
                 capturing: capturing, lifted: node.lifted, dramatic: capturing && bigCapture
             )
             let isCastlingRook = isCastle && placed.piece.kind == .rook
+            if isCastlingRook, old.rookWait > 0,
+               simd_distance(node.root.simdPosition, SculptedCamera.position(of: placed.square)) < 0.001 {
+                // Castling taken back while the rook still waited for its hand: it never left its square.
+                node.piece = placed.piece
+                node.root.removeAction(forKey: "travel")
+                node.contact.removeAction(forKey: "contact")
+                settle(node, lifted: false)
+                continue
+            }
             if isCastlingRook, !UIAccessibility.isReduceMotionEnabled {
                 timing.hop = 0.32
             }
-            let delay = isCastlingRook && !UIAccessibility.isReduceMotionEnabled ? 0.12 : 0
+            let delay = isCastlingRook && !UIAccessibility.isReduceMotionEnabled ? max(0.12, new.rookWait) : 0
             let promoting = placed.id == promotion?.pawnID
             // A pawn about to turn into its new piece doesn't rock as it lands.
             if promoting { timing.wobble = 0 }
@@ -886,6 +897,11 @@ final class SculptedBoardScene {
                 appear(makeNode(for: successor), after: Self.riseDelay)
                 touchdown = max(touchdown, Self.riseDelay + Self.riseTime)
             } else if !bulk, isCapture(gone, in: new, old: old) {
+                if old.rookWait > 0, gone.piece.kind == .rook {
+                    // A castled rook that still waited for its hand is taken where it belongs.
+                    node.root.removeAction(forKey: "travel")
+                    node.root.simdPosition = SculptedCamera.position(of: gone.square)
+                }
                 let origin = leadOrigin ?? SculptedCamera.position(of: gone.square) + SIMD3(0, 0, 1)
                 topple(node, awayFrom: origin, timing: leadTiming)
             } else {
@@ -1058,6 +1074,8 @@ final class SculptedBoardScene {
         if dust > 0 {
             // A soft puff of dust as it touches down.
             DispatchQueue.main.asyncAfter(deadline: .now() + delay + t.touchdown) { [weak self] in
+                // Unless it was taken back meanwhile.
+                guard node.piece.square == square else { return }
                 self?.puff(at: end, strength: dust, radius: node.baseRadius)
             }
         }

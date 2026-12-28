@@ -591,6 +591,37 @@ final class SculptedBoardTests: XCTestCase {
         window.isHidden = true
     }
 
+    /// A rival who castles on the stage sets his king down and goes back for the rook. The rook stays at home
+    /// until his hand brings it; and taken back before that, it never leaves.
+    func testACastledRookWaitsForTheHandThatBringsIt() throws {
+        let scene = SculptedBoardScene()
+        let window = try hostWindow(for: scene.view, side: 390)
+        func pieces(king: Square, rook: Square) -> [PlacedPiece] {
+            [PlacedPiece(id: 1, piece: Piece(.king, color: .white, square: .e1)),
+             PlacedPiece(id: 2, piece: Piece(.king, color: .black, square: king)),
+             PlacedPiece(id: 3, piece: Piece(.rook, color: .black, square: rook))]
+        }
+        func check(king: Square, rook: Square, after seconds: TimeInterval, _ when: String) throws {
+            RunLoop.main.run(until: Date().addingTimeInterval(seconds))
+            for (id, square) in [(2, king), (3, rook)] {
+                let at = try XCTUnwrap(scene.standingPoint(ofPiece: id)), there = SculptedCamera.position(of: square)
+                XCTAssertEqual(at.x, there.x, accuracy: 0.01, "\(when): \(square)")
+                XCTAssertEqual(at.z, there.z, accuracy: 0.01, "\(when): \(square)")
+            }
+        }
+        let before = SculptedBoardState(pieces: pieces(king: .e8, rook: .h8))
+        var castled = SculptedBoardState(pieces: pieces(king: .g8, rook: .f8), lastMove: LastMove(from: .e8, to: .g8), rookWait: 30)
+        scene.apply(before, animated: false)
+        scene.apply(castled, animated: true)
+        try check(king: .g8, rook: .h8, after: 1.2, "his hand has only brought the king")
+        scene.apply(before, animated: true)
+        try check(king: .e8, rook: .h8, after: 1.2, "taken back")
+        castled.rookWait = 0.4
+        scene.apply(castled, animated: true)
+        try check(king: .g8, rook: .f8, after: 1.8, "his hand has brought both")
+        window.isHidden = true
+    }
+
     /// A pawn becomes a queen in a friend's game with Confirm moves on: the queen is lifted, waiting
     /// for the tick, while she is still fading in. She must be seen.
     func testThePieceAPawnBecomesShowsWhileItWaitsForItsTick() throws {

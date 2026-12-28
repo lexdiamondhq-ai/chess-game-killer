@@ -41,8 +41,9 @@ enum MoveFeel: Equatable {
     /// `heavy` on the 3D board, where a big capture shakes the board; flat, it is like any
     /// capture. `risen` when the move lands as its new piece stands rather than as its pawn
     /// arrives (the 3D board, promoting from the picker): the soft tap then comes as the piece
-    /// starts to rise, so the firm one still lands with it and with its sound.
-    func taps(landing: TimeInterval = 0, heavy: Bool, risen: Bool = false) -> [MoveTap] {
+    /// starts to rise, so the firm one still lands with it and with its sound. `rookWait`: how much
+    /// later a castled rook comes down (`PlayedMove.rookWait`).
+    func taps(landing: TimeInterval = 0, heavy: Bool, risen: Bool = false, rookWait: TimeInterval = 0) -> [MoveTap] {
         switch self {
         case .quiet:
             return [MoveTap(at: landing, tap: .light)]
@@ -58,7 +59,7 @@ enum MoveFeel: Equatable {
             // The king, then the rook a touch softer, as its tock is.
             return [
                 MoveTap(at: landing, tap: .light),
-                MoveTap(at: landing + Self.castleGap, tap: .knock(.light, strength: 0.8)),
+                MoveTap(at: landing + max(Self.castleGap, rookWait), tap: .knock(.light, strength: 0.8)),
             ]
         case .promotion:
             let start = risen ? max(0, landing - Self.riseGap) : landing
@@ -98,7 +99,7 @@ struct MoveTaps: ViewModifier {
                 scheduledTask = nil
                 guard let move = game.lastPlayed else { return }
                 let taps = MoveFeel(of: game).taps(
-                    landing: landing(move, game), heavy: threeD, risen: threeD && game.promotedInPlace
+                    landing: landing(move, game), heavy: threeD, risen: threeD && game.promotedInPlace, rookWait: move.rookWait
                 )
                 moves += 1
                 let number = moves

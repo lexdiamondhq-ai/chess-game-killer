@@ -9,7 +9,8 @@ name: iOS build and tests
 # - By hand, the tests' pictures can be drawn in Middle or Dark instead of Light (tone), and every
 #   picture printed across the logs of the "pictures" jobs, which run on Linux (pictures).
 # - By hand, a few tap tests can be run by name and nothing else (only): the short run for a
-#   tap test that is being fixed, before everything runs once more.
+#   tap test that is being fixed, before everything runs once more. The same way a film is made of a
+#   rival's living painting in the real app (only: "LivingPaintingFilmTests/testTheCub").
 on:
   push:
     branches: [main]
@@ -332,7 +333,9 @@ jobs:
     # as near the phone as a runner gets. (No runner has the phone's own iOS.) The dead vine
     # showed the same on macos-15, which is a quarter quicker, should the minutes matter more.
     runs-on: macos-26
-    timeout-minutes: 85
+    # The taps take 50 to 75 minutes, as busy as the Mac happens to be, and a simulator that
+    # hangs and is tried again adds to that: two runs were stopped at 75 with only a few to go.
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@v4
       - name: Cache Stockfish networks
@@ -357,7 +360,7 @@ jobs:
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
       - name: Tap through the app
         # Stopped before the job is, so the next step can still say what ran.
-        timeout-minutes: 75
+        timeout-minutes: 90
         env:
           ONLY_TESTS: ${{ inputs.only }}
         run: |
@@ -367,6 +370,14 @@ jobs:
           # All of them, or the few asked for by name.
           only=()
           for name in $ONLY_TESTS; do only+=("-only-testing:ChessGameKillerUITests/$name"); done
+          # A film asked for by name is played slowly and recorded on the side, and may take its time.
+          allowance=300
+          if [[ "$ONLY_TESTS" == *FilmTests* ]]; then
+            allowance=2400
+            mkdir -p films
+            export TEST_RUNNER_FILMS="$PWD/films"
+            scripts/broadcast/puppet/film.sh record "${{ steps.sim.outputs.udid }}" "$PWD/films" > film.log 2>&1 &
+          fi
           # A test that fails is tried once more: a slow runner can time out a launch or a look
           # at the screen. A tap that is really dead fails both times (the vine did, every time,
           # on two Macs). Both tries are in the results below, so a first failure is never hidden.
@@ -378,9 +389,17 @@ jobs:
             -retry-tests-on-failure \
             -test-iterations 2 \
             -test-timeouts-enabled YES \
-            -default-test-execution-time-allowance 300 \
-            -maximum-test-execution-time-allowance 300 \
+            -default-test-execution-time-allowance "$allowance" \
+            -maximum-test-execution-time-allowance "$allowance" \
             CODE_SIGNING_ALLOWED=NO > taps.log 2>&1
+      - name: The film
+        # Printed into the log, before the results.
+        if: always() && contains(inputs.only, 'FilmTests')
+        timeout-minutes: 20
+        run: |
+          scripts/broadcast/puppet/film.sh print "$PWD/films"
+          echo "The recorder's own words:"
+          cat film.log || true
       - name: What the taps found
         # Last in the log, whether the taps passed, failed or ran out of time.
         if: always()

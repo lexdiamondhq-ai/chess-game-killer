@@ -8,10 +8,10 @@ import Foundation
 /// and it follows the game: when you take a piece the wind rises, the fires flare and, in a storm,
 /// one big strike comes down (Alex's pick that day: "The storm follows the game").
 ///
-/// This is its clock. It knows nothing of drawing or of video: `now` is what the shader
+/// This is its clock. It knows nothing of drawing: `now` is what the shader
 /// (`BroadcastWeatherShader`) is told for one picture, and `flying` the small things in the air.
 ///
-/// All places are in the film's pixels, 1920 by 1080.
+/// All places are in the scene's pixels, 1920 by 1080.
 struct BroadcastWeather {
     /// One of the bolts painted on the sheet (`weather-bolts.jpg`, 1024 by 1024).
     enum Bolt {
@@ -32,7 +32,7 @@ struct BroadcastWeather {
     /// A strike a scene's sky can have.
     struct Strike {
         let bolt: Bolt
-        /// The bolt's corner in the film, and how large it is there (a minus width: mirrored).
+        /// The bolt's corner in the scene, and how large it is there (a minus width: mirrored).
         let hangs: SIMD4<Float>
         /// The light it throws into the clouds: its middle, and how far that reaches.
         let light: SIMD4<Float>
@@ -45,6 +45,20 @@ struct BroadcastWeather {
             self.light = light
             self.strength = strength
         }
+
+        /// The same drawing as another strike, so that the few there are never come down twice alike:
+        /// turned round under its light, a little to one side, a little larger or smaller.
+        /// - Parameter n: any number. The same one gives the same strike again.
+        func another(_ n: Double) -> Strike {
+            let size = Float(0.88 + 0.24 * BroadcastWeather.chance(n + 0.31))
+            let aside = Float(120 * BroadcastWeather.chance(n + 0.57) - 60)
+            let turned = BroadcastWeather.chance(n + 0.83) < 0.5
+            // How far it reaches to the left and to the right of its light.
+            let left = light.x - hangs.x, right = hangs.x + abs(hangs.z) * bolt.cell.z - light.x
+            let wide = hangs.z * size
+            return Strike(bolt, light.x + aside - (turned ? right : left) * size, hangs.y, turned ? -wide : wide, hangs.w * size,
+                          light: [light.x + aside, light.y, light.z, light.w], strength)
+        }
     }
 
     /// What flies in the air, by the numbers the shader's `bit` knows it by.
@@ -52,6 +66,10 @@ struct BroadcastWeather {
         case farRain = 0, rain, nearRain, splash, spark
         case farSnow, snow, nearSnow, blurredSnow
         case farLeaf, leaf, nearLeaf, dust
+        /// A short piece of one strand of the stove's smoke. The shader puts the pieces together.
+        case smoke
+        /// A spark from a fire that burns behind the two players: a hand held out before it hides it.
+        case sparkBehind = 4.25
     }
 
     /// Many of one kind, drawn in one go. The shader places each by its number and the time, so
@@ -60,7 +78,7 @@ struct BroadcastWeather {
         let count: Int
         /// The kind, where its numbers start, how strong, how large.
         let how: SIMD4<Float>
-        /// The part of the film it lives in or is born in: x, y, width, height.
+        /// The part of the scene it lives in or is born in: x, y, width, height.
         let from: SIMD4<Float>
         /// Sparks: how far they fly to the right (at least, and up to so much more), how far up.
         /// Leaves: 1 in front of the players, 0 behind them. Dust: 1 by a fire, 0 in the moonlight.
@@ -78,9 +96,6 @@ struct BroadcastWeather {
     let hall: BroadcastHall
     /// Off when iOS is asked to dim flashing lights: the storm stays, without its lightning.
     var flashes = true
-    /// How much of what lies behind the players is ours to draw, on the left and on the right:
-    /// less while a film moves or lights it itself (`BroadcastClip.ownsBackdrop`).
-    private(set) var ours: (left: Double, right: Double) = (1, 1)
 
     /// It starts in the middle of things: the rain is already falling.
     private(set) var time = 40.0
@@ -88,8 +103,9 @@ struct BroadcastWeather {
     private(set) var gust = 0.0
     private(set) var flare = 0.0
 
-    /// When your last capture was answered.
+    /// When your last capture was answered, and how the wind and the fires stood just then.
     private var struckAt = -99.0
+    private var before = (gust: 0.0, flare: 0.0)
     /// The clouds' turns, and the wind's own time, which runs faster in a gust: whatever waves or
     /// climbs goes by this, so that nothing jumps when the wind rises.
     private var turns = 0.0
@@ -105,8 +121,9 @@ struct BroadcastWeather {
     private var nextStrike = 42.2
     private var strikes = 0
     private var lastStrike = -1
-    /// When each of the King's dragons began to beat its wings.
-    private var beats = [38.5, 40.6]
+    private var captures = 0
+    /// Which picture of its flight each of the King's dragons is at, and how often it has come round.
+    private var flown = [(at: 40.0, rounds: 0), (at: 2.0, rounds: 0)]
     /// When the last breath left each mouth: your challenger's, the rival's (or his bull's), his horse's.
     private var breathed: [Double] = [-99, -99, -99]
     private var calmFor: [Double] = [0, 0]
@@ -117,21 +134,19 @@ struct BroadcastWeather {
 
     // MARK: The game
 
-    /// You took a piece: the wind rises and the fires flare, and in a storm one big strike comes
-    /// down, unless the rival's film brings its own.
-    mutating func pieceFell(strikes: Bool) {
+    /// You took a piece: the wind rises and the fires flare, and in a storm one big strike comes down.
+    mutating func pieceFell() {
         // A strike that has only just come keeps its flicker; the big one then does without, so
         // there are never more than three flashes in a second.
         let hurried = live.contains { time - $0.at < 1 }
         struckAt = time
-        if strikes, flashes, !hall.bigStrikes.isEmpty {
-            live = hall.bigStrikes.map { ($0, time, 1, hurried) }
+        before = (gust, flare)
+        let big = hall.bigStrikes
+        captures += 1
+        if flashes, !big.isEmpty {
+            live = big.enumerated().map { ($1.another(Double(captures * 2 + $0) + 0.5), time, 1, hurried) }
         }
         nextStrike = max(nextStrike, time + 4.2)
-        // The dragons beat their wings, one just after the other.
-        for i in beats.indices where time - beats[i] > Self.wingBeat {
-            beats[i] = time + 0.12 + Double(i) * 0.2
-        }
     }
 
     /// His animal's hoof came down: a last light, far off.
@@ -143,16 +158,14 @@ struct BroadcastWeather {
 
     // MARK: Time
 
-    mutating func step(_ seconds: Double, films: Films = Films()) {
+    /// - Parameter calm: how long your challenger and his rival have been sitting still (`breathe`):
+    ///   nil for one who is busy.
+    mutating func step(_ seconds: Double, calm: (knight: Double?, rival: Double?) = (nil, nil)) {
         time += seconds
-        // A film's own sky comes quickly, with the film; ours comes back over it softly.
-        func follow(_ now: Double, _ to: Double) -> Double {
-            now + (to - now) * (1 - exp(-seconds / (to < now ? 0.09 : 0.30)))
-        }
-        ours = (follow(ours.left, films.ours.left), follow(ours.right, films.ours.right))
         let since = time - struckAt
-        gust = since < 0 ? 0 : (since < 3 ? min(1, since / 0.5) : max(0, 1 - (since - 3) / 4))
-        flare = since < 0 ? 0 : exp(-since * 0.9) * min(1, since * 8)
+        // One capture soon after another finds the wind still up: it rises on from there.
+        gust = since < 0 ? 0 : (since < 3 ? max(before.gust, min(1, since / 0.5)) : max(0, 1 - (since - 3) / 4))
+        flare = since < 0 ? 0 : exp(-since * 0.9) * max(before.flare, min(1, since * 8))
         turns += seconds / 9 * (1 + 0.6 * gust)
         air += seconds * (1 + 0.5 * gust)
         let wind = hall.wind
@@ -160,23 +173,36 @@ struct BroadcastWeather {
         carried += seconds * blowing
         fallen += wind.falls * seconds * (1 + wind.whirl * gust)
         lightning()
-        for i in beats.indices where time - beats[i] > Self.wingBeat + 2.2 + 3 * Self.chance(beats[i].rounded(.down) + Double(i)) {
-            beats[i] = time
+        for i in flown.indices {
+            flown[i].at += seconds * 24 * wingPace(i)
+            if flown[i].at >= 102 { flown[i] = (flown[i].at - 102, flown[i].rounds + 1) }
         }
-        breathe(films.calm)
+        breathe(calm)
     }
 
-    /// The King's dragons beat their wings for this long (102 pictures), then glide a while.
+    /// How long one flight of a dragon takes with its wings always beating: 102 pictures, 24 a second.
     private static let wingBeat = 102.0 / 24
+
+    /// How fast a dragon's pictures go by: 1 while it beats its wings. When it has spread them
+    /// at the end of its flight, it glides: they hardly move, longer one time than the next, until it
+    /// brings them down again. The storm that answers your capture lets it glide no more for a while.
+    private func wingPace(_ i: Int) -> Double {
+        let at = flown[i].at, since = time - struckAt, ending = at > 51
+        let calm = since < 0 ? 1 : Self.rise(since, Self.wingBeat, Self.wingBeat + 1)
+        let spread = ending ? Self.rise(at, 92, 98) : 1 - Self.rise(at, 2, 8)
+        let round = Double((flown[i].rounds + (ending ? 1 : 0)) * 2 + i)
+        return 1 - (0.65 + 0.2 * Self.chance(round + 60)) * spread * calm
+    }
+
+    /// From 0 at `from` softly up to 1 at `to`.
+    private static func rise(_ x: Double, _ from: Double, _ to: Double) -> Double {
+        let t = min(1, max(0, (x - from) / (to - from)))
+        return t * t * (3 - 2 * t)
+    }
 
     private mutating func lightning() {
         live.removeAll { time - $0.at >= Self.flashLasts }
         guard flashes, !hall.strikes.isEmpty, time >= nextStrike else { return }
-        // A film that has lightning of its own comes first.
-        guard min(ours.left, ours.right) > 0.98 else {
-            nextStrike = time + 0.8
-            return
-        }
         let all = hall.strikes
         var index = Int(Self.chance(Double(strikes) * 3.7 + 11) * Double(all.count)) % all.count
         if index == lastStrike, all.count > 1 {
@@ -184,7 +210,7 @@ struct BroadcastWeather {
         }
         lastStrike = index
         strikes += 1
-        live = live.suffix(1) + [(all[index], time, 0.8 + 0.2 * Self.chance(Double(strikes) + 9), false)]
+        live = live.suffix(1) + [(all[index].another(Double(strikes)), time, 0.8 + 0.2 * Self.chance(Double(strikes) + 9), false)]
         nextStrike = time + (3 + 3.5 * Self.chance(Double(strikes) * 5.3 + 2)) * hall.strikesApart
     }
 
@@ -214,16 +240,18 @@ struct BroadcastWeather {
 
     /// How long each breath hangs in the air.
     private static let breathLasts = [2.3, 2.2, 2.8]
+    /// The breaths of one who sits still come round again after this many seconds (`BroadcastHall.breaths`).
+    private static let breathsRound = 10.0
 
-    /// Breath leaves a mouth that is where it was drawn, so only in the calm film.
+    /// Breath leaves a mouth that is where it was painted, so only of one who sits still.
     private mutating func breathe(_ calm: (knight: Double?, rival: Double?)) {
         let moments = hall.breaths
         for (figure, seconds) in [calm.knight, calm.rival].enumerated() {
-            guard let seconds else {
+            guard let seconds = seconds.map({ $0.truncatingRemainder(dividingBy: Self.breathsRound) }) else {
                 calmFor[figure] = .infinity
                 continue
             }
-            // The rival's film holds his horse too.
+            // The rival's animal is as calm as he is.
             for mouth in figure == 0 ? [0] : [1, 2] where moments[mouth].contains(where: { $0 > calmFor[figure] && $0 <= seconds }) {
                 breathed[mouth] = time
             }
@@ -234,9 +262,9 @@ struct BroadcastWeather {
     // MARK: For the picture
 
     /// What the shader is told: its first lines say what each number is.
-    /// - Parameter part: the part of the film on the screen: x, y, width, height.
+    /// - Parameter part: the part of the scene on the screen: x, y, width, height.
     func now(part: SIMD4<Float>) -> [SIMD4<Float>] {
-        var out = [SIMD4<Float>](repeating: .zero, count: 16)
+        var out = [SIMD4<Float>](repeating: .zero, count: 17)
         out[0] = [Float(time), Float(1 + 0.55 * gust), Float(gust), Float(flare)]
         out[1] = part
         for (i, one) in live.prefix(2).enumerated() {
@@ -249,10 +277,13 @@ struct BroadcastWeather {
             out[5 + i * 4] = one.strike.light
         }
         out[10] = farLight
-        out[11] = [Float(ours.left), Float(air), hall.wind.lean, Float(ours.right)]
+        out[11] = [Float(air), hall.wind.lean, 0, 0]
         out[12] = [Float(fallen.x), Float(fallen.y), Float(fallen.z), Float(carried)]
-        out[13] = dragon(0)
-        out[14] = dragon(1)
+        for i in 0...1 {
+            let dragon = soar(i)
+            out[13 + i] = dragon.how
+            out[16][i] = dragon.lean
+        }
         let breaths = breathed.indices.map { i in
             let gone = (time - breathed[i]) / Self.breathLasts[i]
             return Float(gone < 1 ? gone : -1)
@@ -275,69 +306,33 @@ struct BroadcastWeather {
         return [Float(150 + Self.chance(round + 43) * 1650), Float(60 + Self.chance(round + 44) * 210), Float(light), Float(turns)]
     }
 
-    /// One of the King's dragons: which picture of its wing beat, how far it has drifted from where
-    /// it is painted, and its size.
-    private func dragon(_ i: Int) -> SIMD4<Float> {
-        let beat = min(101, max(0, (time - beats[i]) * 24))
-        let own = i == 0 ? 0 : 2.1
-        let lift = sin(min(1, beat / 101) * .pi * 2) * 5
-        return [Float(beat), Float(sin(time * 0.21 + own) * 26), Float(sin(time * 0.34 + own * 1.7) * 11 - lift),
-                Float(1 + 0.05 * sin(time * 0.13 + own))]
+    /// One of the King's dragons as it roams the sky: which picture of its flight, how far it is from
+    /// where it was painted, and its size. And how far it leans over (radians, clockwise). Every stroke
+    /// of its wings lifts it, nose up. On spread wings it sails ahead and sinks, nose down.
+    private func soar(_ i: Int) -> (how: SIMD4<Float>, lean: Float) {
+        let at = flown[i].at, own = i == 0 ? 0 : 2.1
+        // The one on the left looks to the right, the other to the left.
+        let ahead = i == 0 ? 1.0 : -1.0
+        // A flight from its first stroke, at picture 12, to the next one's.
+        let x = at < 12 ? at + 102 : at
+        let strokes: [(from: Double, to: Double, up: Double)] = [(12, 27, 11), (27, 48, -7), (48, 57, 5), (57, 72, -6), (72, 85, 11), (85, 114, -14)]
+        let height = strokes.reduce(-6) { $0 + $1.up * Self.rise(x, $1.from, $1.to) }
+        let sailed = 14 + 28 * (Self.rise(x, 86, 114) - Self.rise(x, 12, 80))
+        let nose = 0.036 * (2 * Self.rise(x, 12, 26) - 2 * Self.rise(x, 86, 102) - 1)
+        // While the wings hardly move, one picture runs into the next. In a beat each stands for itself.
+        let picture = at.rounded(.down)
+        let next = min(1, max(0, (at - picture - 0.5) / max(1 - wingPace(i), 0.01) + 0.5))
+        return ([Float(picture + next < 102 ? picture + next : 0),
+                 Float(sin(time * 0.19 + own) * 34 + ahead * sailed + (i == 0 ? 4 : 16)),
+                 // The right one keeps higher and farther off, or it seems to sit on the King's crown.
+                 Float(sin(time * 0.31 + own * 1.7) * 13 - height + (i == 0 ? 4 : -9)),
+                 Float((i == 0 ? 1 : 0.88) + 0.07 * sin(time * 0.13 + own))],
+                Float(0.022 * sin(time * 0.37 + own) - ahead * nose))
     }
 
     /// The small things in the air, the farthest first.
     var flying: [Flying] {
         hall.flying(hard: 1 + 0.55 * gust, gust: gust).filter { $0.count > 0 && $0.how.z > 0.003 }
-    }
-}
-
-// MARK: - What the films show
-
-extension BroadcastWeather {
-    /// A film on show: how far it has played, and how much of it is seen (less than all of it while
-    /// it fades into the next).
-    struct Film {
-        let clip: BroadcastClip
-        let seconds: Double
-        let share: Double
-
-        /// An ending that has played out: it holds its last picture, and nothing in it moves.
-        var hasEnded: Bool { clip.holds && seconds * 24 >= Double(clip.frames) - 2 }
-    }
-
-    /// What the weather has to know of the films just now.
-    struct Films {
-        /// Where the players are.
-        var players: [BroadcastShapes.Player] = []
-        /// How much of what lies behind them no film moves or lights itself, on each side.
-        var ours: (left: Double, right: Double) = (1, 1)
-        /// How far the calm film ("think") has played, your challenger's and the rival's: nil while
-        /// they do something else.
-        var calm: (knight: Double?, rival: Double?) = (nil, nil)
-
-        init() {}
-
-        /// - Parameter there: how much of your challenger's film is there: none once it has stood
-        ///   aside for an ending that holds them both.
-        init(hall: BroadcastHall, knight: [Film], there: Double, rival: [Film]) {
-            func player(_ films: [Film], _ presence: Double, _ side: BroadcastShapes.Player.Side) -> BroadcastShapes.Player {
-                BroadcastShapes.Player(showing: films.map { .init(name: $0.clip.shapes, frame: $0.seconds * 24, share: $0.share) },
-                                       presence: presence, side: side)
-            }
-            players = [player(knight, there, .left), player(rival, 1, .right)]
-
-            func owned(_ films: [Film]) -> Double {
-                films.filter { $0.clip.ownsBackdrop && !$0.hasEnded }.reduce(0) { $0 + $1.share }
-            }
-            let his = owned(rival)
-            // The King's film is the whole picture; in the other scenes each has his own side of it.
-            ours = hall == .ashenKing ? (1 - his, 1 - his) : (1 - there * owned(knight) - (1 - there) * his, 1 - his)
-
-            func calm(_ films: [Film]) -> Double? {
-                films.max { $0.share < $1.share }.flatMap { $0.clip.name == "think" ? $0.seconds : nil }
-            }
-            self.calm = (calm(knight), calm(rival))
-        }
     }
 }
 
@@ -379,8 +374,8 @@ extension BroadcastHall {
         }
     }
 
-    /// The strikes a storm's sky has, one every three to six and a half seconds. Over the Lionheart's
-    /// roof only their light is seen, and they come half as often.
+    /// The strikes a storm's sky has, one every three to six and a half seconds, each time a little
+    /// another (`Strike.another`). Over the Lionheart's roof only their light is seen, and they come half as often.
     var strikes: [BroadcastWeather.Strike] {
         switch self {
         case .berserker:
@@ -397,7 +392,7 @@ extension BroadcastHall {
                     .init(.crawl, 1240, -10, 1.1, 1.1, light: [1540, 70, 420, 150], 0.80),
                     .init(.tall, 90, -60, 1.1, 1.0, light: [300, 100, 300, 210], 0.82),
                     .init(.far, 1440, -20, 1.1, 1.1, light: [1600, 80, 280, 180], 0.78),
-                    .init(.painted, 700, -30, -1.05, 1.1, light: [480, 110, 340, 190], 0.82),
+                    .init(.painted, 130, -30, -1.05, 1.1, light: [480, 110, 340, 190], 0.82),
                     .init(.tall, 1290, -60, 1.0, 0.95, light: [1470, 50, 300, 190], 0.82),
                     .init(.crawl, 40, 0, 1.0, 1.05, light: [380, 80, 400, 160], 0.78),
                     .init(.left, 1560, -40, -1.1, 1.1, light: [1790, 80, 300, 190], 0.80)]
@@ -412,16 +407,18 @@ extension BroadcastHall {
 
     var strikesApart: Double { self == .lionheart ? 1.9 : 1 }
 
-    /// How far the scene drops when a hoof comes down (`BroadcastClip.stamps`), in points.
+    /// How far the scene drops when a hoof comes down (`BroadcastStage.stamps`), in points.
     var jolt: Double { self == .berserker ? 3 : 2 }
 
-    /// The big strike when you take a piece: two bolts at once, one on each side of the board. None
-    /// for the King, whose own films bring the storm down on him (`BroadcastLoss`).
+    /// The big strike when you take a piece: two bolts at once, one on each side of the board.
     var bigStrikes: [BroadcastWeather.Strike] {
         switch self {
         case .berserker:
             return [.init(.painted, 90, 20, 1.32, 1.35, light: [330, 150, 460, 260], 1.15),
                     .init(.tall, 1560, -60, -1.2, 1.12, light: [1760, 60, 460, 260], 1.15)]
+        case .ashenKing:
+            return [.init(.left, 110, -40, 1.32, 1.25, light: [400, 110, 460, 260]),
+                    .init(.tall, 1270, -60, 1.08, 1.02, light: [1470, 60, 430, 250])]
         case .lionheart:
             return [.init(.far, 0, 0, 1, 1, light: [880, 30, 420, 220], 0.85),
                     .init(.far, 0, 0, 1, 1, light: [1040, 30, 420, 220], 0.85)]
@@ -430,8 +427,8 @@ extension BroadcastHall {
         }
     }
 
-    /// Seconds into the calm film when a breath leaves each mouth: your challenger's, the rival's (on
-    /// the battlefield his bull's), his horse's. The horse only while its head is where it was drawn.
+    /// When a breath leaves each mouth of those who sit still, in seconds from the start of a round of
+    /// ten: your challenger's, the rival's (on the battlefield his bull's), his horse's.
     var breaths: [[Double]] {
         switch self {
         case .hunter: return [[0.8, 5.4], [2.4, 7.4], [0.2, 7.8]]
@@ -449,18 +446,20 @@ extension BroadcastHall {
         switch self {
         case .berserker:
             return [.init(.farRain, 230 * hard, first: 0), .init(.rain, 130 * hard, first: 1000), .init(.nearRain, 34 * hard, first: 2000),
-                    .init(.splash, 9 * hard, first: 3000, from: [20, 740, 300, 170]),
-                    .init(.splash, 12 * hard, first: 3100, from: [640, 610, 560, 120]),
-                    .init(.splash, 5 * hard, first: 3200, from: [1640, 720, 280, 190]),
-                    .init(.splash, 4 * hard, first: 3300, from: [740, 800, 440, 100]),
-                    .init(.spark, 36, first: 4000, from: [846, 615, 165, 1], go: [77, 99, 165, 143])]
+                    // on the mud at the far left and right, on the flooded field, and on top of the drum
+                    .init(.splash, 6 * hard, first: 3000, from: [20, 745, 185, 165]),
+                    .init(.splash, 11 * hard, first: 3100, size: 0.8, from: [640, 652, 560, 84]),
+                    .init(.splash, 3 * hard, first: 3200, from: [1760, 770, 160, 150]),
+                    .init(.splash, 4 * hard, first: 3300, size: 0.8, from: [785, 800, 380, 54]),
+                    .init(.sparkBehind, 36, first: 4000, from: [846, 615, 165, 1], go: [77, 99, 165, 143])]
         case .ashenKing:
             return [.init(.farRain, 230 * hard, first: 0), .init(.rain, 130 * hard, first: 1000), .init(.nearRain, 34 * hard, first: 2000),
-                    .init(.splash, 8 * hard, first: 3000, from: [20, 800, 200, 110]),
-                    .init(.splash, 8 * hard, first: 3100, from: [690, 700, 520, 60]),
-                    .init(.splash, 7 * hard, first: 3200, size: 0.8, from: [1000, 640, 330, 90]),
-                    .init(.splash, 5 * hard, first: 3300, from: [640, 830, 560, 90]),
-                    .init(.spark, 26, first: 4000, size: 0.9, from: [606, 690, 56, 10], go: [-90, 130, 130, 170]),
+                    // on the floor at the far left, on the stone table, and on the floor on either side of its foot
+                    .init(.splash, 7 * hard, first: 3000, from: [20, 830, 100, 190]),
+                    .init(.splash, 7 * hard, first: 3100, size: 0.6, from: [715, 772, 500, 84]),
+                    .init(.splash, 8 * hard, first: 3200, from: [700, 930, 110, 110]),
+                    .init(.splash, 6 * hard, first: 3300, from: [1110, 935, 100, 110]),
+                    .init(.sparkBehind, 26, first: 4000, size: 0.9, from: [606, 690, 56, 10], go: [-90, 130, 130, 170]),
                     .init(.spark, 30, first: 4100, size: 1.15, from: [1840, 900, 80, 20], go: [-140, 150, 190, 260])]
         case .lionheart:
             // Only under the hole in the roof.
@@ -468,8 +467,10 @@ extension BroadcastHall {
                     .init(.rain, 90 * hard, first: 1000, strength: 1.1, from: [600, 0, 680, 900]),
                     .init(.nearRain, 9 * hard, first: 2000, strength: 0.9, from: [560, 0, 760, 1000]),
                     .init(.splash, 16 * hard, first: 3000, strength: 1.1, from: [690, 716, 470, 70]),
-                    .init(.splash, 10 * hard, first: 3100, size: 0.9, from: [780, 800, 330, 70]),
-                    .init(.splash, 6 * hard, first: 3200, from: [640, 900, 520, 60]),
+                    // on top of the stone table, and on the floor on either side of its foot
+                    .init(.splash, 8 * hard, first: 3100, size: 0.8, from: [765, 806, 405, 48]),
+                    .init(.splash, 4 * hard, first: 3200, from: [775, 930, 105, 120]),
+                    .init(.splash, 4 * hard, first: 3300, from: [1055, 930, 110, 120]),
                     .init(.spark, 20, first: 4000, size: 0.8, from: [144, 214, 20, 20], go: [-40, 90, 90, 130]),
                     .init(.spark, 16, first: 4100, size: 0.9, from: [1840, 60, 24, 20], go: [-60, 90, 50, 90]),
                     .init(.spark, 9, first: 4200, size: 0.7, from: [1494, 206, 16, 10], go: [-10, 50, 60, 90]),
@@ -482,16 +483,18 @@ extension BroadcastHall {
                     .init(.farSnow, 120, first: 5000, strength: gust, from: fire),
                     .init(.snow, 80, first: 6000, strength: gust, from: fire),
                     .init(.nearSnow, 40, first: 7000, strength: gust, from: fire),
-                    .init(.spark, 34, first: 4000, from: [950, 660, 70, 24], go: [-60, 130, 120, 260]),
-                    .init(.spark, 60, first: 4500, strength: gust, size: 1.2, from: [940, 640, 90, 40], go: [-200, 330, 160, 380])]
+                    .init(.sparkBehind, 34, first: 4000, from: [950, 660, 70, 24], go: [-60, 130, 120, 260]),
+                    .init(.sparkBehind, 60, first: 4500, strength: gust, size: 1.2, from: [940, 640, 90, 40], go: [-200, 330, 160, 380])]
         case .cub:
             // They sink behind the two players; only a gust sweeps a few past in front of them (`go`).
             return [.init(.farLeaf, 20, first: 0), .init(.leaf, 13, first: 1000), .init(.nearLeaf, 5, first: 2000),
                     .init(.farLeaf, 22, first: 3000, strength: gust), .init(.leaf, 26, first: 4000, strength: gust),
                     .init(.nearLeaf, 9, first: 5000, strength: gust, go: [1, 0, 0, 0])]
         case .apprentice:
-            // Dust in the moonlight, and by the lantern and the stove (`go`), and the stove's sparks.
-            return [.init(.dust, 70, first: 0, strength: 0.9, size: 1.1, from: [1010, 150, 460, 420]),
+            // The stove's smoke: 30 strands of 110 pieces each, 17 seconds old at its end. Before it dust in the
+            // moonlight, and by the lantern and the stove (`go`), and the stove's sparks.
+            return [.init(.smoke, 30 * 110, first: 0, strength: 0.75, from: [1741, 672, 0, 0], go: [30, 110, 17, 0]),
+                    .init(.dust, 70, first: 0, strength: 0.9, size: 1.1, from: [1010, 150, 460, 420]),
                     .init(.dust, 16, first: 1000, strength: 0.34, from: [830, 480, 400, 260], go: [1, 0, 0, 0]),
                     .init(.dust, 12, first: 2000, strength: 0.34, from: [1590, 560, 250, 260], go: [1, 0, 0, 0]),
                     .init(.spark, 7, first: 4000, strength: 0.8, size: 0.7, from: [1668, 742, 94, 60], go: [-40, 60, 50, 110]),

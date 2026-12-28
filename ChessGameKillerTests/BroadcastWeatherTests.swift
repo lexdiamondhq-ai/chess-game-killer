@@ -20,94 +20,33 @@ final class BroadcastWeatherTests: XCTestCase {
         }
     }
 
-    func testThePlayersShapesAreThereForEveryFilm() throws {
+    /// Without one of its pictures a scene would still be drawn, a little wrong: a clear sky, a wall
+    /// without its banner, a fire that stands still.
+    func testEveryScenesPicturesAreInTheApp() throws {
+        let theirs: [BroadcastHall: [String]] = [
+            .ashenKing: ["sky", "extra", "fires"], .berserker: ["sky", "extra"], .lionheart: ["extra", "fires"],
+            .hunter: ["sky", "fires"], .cub: ["extra"], .apprentice: ["extra"],
+        ]
+        XCTAssertNotNil(Bundle.main.url(forResource: "weather-bolts", withExtension: "jpg"))
         for hall in BroadcastHall.allCases {
-            let shapes = try XCTUnwrap(BroadcastShapes(hall: hall), hall.rawValue)
-            for clip in BroadcastScript.clips(in: hall) {
-                // While the storm comes down on the King he sits still: his shape at rest will do.
-                if clip.ownsSky, !clip.holds { continue }
-                let film = try XCTUnwrap(shapes.films[clip.shapes], clip.resource)
-                XCTAssertLessThanOrEqual(abs(film.frames - clip.frames), 1, clip.resource)
-                XCTAssertEqual(film.keys.first, 0, clip.resource)
-                XCTAssertEqual(film.keys.last, film.frames - 1, clip.resource)
+            for part in try XCTUnwrap(theirs[hall], hall.rawValue) {
+                XCTAssertNotNil(Bundle.main.url(forResource: "weather-\(hall.rawValue)-\(part)", withExtension: "jpg"), "\(hall): \(part)")
             }
+            // How much of the painting is the weather's to draw: the backdrop of the three with a sky of their own.
+            let shapes = try XCTUnwrap(BroadcastShapes(hall: hall), hall.rawValue)
+            let ours = try XCTUnwrap(shapes.mask("ours"), hall.rawValue)
+            XCTAssertEqual(ours.width * 9, ours.height * 16, hall.rawValue)
+            let share = Double(ours.pixels.filter { $0 > 200 }.count) / Double(ours.pixels.count)
+            XCTAssertEqual(share > 0.2, theirs[hall]?.contains("sky"), "\(hall): \(share)")
         }
     }
 
     // MARK: Behind the players
 
-    func testThePlayersSitWhereTheStillHasThem() throws {
-        for hall in BroadcastHall.allCases {
-            let shapes = try XCTUnwrap(BroadcastShapes(hall: hall), hall.rawValue)
-            var laid = shapes.rest
-            // Before any film shows: exactly as in the still.
-            shapes.lay(BroadcastWeather.Films(hall: hall, knight: [], there: 1, rival: []).players, into: &laid)
-            XCTAssertEqual(laid, shapes.rest, hall.rawValue)
-            // Every film starts from the still, so its first shape is the still's, but for a hair.
-            let calm = BroadcastWeather.Films(hall: hall, knight: [film(.knight("think", in: hall), at: 0)], there: 1,
-                                              rival: [film(BroadcastScript.opening(.king, in: hall), at: 0)])
-            shapes.lay(calm.players, into: &laid)
-            let off = zip(laid, shapes.rest).reduce(0) { $0 + abs(Int($1.0) - Int($1.1)) }
-            XCTAssertLessThan(Double(off) / Double(laid.count), 5, hall.rawValue)
-        }
-    }
-
-    /// The rival's ending holds both players, and your challenger's own film stands aside for it.
-    func testYourChallengerIsNotDrawnTwiceInAnEnding() throws {
-        let shapes = try XCTUnwrap(BroadcastShapes(hall: .berserker))
-        var laid = shapes.rest
-        let ending = [film(.king("lose", in: .berserker), at: 3)]
-        shapes.lay(BroadcastWeather.Films(hall: .berserker, knight: [], there: 0, rival: ending).players, into: &laid)
-        let alone = laid
-        shapes.lay(BroadcastWeather.Films(hall: .berserker, knight: [film(.knight("think", in: .berserker), at: 1)], there: 0,
-                                          rival: ending).players, into: &laid)
-        XCTAssertEqual(laid, alone)
-        XCTAssertGreaterThan(alone.enumerated().filter { $0.offset % BroadcastShapes.width < 140 && $0.element > 200 }.count, 500,
-                             "The ending's film has him too")
-    }
-
-    /// What lands on the glass in front of the scene asks where the players are one place at a time
-    /// (`standing`): it is told what the weather's own picture of them holds (`lay`).
-    func testThePlayersAreTheSameAskedPlaceByPlace() throws {
-        let screen = CGSize(width: 874, height: 402)
-        let onScreen = BroadcastLayout(size: screen).sceneFrame
-        for hall in BroadcastHall.allCases {
-            let shapes = try XCTUnwrap(BroadcastShapes(hall: hall), hall.rawValue)
-            // Both in the middle of a film, the rival's fading into his next; and before any film shows.
-            let leaning = [BroadcastWeather.Film(clip: .king("lean", in: hall), seconds: 2.57, share: 0.7),
-                           BroadcastWeather.Film(clip: .king("nod", in: hall), seconds: 0.1, share: 0.3)]
-            let moving = BroadcastWeather.Films(hall: hall, knight: [film(.knight("lean", in: hall), at: 1.68)], there: 1, rival: leaning)
-            let still = BroadcastWeather.Films(hall: hall, knight: [], there: 1, rival: [])
-            for players in [moving.players, still.players] {
-                var laid = shapes.rest
-                shapes.lay(players, into: &laid)
-                let standing = shapes.standing(players)
-                var worst: Float = 0, his = 0
-                for y in 0..<BroadcastShapes.height {
-                    for x in 0..<BroadcastShapes.width {
-                        let there = laid[y * BroadcastShapes.width + x]
-                        worst = max(worst, abs(standing.cover(x: x, y: y) - Float(there)))
-                        if there >= 128 { his += 1 }
-                    }
-                }
-                XCTAssertLessThanOrEqual(worst, 0.51, hall.rawValue)
-                XCTAssertGreaterThan(his, 2_000, "\(hall): the players are there")
-            }
-            // At rest your challenger's face is behind the glass where the still has it, and a corner
-            // of the sky is nobody's.
-            let resting = shapes.standing(still.players)
-            let face = try XCTUnwrap(BroadcastGlass.Pane(size: screen, film: onScreen, hall: hall).faces.first, hall.rawValue)
-            XCTAssertTrue(resting.isBehind(CGRect(x: face.at.x - 4, y: face.at.y - 4, width: 8, height: 8), film: onScreen), hall.rawValue)
-            XCTAssertFalse(resting.isBehind(CGRect(x: 2, y: 2, width: 12, height: 12), film: onScreen), hall.rawValue)
-            XCTAssertFalse(resting.isBehind(CGRect(x: -40, y: -40, width: 30, height: 30), film: onScreen), "\(hall): off the film")
-        }
-    }
-
     /// What lands on the glass keeps off wherever a player comes while the game goes on
-    /// (`BroadcastShapes.reach`, packed by scripts/broadcast/weather/pack.py): where the two sit in
-    /// the still, and where every film has them but an ending, in which one rises or falls.
-    func testTheReachHoldsThePlayersInEveryFilmButAnEnding() throws {
-        let edge = UInt8(BroadcastShapes.edge)
+    /// (`BroadcastShapes.reach`, packed by scripts/broadcast/weather/pack.py).
+    func testTheReachHoldsThePlayersAndLeavesRoom() throws {
+        let edge = BroadcastShapes.edge
         for hall in BroadcastHall.allCases {
             let shapes = try XCTUnwrap(BroadcastShapes(hall: hall), hall.rawValue)
             XCTAssertEqual(shapes.reach.count, shapes.rest.count, hall.rawValue)
@@ -115,81 +54,91 @@ final class BroadcastWeatherTests: XCTestCase {
             let theirs = shapes.reach.filter { $0 >= edge }.count
             XCTAssertGreaterThan(theirs, shapes.rest.filter { $0 >= edge }.count + 500, "\(hall): they move")
             XCTAssertLessThan(Double(theirs) / Double(shapes.reach.count), 0.65, "\(hall): and they leave room")
-            var laid = shapes.rest
-            /// How many of a film's pixels at one of its pictures have a player where the reach has none.
-            func outside(_ clip: BroadcastClip, picture: Int) -> Int {
-                let showing = [BroadcastWeather.Film(clip: clip, seconds: Double(picture) / 24, share: 1)]
-                let films = clip.figure == .knight ? BroadcastWeather.Films(hall: hall, knight: showing, there: 1, rival: [])
-                                                   : BroadcastWeather.Films(hall: hall, knight: [], there: 1, rival: showing)
-                shapes.lay(films.players, into: &laid)
-                return laid.withUnsafeBufferPointer { laid in
-                    shapes.reach.withUnsafeBufferPointer { reach in
-                        laid.indices.reduce(0) { $0 + (laid[$1] >= edge && reach[$1] < edge ? 1 : 0) }
-                    }
-                }
-            }
-            var looked = 0
-            for clip in BroadcastScript.clips(in: hall) where !clip.holds {
-                guard let film = shapes.films[clip.shapes], !film.keys.isEmpty else { continue }
-                // Three of the pictures it was traced at: a third in, two thirds in, and its last.
-                for picture in Set([film.keys.count / 3, 2 * film.keys.count / 3, film.keys.count - 1].map { film.keys[$0] }) {
-                    XCTAssertEqual(outside(clip, picture: picture), 0, "\(clip.resource) at \(picture)")
-                    looked += 1
-                }
-            }
-            XCTAssertGreaterThan(looked, 40, "\(hall): its films were looked at")
         }
-        // An ending is not in it: the Berserker throws up his arms when he has won.
-        let shapes = try XCTUnwrap(BroadcastShapes(hall: .berserker))
-        var laid = shapes.rest
-        shapes.lay(BroadcastWeather.Films(hall: .berserker, knight: [], there: 0, rival: [film(.king("win", in: .berserker), at: 3)]).players,
-                   into: &laid)
-        XCTAssertGreaterThan(zip(laid, shapes.reach).filter { $0 >= edge && $1 < edge }.count, 300)
     }
 
-    /// So while a game goes on, nothing that lies on the glass is wiped off again by a player: here
-    /// both go through every film they have but the endings, and the glass is on a phone on its side.
-    /// Where the most moves: the Hunter's horse tosses its head, the Berserker's bull stamps.
-    func testNoPlayerWipesTheGlassWhileTheGameGoesOn() throws {
-        let screen = CGSize(width: 874, height: 402)
-        for hall in [BroadcastHall.hunter, .berserker] {
+    /// The two make the moves themselves, so at every move an arm goes out over the table and home again:
+    /// nothing may land on the glass where it is about to pass, from the shoulder to the fingertips.
+    func testNothingLandsWhereAnArmWillPass() throws {
+        for hall in BroadcastHall.allCases {
             let shapes = try XCTUnwrap(BroadcastShapes(hall: hall), hall.rawValue)
-            let layout = BroadcastLayout(size: screen, hall: hall)
-            let board = layout.boardFrame(aspect: 1.25)
-            let clear = [board, BroadcastLayout.words(under: board), CGRect(x: 20, y: 333, width: 283, height: 61)]
-            let clips = BroadcastScript.clips(in: hall).filter { !$0.holds }
-            let rival = clips.filter { $0.figure == .king }, knight = clips.filter { $0.figure == .knight }
-            var wet = BroadcastGlass(hall: hall, seed: 4)
-            var landed = Set<Double>(), wiped: String?
-            for (turn, his) in rival.enumerated() where wiped == nil {
-                let yours = knight[turn % knight.count]
-                for step in 0..<Int(Double(his.frames) / 24 / tick) where wiped == nil {
-                    let seconds = Double(step) * tick
-                    let films = BroadcastWeather.Films(hall: hall, knight: [film(yours, at: min(seconds, Double(yours.frames - 1) / 24))],
-                                                       there: 1, rival: [film(his, at: seconds)])
-                    wet.step(tick, on: BroadcastGlass.Pane(size: screen, film: layout.sceneFrame, hall: hall, clear: clear,
-                                                           players: shapes.standing(films.players)))
-                    landed.formUnion(wet.drops.map(\.born))
-                    if let one = wet.drops.first(where: { $0.wiped != nil }) {
-                        wiped = "\(one.kind) at \(one.at) during \(his.resource) at \(seconds) s and \(yours.resource)"
+            let rig = try XCTUnwrap(Bundle.main.url(forResource: "puppet-\(hall.rawValue)-rig", withExtension: "json"), hall.rawValue)
+            let pieces = try XCTUnwrap(Bundle.main.url(forResource: "puppet-\(hall.rawValue)-pieces", withExtension: "json"), hall.rawValue)
+            let scene = PuppetScene(rig: try JSONDecoder().decode(PuppetRig.self, from: Data(contentsOf: rig)),
+                                    pieces: try JSONDecoder().decode(PuppetPieces.self, from: Data(contentsOf: pieces)), playerColor: "w")
+            for (side, piece, from, to) in [(PuppetSide.player, "wQ", "h1", "h8"), (.player, "wQ", "b1", "a8"), (.player, "wP", "e2", "e4"),
+                                            (.rival, "bQ", "h8", "h1"), (.rival, "bQ", "b8", "a1"), (.rival, "bP", "e7", "e5")] {
+                scene.setPosition([from: piece])
+                let home = scene.play(at: 0, mover: side, from: from, to: to).done
+                var missed: [String] = []
+                for t in stride(from: 0.0, through: home, by: 0.05) {
+                    let arm = scene.joints(of: side, at: t)
+                    for (a, b) in [(arm.s, arm.e), (arm.e, arm.w), (arm.w, arm.t)] {
+                        for f in [0.0, 0.25, 0.5, 0.75, 1.0] {
+                            // The painting is 1920 by 1080.
+                            let x = a.x + (b.x - a.x) * f, y = a.y + (b.y - a.y) * f
+                            let column = min(BroadcastShapes.width - 1, max(0, Int(x / 1920 * Double(BroadcastShapes.width))))
+                            let row = min(BroadcastShapes.height - 1, max(0, Int(y / 1080 * Double(BroadcastShapes.height))))
+                            if shapes.reach[row * BroadcastShapes.width + column] < BroadcastShapes.edge { missed.append("\(Int(x)), \(Int(y)) after \(t) s") }
+                        }
                     }
                 }
+                XCTAssertTrue(missed.isEmpty, "\(hall), \(side.rawValue) \(from) to \(to): \(missed.count) places, \(missed.first ?? "")")
             }
-            XCTAssertNil(wiped, "\(hall): \(wiped ?? "")")
-            XCTAssertGreaterThan(landed.count, 25, "\(hall): things do land round them")
         }
     }
 
-    /// A scene's file from before there was a reach in it: the players at rest stand in for it.
+    /// The glass asks for one place at a time, in the screen's own points.
+    func testNobodysPlaceIsFoundOnTheScreen() throws {
+        let screen = CGSize(width: 874, height: 402)
+        let scene = BroadcastLayout(size: screen).sceneFrame
+        for hall in BroadcastHall.allCases {
+            let shapes = try XCTUnwrap(BroadcastShapes(hall: hall), hall.rawValue)
+            let faces = BroadcastGlass.Pane(size: screen, scene: scene, hall: hall).faces
+            // Your challenger's face, and a corner of the sky, which is nobody's.
+            let face = try XCTUnwrap(faces.first, hall.rawValue)
+            XCTAssertTrue(shapes.comesBehind(CGRect(x: face.at.x - 4, y: face.at.y - 4, width: 8, height: 8), scene: scene), hall.rawValue)
+            XCTAssertFalse(shapes.comesBehind(CGRect(x: 2, y: 2, width: 12, height: 12), scene: scene), hall.rawValue)
+            XCTAssertFalse(shapes.comesBehind(CGRect(x: -40, y: -40, width: 30, height: 30), scene: scene), "\(hall): off the scene")
+            // One place after the other, all over the screen: just what the mask holds.
+            for y in stride(from: 1.0, to: 402, by: 7) {
+                for x in stride(from: 1.0, to: 874, by: 7) {
+                    let column = Int((x - scene.minX) / scene.width * CGFloat(BroadcastShapes.width))
+                    let row = Int((y - scene.minY) / scene.height * CGFloat(BroadcastShapes.height))
+                    let there = shapes.reach[row * BroadcastShapes.width + column] >= BroadcastShapes.edge
+                    guard shapes.comesBehind(CGRect(x: x, y: y, width: 0.001, height: 0.001), scene: scene) == there else {
+                        return XCTFail("\(hall): at \(x), \(y) there is \(there ? "somebody" : "nobody")")
+                    }
+                }
+            }
+        }
+    }
+
+    /// A scene's file without a reach in it: the players at rest stand in for it.
     func testAFileWithoutAReachHasThePlayersAtRest() throws {
-        let rest = [UInt8](repeating: 0, count: BroadcastShapes.width * BroadcastShapes.height)
-        let packed = try (Data(rest) as NSData).compressed(using: .zlib) as Data
-        let table = Data(#"{"rows":100,"films":[],"masks":[{"name":"rest","width":320,"height":180,"at":0,"bytes":[\#(packed.count)]}]}"#.utf8)
-        let length = Data((0..<4).map { UInt8(table.count >> (8 * $0) & 0xFF) })
-        let shapes = try XCTUnwrap(BroadcastShapes(length + table + packed))
-        XCTAssertEqual(shapes.reach, shapes.rest)
-        let film = CGRect(x: 0, y: 0, width: 320, height: 180)
-        XCTAssertFalse(shapes.standing([]).comesBehind(CGRect(x: 10, y: 10, width: 40, height: 40), film: film))
+        let count = BroadcastShapes.width * BroadcastShapes.height
+        func file(_ masks: [(name: String, pixels: [UInt8])]) throws -> Data {
+            var body = Data(), table: [String] = []
+            for mask in masks {
+                let packed = try (Data(mask.pixels) as NSData).compressed(using: .zlib) as Data
+                table.append(#"{"name":"\#(mask.name)","width":320,"height":180,"at":\#(body.count),"bytes":[\#(packed.count)]}"#)
+                body += packed
+            }
+            let contents = Data(#"{"masks":[\#(table.joined(separator: ","))]}"#.utf8)
+            return Data((0..<4).map { UInt8(contents.count >> (8 * $0) & 0xFF) }) + contents + body
+        }
+        // One sits in the left half of the scene, and comes all over the upper half.
+        let rest = (0..<count).map { UInt8($0 % BroadcastShapes.width < 160 ? 255 : 0) }
+        let reach = (0..<count).map { UInt8($0 % BroadcastShapes.width < 160 || $0 < count / 2 ? 255 : 0) }
+        let scene = CGRect(x: 0, y: 0, width: 320, height: 180), swings = CGRect(x: 200, y: 10, width: 40, height: 40)
+        let old = try XCTUnwrap(BroadcastShapes(file([("rest", rest)])))
+        XCTAssertEqual(old.reach, old.rest)
+        XCTAssertFalse(old.comesBehind(swings, scene: scene))
+        XCTAssertTrue(old.comesBehind(swings.offsetBy(dx: -60, dy: 0), scene: scene))
+        let new = try XCTUnwrap(BroadcastShapes(file([("rest", rest), ("reach", reach)])))
+        XCTAssertEqual(new.reach, reach)
+        XCTAssertTrue(new.comesBehind(swings, scene: scene))
+        XCTAssertNil(try BroadcastShapes(file([("reach", reach)])), "Nobody knows where they sit")
     }
 
     // MARK: Flashes
@@ -218,6 +167,32 @@ final class BroadcastWeatherTests: XCTestCase {
     }
 
     /// iOS's Dim Flashing Lights: the storm stays, without its lightning.
+    /// There are only five drawings of a bolt, but none comes down twice at the same place and as large.
+    func testNoTwoStrikesAreAlike() {
+        for hall in [BroadcastHall.berserker, .ashenKing] {
+            var weather = BroadcastWeather(hall: hall)
+            var seen: [SIMD4<Float>] = [], next = 20.0
+            for i in 0..<Int(180 / tick) {
+                if Double(i) * tick > next {
+                    weather.pieceFell()
+                    next += 20
+                }
+                weather.step(tick)
+                let lines = weather.now(part: whole)
+                for (light, hangs, cell, round) in [(2, 3, 4, 5), (6, 7, 8, 9)].map({ (lines[$0.0].x, lines[$0.1], lines[$0.2], lines[$0.3]) })
+                where light > 0 && !seen.contains(hangs) {
+                    seen.append(hangs)
+                    let right = hangs.x + abs(hangs.z) * cell.z
+                    XCTAssertTrue(hangs.x < round.x && round.x < right, "\(hall): it hangs under its light")
+                    XCTAssertTrue(right > 60 && hangs.x < 1860 && hangs.y < 80, "\(hall): in the sky one sees: \(hangs)")
+                }
+            }
+            XCTAssertGreaterThan(seen.count, 35, "\(hall): every strike its own")
+            let places = seen.sorted { $0.x < $1.x }
+            for (a, b) in zip(places, places.dropFirst()) { XCTAssertFalse(abs(a.x - b.x) < 0.5 && abs(a.z - b.z) < 0.01, "\(hall): \(a)") }
+        }
+    }
+
     func testDimFlashingLightsTakesTheLightningAway() {
         for hall in BroadcastHall.allCases {
             XCTAssertEqual(flashes(over: hall, seconds: 60, captures: 6, dimmed: true), [], hall.rawValue)
@@ -229,6 +204,32 @@ final class BroadcastWeatherTests: XCTestCase {
         }
     }
 
+    /// A fire that burns behind the table keeps its sparks behind the hands that reach over it.
+    /// The torches on the walls, the stove and the brazier in front of the King's throne are not in their way.
+    func testAFireBehindTheTableKeepsItsSparksBehindTheHands() {
+        let before = BroadcastWeather.Kind.spark.rawValue, behind = BroadcastWeather.Kind.sparkBehind.rawValue
+        for hall in BroadcastHall.allCases {
+            for sparks in hall.flying(hard: 1, gust: 1) where [before, behind].contains(sparks.how.x) {
+                let middle = sparks.from.x + sparks.from.z / 2
+                let atTheTable = (560...1240).contains(middle) && sparks.from.y > 560
+                XCTAssertEqual(sparks.how.x, atTheTable ? behind : before, "\(hall.rawValue): the fire at \(middle)")
+            }
+        }
+    }
+
+    /// The stove's smoke is drawn piece by piece (`curl` in the shader). A piece too few, and a strand would
+    /// end in the middle of the air; behind the sparks and the dust it is the first thing to be drawn.
+    func testTheStovesSmokeIsWhole() throws {
+        for hall in BroadcastHall.allCases {
+            let things = hall.flying(hard: 1, gust: 1), smoke = things.filter { $0.how.x == BroadcastWeather.Kind.smoke.rawValue }
+            XCTAssertEqual(smoke.count, hall == .apprentice ? 1 : 0, hall.rawValue)
+            guard let smoke = smoke.first else { continue }
+            XCTAssertEqual(Float(smoke.count), smoke.go.x * smoke.go.y, "All pieces of every strand")
+            XCTAssertEqual(smoke.how.y, 0, "The shader finds the strand by the number, so they start at 0")
+            XCTAssertEqual(things.first?.how.x, smoke.how.x, "Sparks and dust fly in front of it")
+        }
+    }
+
     // MARK: Following the game
 
     func testTheStormAnswersWhenYouTakeAPiece() {
@@ -236,7 +237,7 @@ final class BroadcastWeatherTests: XCTestCase {
             var weather = BroadcastWeather(hall: hall)
             run(&weather, 1)
             XCTAssertEqual(weather.gust, 0)
-            weather.pieceFell(strikes: true)
+            weather.pieceFell()
             run(&weather, 0.2)
             let big = weather.now(part: whole)
             let bolts = [big[2].x, big[6].x].filter { $0 > 0.5 }.count
@@ -248,57 +249,76 @@ final class BroadcastWeatherTests: XCTestCase {
             run(&weather, 7)
             XCTAssertEqual(weather.gust, 0, accuracy: 0.001, "\(hall): and it is calm again")
         }
-        XCTAssertEqual(BroadcastHall.berserker.bigStrikes.count, 2)
-        XCTAssertEqual(BroadcastHall.ashenKing.bigStrikes.count, 0, "The King's own films bring the storm down on him")
-    }
-
-    /// A film whose own sky moves keeps it. Once an ending has played out, the weather is back.
-    func testTheWeatherLeavesTheSkyToAFilmThatMovesIt() {
-        func ours(_ rival: BroadcastClip, at seconds: Double) -> (left: Double, right: Double) {
-            BroadcastWeather.Films(hall: rival.hall, knight: [film(.knight("think", in: rival.hall), at: 1)], there: 1,
-                                   rival: [film(rival, at: seconds)]).ours
-        }
-        XCTAssertEqual(ours(.king("think", in: .berserker), at: 1).right, 1)
-        XCTAssertEqual(ours(.king("bull", in: .berserker), at: 1).right, 1)
-        XCTAssertEqual(ours(.king("lean", in: .berserker), at: 1).right, 0)
-        XCTAssertEqual(ours(.king("lean", in: .berserker), at: 1).left, 1, "Your challenger's side goes on")
-        XCTAssertEqual(ours(.king("loss-queen"), at: 1).left, 0, "The King's film is the whole picture")
-        let won = BroadcastClip.king("lose", in: .berserker)
-        XCTAssertEqual(ours(won, at: 2).right, 0)
-        XCTAssertEqual(ours(won, at: Double(won.frames) / 24).right, 1)
-        // And no lightning of ours over a film that has its own.
-        var weather = BroadcastWeather(hall: .ashenKing)
-        let storm = BroadcastWeather.Films(hall: .ashenKing, knight: [], there: 1, rival: [film(.king("loss-queen"), at: 1)])
-        var brightest: Float = 0
-        for i in 0..<600 {
-            weather.step(tick, films: storm)
-            if i > 60 { brightest = max(brightest, weather.now(part: whole)[2].x) }
-        }
-        XCTAssertEqual(brightest, 0)
-    }
-
-    /// Breath leaves a mouth only in the calm film, where the mouth is where it was drawn.
-    func testBreathInTheCold() {
-        func breaths(_ rival: BroadcastClip) -> Int {
-            var weather = BroadcastWeather(hall: .hunter)
-            var seen = Set<Int>()
-            for i in 0..<300 {
-                let at = Double(i) * tick
-                weather.step(tick, films: BroadcastWeather.Films(hall: .hunter, knight: [], there: 1, rival: [film(rival, at: at)]))
-                let now = weather.now(part: whole)[15]
-                if now.y >= 0 { seen.insert(1) }
-                if now.z >= 0 { seen.insert(2) }
+        // Taking again soon doesn't still the wind first, or whatever waves in it would jump.
+        for apart in [0.7, 2, 4, 5.5] {
+            var weather = BroadcastWeather(hall: .cub), last = 0.0
+            for i in 0..<Int(12 / tick) {
+                if [1, 1 + apart, 1 + 2 * apart].contains(where: { Int($0 / tick) == i }) { weather.pieceFell() }
+                weather.step(tick)
+                XCTAssertGreaterThan(weather.gust, last - 0.02, "The wind drops at once, \(Double(i) * tick) s, taking every \(apart) s")
+                last = weather.gust
             }
-            return seen.count
         }
-        XCTAssertEqual(breaths(.king("think", in: .hunter)), 2, "The Hunter's and his horse's")
-        XCTAssertEqual(breaths(.king("strike", in: .hunter)), 0)
+        // The three with a storm outside, and nobody else.
+        for hall in BroadcastHall.allCases {
+            XCTAssertEqual(hall.bigStrikes.count, [.ashenKing, .berserker, .lionheart].contains(hall) ? 2 : 0, hall.rawValue)
+        }
+    }
+
+    /// The sky over the King's hall is his dragons' own: they never hang still there, and nothing about
+    /// them jumps.
+    func testTheDragonsRoamTheSky() {
+        var weather = BroadcastWeather(hall: .ashenKing)
+        weather.step(1.0 / 60)
+        var last = weather.now(part: whole), still = [0, 0]
+        for i in 1..<3600 {
+            if i == 1500 { weather.pieceFell() }
+            weather.step(1.0 / 60)
+            let now = weather.now(part: whole)
+            for (dragon, line) in [13, 14].enumerated() {
+                let (was, here) = (last[line], now[line])
+                // After 102 pictures its flight comes round.
+                let on = (here.x - was.x + 102).truncatingRemainder(dividingBy: 102)
+                still[dragon] = on == 0 ? still[dragon] + 1 : 0
+                guard (0..<102).contains(here.x), on < 1.01, still[dragon] < 6 else {
+                    return XCTFail("Dragon \(dragon + 1) at \(Double(i) / 60) s: picture \(was.x), then \(here.x)")
+                }
+                guard abs(here.y - was.y) < 1, abs(here.z - was.z) < 1, abs(here.y) < 70, abs(here.z) < 30 else {
+                    return XCTFail("Dragon \(dragon + 1) at \(Double(i) / 60) s: from \(was) to \(here)")
+                }
+            }
+            last = now
+        }
+        XCTAssertNotEqual(last[16].x, 0, "They lean as they turn")
+    }
+
+    /// Breath leaves the mouth of one who sits still, where the mouth is where it was painted, again and
+    /// again for as long as he does; not of one who is busy.
+    func testBreathInTheCold() {
+        /// How often breath left each mouth in half a minute: your challenger's, the Hunter's, his horse's.
+        func breaths(calm: (_ at: Double) -> (knight: Double?, rival: Double?)) -> [Int] {
+            var weather = BroadcastWeather(hall: .hunter), last = weather.now(part: whole)[15], count = [0, 0, 0]
+            for i in 0..<900 {
+                weather.step(tick, calm: calm(Double(i) * tick))
+                let now = weather.now(part: whole)[15]
+                for mouth in 0..<3 where now[mouth] >= 0 && (last[mouth] < 0 || now[mouth] < last[mouth]) { count[mouth] += 1 }
+                last = now
+            }
+            return count
+        }
+        let both = breaths { ($0, $0) }
+        for (mouth, count) in both.enumerated() {
+            XCTAssertEqual(count, 3 * BroadcastHall.hunter.breaths[mouth].count, "Mouth \(mouth + 1), three times ten seconds")
+        }
+        XCTAssertEqual(breaths { _ in (nil, nil) }, [0, 0, 0])
+        let alone = breaths { (nil, $0) }
+        XCTAssertEqual(alone, [0, both[1], both[2]], "His hand is out, and the Hunter waits")
     }
 
     // MARK: On the screen
 
     func testThePainterDrawsAndWaits() throws {
-        let painter = BroadcastWeatherPainter(kit: try BroadcastWeatherPainter.Kit(.berserker), flashes: true) { BroadcastWeather.Films() }
+        let painter = BroadcastWeatherPainter(kit: try BroadcastWeatherPainter.Kit(.berserker), flashes: true)
         defer { painter.stop() }
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let window = UIWindow(windowScene: scene)
@@ -331,7 +351,7 @@ final class BroadcastWeatherTests: XCTestCase {
             let calm = try picture(of: weather, by: kit, over: plate)
             try save(calm, "broadcast-weather-\(hall.rawValue)-calm")
             run(&weather, 4)
-            weather.pieceFell(strikes: true)
+            weather.pieceFell()
             run(&weather, 0.16)
             let struck = try picture(of: weather, by: kit, over: plate)
             try save(struck, "broadcast-weather-\(hall.rawValue)-struck")
@@ -342,10 +362,28 @@ final class BroadcastWeatherTests: XCTestCase {
         }
     }
 
+    /// The stove's smoke never comes back to where it was, and it climbs without a jump.
+    func testTheStovesSmokeIsNeverTwiceTheSame() throws {
+        let kit = try BroadcastWeatherPainter.Kit(.apprentice)
+        let plate = try pixels(of: try XCTUnwrap(BroadcastStage.still(for: .apprentice)?.cgImage))
+        var weather = BroadcastWeather(hall: .apprentice)
+        run(&weather, 2)
+        let first = try picture(of: weather, by: kit, over: plate)
+        run(&weather, tick)
+        let next = try picture(of: weather, by: kit, over: plate)
+        // Where it climbs, from the stove to under the ceiling (in the test's pictures, half as large as the scene).
+        let air = CGRect(x: 785, y: 110, width: 110, height: 200)
+        XCTAssertLessThan(difference(first, next, in: air), 2.5, "It moves a little from one picture to the next")
+        for seconds in [5.465, 11, 17, 30] {
+            run(&weather, seconds)
+            XCTAssertGreaterThan(difference(first, try picture(of: weather, by: kit, over: plate), in: air), 5, "\(seconds) s later it is another curl")
+        }
+    }
+
     /// What lies on the glass in front of each scene (`BroadcastGlass`), as Metal draws it: a little,
     /// round the board and never on it.
     func testPicturesOfTheGlass() throws {
-        // The whole film on a screen as wide as a phone's, with the standing board where a phone has it.
+        // The whole scene on a screen as wide as a phone's, with the standing board where a phone has it.
         let screen = CGSize(width: 874, height: 874 * 9 / 16)
         let board = CGRect(x: 267, y: 17, width: 290, height: 232)
         // A pixel of the picture for each point of that screen.
@@ -356,7 +394,7 @@ final class BroadcastWeatherTests: XCTestCase {
             let plate = try pixels(of: still)
             var weather = BroadcastWeather(hall: hall)
             run(&weather, 2.3)
-            let pane = BroadcastGlass.Pane(size: screen, film: CGRect(origin: .zero, size: screen), hall: hall, clear: [board])
+            let pane = BroadcastGlass.Pane(size: screen, scene: CGRect(origin: .zero, size: screen), hall: hall, clear: [board])
             var glass = BroadcastGlass(hall: hall, seed: 5)
             // Until a few lie there plainly.
             var plain = 0
@@ -390,10 +428,6 @@ final class BroadcastWeatherTests: XCTestCase {
     private static let width = 960
     private static let height = 540
 
-    private func film(_ clip: BroadcastClip, at seconds: Double) -> BroadcastWeather.Film {
-        BroadcastWeather.Film(clip: clip, seconds: seconds, share: 1)
-    }
-
     private func run(_ weather: inout BroadcastWeather, _ seconds: Double) {
         for _ in 0..<Int((seconds / tick).rounded()) { weather.step(tick) }
     }
@@ -407,7 +441,7 @@ final class BroadcastWeatherTests: XCTestCase {
             weather.step(tick)
             now += tick
             if let apart, now >= next {
-                weather.pieceFell(strikes: true)
+                weather.pieceFell()
                 next += apart
             }
             let lines = weather.now(part: whole)
@@ -440,8 +474,7 @@ final class BroadcastWeatherTests: XCTestCase {
         plan.storageMode = .shared
         let air = try XCTUnwrap(kit.device.makeTexture(descriptor: plan)), glow = try XCTUnwrap(kit.device.makeTexture(descriptor: plan))
         let commands = try XCTUnwrap(kit.queue.makeCommandBuffer())
-        kit.show(kit.shapes.rest, on: 0)
-        kit.draw(weather, glass: glass, part: whole, shown: 1, who: 0, air: air, glow: glow, with: commands)
+        kit.draw(weather, glass: glass, part: whole, shown: 1, people: nil, air: air, glow: glow, with: commands)
         commands.commit()
         commands.waitUntilCompleted()
         XCTAssertNil(commands.error)
@@ -455,9 +488,9 @@ final class BroadcastWeatherTests: XCTestCase {
         for i in stride(from: 0, to: out.count, by: 4) {
             let lit = Float(light[i + 3]) / 255, left = 1 - Float(over[i + 3]) / 255
             for channel in 0..<3 {
-                let film = Float(plate[i + channel])
+                let painted = Float(plate[i + channel])
                 // A color dodge with half a gray.
-                let glowing = film * (1 - lit) + min(255, film * 2) * lit
+                let glowing = painted * (1 - lit) + min(255, painted * 2) * lit
                 // Metal keeps blue first.
                 out[i + channel] = UInt8(min(255, glowing * left + Float(over[i + 2 - channel])))
             }
@@ -470,6 +503,18 @@ final class BroadcastWeatherTests: XCTestCase {
         var sum = 0
         for i in stride(from: 1, to: a.count, by: 4) { sum += abs(Int(a[i]) - Int(b[i])) }
         return Double(sum) / Double(a.count / 4)
+    }
+
+    /// The same in one part of the two.
+    private func difference(_ a: [UInt8], _ b: [UInt8], in part: CGRect) -> Double {
+        var sum = 0
+        for y in Int(part.minY)..<Int(part.maxY) {
+            for x in Int(part.minX)..<Int(part.maxX) {
+                let i = (y * Self.width + x) * 4 + 1
+                sum += abs(Int(a[i]) - Int(b[i]))
+            }
+        }
+        return Double(sum) / Double(part.width * part.height)
     }
 
     private func save(_ pixels: [UInt8], _ name: String) throws {

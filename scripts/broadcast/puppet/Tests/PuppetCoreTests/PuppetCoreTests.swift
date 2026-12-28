@@ -1,0 +1,1 @@
+../../../../../ChessGameKillerTests/PuppetCoreTests.swift

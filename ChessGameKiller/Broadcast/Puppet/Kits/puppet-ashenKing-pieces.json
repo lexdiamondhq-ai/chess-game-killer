@@ -1,0 +1,41 @@
+{
+ "px_per_square": 96,
+ "canvas": [
+  136,
+  264
+ ],
+ "foot": [
+  68.0,
+  240
+ ],
+ "sprites": {
+  "wKA": "wKA.png",
+  "wKB": "wKB.png",
+  "wQA": "wQA.png",
+  "wQB": "wQB.png",
+  "wRA": "wRA.png",
+  "wRB": "wRB.png",
+  "wBA": "wBA.png",
+  "wBB": "wBB.png",
+  "wNA": "wNA.png",
+  "wNB": "wNB.png",
+  "wPA": "wPA.png",
+  "wPB": "wPB.png",
+  "bKA": "bKA.png",
+  "bKB": "bKB.png",
+  "bQA": "bQA.png",
+  "bQB": "bQB.png",
+  "bRA": "bRA.png",
+  "bRB": "bRB.png",
+  "bBA": "bBA.png",
+  "bBB": "bBB.png",
+  "bNA": "bNA.png",
+  "bNB": "bNB.png",
+  "bPA": "bPA.png",
+  "bPB": "bPB.png"
+ },
+ "piece_scale": [
+  1.05,
+  1.3
+ ]
+}

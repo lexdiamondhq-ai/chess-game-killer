@@ -225,8 +225,13 @@ final class MatchController {
 
     /// Set while the rival's move is acted out before it lands: the King's hall, where his hand
     /// reaches the piece first. Handed the move the rival chose (UCI), it returns when the
-    /// move should land on the board. Nil, as everywhere else, plays the move at once.
-    @ObservationIgnored var rivalStage: (@MainActor (String) async -> Void)?
+    /// move should land on the board, and how much later than his king a castled rook lands
+    /// (`PlayedMove.rookWait`). Nil, as everywhere else, plays the move at once.
+    @ObservationIgnored var rivalStage: (@MainActor (String) async -> TimeInterval)?
+    /// The move he is acting out there just now, and the position he chose it in. When the game goes out of
+    /// sight before it has landed, he makes this very move once it is back, and doesn't think again: his hand
+    /// was on that piece already.
+    @ObservationIgnored private var acting: (fen: String, uci: String, vote: CrowdVote?, way: RivalWay?)?
 
     /// The rival's latest remark, shown for a few seconds in its line by the board.
     private(set) var rivalLine: RivalLine?
@@ -1143,6 +1148,7 @@ final class MatchController {
         gradeIsPending = false
         rivalLandsAt = nil
         rivalWay = nil
+        acting = nil
         clearVerdictLine()
         hints = []
         cachedHints = []
@@ -1453,7 +1459,14 @@ final class MatchController {
         // The crowd first: the move real players chose here, while the position is a common one.
         var chosen: String?
         var vote: CrowdVote?
-        if let book = crowdBook, !bookOver, game.plyCount < Self.crowdBookPlies {
+        // One of his own kind of moves, when the search's move turns out to be one.
+        var way: RivalWay?
+        if let acting, acting.fen == fen {
+            // The game was out of sight while his hand was out: he goes on with that move.
+            chosen = acting.uci
+            vote = acting.vote
+            way = acting.way
+        } else if let book = crowdBook, !bookOver, game.plyCount < Self.crowdBookPlies {
             let source = current.level.crowdSource
             let position = await book.position(fen: fen, source: source)
             guard gen == generation, !Task.isCancelled else { return }
@@ -1465,8 +1478,6 @@ final class MatchController {
         }
         // The engine can miss an answer (a search it was still finishing, a stop it
         // never acknowledged). Ask again before giving up, with a little more time.
-        // One of his own kind of moves, when the search's move turns out to be one.
-        var way: RivalWay?
         if chosen == nil {
             // His strength is in the search, and may change with the stage of the game.
             let search = current.level.search(at: fen)
@@ -1511,10 +1522,13 @@ final class MatchController {
         guard gen == generation, !Task.isCancelled else { return }
         // On a stage (the King's hall) the rival's hand goes out first, and the move lands
         // when it reaches the piece.
+        var rookWait: TimeInterval = 0
         if let chosen, let rivalStage {
-            await rivalStage(chosen)
+            acting = (fen, chosen, vote, way)
+            rookWait = await rivalStage(chosen)
             guard gen == generation, !Task.isCancelled else { return }
         }
+        acting = nil
         isComputerThinking = false
 
         // The rival plays what its search found: its level is in the search itself (see
@@ -1522,7 +1536,7 @@ final class MatchController {
         // The name of the person's piece it takes, read while that piece still stands.
         let fallen = chosen.flatMap { namedVictim(of: $0) }
         var moved = false
-        if let chosen { moved = game.playEngineMove(chosen) }
+        if let chosen { moved = game.playEngineMove(chosen, rookWait: rookWait) }
         // A move of the rival's own choosing: a fallback's is no part of how he plays.
         let ownMove = moved
         crowdVote = moved && vote?.uci == chosen ? vote : nil
@@ -1534,7 +1548,7 @@ final class MatchController {
             return
         }
         engineFailed = !engineAnswered
-        rivalLandsAt = ContinuousClock().now + .seconds(landingDelay(played) + Self.settleSeconds)
+        rivalLandsAt = ContinuousClock().now + .seconds(landingDelay(played) + played.rookWait + Self.settleSeconds)
         moveLanded(played, way: ownMove ? way : nil, fallen: ownMove ? fallen : nil)
     }
 
@@ -1650,7 +1664,13 @@ final class MatchController {
         } else if move.isCastle {
             // Two soft tocks, king then rook, whoever castles: the rival's castling is two
             // pieces set down as well.
-            sounds.play(.castle, after: landing)
+            if move.rookWait > 0 {
+                // His hand goes back for the rook, so each is heard as it comes down.
+                sounds.play(.rivalMove, after: landing)
+                sounds.play(.rivalMove, after: landing + move.rookWait)
+            } else {
+                sounds.play(.castle, after: landing)
+            }
         } else if byRival {
             sounds.play(move.isCapture ? .rivalCapture : .rivalMove, after: landing)
         } else if move.isCapture {

@@ -561,6 +561,7 @@ struct BoardView: View {
                     .modifier(HintHalo(on: match.bestHint?.from == placed.square && match.heldSquare != placed.square && !isDragged,
                                        size: size))
                     .position(isDragged ? (dragPos ?? center(of: placed.square, size: size)) : center(of: placed.square, size: size))
+                    .modifier(LateRook(wait: rookWait(of: placed), square: placed.square))
                     // Nearer rows draw last, so tall 3D pieces overlap the ones behind them, and
                     // left to right within a row, so each soft shadow falls on the board, not on a piece.
                     .zIndex(isDragged ? 200 : Double(place.row) * 8 + Double(place.column))
@@ -578,6 +579,12 @@ struct BoardView: View {
         .animation(.snappy(duration: 0.45), value: flipped)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+
+    /// How much later than its king this piece sets off: a rook of the side that has just castled.
+    private func rookWait(of placed: PlacedPiece) -> TimeInterval {
+        guard placed.piece.kind == .rook, let last = game.lastPlayed, last.color == placed.piece.color else { return 0 }
+        return last.rookWait
     }
 
     /// How a piece stands or lies: the losing king, once the ending is on show, tipped over about
@@ -668,6 +675,19 @@ struct BoardView: View {
         .frame(width: size * 8, height: size * 8)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+}
+
+/// A castled rook that glides to its square some time after its king (`PlayedMove.rookWait`): every
+/// other piece glides as it always does.
+private struct LateRook: ViewModifier {
+    let wait: TimeInterval
+    let square: Square
+
+    func body(content: Content) -> some View {
+        content.transaction(value: square) { change in
+            if wait > 0, let glide = change.animation { change.animation = glide.delay(wait) }
+        }
     }
 }
 

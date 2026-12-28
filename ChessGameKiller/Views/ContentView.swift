@@ -138,7 +138,7 @@ struct ContentView: View {
     /// scene, the King's hall, the Cub's forest and the rest (`BroadcastView`). Every other
     /// screen stays upright.
     private var hallOpen: Bool {
-        BroadcastHall(match.setup.level) != nil && match.hasStarted && !boardHidden
+        BroadcastHall(match.setup.level) != nil && match.hasStarted && !boardCovered && BroadcastStage.staysOpen(while: scenePhase)
     }
     /// Seconds from a game ending until its summary opens: once the ending has been seen on
     /// the board (the losing king is down, a draw's lights have settled), and one beat more.
