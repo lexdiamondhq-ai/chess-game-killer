@@ -44,6 +44,18 @@ enum TrainDoor: String, CaseIterable, Identifiable, Hashable {
         case .games: return .amber
         }
     }
+
+    /// Bespoke Conservatory Vitrine studio artwork shown on Learn's hub tiles.
+    var vitrineImageName: String {
+        switch self {
+        case .puzzles: return "LearnVitrinePuzzles"
+        case .lessons: return "LearnVitrineLessons"
+        case .openings: return "LearnVitrineOpenings"
+        case .endgames: return "LearnVitrineEndgames"
+        case .calculation: return "LearnVitrineCalculation"
+        case .games: return "LearnVitrineChessDNA"
+        }
+    }
 }
 
 /// A square of color behind an icon, in the accent: lit from above, with a fine rim, so it
@@ -89,7 +101,8 @@ struct TrainBadge: View {
     }
 }
 
-/// One door on the hub: an icon, a name and one line of where the player stands.
+/// One door on the hub: a miniature Trophy Hall cylindrical glass vitrine showcasing the
+/// door's relic beside its editorial serif title, live status, and due badge.
 struct DoorTile: View {
     let door: TrainDoor
     let status: String
@@ -97,33 +110,78 @@ struct DoorTile: View {
     let theme: BoardTheme
     @Environment(\.dynamicTypeSize) private var typeSize
 
+    private static let tileShape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+
     var body: some View {
         let lines: Int = typeSize.isAccessibilitySize ? 2 : 1
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top) {
-                JewelIcon(symbol: door.symbol, stone: door.stone, size: 44)
-                Spacer(minLength: 0)
-                if badge > 0 {
-                    TrainBadge(count: badge, theme: theme)
+        let rimAccent: Color = theme.glows ? theme.trainingAccent : Color(hex: 0xFFF2D6)
+        ZStack(alignment: .topTrailing) {
+            HStack(alignment: .center, spacing: 8) {
+                Image(door.vitrineImageName)
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFit()
+                    .frame(width: 62, height: 80)
+                    .background {
+                        // Soft warm overhead halo melting naturally into the smoked glass.
+                        RadialGradient(
+                            colors: [Color(hex: 0xE8C27A).opacity(0.14), .clear],
+                            center: UnitPoint(x: 0.5, y: 0.25),
+                            startRadius: 2,
+                            endRadius: 40
+                        )
+                    }
+                    .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(door.title)
+                        .font(.display(size: 17.5, weight: .semibold))
+                        .foregroundStyle(Color(hex: 0xF5F0E6))
+                        .lineLimit(lines)
+                        .minimumScaleFactor(0.78)
+                    Text(status)
+                        .font(.app(.caption))
+                        .foregroundStyle(Color(hex: 0xB6B0A6))
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.82)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, badge > 0 ? 14 : 0)
             }
-            Spacer(minLength: 12)
-            Text(door.title)
-                .font(.display(.title3, weight: .semibold))
-                .foregroundStyle(.primary)
-                .lineLimit(lines)
-                .minimumScaleFactor(0.8)
-            Text(status)
-                .font(.app(.footnote))
-                .foregroundStyle(.quiet)
-                .lineLimit(lines)
-                .minimumScaleFactor(0.8)
-                .padding(.top, 2)
+            .padding(.leading, 8)
+            .padding(.trailing, 12)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, minHeight: 108, alignment: .leading)
+
+            if badge > 0 {
+                TrainBadge(count: badge, theme: theme)
+                    .padding(10)
+            }
         }
-        .padding(15)
-        .frame(maxWidth: .infinity, minHeight: 124, alignment: .topLeading)
-        .trainingCard(theme)
-        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .background {
+            Self.tileShape
+                .fill(LinearGradient(
+                    colors: [Color(hex: 0x18191E), Color(hex: 0x0E0F13)],
+                    startPoint: .top, endPoint: .bottom
+                ))
+        }
+        .overlay(alignment: .top) {
+            Self.tileShape
+                .strokeBorder(
+                    LinearGradient(
+                        stops: [
+                            .init(color: rimAccent.opacity(theme.glows ? 0.65 : 0.24), location: 0.0),
+                            .init(color: Color.white.opacity(0.08), location: 0.45),
+                            .init(color: Color.white.opacity(0.13), location: 1.0),
+                        ],
+                        startPoint: .topLeading, endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 0.85
+                )
+                .allowsHitTesting(false)
+        }
+        .shadow(color: theme.glows ? theme.trainingAccent.opacity(0.22) : Color.black.opacity(0.36), radius: 12, y: 6)
+        .contentShape(Self.tileShape)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(door.title). \(status)\(badge > 0 ? ". \(badge) due" : "")")
         .accessibilityAddTraits(.isButton)

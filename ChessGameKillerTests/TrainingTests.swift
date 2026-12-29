@@ -1,4 +1,5 @@
 import ChessKit
+import UIKit
 import XCTest
 @testable import ChessGameKiller
 
@@ -383,6 +384,14 @@ final class TrainingStoreTests: XCTestCase {
         store.completeLesson("welcome", at: noon())
         let saved = try JSONDecoder().decode(TrainingProgress.self, from: Data(contentsOf: url))
         XCTAssertEqual(saved, store.progress)
+    }
+
+    func testConservatoryVitrineAssetsAreInTheApp() {
+        XCTAssertNotNil(UIImage(named: "LearnHeroStage"), "LearnHeroStage is missing from Assets.xcassets/Learn")
+        XCTAssertNotNil(UIImage(named: "LearnVineBloom"), "LearnVineBloom is missing from Assets.xcassets/Learn")
+        for door in TrainDoor.allCases {
+            XCTAssertNotNil(UIImage(named: door.vitrineImageName), "\(door.vitrineImageName) is missing for \(door.title)")
+        }
     }
 }
 

@@ -372,8 +372,8 @@ struct TrainingHubView: View {
     }
 }
 
-/// Today's session at a glance: what it works on and why, what's in it, a peek at the
-/// first position, and one big Start.
+/// Today's session as the Conservatory Macro Hero Stage: dramatic low-angle walnut & Nero Portoro
+/// marble fork photograph above a frosted smoked-glass scrim with a brushed-champagne Start CTA.
 struct TodayCard: View {
     let plan: SessionPlan?
     let theme: BoardTheme
@@ -383,51 +383,181 @@ struct TodayCard: View {
     @Environment(TrainingStore.self) private var store
     /// The app-wide daily streak, when the app provides it.
     @Environment(DailyStore.self) private var daily: DailyStore?
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var arcPhase: CGFloat = 0
+
+    private static let heroShape = RoundedRectangle(cornerRadius: 26, style: .continuous)
+    private static let scrimShape = RoundedRectangle(cornerRadius: 20, style: .continuous)
 
     var body: some View {
         let done = store.trainedToday
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top, spacing: 14) {
-                VStack(alignment: .leading, spacing: 6) {
+        let rimColor: Color = theme.glows ? theme.trainingAccent.opacity(0.75) : Color(hex: 0xFFF2D6).opacity(0.24)
+
+        VStack(spacing: -18) {
+            Color.clear
+                .frame(maxWidth: .infinity)
+                .frame(height: 154)
+                .overlay {
+                    Image("LearnHeroStage")
+                        .resizable()
+                        .interpolation(.high)
+                        .scaledToFill()
+                }
+                .overlay {
+                    // Gentle traveling warm-gold shimmer hovering along the tactical fork arc.
+                    if !reduceMotion {
+                        GeometryReader { geo in
+                            let w = geo.size.width
+                            let h = geo.size.height
+                            Circle()
+                                .fill(RadialGradient(
+                                    colors: [Color(hex: 0xFFF3CF).opacity(0.75), Color(hex: 0xE8C27A).opacity(0.28), .clear],
+                                    center: .center, startRadius: 1, endRadius: 12
+                                ))
+                                .frame(width: 24, height: 24)
+                                .position(forkArcPoint(t: arcPhase, width: w, height: h))
+                                .blendMode(.plusLighter)
+                        }
+                        .allowsHitTesting(false)
+                    }
+                }
+                .overlay {
+                    LinearGradient(
+                        stops: [
+                            .init(color: Color(hex: 0x0D0E11).opacity(0.14), location: 0.0),
+                            .init(color: .clear, location: 0.24),
+                            .init(color: .clear, location: 0.68),
+                            .init(color: Color(hex: 0x0E0F13).opacity(0.82), location: 1.0),
+                        ],
+                        startPoint: .top, endPoint: .bottom
+                    )
+                }
+                .clipped()
+                .accessibilityHidden(true)
+
+            scrim(done: done)
+                .padding(.horizontal, 10)
+                .padding(.bottom, 10)
+        }
+        .frame(maxWidth: .infinity)
+        .background(Color(hex: 0x0D0E11))
+        .clipShape(Self.heroShape)
+        .overlay {
+            Self.heroShape
+                .strokeBorder(
+                    LinearGradient(
+                        stops: [
+                            .init(color: rimColor, location: 0.0),
+                            .init(color: Color.white.opacity(0.08), location: 0.48),
+                            .init(color: Color(hex: 0xE8C27A).opacity(0.18), location: 1.0),
+                        ],
+                        startPoint: .topLeading, endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 0.9
+                )
+                .allowsHitTesting(false)
+        }
+        .shadow(color: theme.glows ? theme.trainingAccent.opacity(0.26) : Color.black.opacity(0.45), radius: 18, y: 10)
+        .onAppear {
+            guard !reduceMotion else { return }
+            withAnimation(.easeInOut(duration: 3.4).repeatForever(autoreverses: false)) {
+                arcPhase = 1
+            }
+        }
+    }
+
+    private func forkArcPoint(t: CGFloat, width w: CGFloat, height h: CGFloat) -> CGPoint {
+        let p0 = CGPoint(x: w * 0.44, y: h * 0.60)
+        let p1 = CGPoint(x: w * 0.59, y: h * 0.14)
+        let p2 = CGPoint(x: w * 0.74, y: h * 0.58)
+        let u = 1 - t
+        let x = u * u * p0.x + 2 * u * t * p1.x + t * t * p2.x
+        let y = u * u * p0.y + 2 * u * t * p1.y + t * t * p2.y
+        return CGPoint(x: x, y: y)
+    }
+
+    private func scrim(done: Bool) -> some View {
+        let stack = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
+        return VStack(alignment: .leading, spacing: 10) {
+            stack {
+                VStack(alignment: .leading, spacing: 4) {
                     Text(eyebrow(done: done))
                         .eyebrow()
-                        .foregroundStyle(theme.trainingAccent)
+                        .foregroundStyle(Color(hex: 0xE8C27A))
                     Text(title)
                         .font(.display(.title2, weight: .semibold))
+                        .foregroundStyle(Color(hex: 0xF5F0E6))
                         .lineLimit(2)
-                        .minimumScaleFactor(0.8)
+                        .minimumScaleFactor(0.78)
                     Text(reason)
-                        .font(.app(.subheadline))
-                        .foregroundStyle(.quiet)
+                        .font(.app(.footnote))
+                        .foregroundStyle(Color(hex: 0xC8C2B8))
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                if let fen = previewFEN {
-                    BoardThumbnail(fen: fen, theme: theme)
-                        .frame(width: 92, height: 92)
-                        .id(fen)
+
+                Button(action: start) {
+                    Label(done ? "Train more" : "Start", systemImage: "play.fill")
+                        .font(.app(.subheadline, weight: .bold))
+                        .lineLimit(1)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 11)
+                        .foregroundStyle(done ? Color(hex: 0xF5F0E6) : Polish.onMetal)
+                        .background {
+                            if done {
+                                Capsule()
+                                    .fill(Color.white.opacity(0.10))
+                                    .overlay { Capsule().strokeBorder(Color(hex: 0xE8C27A).opacity(0.45), lineWidth: 0.85) }
+                            } else {
+                                Capsule()
+                                    .fill(LinearGradient(
+                                        colors: [Color(hex: 0xF7E2AA), Color(hex: 0xCAA054)],
+                                        startPoint: .top, endPoint: .bottom
+                                    ))
+                                    .overlay { Capsule().strokeBorder(Color(hex: 0xFFF4D4).opacity(0.7), lineWidth: 0.7) }
+                            }
+                        }
                 }
+                .buttonStyle(TrainingTapStyle())
+                .disabled(plan == nil)
+                .shadow(color: Color.black.opacity(done ? 0 : 0.35), radius: 8, y: 4)
             }
+
             if let plan {
                 steps(plan)
             }
-            Button(action: start) {
-                Label(done ? "Train more" : "Start", systemImage: "play.fill")
-            }
-            .buttonStyle(TrainingButtonStyle(theme: theme, prominent: !done))
-            .disabled(plan == nil)
+
             if offersLevelCheck {
                 Button(action: levelCheck) {
                     Text("Already a strong player? Find your level in 2 minutes")
-                        .font(.app(.footnote, weight: .medium))
-                        .frame(maxWidth: .infinity)
+                        .font(.app(.caption, weight: .medium))
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(theme.trainingAccent)
+                .foregroundStyle(Color(hex: 0xE8C27A))
             }
         }
-        .padding(18)
-        .trainingCard(theme, tint: theme.trainingAccent)
+        .padding(.horizontal, 15)
+        .padding(.vertical, 13)
+        .background {
+            Self.scrimShape
+                .fill(Color(hex: 0x15161B).opacity(0.84))
+                .background(.ultraThinMaterial, in: Self.scrimShape)
+        }
+        .overlay {
+            Self.scrimShape
+                .strokeBorder(
+                    LinearGradient(
+                        colors: [Color.white.opacity(0.24), Color.white.opacity(0.06)],
+                        startPoint: .top, endPoint: .bottom
+                    ),
+                    lineWidth: 0.75
+                )
+                .allowsHitTesting(false)
+        }
     }
 
     /// The card's words once some training is done today. The streak is only called safe when
@@ -474,35 +604,19 @@ struct TodayCard: View {
         let drills = plan.items.count - mistakes
         return HStack(spacing: 6) {
             if plan.lesson != nil {
-                TrainingChip(text: "Lesson", symbol: "play.rectangle.fill", color: theme.trainingAccent)
+                TrainingChip(text: "Lesson", symbol: "play.rectangle.fill", color: Color(hex: 0xE8C27A))
             }
             if drills > 0 {
                 TrainingChip(text: drills == 1 ? "1 puzzle" : "\(drills) puzzles", symbol: "puzzlepiece.fill",
-                             color: theme.trainingAccent)
+                             color: Color(hex: 0xE8C27A))
             }
             if mistakes > 0 {
                 TrainingChip(text: mistakes == 1 ? "1 from your games" : "\(mistakes) from your games",
-                             symbol: "arrow.uturn.backward", color: theme.trainingAccent)
+                             symbol: "arrow.uturn.backward", color: Color(hex: 0xE8C27A))
             }
         }
         .lineLimit(1)
         .minimumScaleFactor(0.85)
-    }
-
-    /// The first position the session shows, from the side that will play it.
-    private var previewFEN: String? {
-        guard let plan else { return nil }
-        if let lesson = plan.lesson {
-            return lesson.steps.first { $0.fen != nil }?.fen
-        }
-        switch plan.items.first?.content {
-        case .drill(let drill)?:
-            return drill.setup.flatMap { TrainingChess.fen(after: [$0], from: drill.fen) } ?? drill.fen
-        case .mistake(let mistake)?:
-            return mistake.fen
-        case nil:
-            return nil
-        }
     }
 }
 
