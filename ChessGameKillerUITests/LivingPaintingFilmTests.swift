@@ -44,18 +44,32 @@ final class LivingPaintingFilmTests: TapTestCase {
              showing: "e5, black Knight", turns: [[("e1", "e5")], [("d2", "d4"), ("b1", "c3")]])
     }
 
-    /// The game ends, and both show what they feel. You mate the Berserker with your queen: his hand lays his king
-    /// down, he hangs his head, and your knight grins.
-    func testTheBerserkerIsBeaten() { filmYourWin("berserker") }
+    /// The game ends, and both show what they feel. You mate him with your queen: his hand lays his king down, he
+    /// hangs his head or hides his face, and your knight grins.
+    func testTheApprenticeIsBeaten() { filmYourWin("apprentice") }
     func testTheCubIsBeaten() { filmYourWin("cub") }
+    func testTheHunterIsBeaten() { filmYourWin("hunter") }
+    func testTheBerserkerIsBeaten() { filmYourWin("berserker") }
+    func testLionheartIsBeaten() { filmYourWin("lionheart") }
+    func testTheAshenKingIsBeaten() { filmYourWin("masters") }
 
     private func filmYourWin(_ rival: String) {
         film(rival, after: "e2e4-e7e5-d1h5-b8c6-f1c4-g8f6", showing: "f6, black Knight", turns: [[("h5", "f7")]], ends: .byYou)
     }
 
-    /// The other way: you open the door, and the King mates you with his queen. His dragons breathe fire.
-    func testTheAshenKingWins() {
-        film("masters", after: "f2f3-e7e5", showing: "e5, black Pawn", turns: [[("g2", "g4")]], ends: .byHim)
+    /// The other way: you open the door, and he mates you with his queen. He laughs, cheers or raises his fist, and
+    /// the Ashen King's dragons breathe fire.
+    func testTheApprenticeWins() { filmHisWin("apprentice") }
+    func testTheCubWins() { filmHisWin("cub") }
+    func testTheHunterWins() { filmHisWin("hunter") }
+    func testTheBerserkerWins() { filmHisWin("berserker") }
+    func testLionheartWins() { filmHisWin("lionheart") }
+    func testTheAshenKingWins() { filmHisWin("masters") }
+
+    /// So odd an opening that no book of real games knows it: he looks for his move himself, and a mate in one is
+    /// found by every rival, even by the Apprentice.
+    private func filmHisWin(_ rival: String) {
+        film(rival, after: "a2a3-a7a6-h2h3-h7h6-f2f3-e7e5", showing: "e5, black Pawn", turns: [[("g2", "g4")]], ends: .byHim)
     }
 
     private func film(_ rival: String) {
@@ -112,7 +126,7 @@ final class LivingPaintingFilmTests: TapTestCase {
             }
         }
         // Both hands are home, and both players sit a moment longer. When it is over, one sees how they take it.
-        wait(ends == nil ? 1.5 : ends == .byYou ? 4 : 8)
+        wait(ends == nil ? 1.5 : ends == .byYou ? 4 : 9)
         print("TAPNOTE film \(name): the end, \(stamp())")
         if ends != nil {
             let mark = glimpse(for: 30) { look in look.things.last { $0.identifier.hasPrefix("broadcast-rival") } }
