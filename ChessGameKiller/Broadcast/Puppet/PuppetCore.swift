@@ -4016,6 +4016,12 @@ final class PuppetScene {
         feels[side]?.from = t
     }
 
+    /// Nobody moves (Reduce Motion): at the time t he is as his film's last picture shows him, however late the film came.
+    func feelLongSince(_ side: PuppetSide, at t: Double) {
+        guard let felt = feels[side], felt.until == nil else { return }
+        feels[side]?.from = min(felt.from, t - felt.seconds - 1)
+    }
+
     /// The phone can't show his film at all: from the time t on his puppet shows what he feels, as well as it can.
     func feelNothing(_ side: PuppetSide, from t: Double) {
         guard let felt = feels.removeValue(forKey: side), felt.isWhole, felt.until == nil, let over else { return }

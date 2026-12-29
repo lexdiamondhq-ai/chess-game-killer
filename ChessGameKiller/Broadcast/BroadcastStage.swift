@@ -20,6 +20,9 @@ final class BroadcastStage {
     private(set) var weather: BroadcastWeatherPainter?
     /// How many hoofs have come down hard: the view gives the scene a small jolt with each.
     private(set) var stamps = 0
+    /// What has become of what the rival feels about the end of the game: nil while it goes on. Only the tap tests
+    /// read it, in the mark on his name plate.
+    private(set) var rivalsFate: PuppetProjector.Fate?
 
     /// Runs the living painting for this game. Nil while no scene is on.
     @ObservationIgnored private var show: PuppetShow?
@@ -60,6 +63,10 @@ final class BroadcastStage {
         show.onReady = { [weak self, weak show] painter in
             guard let self, let show, self.show === show else { return }
             self.puppet = painter
+            painter.onRival = { [weak self, weak painter] fate in
+                guard let self, let painter, self.puppet === painter else { return }
+                self.rivalTakesIt(fate)
+            }
             self.joinWeather()
         }
         show.onFailure = { [weak self, weak show] in
@@ -83,6 +90,7 @@ final class BroadcastStage {
         show = nil
         puppet = nil
         puppetFailure = nil
+        rivalsFate = nil
         weather?.stop()
         weather = nil
         wantsWeather = false
@@ -155,13 +163,21 @@ final class BroadcastStage {
     }
 
     /// The hall feels with its rival. Where he has won, the King's dragons breathe fire; where he is beaten,
-    /// lightning lights the Berserker's bowed head.
+    /// lightning lights the Berserker's bowed head. While he waits for his film, so do they.
     private func feelWithHim() {
         switch show?.rivalFeels {
+        case nil: weather?.gameGoesOn()
+        case _ where rivalsFate == .late: weather?.rivalWaits()
         case let feels? where feels.glad: weather?.rivalWins(in: max(0, feels.after))
         case let feels?: weather?.rivalLoses(in: feels.after)
-        case nil: weather?.gameGoesOn()
         }
+    }
+
+    /// Something new has become of what the rival feels.
+    private func rivalTakesIt(_ fate: PuppetProjector.Fate?) {
+        let waited = rivalsFate == .late
+        rivalsFate = fate
+        if waited || fate == .late { feelWithHim() }
     }
 
     /// A hoof came down.

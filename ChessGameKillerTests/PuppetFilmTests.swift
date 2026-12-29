@@ -161,14 +161,15 @@ final class PuppetFilmTests: XCTestCase {
         let film = try XCTUnwrap(films(of: .cub).first), device = try PuppetKit.shop.get().device
         // A picture, nothing at all, and a film of another size.
         let other = try XCTUnwrap(films(of: .hunter).first { $0.box[2] != film.box[2] })
+        let wrong = try url(of: other, in: .hunter)
         for url in [try XCTUnwrap(Bundle.main.url(forResource: "puppet-cub-plate", withExtension: "jpg")),
-                    URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("no-such-film.mp4"),
-                    try url(of: other, in: .hunter)] {
-            let reel = PuppetFilm(url, film: film, on: device)
+                    URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("no-such-film.mp4"), wrong] {
+            let reel = PuppetFilm(url, film: film, on: device, tries: 3), began = ContinuousClock.now
             try await wait(for: "\(url.lastPathComponent) to fail") {
                 reel.want(0)
                 return reel.failure != nil
             }
+            if url == wrong { XCTAssertGreaterThan(ContinuousClock.now - began, .milliseconds(740), "it is tried again, and once more") }
             XCTAssertFalse(reel.has(0))
             reel.close()
             reel.want(1)
@@ -176,6 +177,16 @@ final class PuppetFilmTests: XCTestCase {
             XCTAssertNotNil(reel.failure)
             XCTAssertFalse(reel.has(1))
         }
+    }
+
+    /// A phone that is busy may have no reader to give, so he does not give up at once. But he knows what became of it while
+    /// one still waits for him.
+    func testItIsTriedForAWhile() {
+        let rests = (1..<PuppetFilm.tries).map(PuppetFilm.rest)
+        XCTAssertEqual(rests.first, 0.25)
+        XCTAssertTrue(zip(rests, rests.dropFirst()).allSatisfy(<=), "\(rests)")
+        XCTAssertGreaterThan(rests.reduce(0, +), 10)
+        XCTAssertLessThan(rests.reduce(0, +), PuppetProjector.patience * 0.7)
     }
 
     // MARK: On the graphics chip

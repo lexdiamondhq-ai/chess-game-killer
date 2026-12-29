@@ -201,6 +201,17 @@ struct BroadcastView: View {
         return "broadcast-challenger"
     }
 
+    /// Another one on the rival's: whether one sees how he takes the end of the game, how much too late, and why not.
+    private var rivalMark: String {
+        switch stage.rivalsFate {
+        case nil: "broadcast-rival"
+        case .due: "broadcast-rival-soon"
+        case .late: "broadcast-rival-late"
+        case let .shows(late): String(format: "broadcast-rival-shows: %.1f s late", late)
+        case let .without(why): "broadcast-rival-without: \(why)"
+        }
+    }
+
     /// Lower left, by your challenger: 3D / Flat, Undo and Hints, his name and your clock. Lower
     /// right: the rival's clock and his name. The clocks were under the board, in the room it now takes.
     private func corners(safe: EdgeInsets) -> some View {
@@ -228,6 +239,7 @@ struct BroadcastView: View {
             HStack(spacing: 11) {
                 clock(of: you.opposite, owner: "\(match.setup.rival.name)'s clock")
                 name(match.setup.rival.name)
+                    .accessibilityIdentifier(rivalMark)
             }
             .frame(height: Self.nameRow)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.screen)) } action: { corner[1] = $0 }

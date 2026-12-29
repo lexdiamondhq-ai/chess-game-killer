@@ -417,6 +417,11 @@ final class PuppetShowTests: XCTestCase {
         _ = try await wait(for: "the painting") { pictures.count > 3 ? true : nil }
         func film(_ name: String) throws -> PuppetFilm { kit.films[try XCTUnwrap(kit.art[name]).texture] }
         XCTAssertFalse(try film("rival-lost").has(0))
+        // What the hall hears of him.
+        var news: [PuppetProjector.Fate] = []
+        painter.onRival = { fate in
+            if let fate { news.append(fate) }
+        }
 
         _ = PuppetSceneStage(painter.scene).end(at: painter.now, loser: .rival)
         painter.stir()
@@ -426,6 +431,8 @@ final class PuppetShowTests: XCTestCase {
             return felt
         }
         XCTAssertGreaterThanOrEqual(seen.from, due, "A slow Mac may have needed longer to open it")
+        XCTAssertEqual(news.first, .due)
+        if case .shows? = news.last {} else { XCTFail("\(news)") }
         XCTAssertNotNil(painter.scene.feels[.player])
         // (whichever of their pictures: the places of the first ones have been used again by now)
         XCTAssertTrue(try film("rival-lost").has(1_000) && film("player-won").has(1_000), "Both are open")

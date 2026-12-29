@@ -231,18 +231,20 @@ final class PuppetReelTests: XCTestCase {
         let (scene, from) = try scene(loser: .rival)
         let films = films()
         var projector = PuppetProjector(films)
-        XCTAssertTrue(projector.isReady(scene, at: 10, host: 500, atOnce: false))
+        XCTAssertTrue(projector.isReady(scene, at: 10, host: 500, opens: false, isCalm: false))
         XCTAssertEqual(films["rival-lost"]!.asked, [0])
         XCTAssertEqual(films["player-won"]!.asked, [0])
         XCTAssertTrue(films["rival-won"]!.asked.isEmpty && films["player-lost"]!.asked.isEmpty)
         XCTAssertGreaterThan(from[.rival]!, 11, "there is time to open it")
+        XCTAssertEqual(projector.fates, [.rival: .due, .player: .due])
         for film in films.values { film.read = 3 }
         for step in 1...600 {
             let t = 10 + Double(step) / 60
-            XCTAssertTrue(projector.isReady(scene, at: t, host: 490 + t, atOnce: false))
+            XCTAssertTrue(projector.isReady(scene, at: t, host: 490 + t, opens: false, isCalm: false))
         }
         XCTAssertEqual(scene.feels[.rival]?.from, from[.rival])
         XCTAssertEqual(scene.feels[.player]?.from, from[.player])
+        XCTAssertEqual(projector.fates, [.rival: .shows(late: 0), .player: .shows(late: 0)])
         for name in ["rival-lost", "player-won"] {
             let asked = films[name]!.asked
             XCTAssertTrue(zip(asked, asked.dropFirst()).allSatisfy { $1 == $0 || $1 == $0 + 1 }, "\(name): each picture is asked for in its turn")
@@ -260,32 +262,36 @@ final class PuppetReelTests: XCTestCase {
         films["player-won"]!.read = 3
         var t = 10.0
         while t < due + 1 {
-            XCTAssertTrue(projector.isReady(scene, at: t, host: t, atOnce: false))
+            XCTAssertTrue(projector.isReady(scene, at: t, host: t, opens: false, isCalm: false))
             let rival = seen(scene, .rival, at: t)
             XCTAssertEqual(rival.film, 0, accuracy: 0.003)
             XCTAssertEqual(rival.body, 1, "\(t)")
+            XCTAssertEqual(projector.fates[.rival], t < due ? .due : .late)
             t += 1.0 / 60
         }
         films["rival-lost"]!.read = 3
         let began = t
         while t < began + 1 {
-            XCTAssertTrue(projector.isReady(scene, at: t, host: t, atOnce: false))
+            XCTAssertTrue(projector.isReady(scene, at: t, host: t, opens: false, isCalm: false))
             t += 1.0 / 60
         }
         XCTAssertEqual(try XCTUnwrap(scene.feels[.rival]).from, began, accuracy: 1.5 / 60, "it begins at its first picture")
         XCTAssertEqual(seen(scene, .rival, at: began + 0.5).film, 1, accuracy: 1e-9)
         XCTAssertEqual(try XCTUnwrap(scene.feels[.player]).from, from[.player], "the other one never waits")
+        guard case let .shows(late)? = projector.fates[.rival] else { return XCTFail("\(projector.fates)") }
+        XCTAssertEqual(late, 1, accuracy: 2.5 / 60)
+        XCTAssertEqual(projector.fates[.player], .shows(late: 0))
     }
 
-    /// Where there is nothing to wait at, because the scene opens on a game that is over, the painting comes a
-    /// moment later, and he is in his film. But not for ever.
+    /// Where the scene opens on a game that is over, the painting comes a moment later, and he is in his film. It
+    /// does not wait for ever: then he sits at the table, and shows it as soon as his film is there.
     func testThePaintingWaitsWhereHeIsToBeInItAtOnce() throws {
         var (scene, from) = try scene(loser: .player)
         var films = films()
         var projector = PuppetProjector(films)
-        XCTAssertFalse(projector.isReady(scene, at: 70, host: 100, atOnce: true))
+        XCTAssertFalse(projector.isReady(scene, at: 70, host: 100, opens: true, isCalm: false))
         for film in films.values { film.read = 0 }
-        XCTAssertTrue(projector.isReady(scene, at: 70, host: 100.1, atOnce: true))
+        XCTAssertTrue(projector.isReady(scene, at: 70, host: 100.1, opens: true, isCalm: false))
         XCTAssertEqual(scene.feels[.player]?.from, from[.player])
         XCTAssertEqual(seen(scene, .player, at: 70).film, 1, accuracy: 1e-9)
         XCTAssertEqual(films["rival-won"]!.asked, [scene.feels[.rival]!.film.pictures - 1, scene.feels[.rival]!.film.pictures - 1])
@@ -293,10 +299,41 @@ final class PuppetReelTests: XCTestCase {
         (scene, from) = try self.scene(loser: .player)
         films = self.films()
         projector = PuppetProjector(films)
-        for tenth in 0..<25 { XCTAssertFalse(projector.isReady(scene, at: 70, host: 100 + Double(tenth) / 10, atOnce: true), "\(tenth)") }
-        XCTAssertTrue(projector.isReady(scene, at: 70, host: 102.51, atOnce: true), "it can't wait any longer")
-        XCTAssertTrue(scene.feels.isEmpty)
+        for tenth in 0..<25 { XCTAssertFalse(projector.isReady(scene, at: 70, host: 100 + Double(tenth) / 10, opens: true, isCalm: false), "\(tenth)") }
+        XCTAssertTrue(projector.isReady(scene, at: 70, host: 102.51, opens: true, isCalm: false), "it can't wait any longer")
         XCTAssertEqual(seen(scene, .player, at: 70).body, 1)
+        for tenth in 1...50 { XCTAssertTrue(projector.isReady(scene, at: 70 + Double(tenth) / 10, host: 102.51 + Double(tenth) / 10, opens: false, isCalm: false)) }
+        XCTAssertEqual(seen(scene, .player, at: 75).body, 1, "he still sits there")
+        for film in films.values { film.read = 0 }
+        XCTAssertTrue(projector.isReady(scene, at: 75.1, host: 107.61, opens: false, isCalm: false))
+        XCTAssertEqual(try XCTUnwrap(scene.feels[.player]).from, 75, accuracy: 1e-9, "it begins at its first picture")
+        XCTAssertEqual(films["player-lost"]!.asked.last, 6)
+        XCTAssertEqual(seen(scene, .player, at: 75.5).film, 1, accuracy: 1e-9)
+    }
+
+    /// With Reduce Motion nobody moves. The painting comes a moment later, and he is as his film's last picture shows
+    /// him; one whose film takes longer sits at the table, and is like that all at once when it is there.
+    func testWithoutMotionHeIsSimplyThere() throws {
+        for seconds in [1.0, 6] {
+            let (scene, _) = try scene(loser: .rival)
+            let films = films(), last = scene.feels[.rival]!.film.pictures - 1
+            var projector = PuppetProjector(films)
+            for step in 0..<Int(seconds * 10) {
+                let t = 40 + Double(step) / 10
+                let isReady = projector.isReady(scene, at: t, host: t, opens: false, isCalm: true)
+                XCTAssertEqual(isReady, t >= 40 + PuppetProjector.holdUp - 1e-9, "\(t)")
+                if isReady { XCTAssertEqual(seen(scene, .rival, at: t).body, 1, "\(t)") }
+            }
+            for film in films.values { film.read = last }
+            for t in [40 + seconds, 41 + seconds] {
+                XCTAssertTrue(projector.isReady(scene, at: t, host: t, opens: false, isCalm: true))
+                XCTAssertEqual(seen(scene, .rival, at: t).film, 1, accuracy: 1e-9)
+                XCTAssertGreaterThan(t - scene.feels[.rival]!.from, scene.feels[.rival]!.seconds, "nobody sees it begin")
+            }
+            XCTAssertEqual(Set(films["rival-lost"]!.asked), [last], "no other picture is asked for")
+            guard case let .shows(late)? = projector.fates[.rival] else { return XCTFail("\(projector.fates)") }
+            XCTAssertEqual(late, seconds, accuracy: 1e-9)
+        }
     }
 
     /// A film that can't be read, or is not in the app: his puppet shows what he feels, as well as it can.
@@ -306,14 +343,16 @@ final class PuppetReelTests: XCTestCase {
         films["player-won"]!.read = 3
         films["rival-lost"]!.failure = "it is broken"
         var projector = PuppetProjector(films)
-        XCTAssertTrue(projector.isReady(scene, at: 10, host: 10, atOnce: false))
+        XCTAssertTrue(projector.isReady(scene, at: 10, host: 10, opens: false, isCalm: false))
         XCTAssertNil(scene.feels[.rival])
         XCTAssertNotNil(scene.feels[.player])
         XCTAssertEqual(seen(scene, .rival, at: from[.rival]! + 2).body, 1)
+        XCTAssertTrue(projector.isReady(scene, at: 10.1, host: 10.1, opens: false, isCalm: false))
+        XCTAssertEqual(projector.fates, [.rival: .without("it is broken"), .player: .due])
 
         let (other, _) = try self.scene(loser: .rival)
         projector = PuppetProjector([:])
-        XCTAssertTrue(projector.isReady(other, at: 10, host: 10, atOnce: true))
+        XCTAssertTrue(projector.isReady(other, at: 10, host: 10, opens: true, isCalm: false))
         XCTAssertTrue(other.feels.isEmpty)
 
         // One that breaks off in the middle stands still there: he doesn't jump back to the table.
@@ -321,28 +360,31 @@ final class PuppetReelTests: XCTestCase {
         let strips = self.films()
         for film in strips.values { film.read = 3 }
         projector = PuppetProjector(strips)
-        XCTAssertTrue(projector.isReady(third, at: start[.rival]! + 0.6, host: 10, atOnce: false))
+        XCTAssertTrue(projector.isReady(third, at: start[.rival]! + 0.6, host: 10, opens: false, isCalm: false))
         strips["rival-lost"]!.failure = "it broke off"
-        XCTAssertTrue(projector.isReady(third, at: start[.rival]! + 0.7, host: 10.1, atOnce: false))
+        XCTAssertTrue(projector.isReady(third, at: start[.rival]! + 0.7, host: 10.1, opens: false, isCalm: false))
         XCTAssertEqual(third.feels[.rival]?.from, start[.rival])
     }
 
-    /// He does not wait for ever either. While the game is out of sight he does not wait at all.
+    /// He waits for a good while, and nobody likes to look at him any longer. While the game is out of sight he does not
+    /// wait at all.
     func testAfterAWhileHeShowsItWithoutHisFilm() throws {
         let (scene, from) = try scene(loser: .rival)
         let films = films()
         films["player-won"]!.read = 3
         var projector = PuppetProjector(films)
         var t = 10.0, away = 0.0, gave: Double?
-        while t < 20, gave == nil {
+        while t < 60, gave == nil {
             // The app leaves the screen for a minute: the scene's clock stands still, the phone's goes on.
             if t > from[.rival]! + 1, away == 0 { away = 60 }
-            XCTAssertTrue(projector.isReady(scene, at: t, host: t + 1_000 + away, atOnce: false))
+            XCTAssertTrue(projector.isReady(scene, at: t, host: t + 1_000 + away, opens: false, isCalm: false))
             if scene.feels[.rival] == nil { gave = t }
             t += 1.0 / 60
         }
         XCTAssertEqual(try XCTUnwrap(gave), from[.rival]! + PuppetProjector.patience, accuracy: 2.5 / 60)
+        XCTAssertGreaterThan(PuppetProjector.patience, 20, "a busy phone takes its time, and all of this is for these few seconds")
         XCTAssertNotNil(scene.feels[.player])
+        guard case .without? = projector.fates[.rival] else { return XCTFail("\(projector.fates)") }
     }
 
     /// The last move is taken back, or a new game begins: his film fades away, and only then is it put away.
@@ -359,11 +401,12 @@ final class PuppetReelTests: XCTestCase {
                 scene.resetTo(at: t, placement: PuppetNotation.placement(fen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"))
                 called = true
             }
-            XCTAssertTrue(projector.isReady(scene, at: t, host: t, atOnce: false))
+            XCTAssertTrue(projector.isReady(scene, at: t, host: t, opens: false, isCalm: false))
             if closed == nil, films["rival-lost"]!.closed > 0 { closed = t }
             t += 1.0 / 60
         }
         XCTAssertEqual(try XCTUnwrap(closed), back + PuppetFelt.goes + PuppetProjector.lingers, accuracy: 3.0 / 60)
+        XCTAssertEqual(projector.fates, [:], "the game goes on")
         XCTAssertEqual(films["rival-lost"]!.closed, 1)
         XCTAssertEqual(films["player-won"]!.closed, 1)
         XCTAssertEqual(films["player-lost"]!.closed + films["rival-won"]!.closed, 0, "it was never opened")

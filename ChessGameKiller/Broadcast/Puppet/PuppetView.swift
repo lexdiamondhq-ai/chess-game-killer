@@ -38,6 +38,8 @@ final class PuppetPainter {
     private var items: [PuppetItem] = []
     /// Has the little films of what the two feel ready in time.
     private var projector: PuppetProjector
+    /// Told whenever something new becomes of what the rival feels about the game's end. Nil: the game goes on.
+    var onRival: (@MainActor (PuppetProjector.Fate?) -> Void)?
     /// What comes up together with each picture, asked for at the scene's time of that picture (`bring`).
     var along: (@MainActor (Double) -> PuppetKit.Companion?)?
     /// The weather over it.
@@ -192,7 +194,10 @@ final class PuppetPainter {
         // Nobody moves and nothing was asked of the scene: the picture that is up still holds. Once a
         // second it is drawn all the same, so whatever the screen lost comes back.
         if isCalm, !busy, painted >= 3, size == last.size, host - last.at < 1 { return }
-        guard projector.isReady(kit.scene, at: t, host: host, atOnce: isCalm || painted == 0) else { return }
+        let fate = projector.fates[.rival]
+        let ready = projector.isReady(kit.scene, at: t, host: host, opens: painted == 0, isCalm: isCalm)
+        if projector.fates[.rival] != fate { onRival?(projector.fates[.rival]) }
+        guard ready else { return }
         let frame = BroadcastLayout(size: size).sceneFrame
         let place = PuppetDrawList.placement(frame: (x: Double(frame.minX), y: Double(frame.minY),
                                                      width: Double(frame.width), height: Double(frame.height)),

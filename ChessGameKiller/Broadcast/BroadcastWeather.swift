@@ -166,10 +166,12 @@ struct BroadcastWeather {
     /// The rival has won, and in so many seconds he shows it: his dragons breathe fire with the King,
     /// the one after the other, and then now and again for as long as he has won.
     mutating func rivalWins(in seconds: Double) {
-        wonAt = time + seconds
+        let shows = time + seconds
+        // (told a second time, once he no longer waits: the right dragon has begun to make room, and goes on)
+        wonAt = undoneAt == .infinity ? min(wonAt, shows) : shows
         undoneAt = .infinity
         guard hall == .ashenKing else { return }
-        for i in fires.indices { fires[i].next = wonAt + (i == 0 ? 1.30 : 1.75) }
+        for i in fires.indices { fires[i].next = shows + (i == 0 ? 1.30 : 1.75) }
     }
 
     /// The rival is beaten, and in so many seconds he shows it: less than none if he did long ago. Where lightning
@@ -177,6 +179,12 @@ struct BroadcastWeather {
     mutating func rivalLoses(in seconds: Double) {
         sorrow = hall.beatenByLight.map { time + seconds + $0 }.filter { $0 > time }
         if let last = sorrow.last { nextStrike = max(nextStrike, last + 2.4) }
+    }
+
+    /// He can't show it yet: his fire and his lightning wait with him, until `rivalWins` or `rivalLoses` says when.
+    mutating func rivalWaits() {
+        for i in fires.indices { fires[i].next = .infinity }
+        sorrow = []
     }
 
     /// The last move is taken back, or the next game begins.

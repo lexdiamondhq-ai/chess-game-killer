@@ -22,6 +22,8 @@ final class PuppetFilm: PuppetFilming, @unchecked Sendable {
     let width: Int
     let height: Int
     private let device: MTLDevice
+    /// So often in a row it is tried before it counts as broken.
+    private let tries: Int
     /// Where the film is read.
     private let desk = DispatchQueue(label: "broadcast.puppet.film", qos: .userInitiated, autoreleaseFrequency: .workItem)
     /// Holds what the main thread, the painting's desk and the film's own share: all up to `track`.
@@ -33,8 +35,9 @@ final class PuppetFilm: PuppetFilming, @unchecked Sendable {
     private var isReading = false
     /// Why nothing can be read of it. Then it stays as it is.
     private var broken: String?
-    /// How often in a row its reader gave up: the phone takes it away when the app leaves the screen. It is
-    /// tried again when the painting next asks for a picture, but not before this moment.
+    /// How often in a row it could not be read: the phone takes a reader away when the app leaves the screen, and has
+    /// none to give when it is very busy. It is tried again when the painting next asks for a picture, but not before
+    /// this moment.
     private var stumbles = 0
     private var restsUntil: DispatchTime?
     /// Which picture the commands under way were given, so that all that is drawn with them shows the same one.
@@ -45,9 +48,10 @@ final class PuppetFilm: PuppetFilming, @unchecked Sendable {
     private var reader: (whole: AVAssetReader, pictures: AVAssetReaderTrackOutput)?
 
     /// Nothing is read before it is wanted.
-    init(_ url: URL, film: PuppetRig.Feeling, on device: MTLDevice) {
+    init(_ url: URL, film: PuppetRig.Feeling, on device: MTLDevice, tries: Int = PuppetFilm.tries) {
         self.url = url
         self.device = device
+        self.tries = tries
         width = Int(film.box[2])
         height = 2 * Int(film.box[3])
         reel = PuppetReel(pictures: film.pictures)
@@ -183,19 +187,29 @@ final class PuppetFilm: PuppetFilming, @unchecked Sendable {
                     lock.unlock()
                 }
             } catch {
-                // Perhaps the app has just left the screen. It will be read from its beginning again, and until
-                // then the latest picture stays.
-                putReaderAway()
-                lock.lock()
-                reel.rewind()
-                stumbles += 1
-                let isEnough = stumbles > 4
-                restsUntil = .now() + 0.25
-                isReading = false
-                lock.unlock()
-                return isEnough ? stop("\(error)") : ()
+                return stumble(error)
             }
         }
+    }
+
+    /// Ten tries take about a quarter of a minute. Whoever is to be seen in it waits longer than that at his table
+    /// (`PuppetProjector.patience`), so it is known by then what became of it.
+    static let tries = 10
+    /// How long it rests after so many tries, in seconds: longer each time.
+    static func rest(after stumbles: Int) -> Double { min(2, 0.125 * pow(2, Double(stumbles))) }
+
+    /// It could not be read just now. It will be read from its beginning again, and until then the latest picture stays.
+    private func stumble(_ error: Error) {
+        putReaderAway()
+        lock.lock()
+        reel.rewind()
+        stumbles += 1
+        let isEnough = stumbles >= tries, isClosed = !isOpen
+        restsUntil = .now() + Self.rest(after: stumbles)
+        isReading = isClosed
+        lock.unlock()
+        if isClosed { return read() }       // (it is to be put away)
+        if isEnough { stop("\(error)") }
     }
 
     private func putReaderAway() {
@@ -216,7 +230,8 @@ final class PuppetFilm: PuppetFilming, @unchecked Sendable {
         let film = AVURLAsset(url: url)
         film.loadTracks(withMediaType: .video) { [self] tracks, error in
             desk.async { [self] in
-                guard let track = tracks?.first else { return stop(error.map { "\($0)" } ?? "no film in it") }
+                guard let tracks else { return stumble(error ?? Trouble.cannotRead("it can't be opened")) }
+                guard let track = tracks.first else { return stop("no film in it") }
                 opened = (film, track)
                 read()
             }

@@ -75,7 +75,8 @@ final class LivingPaintingTapTests: TapTestCase {
     }
 
     /// You mate the Berserker: your knight's hand brings the queen, his own lays his king down, and he takes it
-    /// hard. The words under the board come once one has seen that. The pictures show whether he does.
+    /// hard. The words under the board come once one has seen that. However slow this Mac is, his film has to come:
+    /// a mark on his name plate says whether it did, and the pictures show what he looks like.
     func testTheBerserkerTakesItHard() {
         // The scholar's mate, yours to give.
         launch(["-showcase", "game", "-showcase3D", "YES", "-showcaseRival", "berserker", "-showcaseClock", "none",
@@ -105,6 +106,13 @@ final class LivingPaintingTapTests: TapTestCase {
             let wait = 0.9 - Date().timeIntervalSince(started)
             if wait > 0 { Thread.sleep(forTimeInterval: wait) }
         }
+        let mark = glimpse(for: 150) { look in
+            look.things.last { $0.identifier.hasPrefix("broadcast-rival-shows") || $0.identifier.hasPrefix("broadcast-rival-without") }
+        }?.identifier ?? "no word of what he feels"
+        print("TAPNOTE \(mark), read \(String(format: "%.2f", Date().timeIntervalSince(touched))) s after the touch")
+        guard mark.hasPrefix("broadcast-rival-shows") else { return fail("He only looks at the board: \(mark)") }
+        // His film has run, and stays as it ends.
+        Thread.sleep(forTimeInterval: 5)
         see("The words that the game is over never came") {
             $0.last(startingWith: "The Berserker is beaten") != nil
         }

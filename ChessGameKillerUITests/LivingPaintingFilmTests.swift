@@ -114,6 +114,10 @@ final class LivingPaintingFilmTests: TapTestCase {
         // Both hands are home, and both players sit a moment longer. When it is over, one sees how they take it.
         wait(ends == nil ? 1.5 : ends == .byYou ? 4 : 8)
         print("TAPNOTE film \(name): the end, \(stamp())")
+        if ends != nil {
+            let mark = glimpse(for: 30) { look in look.things.last { $0.identifier.hasPrefix("broadcast-rival") } }
+            print("TAPNOTE film \(name): \(mark?.identifier ?? "no word of what he feels")")
+        }
     }
 
     /// Plays the first of these moves that the rules allow: a touch on the piece, and one on the

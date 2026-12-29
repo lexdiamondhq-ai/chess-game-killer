@@ -352,6 +352,41 @@ final class BroadcastWeatherTests: XCTestCase {
         XCTAssertEqual(weather.now(part: whole)[2].x, 0, "No lightning for one who is not beaten")
     }
 
+    /// The phone may not have the rival's film ready in time. Then he sits at the table a little longer, and the lightning
+    /// and the fire that belong to his film come with him, not without him.
+    func testTheSkyWaitsWithTheRival() {
+        /// The game is over at 10 s, and he is to show it at 14. He can't before 21.
+        func follow(_ hall: BroadcastHall, _ tell: (inout BroadcastWeather, Double) -> Void, _ look: (Double, [SIMD4<Float>]) -> Void) {
+            var weather = BroadcastWeather(hall: hall)
+            for i in 0..<Int(40 / tick) {
+                if i == Int(10 / tick) { tell(&weather, 4) }
+                if i == Int(14 / tick) { weather.rivalWaits() }
+                if i == Int(21 / tick) { tell(&weather, 0) }
+                weather.step(tick)
+                look(Double(i + 1) * tick, weather.now(part: whole))
+            }
+        }
+        var strikes: [Double] = [], last: Float = 0
+        follow(.berserker) { $0.rivalLoses(in: $1) } _: { time, lines in
+            let light = max(lines[2].x, lines[6].x)
+            if light - last > 0.1 { strikes.append(time) }
+            last = light
+        }
+        XCTAssertEqual(strikes.filter { $0 > 14 && $0 < 18 }, [], "He still looks at the board")
+        for (one, due) in zip(strikes.filter { $0 > 21.5 }, [22.18, 22.90]) { XCTAssertEqual(one, due, accuracy: 1.5 * tick) }
+
+        var fires: [[Double]] = [[], []], was: [SIMD4<Float>]?
+        follow(.ashenKing) { $0.rivalWins(in: $1) } _: { time, lines in
+            for dragon in 0..<2 where lines[16][2 + dragon] >= 0 && (was?[16][2 + dragon] ?? -1) < 0 {
+                fires[dragon].append(time - Double(lines[16][2 + dragon]))
+            }
+            // The right one has begun to make room. It does not jump back when he shows it at last.
+            if let was { XCTAssertLessThan(abs(lines[14].y - was[14].y), 120 * Float(tick), "\(time) s") }
+            was = lines
+        }
+        for (dragon, first) in [22.3, 22.75].enumerated() { XCTAssertEqual(fires[dragon].first ?? 0, first, accuracy: 0.002) }
+    }
+
     /// Breath leaves the mouth of one who sits still, where the mouth is where it was painted, again and
     /// again for as long as he does; not of one who is busy.
     func testBreathInTheCold() {
