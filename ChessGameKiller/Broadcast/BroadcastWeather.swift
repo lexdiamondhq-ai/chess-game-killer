@@ -124,9 +124,14 @@ struct BroadcastWeather {
     private var captures = 0
     /// Which picture of its flight each of the King's dragons is at, and how often it has come round.
     private var flown = [(at: 40.0, rounds: 0), (at: 2.0, rounds: 0)]
+    /// When the rival began to show how glad he is that he won, and since when the game goes on again after all.
+    private var wonAt = Double.infinity
+    private var undoneAt = Double.infinity
+    /// When each of the dragons last began to breathe fire, how often it has, and when it will again.
+    private var fires = [(at: -99.0, count: 0, next: Double.infinity), (at: -99.0, count: 0, next: Double.infinity)]
     /// When the last breath left each mouth: your challenger's, the rival's (or his bull's), his horse's.
     private var breathed: [Double] = [-99, -99, -99]
-    private var calmFor: [Double] = [0, 0]
+    private var calmFor: [Double] = [0, 0, 0]
 
     init(hall: BroadcastHall) {
         self.hall = hall
@@ -156,11 +161,26 @@ struct BroadcastWeather {
         nextStrike = max(nextStrike, time + 2)
     }
 
+    /// The rival has won, and in so many seconds he shows it: his dragons breathe fire with the King,
+    /// the one after the other, and then now and again for as long as he has won.
+    mutating func rivalWins(in seconds: Double) {
+        wonAt = time + seconds
+        undoneAt = .infinity
+        guard hall == .ashenKing else { return }
+        for i in fires.indices { fires[i].next = wonAt + (i == 0 ? 1.30 : 1.75) }
+    }
+
+    /// The last move is taken back, or the next game begins.
+    mutating func gameGoesOn() {
+        if wonAt < .infinity, undoneAt == .infinity { undoneAt = time }
+        for i in fires.indices { fires[i].next = .infinity }
+    }
+
     // MARK: Time
 
-    /// - Parameter calm: how long your challenger and his rival have been sitting still (`breathe`):
-    ///   nil for one who is busy.
-    mutating func step(_ seconds: Double, calm: (knight: Double?, rival: Double?) = (nil, nil)) {
+    /// - Parameter calm: how long your challenger, his rival and the rival's animal have been sitting still
+    ///   (`breathe`): nil for one who is busy.
+    mutating func step(_ seconds: Double, calm: Calm = (nil, nil, nil)) {
         time += seconds
         let since = time - struckAt
         // One capture soon after another finds the wind still up: it rises on from there.
@@ -176,8 +196,20 @@ struct BroadcastWeather {
         for i in flown.indices {
             flown[i].at += seconds * 24 * wingPace(i)
             if flown[i].at >= 102 { flown[i] = (flown[i].at - 102, flown[i].rounds + 1) }
+            if time >= fires[i].next {
+                let count = fires[i].count + 1
+                fires[i] = (fires[i].next, count, fires[i].next + 7 + 4.5 * Self.chance(Double(count * 2 + i) + 81))
+            }
         }
         breathe(calm)
+    }
+
+    /// How long a dragon's breath of fire takes until its last tongue has gone out.
+    private static let fireLasts = 2.5
+
+    /// How far the right dragon has made room for its fire, 0 to 1. Where it roams, the big board would hide it.
+    private var room: Double {
+        Self.rise(time - wonAt, -0.6, 2.2) * (1 - Self.rise(time - undoneAt, 0, 3))
     }
 
     /// How long one flight of a dragon takes with its wings always beating: 102 pictures, 24 a second.
@@ -243,19 +275,19 @@ struct BroadcastWeather {
     /// The breaths of one who sits still come round again after this many seconds (`BroadcastHall.breaths`).
     private static let breathsRound = 10.0
 
+    /// How long each of them has been sitting still, in seconds. Nil: he is busy, or not where he was painted.
+    typealias Calm = (knight: Double?, rival: Double?, animal: Double?)
+
     /// Breath leaves a mouth that is where it was painted, so only of one who sits still.
-    private mutating func breathe(_ calm: (knight: Double?, rival: Double?)) {
-        let moments = hall.breaths
-        for (figure, seconds) in [calm.knight, calm.rival].enumerated() {
+    private mutating func breathe(_ calm: Calm) {
+        let mouths = [calm.knight, hall == .berserker ? calm.animal : calm.rival, calm.animal]
+        for (mouth, seconds) in mouths.enumerated() {
             guard let seconds = seconds.map({ $0.truncatingRemainder(dividingBy: Self.breathsRound) }) else {
-                calmFor[figure] = .infinity
+                calmFor[mouth] = .infinity
                 continue
             }
-            // The rival's animal is as calm as he is.
-            for mouth in figure == 0 ? [0] : [1, 2] where moments[mouth].contains(where: { $0 > calmFor[figure] && $0 <= seconds }) {
-                breathed[mouth] = time
-            }
-            calmFor[figure] = seconds
+            if hall.breaths[mouth].contains(where: { $0 > calmFor[mouth] && $0 <= seconds }) { breathed[mouth] = time }
+            calmFor[mouth] = seconds
         }
     }
 
@@ -283,6 +315,8 @@ struct BroadcastWeather {
             let dragon = soar(i)
             out[13 + i] = dragon.how
             out[16][i] = dragon.lean
+            let burning = time - fires[i].at
+            out[16][2 + i] = burning < Self.fireLasts ? Float(burning) : -1
         }
         let breaths = breathed.indices.map { i in
             let gone = (time - breathed[i]) / Self.breathLasts[i]
@@ -323,7 +357,7 @@ struct BroadcastWeather {
         let picture = at.rounded(.down)
         let next = min(1, max(0, (at - picture - 0.5) / max(1 - wingPace(i), 0.01) + 0.5))
         return ([Float(picture + next < 102 ? picture + next : 0),
-                 Float(sin(time * 0.19 + own) * 34 + ahead * sailed + (i == 0 ? 4 : 16)),
+                 Float(sin(time * 0.19 + own) * 34 + ahead * sailed + (i == 0 ? 4 : 16 + 90 * room)),
                  // The right one keeps higher and farther off, or it seems to sit on the King's crown.
                  Float(sin(time * 0.31 + own * 1.7) * 13 - height + (i == 0 ? 4 : -9)),
                  Float((i == 0 ? 1 : 0.88) + 0.07 * sin(time * 0.13 + own))],

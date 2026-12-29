@@ -73,7 +73,8 @@ struct PuppetPortrait {
 
     // MARK: His body
 
-    func bodyItems() -> [PuppetItem] {
+    /// - Parameter face: what he feels, when that shows on his face alone, at the time t. Its eyelids are its own.
+    func bodyItems(_ face: PuppetFelt? = nil, at t: Double = 0.0) -> [PuppetItem] {
         var out = Layers()
         out.add(side + "-body", fig.cols, fig.rows, grid, 1.0)
         if let chin { out.add(side + "-chin", fig.cols, fig.rows, chin, 1.0) }
@@ -82,9 +83,10 @@ struct PuppetPortrait {
         if fig.fringe { out.add(side + "-fringe", fig.cols, fig.rows, grid, 1.0) }
         if let stiff = fig.stiff { out.add(side + "-stiff", stiff.cols, stiff.rows, fig.stiffVertices(stiff, pose, body), 1.0) }
         for (n, (hang, grid, alpha)) in fig.hanging(body).enumerated() { out.add(side + "-hang\(n)", hang.cols, hang.rows, grid, alpha) }
-        if fig.acting?.lids == true { out.add(side + "-lids", fig.cols, fig.rows, grid, pose.lids) }
+        if fig.acting?.lids == true { out.add(side + "-lids", fig.cols, fig.rows, grid, pose.lids * (1.0 - (face?.shares(at: t).film ?? 0.0))) }
         out.add(side + "-patch", fig.cols, fig.rows, fig.strip.map { painted($0) } ?? grid, patched)
-        return out.items
+        // (over all that is painted along his outline)
+        return out.items + [face?.item(at: t, on: grid, cols: fig.cols)].compactMap { $0 }
     }
 
     /// His body's own cloth over the shoulder of an arm that has the share w. What lies over the cloth in turn is

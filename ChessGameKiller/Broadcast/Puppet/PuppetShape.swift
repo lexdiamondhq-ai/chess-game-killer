@@ -15,8 +15,8 @@ struct PuppetFigures {
 /// fine as the still's own mask (`BroadcastShapes.rest`), or a bow's string and the arrows on a back
 /// would be lost in it.
 ///
-/// - A player's pictures hide all they cover, wherever he leans and reaches; what an animal has of the
-///   still's own mask moves along with its picture (`PuppetCover`).
+/// - A player's pictures hide all they cover, wherever he leans and reaches, and so does a film of him; what
+///   an animal has of the still's own mask moves along with its picture (`PuppetCover`).
 /// - What never moves, a chair or the legs under the table, is what is left of the still's mask.
 /// - The pieces on the little table hide it as well: the rings where drops burst, the light on the water.
 /// - In the Hunter's camp the weather paints the whole wood anew, his table too, with the pieces of
@@ -42,6 +42,7 @@ final class PuppetShape: @unchecked Sendable {
     private let stillPaint: MTLRenderPipelineState
     private let paintedPaint: MTLRenderPipelineState
     private let wholePaint: MTLRenderPipelineState
+    private let filmPaint: MTLRenderPipelineState
     /// What is drawn at this moment, and the sheets the chip reads it from.
     private var moment = PuppetMoment()
     private var sheets: PuppetSheets
@@ -93,6 +94,7 @@ final class PuppetShape: @unchecked Sendable {
         stillPaint = try paint("puppetHidesStill")
         paintedPaint = try paint("puppetHidesPainted")
         wholePaint = try paint("puppetHidesWhole")
+        filmPaint = try paint("puppetHidesFilm")
 
         sheets = try PuppetSheets(on: device, corners: 12_288)
     }
@@ -140,6 +142,11 @@ final class PuppetShape: @unchecked Sendable {
             if draw.texture == Self.still {
                 brush.setRenderPipelineState(stillPaint)
                 brush.setFragmentTexture(fixed, index: 0)
+            } else if let picture = draw.picture {
+                // The very picture that the painting shows in the same commands.
+                guard let shows = kit.films[draw.texture].take(picture, until: commands) else { continue }
+                brush.setRenderPipelineState(filmPaint)
+                brush.setFragmentTexture(shows.light, index: 0)
             } else {
                 brush.setFragmentTexture(kit.textures[draw.texture], index: 0)
                 if var cut = draw.cut {

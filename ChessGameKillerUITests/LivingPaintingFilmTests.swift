@@ -44,6 +44,20 @@ final class LivingPaintingFilmTests: TapTestCase {
              showing: "e5, black Knight", turns: [[("e1", "e5")], [("d2", "d4"), ("b1", "c3")]])
     }
 
+    /// The game ends, and both show what they feel. You mate the Berserker with your queen: his hand lays his king
+    /// down, he hangs his head, and your knight grins.
+    func testTheBerserkerIsBeaten() { filmYourWin("berserker") }
+    func testTheCubIsBeaten() { filmYourWin("cub") }
+
+    private func filmYourWin(_ rival: String) {
+        film(rival, after: "e2e4-e7e5-d1h5-b8c6-f1c4-g8f6", showing: "f6, black Knight", turns: [[("h5", "f7")]], ends: .byYou)
+    }
+
+    /// The other way: you open the door, and the King mates you with his queen. His dragons breathe fire.
+    func testTheAshenKingWins() {
+        film("masters", after: "f2f3-e7e5", showing: "e5, black Pawn", turns: [[("g2", "g4")]], ends: .byHim)
+    }
+
     private func film(_ rival: String) {
         // A move each, and a pawn of his for you to take. What you play then depends a little on his answers:
         // each time the first of these that the rules allow.
@@ -56,8 +70,12 @@ final class LivingPaintingFilmTests: TapTestCase {
         ])
     }
 
+    /// Whose move ends the game: your last one, or his answer to it.
+    private enum End { case byYou, byHim }
+
     /// Films a game that goes on after these moves, with that piece of his on the board.
-    private func film(_ rival: String, after moves: String, showing piece: String, turns: [[(from: String, to: String)]]) {
+    /// - Parameter ends: nil when it isn't over yet at the film's end.
+    private func film(_ rival: String, after moves: String, showing piece: String, turns: [[(from: String, to: String)]], ends: End? = nil) {
         launch(["-showcase", "game", "-showcase3D", "YES", "-showcaseRival", rival, "-showcaseClock", "none",
                 "-showcaseMoves", moves, "-showcaseDNA", "YES", "-showcaseArmy", "fresh", "-showcaseHints", "NO",
                 "-livingPaintingsPace", "\(Self.pace)"])
@@ -86,14 +104,15 @@ final class LivingPaintingFilmTests: TapTestCase {
             // Your challenger's hand goes out and comes home, and his goes out as yours lets go: almost
             // seven seconds in all when both take something.
             wait(7.5)
+            if ends == .byYou, played == turns.count - 1 { break }
             // His pieces but for the one you may have taken stand as before until he has moved.
             let left = before.filter { !$0.hasPrefix("\(move.to), ") }
             guard glimpse(for: 480, { self.blackPieces($0) == left ? nil : true }) != nil else {
                 return fail("He never answered \(move.from) to \(move.to)")
             }
         }
-        // Both hands are home, and both players sit a moment longer.
-        wait(1.5)
+        // Both hands are home, and both players sit a moment longer. When it is over, one sees how they take it.
+        wait(ends == nil ? 1.5 : ends == .byYou ? 4 : 8)
         print("TAPNOTE film \(name): the end, \(stamp())")
     }
 

@@ -42,7 +42,7 @@ enum BroadcastWeatherShader {
     // now[12] distances the rain or the snow has fallen, far, middle and near, and the wind's way
     // now[13] and now[14] what else moves in this hall: the King's two dragons (picture, x, y, size)
     // now[15] how far a breath has gone (0 to 1, less than 0: none): the knight's, the rival's, the horse's; and how fast the wind blows
-    // now[16] how far each dragon leans over (radians, clockwise)
+    // now[16] how far each dragon leans over (radians, clockwise), and for how long each has breathed fire (less than 0: not now)
 
     float chance(float n) { n = fract(n * 0.1031); n *= n + 33.33; n *= n + n; return fract(n); }
     float chance2(float2 p) {
@@ -324,14 +324,50 @@ enum BroadcastWeatherShader {
 
     /// One of the King's dragons over the clouds c. how: which picture of its flight (between two: how
     /// far the one has run into the next), how far it has drifted (x, y), its size. lean: how far it
-    /// leans over. home: its corner in the scene; first: its first picture on the sheet.
-    float3 dragon(TEX beasts, float3 c, float3 haze, float2 p, float2 home, float4 how, float lean, float first) {
+    /// leans over. home: its corner in the scene; first: its first picture on the sheet. warm: the light of its fire here.
+    float3 dragon(TEX beasts, float3 c, float3 haze, float2 p, float2 home, float4 how, float lean, float first, float3 warm) {
         float2 q = p - home - how.yz - 148.0;
         q = float2(q.x + lean * q.y, q.y - lean * q.x) / how.w + 148.0;
         if (q.x < 1.0 || q.y < 1.0 || q.x > 295.0 || q.y > 295.0) { return c; }
         float n = floor(how.x); float through = dragonAt(beasts, first + n, q);
         if (how.x > n) { through = mix(through, dragonAt(beasts, first + (n > 100.5 ? 0.0 : n + 1.0), q), how.x - n); }
-        return mix(c, haze * through, smoothstep(0.03, 0.20, 1.0 - through));
+        return mix(c, haze * through + warm * (1.0 - 0.7 * through), smoothstep(0.03, 0.20, 1.0 - through));
+    }
+
+    /// Where a dragon's mouth is in the scene: m is its place in every picture of its flight.
+    float2 mouth(float2 home, float4 how, float lean, float2 m) {
+        float2 q = (m - 148.0) * how.w;
+        return home + how.yz + 148.0 + float2(q.x - lean * q.y, q.y + lean * q.x);
+    }
+    /// How brightly its fire shines, so long after it began.
+    float blaze(float age) { return age < 0.0 ? 0.0 : smoothstep(0.0, 0.22, age) * smoothstep(2.3, 1.3, age) * (0.80 + 0.20 * flicker(age * 3.0, 2.0)); }
+
+    /// A dragon's breath of fire: its light, and how far it covers what is behind it. It shoots out of
+    /// the mouth at `from`, swells and rolls as it flies the way it goes, and its last tongues tear off and go out.
+    float4 dragonFire(float2 p, float2 from, float2 way, float age, float size, float seed) {
+        float2 d = (p - from) / size;
+        float u = dot(d, way); float v = dot(d, float2(-way.y, way.x));
+        if (age < 0.0 || age > 2.5 || u < -16.0 || u > 330.0 || abs(v) > 130.0) { return float4(0.0); }
+        // it rises as it cools
+        v += 0.00055 * u * u * (way.x < 0.0 ? -1.0 : 1.0);
+        float far = saturate(u / 250.0); float s = u - age * 450.0;
+        // the air it tears along bends it: great slow rolls, and small quick ones
+        float big = noise(float2(s * 0.017, v * 0.020 + seed)) - 0.5;
+        float2 bent = float2(s, v) + (float2(noise(float2(s * 0.034, v * 0.045 + seed * 1.7)), noise(float2(s * 0.034 + 9.0, v * 0.045 - seed))) - 0.5) * (5.0 + 46.0 * far);
+        // tongues: long the way it flies, thin across
+        float tongue = 0.58 * noise(float2(bent.x * 0.026, bent.y * 0.088 + seed * 2.3)) + 0.42 * noise(float2(bent.x * 0.062, bent.y * 0.190 - seed)) - 0.5;
+        float wide = 3.6 + 6.5 * smoothstep(0.0, 26.0, u) + 0.20 * max(u, 0.0);
+        float off = (v + big * 0.50 * u) / wide;
+        float tip = 262.0 * (1.0 - exp(-age * 4.6)); float tail = 310.0 * smoothstep(1.15, 2.40, age) - 14.0;
+        float edge = u + 76.0 * big + 90.0 * tongue * far;
+        float lives = smoothstep(tip + 14.0, tip * 0.45, edge) * smoothstep(tail - 40.0, tail + 60.0, edge) * smoothstep(-10.0, 4.0, u);
+        float heat = exp(-1.55 * off * off) * lives;
+        heat = heat * (1.22 - 0.46 * far) + 1.35 * tongue * (0.30 + 0.85 * far) * smoothstep(0.02, 0.45, heat);
+        float a = smoothstep(0.10, 0.62, heat);
+        float3 c = mix(float3(0.80, 0.16, 0.02), float3(1.00, 0.46, 0.08), smoothstep(0.16, 0.52, heat));
+        c = mix(c, float3(1.00, 0.77, 0.32), smoothstep(0.48, 0.86, heat)); c = mix(c, float3(1.00, 0.95, 0.78), smoothstep(0.86, 1.22, heat));
+        // and the light that hangs round it
+        return float4(c * a + float3(0.34, 0.13, 0.03) * exp(-0.42 * off * off) * lives * (1.0 - a), a);
     }
 
     // The Ashen King's hall: the same storm over his ruins, his two dragons in it, braziers that burn.
@@ -339,12 +375,23 @@ enum BroadcastWeatherShader {
         float t = now[0].x; float men = people(who, p);
         float open = ours(shape, p) * (1.0 - men);
         float4 o = float4(0.0);
+        // he has won: his dragons breathe fire. Its light falls on them, into the clouds and on his ruins
+        float2 left = mouth(float2(136.0, 0.0), now[13], now[16].x, float2(177.0, 157.0));
+        float2 right = mouth(float2(1180.0, 10.0), now[14], now[16].y, float2(94.0, 163.0));
+        float2 fire = float2(blaze(now[16].z), blaze(now[16].w)); float3 ember = float3(1.00, 0.44, 0.12);
+        float3 glow = ember * (fire.x * blob(p, left + float2(110.0, 40.0), float2(250.0, 170.0)) + fire.y * blob(p, right + float2(-90.0, 50.0), float2(230.0, 170.0)));
         if (open > 0.003) {
             float3 c = stormSky(PASS sky, sheet, p, float2(-mix(50.0, 220.0, saturate(1.0 - p.y / 500.0)), 0.0));
+            c += glow * (0.07 + 0.50 * bright(c));
             float3 haze = ROLLSOFT(sky, p / float2(1920.0, 600.0), 6.0).rgb * (1.0 + 0.30 * min(1.0, now[2].x + now[6].x));
-            c = dragon(beasts, c, haze, p, float2(136.0, 0.0), now[13], now[16].x, 0.0);
-            c = dragon(beasts, c, haze, p, float2(1180.0, 10.0), now[14], now[16].y, 102.0);
+            c = dragon(beasts, c, haze, p, float2(136.0, 0.0), now[13], now[16].x, 0.0, ember * 0.50 * fire.x * blob(p, left, float2(66.0, 58.0)));
+            c = dragon(beasts, c, haze, p, float2(1180.0, 10.0), now[14], now[16].y, 102.0, ember * 0.50 * fire.y * blob(p, right, float2(66.0, 58.0)));
             o = float4(min(c, float3(1.0)), 1.0) * open;
+        }
+        if (now[16].z >= 0.0 || now[16].w >= 0.0) {
+            o.rgb += glow * 0.13 * (1.0 - open) * (1.0 - men);
+            float4 f = dragonFire(p, left, float2(0.935, 0.354), now[16].z, now[13].w, 3.0) + dragonFire(p, right, float2(-0.885, 0.466), now[16].w, now[14].w, 11.0);
+            f *= 1.0 - men; o = f + o * (1.0 - f.a);
         }
         if (p.y > 560.0) {
             float4 f = burning(fires, p, float4(572.0, 572.0, 0.0, 0.0), float2(124.0, 170.0), t, 1.0, now[0].w)
@@ -397,7 +444,9 @@ enum BroadcastWeatherShader {
                      + burning(fires, p, float4(1804.0, -28.0, 102.0, 0.0), float2(110.0, 142.0), t, 5.0, flare)
                      + burning(fires, p, float4(1464.0, 118.0, 212.0, 0.0), float2(84.0, 136.0), t, 9.0, flare)
                      + burning(fires, p, float4(598.0, 386.0, 296.0, 0.0), float2(76.0, 110.0), t, 13.0, flare)
-                     + burning(fires, p, float4(702.0, 456.0, 372.0, 0.0), float2(74.0, 104.0), t, 17.0, flare);
+                     + burning(fires, p, float4(702.0, 456.0, 372.0, 0.0), float2(74.0, 104.0), t, 17.0, flare)
+                     // (this one one sees when he sits back, or bows: at play he leans before it)
+                     + burning(fires, p, float4(1252.0, 306.0, 446.0, 0.0), float2(64.0, 96.0), t, 21.0, flare);
             o = f + o * (1.0 - f.a);
         }
         // what is laid over the painting is lit as the painting is

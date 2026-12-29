@@ -74,6 +74,43 @@ final class LivingPaintingTapTests: TapTestCase {
         shootPart("living-3-after-table", Self.table(on: screen))
     }
 
+    /// You mate the Berserker: your knight's hand brings the queen, his own lays his king down, and he takes it
+    /// hard. The words under the board come once one has seen that. The pictures show whether he does.
+    func testTheBerserkerTakesItHard() {
+        // The scholar's mate, yours to give.
+        launch(["-showcase", "game", "-showcase3D", "YES", "-showcaseRival", "berserker", "-showcaseClock", "none",
+                "-showcaseMoves", "e2e4-e7e5-d1h5-b8c6-f1c4-g8f6", "-showcaseDNA", "YES", "-showcaseArmy", "fresh", "-showcaseHints", "NO"])
+        see("The game is not on the screen") { $0.last("f6, black Knight") != nil }
+        XCUIDevice.shared.orientation = .landscapeLeft
+        guard see("On its side the phone does not show the Berserker's hall as a living painting", {
+            $0.screen.width > $0.screen.height && $0.last(identifier: "broadcast-challenger-living") != nil
+        }) != nil else { return }
+        // It fades in over the still plate.
+        Thread.sleep(forTimeInterval: 2)
+        press("Your queen on h5", { $0.last(startingWith: "h5, white Queen") },
+              until: { $0.last("f7, black Pawn, capture") != nil },
+              else: "A touch on the queen on h5 did not pick it up")
+        guard let target = glimpse({ $0.last("f7, black Pawn, capture") }) else {
+            return fail("f7 is not offered to the queen")
+        }
+        touch(target, "f7, for the queen")
+
+        let touched = Date()
+        var shots = 0
+        while shots < 12, Date().timeIntervalSince(touched) < 12 {
+            let started = Date()
+            shots += 1
+            shootPart("living-4-beaten-\(shots < 10 ? "0" : "")\(shots)", Self.whole, width: 900, quality: 0.72)
+            print("TAPNOTE living-4-beaten-\(shots) was taken \(String(format: "%.2f", started.timeIntervalSince(touched))) s after the touch")
+            let wait = 0.9 - Date().timeIntervalSince(started)
+            if wait > 0 { Thread.sleep(forTimeInterval: wait) }
+        }
+        see("The words that the game is over never came") {
+            $0.last(startingWith: "The Berserker is beaten") != nil
+        }
+        shootPart("living-5-over", Self.whole, width: 1_100)
+    }
+
     /// Where his pieces stand, as the squares say it: it changes when he has moved.
     private func blackPieces(_ look: Look) -> [String] {
         look.things.map(\.label).filter { $0.contains(", black ") }.sorted()

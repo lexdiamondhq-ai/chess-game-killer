@@ -286,7 +286,9 @@ protocol PuppetStaging: AnyObject {
     func resetTo(at t: Double, placement: [String: String])
     /// When all that this side's hand was given to set down stands: after castling the rook, which comes last.
     func standsTime(of side: PuppetSide) -> Double
-    /// - Returns: when the ending has been seen: the loser's king is down, or after a draw the last piece stands.
+    /// The game is over: the loser lays his king down, and both show what they feel.
+    /// - Returns: when the ending has been seen: the loser's king is down and one sees how he feels, or after a
+    ///   draw the last piece stands.
     func end(at t: Double, loser: PuppetSide?) -> Double
 }
 
@@ -321,12 +323,21 @@ final class PuppetSceneStage: PuppetStaging {
         scene.standsAt[side] ?? 0
     }
 
+    /// So long into the loser's film one sees how he feels.
+    static let tells = 0.9
+
     func end(at t: Double, loser: PuppetSide?) -> Double {
-        if let loser { return scene.end(at: t, loser: loser)?.down ?? t }
-        // A draw: both nod, and not while its last piece is still in a hand.
-        let stands = max(t, scene.standsAt[.player] ?? 0, scene.standsAt[.rival] ?? 0)
-        scene.end(at: stands, loser: nil)
-        return stands
+        guard let loser else {
+            // A draw: both nod, and not while its last piece is still in a hand.
+            let stands = max(t, scene.standsAt[.player] ?? 0, scene.standsAt[.rival] ?? 0)
+            scene.end(at: stands, loser: nil)
+            return stands
+        }
+        guard let times = scene.end(at: t, loser: loser) else { return t }
+        for (side, from) in scene.feelingsAt(loser: loser, times) {
+            scene.feel(side, side == loser ? .lost : .won, from: from)
+        }
+        return max(times.down, scene.feels[loser].map { $0.from + Self.tells } ?? 0)
     }
 }
 
@@ -452,9 +463,9 @@ final class PuppetDirector {
         return .reset
     }
 
-    /// The game is over. The loser lays his king down; after a draw both sit on. Without motion
-    /// (`handsMove` false) the scene is asked all the same, and whoever keeps its clock jumps
-    /// ahead, so the king simply lies there (`PuppetShow`).
+    /// The game is over. The loser lays his king down, and both show what they feel; after a draw both
+    /// sit on. Without motion (`handsMove` false) the scene is asked all the same, and whoever keeps its
+    /// clock jumps ahead, so the king simply lies there (`PuppetShow`).
     /// - Returns: when the ending has been seen (`PuppetStaging.end`). Nil if the game was over already.
     @discardableResult
     func gameEnded(loser: PuppetSide?, at t: Double) -> Double? {

@@ -9,7 +9,9 @@ import QuartzCore
 ///
 /// The kit's files lie flat in the app (`Broadcast/Puppet/Kits`): `puppet-<hall>-rig.json`,
 /// `puppet-<hall>-pieces.json`, `puppet-<hall>-plate.jpg` and one `puppet-<hall>-<item>.png` for
-/// every picture the scene can name (an animal without see-through parts may be a `.jpg`).
+/// every picture the scene can name (an animal without see-through parts may be a `.jpg`). What the two
+/// feel when a game is over is in little films, `puppet-<hall>-<side>-<lost or won>.mp4` (`PuppetFilm`):
+/// those are only opened when a game ends.
 ///
 /// Making one reads some forty pictures and, the first time, compiles the shader, so it is done
 /// away from the main thread (`PuppetShow`). It is let go when the game leaves the screen, and
@@ -37,9 +39,10 @@ final class PuppetKit: @unchecked Sendable {
     let scene: PuppetScene
     /// The part of the painting the game is played in, in its pixels (`PuppetScene.playArea`).
     let playArea: CGRect
-    /// Every picture by the name the scene calls it.
+    /// Every picture, and every little film, by the name the scene calls it.
     let art: [String: PuppetArt]
     let textures: [MTLTexture]
+    let films: [PuppetFilm]
     /// The clean plate's place among the textures.
     private let plate: Int
     /// The corners' numbers of every triangle: the four-cornered picture's first, then each mesh's painted
@@ -51,6 +54,7 @@ final class PuppetKit: @unchecked Sendable {
     let covered: [UInt8]
     private let platePaint: MTLRenderPipelineState
     private let overPaint: MTLRenderPipelineState
+    private let filmPaint: MTLRenderPipelineState
     /// At how many places of each pixel the chip looks. Where a sheet folds over (a bent elbow, a cloak
     /// that gives way), its edge is a triangle's and not its picture's own soft one: looked at only
     /// once a pixel, it would be a tiny stair that crawls as the arm moves. Every chip can do four.
@@ -145,11 +149,30 @@ final class PuppetKit: @unchecked Sendable {
             textures.append(try Self.texture(picture, on: device))
             art[item] = entry
         }
+        // The little films. One that is not there is not in `art`, and then his puppet shows what he feels as well
+        // as it can (`PuppetProjector`).
+        var films: [PuppetFilm] = []
+        for film in scene.films() {
+            guard let url = bundle.url(forResource: Self.name(hall, film.film), withExtension: "mp4") else { continue }
+            var entry = PuppetArt(texture: films.count, width: film.box[2], height: film.box[3])
+            (entry.cols, entry.rows) = film.cells
+            entry.film = PuppetArt.Film(fps: film.fps, pictures: film.pictures)
+            // Of a film of his face the rim is soft, and his body, which it lies on, hides the weather already.
+            entry.hides = film.on == nil ? .whole : .nothing
+            let triangles = PuppetDrawList.indices(cols: entry.cols, rows: entry.rows,
+                                                   painted: [Bool](repeating: true, count: entry.cols * entry.rows))
+            entry.indexStart = numbers.count
+            entry.indexCount = triangles.count
+            numbers.append(contentsOf: triangles)
+            films.append(PuppetFilm(url, film: film, on: device))
+            art[film.film] = entry
+        }
         // A kit with a picture missing would show a player without his body, or a move without
         // its piece: better the still. Shut eyes or an animal that is not there is simply not drawn.
         let needed = (Array(meshes.keys) + scene.spriteNames()).filter { !PuppetScene.canDoWithout($0) }
         if let missing = needed.sorted().first(where: { art[$0] == nil }) { throw Failure.noPicture(Self.name(hall, missing)) }
         self.textures = textures
+        self.films = films
         self.art = art
         self.covered = covered
         plate = 0
@@ -190,6 +213,7 @@ final class PuppetKit: @unchecked Sendable {
         }
         platePaint = try paint("puppetPlate", over: false)
         overPaint = try paint("puppetPaint", over: true)
+        filmPaint = try paint("puppetFilm", over: true)
     }
 
     /// A picture's pixels, four bytes each, its color already multiplied by how solid it is: what
@@ -265,6 +289,15 @@ final class PuppetKit: @unchecked Sendable {
             var onPlate: Bool?
             var shown = -1
             for draw in moment.draws {
+                if let picture = draw.picture {
+                    guard let shows = films[draw.texture].take(picture, until: commands) else { continue }
+                    brush.setRenderPipelineState(filmPaint)
+                    brush.setFragmentTexture(shows.light, index: 0)
+                    brush.setFragmentTexture(shows.color, index: 1)
+                    sheet.draw(draw, list: list, with: brush)
+                    (onPlate, shown) = (nil, -1)
+                    continue
+                }
                 let isPlate = draw.texture == plate
                 if isPlate != onPlate {
                     brush.setRenderPipelineState(isPlate ? platePaint : overPaint)

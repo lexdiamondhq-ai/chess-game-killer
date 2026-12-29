@@ -9,8 +9,8 @@ import UIKit
 ///
 /// It keeps the scene's clock, which stands still while the game is out of sight. Each picture
 /// is worked out on the main thread (the scene is the main thread's) and painted away from it
-/// (`PuppetKit.paint`), sixty times a second while a hand is out and thirty while both players
-/// only breathe. It fades in over the still plate once its first pictures are up.
+/// (`PuppetKit.paint`), sixty times a second while a hand is out, or while one of them shows what he
+/// feels, and thirty while both only breathe. It fades in over the still plate once its first pictures are up.
 @MainActor
 final class PuppetPainter {
     let surface = PuppetSurface()
@@ -23,7 +23,7 @@ final class PuppetPainter {
     private var link: CADisplayLink?
     /// The phone is hot or in Low Power Mode (`PowerPolicy`): slower and coarser.
     private var held = false
-    /// A hand is out, or pieces are on their way.
+    /// A hand is out, pieces are on their way, or somebody shows what he feels.
     private var lively = false
     /// Something was just asked of the scene: drawn at the full rate until then, on the scene's clock.
     private var stirredUntil = 0.0
@@ -36,6 +36,8 @@ final class PuppetPainter {
     private var latest = 0.0
     /// What the latest picture was drawn from.
     private var items: [PuppetItem] = []
+    /// Has the little films of what the two feel ready in time.
+    private var projector: PuppetProjector
     /// What comes up together with each picture, asked for at the scene's time of that picture (`bring`).
     var along: (@MainActor (Double) -> PuppetKit.Companion?)?
     /// The weather over it.
@@ -48,6 +50,7 @@ final class PuppetPainter {
 
     init(kit: PuppetKit) {
         self.kit = kit
+        projector = PuppetProjector(kit.art.compactMapValues { $0.film == nil ? nil : kit.films[$0.texture] })
         clock = PuppetClock(at: CACurrentMediaTime(), pace: PuppetPace.current)
         surface.start(on: kit.device)
         let link = CADisplayLink(target: Ticker(self), selector: #selector(Ticker.tick))
@@ -88,6 +91,11 @@ final class PuppetPainter {
     func calmFor(_ side: PuppetSide) -> Double? {
         let calm = now - max(kit.scene.busyUntil[side] ?? 0, 0) - 0.5
         return calm > 0 ? calm : nil
+    }
+
+    /// Whether he sits as he was painted. He does not while he shows what he feels in a film of all of him.
+    func isAsPainted(_ side: PuppetSide) -> Bool {
+        !(kit.scene.feels[side]?.holdsHim(at: now) ?? false)
     }
 
     /// The scene's time now. It never runs back.
@@ -172,7 +180,7 @@ final class PuppetPainter {
     private func tick(at host: CFTimeInterval) {
         latest = max(latest, clock.picture(at: host))
         let t = latest
-        let busy = t < max(stirredUntil, (kit.scene.busyUntil.values.max() ?? 0) + 0.5)
+        let busy = t < max(stirredUntil, (kit.scene.busyUntil.values.max() ?? 0) + 0.5, kit.scene.feelsUntil)
         let constrained = PowerPolicy.shared.isConstrained
         if busy != lively || constrained != held {
             lively = busy
@@ -184,6 +192,7 @@ final class PuppetPainter {
         // Nobody moves and nothing was asked of the scene: the picture that is up still holds. Once a
         // second it is drawn all the same, so whatever the screen lost comes back.
         if isCalm, !busy, painted >= 3, size == last.size, host - last.at < 1 { return }
+        guard projector.isReady(kit.scene, at: t, host: host, atOnce: isCalm || painted == 0) else { return }
         let frame = BroadcastLayout(size: size).sceneFrame
         let place = PuppetDrawList.placement(frame: (x: Double(frame.minX), y: Double(frame.minY),
                                                      width: Double(frame.width), height: Double(frame.height)),

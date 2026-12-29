@@ -34,7 +34,7 @@ final class BroadcastWeatherPainter {
     /// sit as in the still.
     var figures: (@MainActor () -> PuppetFigures?)?
     private let kit: Kit
-    private let calm: @MainActor () -> (knight: Double?, rival: Double?)
+    private let calm: @MainActor () -> BroadcastWeather.Calm
     private var link: CADisplayLink?
     /// Its time in the latest picture, on whichever clock it goes by. Nil before the first since it stood still.
     private var lastTick: Double?
@@ -49,9 +49,9 @@ final class BroadcastWeatherPainter {
     /// Whether it goes by the living painting's clock (`companion(at:)`). Its own stands still then.
     private(set) var comesAlong = false
 
-    /// - Parameter calm: tells how long your challenger and his rival have been sitting still
-    ///   (`BroadcastWeather.step`). Asked for each picture.
-    init(kit: Kit, flashes: Bool, calm: @escaping @MainActor () -> (knight: Double?, rival: Double?) = { (nil, nil) }) {
+    /// - Parameter calm: tells how long your challenger, his rival and the rival's animal have been sitting
+    ///   still (`BroadcastWeather.step`). Asked for each picture.
+    init(kit: Kit, flashes: Bool, calm: @escaping @MainActor () -> BroadcastWeather.Calm = { (nil, nil, nil) }) {
         self.kit = kit
         self.calm = calm
         weather = BroadcastWeather(hall: kit.hall)
@@ -89,6 +89,12 @@ final class BroadcastWeatherPainter {
 
     /// His animal's hoof came down.
     func hoofFell() { weather.hoofFell() }
+
+    /// The rival has won, and shows it in so many seconds of the living painting.
+    func rivalWins(in seconds: Double) { weather.rivalWins(in: seconds) }
+
+    /// The game goes on after all, or the next one begins.
+    func gameGoesOn() { weather.gameGoesOn() }
 
     // MARK: Time
 

@@ -38,6 +38,7 @@ final class PuppetShowTests: XCTestCase {
             switch item {
             case let .mesh(name, _, _, _, alpha): return alpha > 0 && !empty.contains(name)
             case let .sprite(_, _, _, scale, alpha, _): return alpha > 0 && scale > 0
+            case let .film(_, _, _, _, alpha, _): return alpha > 0
             }
         }.count
     }
@@ -59,7 +60,7 @@ final class PuppetShowTests: XCTestCase {
         try needChip()
         let device = try XCTUnwrap(MTLCreateSystemDefaultDevice())
         let library = try device.makeLibrary(source: PuppetShader.source, options: nil)
-        for name in ["puppetCorner", "puppetPlate", "puppetPaint"] {
+        for name in ["puppetCorner", "puppetPlate", "puppetPaint", "puppetFilm"] {
             XCTAssertNotNil(library.makeFunction(name: name), name)
         }
     }
@@ -69,6 +70,23 @@ final class PuppetShowTests: XCTestCase {
         for hall in BroadcastHall.allCases {
             XCTAssertNoThrow(try PuppetKit(hall, playerColor: "w"), hall.rawValue)
             XCTAssertNoThrow(try PuppetKit(hall, playerColor: "b"), hall.rawValue)
+        }
+    }
+
+    /// Everybody has his films of what he feels when he has lost, and when he has won. One that is missing would not
+    /// stop the scene: his puppet would do what it can (`PuppetProjector`).
+    func testEverybodysFeelingsAreInTheApp() throws {
+        try needChip()
+        for hall in BroadcastHall.allCases {
+            let kit = try PuppetKit(hall, playerColor: "w")
+            XCTAssertEqual(kit.films.count, 4, hall.rawValue)
+            for name in ["player-lost", "player-won", "rival-lost", "rival-won"] {
+                let art = try XCTUnwrap(kit.art[name], "\(hall.rawValue): \(name)")
+                XCTAssertNotNil(art.film)
+                XCTAssertTrue(kit.films[art.texture].url.lastPathComponent.hasSuffix("\(name).mp4"), "\(hall.rawValue): \(name) has another one's film")
+                XCTAssertEqual(kit.films[art.texture].width, Int(art.width))
+                XCTAssertEqual(kit.films[art.texture].height, 2 * Int(art.height))
+            }
         }
     }
 
@@ -110,11 +128,16 @@ final class PuppetShowTests: XCTestCase {
                 for step in 0...12 { look(at: t + (times.done - t) * Double(step) / 12, uci) }
                 t = times.done
             }
-            scene.end(at: t, loser: .rival)
-            for step in 0...20 { look(at: t + Double(step) * 0.25, "the ending") }
-            t += 6
-            scene.resetTo(at: t, placement: PuppetNotation.placement(fen: start))
-            for step in 0...20 { look(at: t + Double(step) * 0.2, "the pieces set up again") }
+            for loser in PuppetSide.allCases {
+                let seen = PuppetSceneStage(scene).end(at: t, loser: loser)
+                XCTAssertEqual(scene.feels.count, 2, hall.rawValue)
+                for step in 0...80 { look(at: t + Double(step) * 0.1, "the \(loser) has lost") }
+                XCTAssertLessThan(seen, t + 6, "\(hall.rawValue): nobody likes to wait")
+                t += 9
+                scene.resetTo(at: t, placement: PuppetNotation.placement(fen: start))
+                for step in 0...30 { look(at: t + Double(step) * 0.15, "the pieces set up again") }
+                t += 6
+            }
         }
     }
 
@@ -337,9 +360,9 @@ final class PuppetShowTests: XCTestCase {
         }
     }
 
-    /// You give up: the words come once your king lies on the table. And when Reduce Motion is switched on
-    /// after that, he stays down.
-    func testTheEndingLastsUntilTheKingLies() async throws {
+    /// You give up: the words come once your king lies on the table and one sees how your knight takes it. And when
+    /// Reduce Motion is switched on after that, he stays down.
+    func testTheEndingLastsUntilOneSeesHowHeTakesIt() async throws {
         try needChip()
         let match = MatchController(engine: nil, sounds: nil)
         match.start(.init(opponent: .computer, playerColor: .white, level: .beginner))
@@ -350,15 +373,64 @@ final class PuppetShowTests: XCTestCase {
         show.begin()
         let painter = try await wait(for: "the kit") { ready }
         func down() -> Double? { painter.scene.events.last { $0.kind == .kingDown }?.time }
+        XCTAssertNil(show.rivalCheers, "Nobody has won yet")
 
         let beat = BroadcastStage.Beat(match)
         match.resign()
         let now = painter.now
         let seen = try XCTUnwrap(show.follow(from: beat, to: BroadcastStage.Beat(match)))
-        XCTAssertEqual(now + seen, try XCTUnwrap(down()), accuracy: 0.1)
+        let yours = try XCTUnwrap(painter.scene.feels[.player]), his = try XCTUnwrap(painter.scene.feels[.rival])
+        XCTAssertGreaterThan(yours.from, try XCTUnwrap(down()))
+        XCTAssertEqual(now + seen, yours.from + PuppetSceneStage.tells, accuracy: 0.1)
+        XCTAssertEqual(try XCTUnwrap(show.rivalCheers), his.from - painter.now, accuracy: 0.1, "His hall is glad with him")
+        XCTAssertTrue(painter.isAsPainted(.rival) && painter.isAsPainted(.player), "Not yet")
 
         show.setHandsMove(false)
         XCTAssertGreaterThan(painter.now, try XCTUnwrap(down()), "He lies there at once")
+        XCTAssertFalse(painter.isAsPainted(.rival) || painter.isAsPainted(.player), "and both show what they feel")
+        XCTAssertEqual(show.rivalCheers, 0)
+    }
+
+    /// On the screen: when the game is over the two films that are needed are opened, and no others; the painting
+    /// goes on all the while.
+    func testTheyShowWhatTheyFeelOnTheScreen() async throws {
+        try needChip()
+        let kit = try PuppetKit(.berserker, playerColor: "w")
+        let painter = PuppetPainter(kit: kit)
+        defer { painter.stop() }
+        painter.scene.setPosition(PuppetNotation.placement(fen: start))
+        let screen = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: screen)
+        window.frame = CGRect(x: 0, y: 0, width: 874, height: 402)
+        painter.surface.frame = window.bounds
+        window.addSubview(painter.surface)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        // The scene's time of each picture.
+        var pictures: [Double] = []
+        painter.along = { time in
+            pictures.append(time)
+            return nil
+        }
+        _ = try await wait(for: "the painting") { pictures.count > 3 ? true : nil }
+        func film(_ name: String) throws -> PuppetFilm { kit.films[try XCTUnwrap(kit.art[name]).texture] }
+        XCTAssertFalse(try film("rival-lost").has(0))
+
+        _ = PuppetSceneStage(painter.scene).end(at: painter.now, loser: .rival)
+        painter.stir()
+        let due = try XCTUnwrap(painter.scene.feels[.rival]).from
+        let seen = try await wait(for: "his film", seconds: 60) { () -> PuppetFelt? in
+            guard let felt = painter.scene.feels[.rival], let last = pictures.last, last > felt.from + PuppetFelt.comes else { return nil }
+            return felt
+        }
+        XCTAssertGreaterThanOrEqual(seen.from, due, "A slow Mac may have needed longer to open it")
+        XCTAssertNotNil(painter.scene.feels[.player])
+        XCTAssertTrue(try film("rival-lost").has(0) && film("player-won").has(0))
+        XCTAssertFalse(try film("rival-won").has(1_000) || film("player-lost").has(1_000), "Nobody asked for these")
+        XCTAssertFalse(painter.isAsPainted(.rival), "He hangs his head")
+        XCTAssertTrue(painter.isAsPainted(.player), "Your knight only grins: his film is of his face")
+        XCTAssertTrue(zip(pictures, pictures.dropFirst()).allSatisfy(<))
+        XCTAssertNil(try film("rival-lost").failure)
     }
 
     func testWithoutMotionTheRivalsMoveDoesNotWait() async throws {

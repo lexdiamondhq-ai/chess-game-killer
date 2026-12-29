@@ -11,7 +11,8 @@ import UIKit
 ///   with the one in his hand. The move's sound and tap belong to that touchdown, where the game
 ///   already plays them.
 /// - A move taken back, a new game, a game that ends, the app leaving the screen: the scene
-///   follows (`PuppetDirector`).
+///   follows (`PuppetDirector`). When a game is over the loser lays his king down, and then both show
+///   what they feel (`PuppetFelt`).
 ///
 /// With iOS's Reduce Motion no hand moves and nobody breathes: the pieces on the little table
 /// simply stand where the game has them, and the rival's move lands without waiting.
@@ -154,9 +155,16 @@ final class PuppetShow {
 
     // MARK: Following the game
 
+    /// The rival has won: how many of the scene's seconds until he shows how glad he is. Nil unless he has.
+    var rivalCheers: Double? {
+        guard let match, let painter, ended, match.isOver, Self.loser(of: match) == .player else { return nil }
+        return max(0, (painter.scene.feels[.rival]?.from ?? 0) - painter.now)
+    }
+
     /// The game moved on from `old` to `new`.
-    /// - Returns: when that ended it, the seconds until the ending has been seen: the loser's king is down,
-    ///   or after a draw the last piece stands. Nil otherwise, and without motion, where nothing is waited for.
+    /// - Returns: when that ended it, the seconds until the ending has been seen: the loser's king is down
+    ///   and one sees how he feels, or after a draw the last piece stands. Nil otherwise, and without motion,
+    ///   where nothing is waited for.
     @discardableResult
     func follow(from old: BroadcastStage.Beat, to new: BroadcastStage.Beat) -> Double? {
         guard let match, let painter, let director else { return nil }

@@ -353,6 +353,10 @@ struct PuppetAct {
         a["lost"] = PuppetAct(len: 4.6, stay: true, lean: [[0, 0], [1.6, 2.0]], nod: [[0, 0], [0.3, -1.6], [1.7, 8.0], [2.8, 7.2]],
                               rise: [[0, 0], [0.4, 3], [1.7, -7]], look: [[2.2, 0], [2.7, 3], [3.3, -3], [3.9, 2], [4.5, 0]],
                               lids: [[0.5, 0], [0.7, 1], [2.1, 1], [2.4, 0]])
+        // (he will be seen in a film of it: until that begins, he has at least seen it)
+        a["beaten"] = PuppetAct(len: 2.1, nod: [[0, 0], [0.16, -4.6], [0.55, -3.8], [1.1, 4.0], [1.5, 4.0], [2.1, 0]],
+                                rise: [[0, 0], [0.14, 4], [0.6, 2.5], [1.2, -3], [2.1, 0]],
+                                lids: [[0.05, 0], [0.11, 1], [0.19, 1], [0.30, 0], [1.0, 0], [1.1, 1], [1.4, 1], [1.55, 0]])
         a["won"] = PuppetAct(len: 3.4, stay: true, lean: [[0, 0], [1.1, -2.0]],
                              nod: [[0, 0], [0.6, -4.4], [1.3, -4.0], [1.75, 3.2], [2.2, -2.8], [2.8, -3.2]], rise: [[0, 0], [0.9, 4.5]],
                              lids: [[1.40, 0], [1.48, 1], [1.62, 1], [1.76, 0]])
@@ -374,6 +378,8 @@ struct PuppetRig: Decodable {
         let reach: Reach?
         /// How he lives while he waits; without it he has only the small watching movements.
         let acting: Acting?
+        /// His little films: what he does when he has lost, and when he has won (by `PuppetFeeling`).
+        let feelings: [String: Feeling]?
     }
 
     /// A player who acts: how he breathes, what he does while nothing happens (his plan, on a loop),
@@ -1095,7 +1101,7 @@ struct PuppetRig: Decodable {
               (table.taken?.rival ?? []).allSatisfy({ $0.count == 2 }) else { return false }
         for side in PuppetSide.allCases {
             guard let f = figures[side.rawValue], f.arm.isSound, f.body.isSound, f.reach?.isSound ?? true,
-                  f.acting?.isSound ?? true else { return false }
+                  f.acting?.isSound ?? true, (f.feelings ?? [:]).values.allSatisfy({ $0.isSound(on: f.body) }) else { return false }
             // (an arm that turns over goes the way of a real one)
             if !(f.arm.turns ?? []).isEmpty, f.reach?.path == nil { return false }
         }
@@ -1141,6 +1147,17 @@ enum PuppetItem {
     case mesh(name: String, cols: Int, rows: Int, vertices: [Double], alpha: Double)
     /// A sprite scaled by `scale` and turned by `turn` about its anchor, with its anchor at (x, y).
     case sprite(name: String, x: Double, y: Double, scale: Double, alpha: Double, turn: Double)
+    /// A little film's picture `seconds` after it began, on a bent grid that reaches from edge to edge of it.
+    case film(name: String, cols: Int, rows: Int, vertices: [Double], alpha: Double, seconds: Double)
+
+    /// Which picture (or little film) it shows.
+    var name: String {
+        switch self {
+        case let .mesh(name, _, _, _, _): return name
+        case let .sprite(name, _, _, _, _, _): return name
+        case let .film(name, _, _, _, _, _): return name
+        }
+    }
 }
 
 /// Where a mesh's sprite lies in the painting, and its grid.
@@ -1515,6 +1532,8 @@ final class PuppetFigure {
     let glad: [PuppetAct]
     /// The wind in his fur and hair.
     let wind: PuppetWind?
+    /// Little films of him: what he does when he has lost, and when he has won (`PuppetScene.feel`).
+    let feelings: [PuppetFeeling: PuppetRig.Feeling]
 
     /// How softly an arm bends at the elbow and at the wrist, in px, unless its rig says.
     static let elbowSoft = 28.0
@@ -1542,6 +1561,9 @@ final class PuppetFigure {
         rows = b.rows
         hip = P(b.hip[0], b.hip[1])
         neck = P(b.neck[0], b.neck[1])
+        feelings = Dictionary(uniqueKeysWithValues: (spec.feelings ?? [:]).compactMap { name, film in
+            PuppetFeeling(rawValue: name).map { ($0, film) }
+        })
         let acting = spec.acting.flatMap { $0.isEmpty ? nil : $0 }
         self.acting = acting
         let wind = b.wWind != nil ? acting?.wind : nil
@@ -2473,6 +2495,12 @@ final class PuppetScene {
         /// A hand at rest is before a piece or behind it; it passes them softly once it is this far on
         /// its way.
         static let leaves = 0.10
+        /// The game is over: so long after the last piece stands he reaches for his king, a little quicker than in
+        /// the game. If that piece took one, his hand sets out while the other's still carries it off: it is away by
+        /// the time he is there.
+        static let sees = 0.15
+        static let clears = 0.45
+        static let ends = 0.90
     }
 
     /// How the position was last put back: the hands took the moves back, the pieces glided, or
@@ -2598,6 +2626,10 @@ final class PuppetScene {
     private(set) var moves: [Move] = []
     /// The end of the game: when it was called, who lost, when his king is down.
     private(set) var over: (t: Double, loser: PuppetSide?, down: Double)?
+    /// Who shows what he feels about it, in a little film of him.
+    private(set) var feels: [PuppetSide: PuppetFelt] = [:]
+    /// Whose film could not be seen after all: from then on his puppet shows what he feels (`feelNothing`).
+    private var feltSince: [PuppetSide: Double] = [:]
     /// The square each piece will stand on once every hand is done.
     private var at: [Int: PuppetPiece] = [:]
     /// What the stage is told (a piece lifts, a piece lands), in the order the moves were given.
@@ -2712,6 +2744,8 @@ final class PuppetScene {
         standsAt = [.player: 0.0, .rival: 0.0]
         moves = []
         over = nil
+        feels = [:]
+        feltSince = [:]
         history = []
     }
 
@@ -3358,8 +3392,8 @@ final class PuppetScene {
             }
             lean += M.radians(deg.thinkLean) * think
         }
-        if let over, over.loser == side {
-            nod += M.radians(deg.lostNod) * M.smooth((t - over.down) / 0.9)
+        if let over, over.loser == side, !isInAFilm(side) {
+            nod += M.radians(deg.lostNod) * M.smooth((t - (feltSince[side] ?? over.down)) / 0.9)
         }
         return (lean, nod)
     }
@@ -3465,10 +3499,12 @@ final class PuppetScene {
         if let over, t >= over.t {
             if over.loser == nil {
                 if let act = plan.act("nod") { addAct(&v, act, t - over.t - (side == .player ? 0.4 : 0.8), 1.0) }
+            } else if isInAFilm(side) {         // (his film shows it; until it begins, he has at least seen it)
+                if over.loser == side, let act = plan.act("beaten") { addAct(&v, act, t - over.t, 1.0) }
             } else if over.loser == side {
-                if let act = plan.act("lost") { addAct(&v, act, t - over.down, 1.0) }
+                if let act = plan.act("lost") { addAct(&v, act, t - (feltSince[side] ?? over.down), 1.0) }
             } else if let act = plan.act("won") {
-                addAct(&v, act, t - over.t - 0.5, 1.0)
+                addAct(&v, act, t - (feltSince[side] ?? over.t + 0.5), 1.0)
             }
         }
         // his eyelids
@@ -3773,6 +3809,8 @@ final class PuppetScene {
         moves = moves.filter { $0.land <= t }
         events = events.filter { $0.time <= t }
         over = nil
+        feelNoMore(from: t)
+        feltSince = [:]
         resetAt = t
         for (n, side) in PuppetSide.allCases.enumerated() {
             let raw = lifeRaw(side, t)
@@ -3830,7 +3868,12 @@ final class PuppetScene {
             over = (t, loser, t)
             return nil
         }
-        let t0 = max(t, busyUntil[loser]!, standsAt[other]! + 0.5)
+        // he has seen it a moment after the piece that beats him stands
+        var seen = standsAt[other]! + Pace.sees
+        if let last = moves.last, last.mover == other, last.capture {
+            seen = max(last.land + Pace.sees, standsAt[other]! - Pace.clears)
+        }
+        let t0 = max(t, busyUntil[loser]!, seen)
         let out = loser == .player ? -1 : 1     // toward his own edge of the board
 
         /// The two squares the king would lie on, that way: 2 they are free, 1 they are past the
@@ -3930,16 +3973,16 @@ final class PuppetScene {
             return start + dur
         }
 
-        add(1.10 * (Pace.fetch.0 + Pace.fetch.1 * far), .fetch, data(king, kI, kJ))        // a little slower than in the game
+        add(Pace.ends * (Pace.fetch.0 + Pace.fetch.1 * far), .fetch, data(king, kI, kJ))
         if li != ki || lj != kj {               // carried to where it will lie
             let off = M.clamp(M.vdist(footPoint(kI, kJ), footPoint(lI, lJ)) / 300.0)
-            add(1.15 * (Pace.bring.0 + Pace.bring.1 * off), .bring, carry(king, kI, kJ, lI, lJ))
+            add(Pace.bring.0 + Pace.bring.1 * off, .bring, carry(king, kI, kJ, lI, lJ))
         }
         var tip = data(king, lI, lJ)
         tip.turn = turn
         tip.base = base
-        let tDown = add(0.60, .tip, tip)
-        let tHome = add(1.10 * (Pace.home.0 + Pace.home.1 * far), .home, data(nil, lI, lJ))
+        let tDown = add(0.50, .tip, tip)
+        let tHome = add(Pace.ends * (Pace.home.0 + Pace.home.1 * far), .home, data(nil, lI, lJ))
         layBody(loser, &steps)
         self.steps.append(contentsOf: steps)
         sortSteps()
@@ -3947,6 +3990,49 @@ final class PuppetScene {
         over = (t0, loser, tDown)
         events.append(PuppetEvent(time: tDown, kind: .kingDown, mover: loser, from: "", to: ""))
         return (t0, tDown, tHome)
+    }
+
+    // -- what they feel when it is over
+
+    /// When each of the two begins to show what he feels, if he has a film of it: the loser as his hand comes home
+    /// from his king, the other as the king goes over.
+    /// - Parameter times: what `end(at:loser:)` returned.
+    func feelingsAt(loser: PuppetSide, _ times: (out: Double, down: Double, home: Double)) -> [PuppetSide: Double] {
+        [loser: times.home - PuppetFelt.early, loser.other: max(busyUntil[loser.other]! - PuppetFelt.early, times.down - 0.60)]
+    }
+
+    /// From the time t on this side is seen in a little film of himself in place of his puppet. It begins as he sits
+    /// at rest, and he stays as its last picture shows him, breathing, until the position is set or put back.
+    /// Without such a film nothing happens.
+    func feel(_ side: PuppetSide, _ which: PuppetFeeling, from t: Double) {
+        guard let film = figs[side]!.feelings[which] else { return }
+        feels[side] = PuppetFelt(film: film, from: t)
+    }
+
+    /// The phone has not read his film yet: it begins no sooner than the time t. Only for one that is not to be
+    /// seen yet.
+    func feelLater(_ side: PuppetSide, than t: Double) {
+        guard let felt = feels[side], felt.until == nil, felt.from < t else { return }
+        feels[side]?.from = t
+    }
+
+    /// The phone can't show his film at all: from the time t on his puppet shows what he feels, as well as it can.
+    func feelNothing(_ side: PuppetSide, from t: Double) {
+        guard let felt = feels.removeValue(forKey: side), felt.isWhole, felt.until == nil, let over else { return }
+        feltSince[side] = max(t, over.loser == side ? over.down : over.t + 0.5)
+    }
+
+    /// Until when what they feel moves: their films run or fade, or they have only just come to rest.
+    var feelsUntil: Double {
+        feels.values.map { $0.until.map { $0 + PuppetFelt.goes } ?? $0.from + $0.seconds + 1.5 }.max() ?? 0
+    }
+
+    /// Whether this side is seen, or will be, in a film that takes the place of all of him, not only of his face.
+    func isInAFilm(_ side: PuppetSide) -> Bool { feels[side]?.isWhole ?? false }
+
+    /// Both puppets are back from the time t on.
+    private func feelNoMore(from t: Double) {
+        for side in feels.keys where feels[side]?.until == nil { feels[side]?.until = t }
     }
 
     /// Where the two are at time t, each with his arm, in the order of `PuppetSide.allCases`.
@@ -4030,9 +4116,16 @@ final class PuppetScene {
             }
         }
 
-        // a body whose arm is in front of it is drawn first; one whose arm comes from behind it, last
-        for n in [1, 0] where players[n].fig.armLayer == "front" {
-            items += players[n].bodyItems()
+        // a body whose arm is in front of it is drawn first; one whose arm comes from behind it, last. What he feels lies
+        // over his body, and under his painted arm until that has gone; what shows on his face alone is part of him
+        func body(_ n: Int) -> [PuppetItem] {
+            players[n].bodyItems(feels[players[n].fig.side].flatMap { $0.isWhole || $0.shares(at: t).film <= PuppetFelt.faint ? nil : $0 }, at: t)
+        }
+        for n in [1, 0] {
+            if players[n].fig.armLayer == "front" { items += body(n) }
+            if let felt = feels[players[n].fig.side], felt.isWhole, felt.shares(at: t).film > PuppetFelt.faint {
+                items.append(felt.item(at: t, alive: alive))
+            }
         }
         let heldNow = players.compactMap { $0.held }
         let standing = pieces.filter { p in !p.gone && !heldNow.contains { $0 === p } }
@@ -4101,8 +4194,9 @@ final class PuppetScene {
             ai += 1
         }
         for n in [1, 0] where players[n].fig.armLayer != "front" {
-            items += players[n].bodyItems()
+            items += body(n)
         }
+        for (side, felt) in feels where felt.isWhole { felt.handOver(&items, of: side, at: t) }
         return items
     }
 
@@ -4161,6 +4255,11 @@ final class PuppetScene {
             if mover.blinks != nil { out[mover.name + "-lids"] = info }
         }
         return out
+    }
+
+    /// The little films in which the two show what they feel (`feel`).
+    func films() -> [PuppetRig.Feeling] {
+        PuppetSide.allCases.flatMap { figs[$0]!.feelings.values }.sorted { $0.film < $1.film }
     }
 
     /// Whether a kit may do without this picture: shut eyes, an animal, a fire's light. What it lacks is

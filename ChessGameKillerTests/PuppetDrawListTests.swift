@@ -280,6 +280,56 @@ final class PuppetDrawListTests: XCTestCase {
         XCTAssertEqual(draws[4].indexStart, 0)
     }
 
+    // MARK: - A film of what he feels
+
+    /// A film shows the picture of its moment. The first is up at once, and the last one stays.
+    func testAFilmShowsThePictureOfItsMoment() {
+        let film = PuppetArt.Film(fps: 60, pictures: 90)
+        XCTAssertEqual(film.picture(after: -1), 0)
+        XCTAssertEqual(film.picture(after: 0), 0)
+        XCTAssertEqual(film.picture(after: 0.9 / 60), 0)
+        for picture in 0..<90 { XCTAssertEqual(film.picture(after: Double(picture) / 60), picture, "it begins with its own moment") }
+        XCTAssertEqual(film.picture(after: 1.5), 89)
+        XCTAssertEqual(film.picture(after: 3600), 89)
+    }
+
+    /// It lies in the painting from edge to edge, however many cells its grid has, and bends with it.
+    func testAFilmIsStretchedOverItsGrid() {
+        // 60 by 40 pixels on two cells by one: 30 pixels to a cell.
+        var numbers = PuppetDrawList.quad
+        var art = PuppetArt(texture: 1, width: 60, height: 40)
+        (art.cols, art.rows, art.indexStart, art.indexCount) = (2, 1, numbers.count, 12)
+        art.film = PuppetArt.Film(fps: 60, pictures: 10)
+        numbers += PuppetDrawList.indices(cols: 2, rows: 1, painted: [true, true])
+        let grid: [Double] = [100, 200, 130, 198, 160, 200,
+                              100, 240, 131, 240, 160, 240]
+        func shown(_ item: PuppetItem) -> PuppetMoment {
+            var moment = PuppetMoment()
+            PuppetDrawList.build([item], art: ["rival-lost": art], numbers: numbers, plate: 0, into: &moment)
+            return moment
+        }
+        let moment = shown(.film(name: "rival-lost", cols: 2, rows: 1, vertices: grid, alpha: 0.25, seconds: 0.055))
+        XCTAssertEqual(moment.draws, [PuppetDraw(texture: 0, indexStart: 0, indexCount: 6, baseVertex: 0),
+                                      PuppetDraw(texture: 1, picture: 3, indexStart: 6, indexCount: 12, baseVertex: 4)])
+        let all = corners(moment.vertices)
+        XCTAssertEqual(all.count, 4 + 6)
+        assertCorner(all[4], 100.5, 200.5, 0.5 / 60, 0.5 / 40, 0.25)
+        assertCorner(all[5], 130.5, 198.5, 30.5 / 60, 0.5 / 40, 0.25)
+        assertCorner(all[6], 160.5, 200.5, 60.5 / 60, 0.5 / 40, 0.25)
+        assertCorner(all[7], 100.5, 240.5, 0.5 / 60, 40.5 / 40, 0.25)
+        assertCorner(all[8], 131.5, 240.5, 30.5 / 60, 40.5 / 40, 0.25)
+        assertCorner(all[9], 160.5, 240.5, 60.5 / 60, 40.5 / 40, 0.25)
+
+        // What can't be shown is left out, and the painting is drawn all the same.
+        let left = [PuppetItem.film(name: "rival-lost", cols: 2, rows: 1, vertices: grid, alpha: 0, seconds: 0),
+                    .film(name: "rival-lost", cols: 1, rows: 1, vertices: [Double](repeating: 0, count: 8), alpha: 1, seconds: 0),
+                    .film(name: "rival-lost", cols: 2, rows: 1, vertices: [Double](grid.dropLast(2)), alpha: 1, seconds: 0),
+                    .film(name: "rival-won", cols: 2, rows: 1, vertices: grid, alpha: 1, seconds: 0)]
+        for item in left { XCTAssertEqual(shown(item).draws.count, 1, "\(item)") }
+        art.film = nil
+        XCTAssertEqual(shown(.film(name: "rival-lost", cols: 2, rows: 1, vertices: grid, alpha: 1, seconds: 0)).draws.count, 1, "a picture is no film")
+    }
+
     // MARK: - Where the painting lies on the phone
 
     func testThePaintingIsPlacedLikeTheFilmsWere() {

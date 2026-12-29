@@ -65,6 +65,26 @@ final class PuppetCoverTests: XCTestCase {
                                           PuppetDraw(texture: 2, indexStart: 6, indexCount: 12, baseVertex: 20)])
     }
 
+    /// Who shows what he feels in a film of all of him hides the weather as he is seen in that very picture. A film
+    /// of his face lies on his body, which hides it already.
+    func testAPlayerInAFilmHidesTheWeatherToo() {
+        let numbers = PuppetDrawList.quad + PuppetDrawList.indices(cols: 2, rows: 1, painted: [true, true])
+        var film = PuppetArt(texture: 0, width: 60, height: 40, cols: 2, rows: 1, indexStart: 6, indexCount: 12, hides: .whole)
+        film.film = PuppetArt.Film(fps: 60, pictures: 60)
+        var face = film
+        (face.texture, face.hides) = (1, .nothing)
+        var body = PuppetArt(texture: 2, width: 30, height: 20, cell: 20, cols: 2, rows: 1, indexStart: 6, indexCount: 12)
+        body.hides = PuppetCover("player-body", in: .cub)
+        var moment = PuppetMoment()
+        PuppetDrawList.buildShape([.mesh(name: "player-body", cols: 2, rows: 1, vertices: grid, alpha: 1),
+                                   .film(name: "player-won", cols: 2, rows: 1, vertices: grid, alpha: 1, seconds: 0.5),
+                                   .film(name: "rival-lost", cols: 2, rows: 1, vertices: grid, alpha: 1, seconds: 0.5)],
+                                  art: ["player-body": body, "player-won": face, "rival-lost": film], numbers: numbers, still: -1, into: &moment)
+        XCTAssertEqual(moment.draws, [PuppetDraw(texture: -1, indexStart: 0, indexCount: 6, baseVertex: 0),
+                                      PuppetDraw(texture: 2, indexStart: 6, indexCount: 12, baseVertex: 4),
+                                      PuppetDraw(texture: 0, picture: 30, indexStart: 6, indexCount: 12, baseVertex: 10)])
+    }
+
     /// A hand's picture has an anchor and a grid: whole or bent, the same picture is drawn, and a bent
     /// one's last column and row run past the picture's edge, as the workshop's do.
     func testAHandIsDrawnWholeOrBent() {

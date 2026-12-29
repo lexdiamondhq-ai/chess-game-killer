@@ -47,7 +47,7 @@ final class PuppetShapeTests: XCTestCase {
     func testTheShaderCanDrawTheShape() throws {
         try needChip()
         let library = try PuppetKit.shop.get().library
-        for name in ["puppetHidesStill", "puppetHidesPainted", "puppetHidesWhole"] {
+        for name in ["puppetHidesStill", "puppetHidesPainted", "puppetHidesWhole", "puppetHidesFilm"] {
             XCTAssertNotNil(library.makeFunction(name: name), name)
         }
     }
@@ -87,6 +87,66 @@ final class PuppetShapeTests: XCTestCase {
             let home = try grays(shape, scene.frame(at: times.done + 3, alive: false))
             let left = still.indices.filter { abs(hidden(still[$0]) - hidden(home[$0])) > 0.5 }.count
             XCTAssertLessThan(left, 1_200, "\(hall.rawValue): the shape of an arm that is home again stays behind")
+        }
+    }
+
+    /// The game is over, and both show what they feel, one of them or both in a film of all of him. The weather keeps
+    /// off him as he is seen in that very picture: his fist thrown up, his head bowed.
+    func testTheWeatherKeepsOffWhoeverIsInAFilm() async throws {
+        try needChip()
+        let queue = try PuppetKit.shop.get().queue, each = Int(BroadcastLayout.scene.width) / width
+        for hall in BroadcastHall.allCases {
+            let kit = try PuppetKit(hall, playerColor: "w"), scene = kit.scene
+            let shape = try PuppetShape(kit: kit, shapes: try XCTUnwrap(BroadcastShapes(hall: hall), hall.rawValue))
+            for loser in PuppetSide.allCases {
+                scene.setPosition(PuppetNotation.placement(fen: start))
+                _ = PuppetSceneStage(scene).end(at: 0, loser: loser)
+                let began = try PuppetSide.allCases.map { try XCTUnwrap(scene.feels[$0]).from }.max() ?? 0
+                let items = scene.frame(at: began + 1.2, alive: false)
+                // Without them: a chair, his animal, the pieces.
+                let bare = try grays(shape, items.filter { if case .film = $0 { return false } else { return true } })
+                var films: [(art: PuppetArt, picture: Int, x: Int, y: Int)] = []
+                for case let .film(name, _, _, corners, alpha, seconds) in items {
+                    let art = try XCTUnwrap(kit.art[name], name), film = kit.films[art.texture]
+                    let picture = try XCTUnwrap(art.film).picture(after: seconds)
+                    XCTAssertEqual(alpha, 1, accuracy: 1e-9, "\(hall.rawValue): \(name)")
+                    let deadline = ContinuousClock.now + .seconds(20)
+                    film.want(picture)
+                    while !film.has(picture), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(5)) }
+                    XCTAssertNil(film.failure, name)
+                    if art.hides == .whole { films.append((art, picture, Int(corners[0].rounded()), Int(corners[1].rounded()))) }
+                }
+                XCTAssertFalse(films.isEmpty, "\(hall.rawValue): nobody is seen in a film of all of him")
+                let seen = try grays(shape, items)
+
+                // How solid he is in each place, from the film's own lower half.
+                var solid = [Double](repeating: 0, count: width * height)
+                for film in films {
+                    let commands = try XCTUnwrap(queue.makeCommandBuffer())
+                    let light = try XCTUnwrap(kit.films[film.art.texture].take(film.picture, until: commands)).light
+                    var pixels = [UInt8](repeating: 0, count: light.width * light.height)
+                    light.getBytes(&pixels, bytesPerRow: light.width, from: MTLRegionMake2D(0, 0, light.width, light.height), mipmapLevel: 0)
+                    commands.commit()
+                    let own = light.height / 2
+                    for y in 0..<own {
+                        for x in 0..<light.width {
+                            let (col, row) = ((film.x + x) / each, (film.y + y) / each)
+                            guard film.x + x >= 0, film.y + y >= 0, col < width, row < height else { continue }
+                            let gray = (Double(pixels[(own + y) * light.width + x]) - 16) * 255 / 219
+                            solid[row * width + col] += min(1, max(0, (gray - 3) / 249)) / Double(each * each)
+                        }
+                    }
+                }
+                var off = 0, his = 0
+                for at in seen.indices where solid[at] > 0.02 {
+                    his += 1
+                    let expected = Double(bare[at]) + (255 - Double(bare[at])) * min(1, solid[at])
+                    if abs(Double(seen[at]) - expected) > 48 { off += 1 }
+                }
+                XCTAssertGreaterThan(his, 6_000, "\(hall.rawValue), \(loser) has lost: somebody is in his film")
+                // A thin line here and there along his edge.
+                XCTAssertLessThan(off, his / 50, "\(hall.rawValue), \(loser) has lost: the weather lies over him, or keeps off where nobody is")
+            }
         }
     }
 
