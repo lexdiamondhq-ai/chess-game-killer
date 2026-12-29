@@ -266,7 +266,11 @@ final class PuppetFilm: PuppetFilming, @unchecked Sendable {
 
     /// Copies a picture onto the graphics chip, into a place nobody reads.
     private func fill(_ place: Int, with picture: CVPixelBuffer) throws -> Picture {
-        guard CVPixelBufferGetWidth(picture) == width, CVPixelBufferGetHeight(picture) == height, CVPixelBufferGetPlaneCount(picture) == 2 else {
+        // A film keeps its pictures in blocks. A phone that hands them over with the last blocks whole has a few pixels
+        // too many at the right and at the bottom: they are left out.
+        let most = 0..<64
+        guard most.contains(CVPixelBufferGetWidth(picture) - width), most.contains(CVPixelBufferGetHeight(picture) - height),
+              CVPixelBufferGetPlaneCount(picture) == 2 else {
             throw Trouble.wrongSize(CVPixelBufferGetWidth(picture), CVPixelBufferGetHeight(picture))
         }
         lock.lock()

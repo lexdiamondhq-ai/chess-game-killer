@@ -155,6 +155,39 @@ final class PuppetFilmTests: XCTestCase {
         try await wait(for: "the film to begin again") { reel.has(0) }
     }
 
+    /// A phone may hand its pictures over with the film's last blocks whole, a few pixels too big: what is too much is left out.
+    func testAPictureAFewPixelsTooBigIsStillShown() async throws {
+        try needChip()
+        let shop = try PuppetKit.shop.get(), hall = BroadcastHall.hunter
+        let film = try XCTUnwrap(films(of: hall).min { $0.box[2] * $0.box[3] < $1.box[2] * $1.box[3] })
+        // A player a little narrower and lower than the film he is read from.
+        let whole = Int(film.box[2]), width = whole - 6, height = 2 * (Int(film.box[3]) - 4)
+        let small = PuppetRig.Feeling(film: film.film, box: [film.box[0], film.box[1], Double(width), Double(height / 2)],
+                                      pictures: film.pictures, fps: film.fps, on: nil, join: nil, grid: nil, loose: nil,
+                                      start: nil, breath: nil, sway: nil, period: nil)
+        let asset = AVURLAsset(url: try url(of: film, in: hall)), tracks = try await asset.loadTracks(withMediaType: .video)
+        var light: [UInt8] = []
+        try read(asset, try XCTUnwrap(tracks.first), as: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange) { sample in
+            light = try bytes(sample, plane: 0, each: 1)
+            return false
+        }
+        XCTAssertEqual(light.count, whole * 2 * Int(film.box[3]))
+
+        let reel = PuppetFilm(asset.url, film: small, on: shop.device)
+        try await wait(for: "its first picture") {
+            reel.want(0)
+            return reel.has(0) || reel.failure != nil
+        }
+        let commands = try XCTUnwrap(shop.queue.makeCommandBuffer())
+        defer { commands.commit() }
+        let shown = try XCTUnwrap(reel.take(0, until: commands), reel.failure ?? "nothing to show")
+        XCTAssertEqual(shown.light.width, width)
+        XCTAssertEqual(shown.light.height, height)
+        var expected: [UInt8] = []
+        for y in 0..<height { expected.append(contentsOf: light[(y * whole)..<(y * whole + width)]) }
+        XCTAssertTrue(bytes(shown.light, each: 1) == expected, "It is the upper left part of the picture in the file")
+    }
+
     /// A film that isn't one says so, and is left alone from then on.
     func testAFilmThatCantBeReadSaysSo() async throws {
         try needChip()
