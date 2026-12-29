@@ -329,6 +329,29 @@ final class BroadcastWeatherTests: XCTestCase {
         for hall in BroadcastHall.allCases where hall != .ashenKing { XCTAssertEqual(fires(over: hall, wins: true), [[], []], hall.rawValue) }
     }
 
+    /// In his film, lightning lights the Berserker as he hangs his head. Just then it comes down in his sky as well, and
+    /// from the mate until then no other does. Afterwards the storm goes on as ever.
+    func testLightningComesDownAsItLightsTheBeatenBerserker() {
+        for after in [4.6, 3.2] {
+            let seen = flashes(over: .berserker, seconds: 60, captures: nil, beaten: (10, after))
+            let then = seen.filter { $0 > 10.2 && $0 < 10 + after + 4 }
+            XCTAssertEqual(then.count, 2, "\(then)")
+            for (one, due) in zip(then, [1.18, 1.90]) { XCTAssertEqual(one, 10 + after + due, accuracy: 1.5 * tick) }
+            XCTAssertGreaterThan(seen.filter { $0 > 10 + after + 4 }.count, 6, "The storm goes on")
+        }
+        // Nobody else's film has any, and none comes down when he has been sitting there like that for long.
+        for (hall, after) in BroadcastHall.allCases.filter({ $0 != .berserker }).map({ ($0, 4.6) }) + [(.berserker, -5)] {
+            XCTAssertEqual(flashes(over: hall, seconds: 60, captures: nil, beaten: (10, after)), flashes(over: hall, seconds: 60, captures: nil), hall.rawValue)
+        }
+        XCTAssertEqual(flashes(over: .berserker, seconds: 30, captures: nil, dimmed: true, beaten: (10, 4.6)), [])
+        // The next game begins before he has shown it: his sky waits for nothing.
+        var weather = BroadcastWeather(hall: .berserker)
+        weather.rivalLoses(in: 1)
+        weather.gameGoesOn()
+        run(&weather, 2.25)
+        XCTAssertEqual(weather.now(part: whole)[2].x, 0, "No lightning for one who is not beaten")
+    }
+
     /// Breath leaves the mouth of one who sits still, where the mouth is where it was painted, again and
     /// again for as long as he does; not of one who is busy.
     func testBreathInTheCold() {
@@ -475,11 +498,14 @@ final class BroadcastWeatherTests: XCTestCase {
     }
 
     /// When the light over a scene jumped up, as an eye would see it.
-    private func flashes(over hall: BroadcastHall, seconds: Double, captures apart: Double?, dimmed: Bool = false) -> [Double] {
+    /// - Parameter beaten: when the rival is beaten, and how long after that he shows it.
+    private func flashes(over hall: BroadcastHall, seconds: Double, captures apart: Double?, dimmed: Bool = false,
+                         beaten: (at: Double, after: Double)? = nil) -> [Double] {
         var weather = BroadcastWeather(hall: hall)
         weather.flashes = !dimmed
         var rises: [Double] = [], last: Float = 0, now = 0.0, next = 3.0
         while now < seconds {
+            if let beaten, now < beaten.at, now + tick >= beaten.at { weather.rivalLoses(in: beaten.after) }
             weather.step(tick)
             now += tick
             if let apart, now >= next {

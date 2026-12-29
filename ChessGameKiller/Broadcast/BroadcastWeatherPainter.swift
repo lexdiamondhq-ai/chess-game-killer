@@ -93,6 +93,9 @@ final class BroadcastWeatherPainter {
     /// The rival has won, and shows it in so many seconds of the living painting.
     func rivalWins(in seconds: Double) { weather.rivalWins(in: seconds) }
 
+    /// The rival is beaten, and shows it in so many seconds of the living painting, or has already.
+    func rivalLoses(in seconds: Double) { weather.rivalLoses(in: seconds) }
+
     /// The game goes on after all, or the next one begins.
     func gameGoesOn() { weather.gameGoesOn() }
 

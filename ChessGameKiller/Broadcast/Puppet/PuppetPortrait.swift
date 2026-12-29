@@ -73,6 +73,12 @@ struct PuppetPortrait {
 
     // MARK: His body
 
+    /// How far each place of his body is from where it was painted, now that he breathes, nods and looks about.
+    var offSeat: PuppetDrift {
+        PuppetDrift(box: [fig.box[0], fig.box[1], Double(fig.cols) * fig.cell, Double(fig.rows) * fig.cell], cols: fig.cols, rows: fig.rows,
+                    way: zip(grid, fig.atRest).map { $0 - $1 })
+    }
+
     /// - Parameter face: what he feels, when that shows on his face alone, at the time t. Its eyelids are its own.
     func bodyItems(_ face: PuppetFelt? = nil, at t: Double = 0.0) -> [PuppetItem] {
         var out = Layers()

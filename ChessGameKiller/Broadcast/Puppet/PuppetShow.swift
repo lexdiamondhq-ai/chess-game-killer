@@ -155,10 +155,11 @@ final class PuppetShow {
 
     // MARK: Following the game
 
-    /// The rival has won: how many of the scene's seconds until he shows how glad he is. Nil unless he has.
-    var rivalCheers: Double? {
-        guard let match, let painter, ended, match.isOver, Self.loser(of: match) == .player else { return nil }
-        return max(0, (painter.scene.feels[.rival]?.from ?? 0) - painter.now)
+    /// The game is won and lost: whether the rival is glad, and how many of the scene's seconds until he shows it,
+    /// less than none when he already does. Nil unless one of the two has won.
+    var rivalFeels: (glad: Bool, after: Double)? {
+        guard let match, let painter, ended, match.isOver, let loser = Self.loser(of: match) else { return nil }
+        return (loser == .player, (painter.scene.feels[.rival]?.from ?? painter.now) - painter.now)
     }
 
     /// The game moved on from `old` to `new`.

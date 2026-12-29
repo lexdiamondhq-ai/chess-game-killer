@@ -373,7 +373,7 @@ final class PuppetShowTests: XCTestCase {
         show.begin()
         let painter = try await wait(for: "the kit") { ready }
         func down() -> Double? { painter.scene.events.last { $0.kind == .kingDown }?.time }
-        XCTAssertNil(show.rivalCheers, "Nobody has won yet")
+        XCTAssertNil(show.rivalFeels?.after, "Nobody has won yet")
 
         let beat = BroadcastStage.Beat(match)
         match.resign()
@@ -382,13 +382,15 @@ final class PuppetShowTests: XCTestCase {
         let yours = try XCTUnwrap(painter.scene.feels[.player]), his = try XCTUnwrap(painter.scene.feels[.rival])
         XCTAssertGreaterThan(yours.from, try XCTUnwrap(down()))
         XCTAssertEqual(now + seen, yours.from + PuppetSceneStage.tells, accuracy: 0.1)
-        XCTAssertEqual(try XCTUnwrap(show.rivalCheers), his.from - painter.now, accuracy: 0.1, "His hall is glad with him")
+        let feels = try XCTUnwrap(show.rivalFeels)
+        XCTAssertTrue(feels.glad, "His hall is glad with him")
+        XCTAssertEqual(feels.after, his.from - painter.now, accuracy: 0.1)
         XCTAssertTrue(painter.isAsPainted(.rival) && painter.isAsPainted(.player), "Not yet")
 
         show.setHandsMove(false)
         XCTAssertGreaterThan(painter.now, try XCTUnwrap(down()), "He lies there at once")
         XCTAssertFalse(painter.isAsPainted(.rival) || painter.isAsPainted(.player), "and both show what they feel")
-        XCTAssertEqual(show.rivalCheers, 0)
+        XCTAssertLessThan(try XCTUnwrap(show.rivalFeels).after, 0, "He already does")
     }
 
     /// On the screen: when the game is over the two films that are needed are opened, and no others; the painting

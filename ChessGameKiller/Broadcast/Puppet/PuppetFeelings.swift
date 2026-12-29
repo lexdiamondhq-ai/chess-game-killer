@@ -77,12 +77,35 @@ extension PuppetRig {
     }
 }
 
+/// How far each place in a box has gone: known at the corners of a grid, and between them as much as it is near to
+/// each. A place beyond the box goes as the nearest one in it.
+struct PuppetDrift {
+    /// x, y, width, height.
+    let box: [Double]
+    let cols: Int
+    let rows: Int
+    /// For each corner how far it has gone, x and y in turn.
+    let way: [Double]
+
+    func at(_ px: Double, _ py: Double) -> (x: Double, y: Double) {
+        let gx = PuppetMath.clamp((px - box[0]) / box[2]) * Double(cols), gy = PuppetMath.clamp((py - box[1]) / box[3]) * Double(rows)
+        let c = min(Int(gx), cols - 1), r = min(Int(gy), rows - 1), u = gx - Double(c), v = gy - Double(r)
+        let n = 2 * (r * (cols + 1) + c), m = 2 * ((r + 1) * (cols + 1) + c)
+        func share(_ d: Int) -> Double {
+            let above = way[n + d] * (1.0 - u) + way[n + 2 + d] * u
+            let below = way[m + d] * (1.0 - u) + way[m + 2 + d] * u
+            return above * (1.0 - v) + below * v
+        }
+        return (share(0), share(1))
+    }
+}
+
 /// A player who shows what he feels: in which film, since when, and until when.
 struct PuppetFelt {
     /// The film begins so long before his hand is quite home.
     static let early = 0.15
     /// So long it takes to take his place, and to give it back.
-    static let comes = 0.24
+    static let comes = 0.15
     static let goes = 0.45
     /// So long he glides from where he sat into the film's own first pictures: all along the two have one shape.
     static let glides = 0.45
@@ -120,27 +143,34 @@ struct PuppetFelt {
         return (film, puppet, max(t - from, 0.0))
     }
 
-    /// How far he has come from where he sat to where the film has him, 0 ... 1.
-    private func glide(at t: Double) -> Double {
-        guard let until, t >= until else { return M.smooth((t - from) / Self.glides) }
-        // (called back: a puppet that was still to be seen goes back to its seat, one that was gone is there already)
-        let came = until - from
-        return M.smooth(came / Self.glides) * (1.0 - M.smooth(M.clamp(came / Self.comes) * 2.0 - 1.0)) * (1.0 - M.smooth((t - until) / Self.goes))
+    /// How far he has come from where he sat to where the film has him, 0 ... 1: in his film, and as his puppet.
+    private func glide(at t: Double) -> (film: Double, puppet: Double) {
+        guard let until, t >= until else {
+            let g = M.smooth((t - from) / Self.glides)
+            return (g, g)
+        }
+        // called back: a puppet that was still to be seen goes back to its seat, one that was gone is there already. So does
+        // a film that had just begun; one that had left his seat behind fades where it is
+        let came = until - from, g = M.smooth(came / Self.glides) * (1.0 - M.smooth((t - until) / Self.goes))
+        return (came < Self.glides ? g : 1.0, g * (1.0 - M.smooth(M.clamp(came / Self.comes) * 2.0 - 1.0)))
     }
 
-    /// The way between his seat and the film's picture after `ran` seconds, at each corner of the film's grid, and
-    /// `much` of it.
-    private func way(_ ways: [[Double]], _ at: [Double], ran: Double, much: Double) -> [Double] {
+    /// The way between his seat and the film's picture after `ran` seconds, at each corner of the film's grid. Nil: the
+    /// two have one shape.
+    private func way(_ ways: KeyPath<PuppetRig.Feeling.Start, [[Double]]>, ran: Double) -> [Double]? {
+        guard let start = film.start else { return nil }
+        let ways = start[keyPath: ways], at = start.at
         let k = min(ran * film.fps, at[at.count - 1])
         var i = 0
         for n in 0..<at.count - 1 where at[n] <= k { i = n }
         let w = (k - at[i]) / (at[i + 1] - at[i])
-        return zip(ways[i], ways[i + 1]).map { p, q in (p + (q - p) * w) * much }
+        return zip(ways[i], ways[i + 1]).map { p, q in p + (q - p) * w }
     }
 
-    /// The film's picture at a time, for a film of all of him. Once it stands still he breathes: all of him above where
-    /// he runs out into the painting.
-    func item(at t: Double, alive: Bool) -> PuppetItem {
+    /// The film's picture at a time, for a film of all of him. It begins as he sits there now, and glides over into its own
+    /// first pictures. Once it stands still he breathes: all of him above where he runs out into the painting.
+    /// - Parameter seat: how far each place of his body is from where it was painted.
+    func item(at t: Double, alive: Bool, off seat: @autoclosure () -> PuppetDrift) -> PuppetItem {
         let (alpha, _, ran) = shares(at: t)
         let x = film.box[0], y = film.box[1], w = film.box[2], h = film.box[3]
         let long = seconds, join = film.join ?? y + h
@@ -149,8 +179,8 @@ struct PuppetFelt {
         let rise = (film.breath ?? 3.0) * full * still
         let sway = (film.sway ?? 1.2) * sin(2 * Double.pi * (ran - long) / 7.3) * still
         let (cols, rows) = film.cells
-        var back: [Double]?
-        if let start = film.start, ran < Self.glides { back = way(start.back, start.at, ran: ran, much: 1.0 - glide(at: t)) }
+        let left = 1.0 - glide(at: t).film      // (how much of the way from his seat there still is to go)
+        let back = left > 0.0 ? way(\.back, ran: ran) : nil, seat = left > 0.0 ? seat() : nil
         var corners: [Double] = []
         corners.reserveCapacity(2 * (cols + 1) * (rows + 1))
         for r in 0...rows {
@@ -159,8 +189,15 @@ struct PuppetFelt {
             for c in 0...cols {
                 let n = r * (cols + 1) + c
                 let q = film.loose.map { k * $0[n] } ?? k
-                let gx = back?[2 * n] ?? 0.0, gy = back?[2 * n + 1] ?? 0.0
-                corners.append(x + w * Double(c) / Double(cols) + sway * k * q + gx)
+                let px = x + w * Double(c) / Double(cols)
+                var gx = 0.0, gy = 0.0
+                if let seat {                   // (where this place of him was painted, and where it is now)
+                    let bx = back?[2 * n] ?? 0.0, by = back?[2 * n + 1] ?? 0.0
+                    let d = seat.at(px + bx, py + by)
+                    gx = left * (bx + d.x)
+                    gy = left * (by + d.y)
+                }
+                corners.append(px + sway * k * q + gx)
                 corners.append(py - rise * q + gy)
             }
         }
@@ -184,14 +221,22 @@ struct PuppetFelt {
 
     /// A film of all of him comes in, or goes: his puppet moves along with it, every place of him the way that place has
     /// gone in the film, and lets go once the film is there.
-    /// - Parameter side: whose pictures of all these are his.
-    func handOver(_ items: inout [PuppetItem], of side: PuppetSide, at t: Double) {
+    /// - Parameters:
+    ///   - side: whose pictures of all these are his.
+    ///   - seat: how far each place of his body is from where it was painted.
+    func handOver(_ items: inout [PuppetItem], of side: PuppetSide, at t: Double, off seat: @autoclosure () -> PuppetDrift) {
         let (_, puppet, ran) = shares(at: t), his = side.rawValue + "-"
-        if puppet > Self.faint, let start = film.start, let grid = film.grid {
-            let much = ran > 0.0 ? glide(at: t) : 0.0
-            if much > 0.0 {
-                let gone = Gone(box: film.box, cols: grid[0], rows: grid[1], way: way(start.to, start.at, ran: ran, much: much))
-                for n in items.indices where items[n].name.hasPrefix(his) { items[n] = gone.moved(items[n]) }
+        let much = ran > 0.0 ? glide(at: t).puppet : 0.0
+        if puppet > Self.faint, much > 0.0 {
+            let seat = seat(), (cols, rows) = film.cells
+            let to = way(\.to, ran: ran).map { PuppetDrift(box: film.box, cols: cols, rows: rows, way: $0) }
+            for n in items.indices where items[n].name.hasPrefix(his) {
+                items[n].move { x, y in
+                    // (where this place of him was painted: found in two steps)
+                    let near = seat.at(x, y), d = seat.at(x - near.x, y - near.y)
+                    let gone = to?.at(x - d.x, y - d.y) ?? (x: 0.0, y: 0.0)
+                    return (much * (gone.x - d.x), much * (gone.y - d.y))
+                }
             }
         }
         guard puppet < 1.0 else { return }
@@ -200,41 +245,24 @@ struct PuppetFelt {
             return alpha * puppet > Self.faint ? .mesh(name: name, cols: cols, rows: rows, vertices: vertices, alpha: alpha * puppet) : nil
         }
     }
+}
 
-    /// How far each place in the film's box has gone from where he sat.
-    private struct Gone {
-        let box: [Double]
-        let cols: Int
-        let rows: Int
-        let way: [Double]
-
-        private func at(_ px: Double, _ py: Double) -> (x: Double, y: Double) {
-            let gx = M.clamp((px - box[0]) / box[2]) * Double(cols), gy = M.clamp((py - box[1]) / box[3]) * Double(rows)
-            let c = min(Int(gx), cols - 1), r = min(Int(gy), rows - 1), u = gx - Double(c), v = gy - Double(r)
-            let n = 2 * (r * (cols + 1) + c), m = 2 * ((r + 1) * (cols + 1) + c)
-            func share(_ d: Int) -> Double {
-                let above = way[n + d] * (1.0 - u) + way[n + 2 + d] * u
-                let below = way[m + d] * (1.0 - u) + way[m + 2 + d] * u
-                return above * (1.0 - v) + below * v
+private extension PuppetItem {
+    /// Every corner of it goes its own way (a film's picture stays where it is).
+    mutating func move(_ way: (Double, Double) -> (x: Double, y: Double)) {
+        switch self {
+        case .mesh(let name, let cols, let rows, var vertices, let alpha):
+            for k in stride(from: 0, to: vertices.count - 1, by: 2) {
+                let d = way(vertices[k], vertices[k + 1])
+                vertices[k] += d.x
+                vertices[k + 1] += d.y
             }
-            return (share(0), share(1))
-        }
-
-        func moved(_ item: PuppetItem) -> PuppetItem {
-            switch item {
-            case .mesh(let name, let cols, let rows, var vertices, let alpha):
-                for k in stride(from: 0, to: vertices.count - 1, by: 2) {
-                    let d = at(vertices[k], vertices[k + 1])
-                    vertices[k] += d.x
-                    vertices[k + 1] += d.y
-                }
-                return .mesh(name: name, cols: cols, rows: rows, vertices: vertices, alpha: alpha)
-            case let .sprite(name, x, y, scale, alpha, turn):
-                let d = at(x, y)
-                return .sprite(name: name, x: x + d.x, y: y + d.y, scale: scale, alpha: alpha, turn: turn)
-            case .film:
-                return item
-            }
+            self = .mesh(name: name, cols: cols, rows: rows, vertices: vertices, alpha: alpha)
+        case let .sprite(name, x, y, scale, alpha, turn):
+            let d = way(x, y)
+            self = .sprite(name: name, x: x + d.x, y: y + d.y, scale: scale, alpha: alpha, turn: turn)
+        case .film:
+            break
         }
     }
 }

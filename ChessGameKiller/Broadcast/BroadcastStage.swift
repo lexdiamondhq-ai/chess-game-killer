@@ -150,13 +150,18 @@ final class BroadcastStage {
             // Unless the scene is gone, or the weather unwanted, by now.
             guard let self, self.puppet === puppet, self.weather === weather else { return }
             puppet.bring(weather)
-            self.cheer()
+            self.feelWithHim()
         }
     }
 
-    /// Where the rival has won, his hall is glad with him: the King's dragons breathe fire.
-    private func cheer() {
-        if let seconds = show?.rivalCheers { weather?.rivalWins(in: seconds) } else { weather?.gameGoesOn() }
+    /// The hall feels with its rival. Where he has won, the King's dragons breathe fire; where he is beaten,
+    /// lightning lights the Berserker's bowed head.
+    private func feelWithHim() {
+        switch show?.rivalFeels {
+        case let feels? where feels.glad: weather?.rivalWins(in: max(0, feels.after))
+        case let feels?: weather?.rivalLoses(in: feels.after)
+        case nil: weather?.gameGoesOn()
+        }
     }
 
     /// A hoof came down.
@@ -188,6 +193,6 @@ final class BroadcastStage {
     func follow(from old: Beat, to new: Beat) {
         wordsAfter = Self.ending
         if let seen = show?.follow(from: old, to: new) { wordsAfter = max(Self.ending, seen + 0.3) }
-        if new.over != old.over || new.game != old.game { cheer() }
+        if new.over != old.over || new.game != old.game { feelWithHim() }
     }
 }

@@ -111,12 +111,12 @@ exit code 0, or says where the first differences are and ends with 1.
 On the six kits as they are packed for the app with 8.35 (29 December 2026), 40 games each:
 
     hall             frames    numbers compared   the same to the last bit   largest difference (px)
-    the Cub          34,388     1,105,723,507                       94.61 %                   1.2e-12
-    the Apprentice   34,105       937,510,113                       93.76 %                   1.0e-12
-    the Hunter       34,368       755,758,779                       93.65 %                   2.3e-12
-    the Berserker    34,443       555,347,658                       95.50 %                   9.7e-13
-    Lionheart        34,493       409,744,299                       91.70 %                   1.4e-12
-    the Ashen King   35,294     1,727,883,139                       88.54 %                   2.8e-12
+    the Cub          34,335     1,103,697,329                       94.61 %                   1.2e-12
+    the Apprentice   34,050       935,847,754                       93.76 %                   1.0e-12
+    the Hunter       34,313       754,453,835                       93.65 %                   2.3e-12
+    the Berserker    34,388       554,883,606                       95.50 %                   9.7e-13
+    Lionheart        34,438       409,504,487                       91.70 %                   1.4e-12
+    the Ashen King   35,239     1,722,932,125                       88.54 %                   2.8e-12
 
 Together 5.5 billion numbers, none further apart than 2.8e-12 of a pixel: what the two
 machines' cosines round differently in the last digit.
@@ -182,7 +182,7 @@ top-left pixel. The cut-outs carry the painting's own colour under all their see
 of their size; `--trim 4` blacks it out beyond 4 pixels from the painted part (nothing seen changes). It is off
 unless asked for, except for the shut eyes and the movers, where it is always on. The six kits in the app are
 packed with `--trim 4`: 531 files, 21.3 MB together, the Ashen King's the biggest (102 files, 4.9 MB), the
-Hunter's the smallest (2.8 MB). The little films come on top: 24 files, 15.2 MB.
+Hunter's the smallest (2.8 MB). The little films come on top: 24 files, 15.3 MB.
 
 ## What they feel: the little films
 
@@ -192,6 +192,12 @@ each of them is, in gray. The rig says where a film lies in the painting, how ma
 runs out into the painting (`join`), how each corner of its grid goes with his breath (`loose`), and how he gets from
 where he sat into the film's first pictures (`start`), measured on the pictures themselves. `on` instead of `join`: it
 shows his face alone, on so many cells of his body's grid. The knight's grin is one of those, in every hall.
+
+When a film comes in, the puppet is seldom quite where he was painted: he breathes, he leans, he has just let go of his
+king, and his head can be twenty pixels away. So the film begins where he is at that moment and gets to its own place
+within 0.45 s, and the puppet beneath it goes the same way (`PuppetDrift`): both have one shape as long as one sees
+both, and no head is there twice. That is not long: the film comes in over the puppet, which then goes, all in 0.15 s,
+so a hand that sets off at once is not seen twice either.
 
 The workshop cuts them out of the endings of the old sideways films (`clip.py` for all of a player, `face.py` for his
 face), measures the way into them (`start.py`) and puts them into a hall (`feel_pack.py`); `kit_pack.py` takes them

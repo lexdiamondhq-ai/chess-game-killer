@@ -940,7 +940,7 @@ final class PuppetCoreTests: XCTestCase {
                 XCTAssertGreaterThanOrEqual(ran, last)
                 XCTAssertLessThanOrEqual(ran, run)
                 last = ran
-                guard t > from + 0.24, let shown else { continue }
+                guard t > from + 0.15, let shown else { continue }
                 XCTAssertEqual(shown.alpha, 1)
                 for item in items {
                     if case let .mesh(name, _, _, _, _) = item { XCTAssertFalse(name.hasPrefix(his), "\(name) at \(t)") }

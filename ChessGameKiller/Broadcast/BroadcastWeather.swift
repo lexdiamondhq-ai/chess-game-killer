@@ -119,6 +119,8 @@ struct BroadcastWeather {
     /// The strikes under way, two at the most. `single` skips the first flicker.
     private var live: [(strike: Strike, at: Double, power: Double, single: Bool)] = []
     private var nextStrike = 42.2
+    /// When the strikes come down that light the beaten rival as he shows how he feels (`rivalLoses`).
+    private var sorrow: [Double] = []
     private var strikes = 0
     private var lastStrike = -1
     private var captures = 0
@@ -156,7 +158,7 @@ struct BroadcastWeather {
 
     /// His animal's hoof came down: a last light, far off.
     mutating func hoofFell() {
-        guard flashes, hall == .berserker, time - struckAt > 1 else { return }
+        guard flashes, hall == .berserker, time - struckAt > 1, (sorrow.first ?? .infinity) - time > Self.flashLasts else { return }
         live = [(Strike(.far, 1560, 0, 1.2, 1.2, light: [1700, 60, 330, 200], 0.6), time, 1, true)]
         nextStrike = max(nextStrike, time + 2)
     }
@@ -170,10 +172,18 @@ struct BroadcastWeather {
         for i in fires.indices { fires[i].next = wonAt + (i == 0 ? 1.30 : 1.75) }
     }
 
+    /// The rival is beaten, and in so many seconds he shows it: less than none if he did long ago. Where lightning
+    /// lights him as he hangs his head, it comes down in the sky as well, and the storm's own waits until it has.
+    mutating func rivalLoses(in seconds: Double) {
+        sorrow = hall.beatenByLight.map { time + seconds + $0 }.filter { $0 > time }
+        if let last = sorrow.last { nextStrike = max(nextStrike, last + 2.4) }
+    }
+
     /// The last move is taken back, or the next game begins.
     mutating func gameGoesOn() {
         if wonAt < .infinity, undoneAt == .infinity { undoneAt = time }
         for i in fires.indices { fires[i].next = .infinity }
+        sorrow = []
     }
 
     // MARK: Time
@@ -234,6 +244,11 @@ struct BroadcastWeather {
 
     private mutating func lightning() {
         live.removeAll { time - $0.at >= Self.flashLasts }
+        if let at = sorrow.first, time >= at {
+            sorrow.removeFirst()
+            // Down the same path each time, as lightning does.
+            if flashes, let strike = hall.strikes.first { live = live.suffix(1) + [(strike, at, 1, true)] }
+        }
         guard flashes, !hall.strikes.isEmpty, time >= nextStrike else { return }
         let all = hall.strikes
         var index = Int(Self.chance(Double(strikes) * 3.7 + 11) * Double(all.count)) % all.count
@@ -440,6 +455,10 @@ extension BroadcastHall {
     }
 
     var strikesApart: Double { self == .lionheart ? 1.9 : 1 }
+
+    /// The lightning in the film of the beaten rival: how many seconds after its first picture it lights him.
+    /// Then the first of the hall's `strikes` comes down, whose light falls on him from the same side.
+    var beatenByLight: [Double] { self == .berserker ? [1.18, 1.90] : [] }
 
     /// How far the scene drops when a hoof comes down (`BroadcastStage.stamps`), in points.
     var jolt: Double { self == .berserker ? 3 : 2 }

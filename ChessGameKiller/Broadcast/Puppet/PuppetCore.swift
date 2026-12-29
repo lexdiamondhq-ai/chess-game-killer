@@ -4124,7 +4124,7 @@ final class PuppetScene {
         for n in [1, 0] {
             if players[n].fig.armLayer == "front" { items += body(n) }
             if let felt = feels[players[n].fig.side], felt.isWhole, felt.shares(at: t).film > PuppetFelt.faint {
-                items.append(felt.item(at: t, alive: alive))
+                items.append(felt.item(at: t, alive: alive, off: players[n].offSeat))
             }
         }
         let heldNow = players.compactMap { $0.held }
@@ -4196,7 +4196,9 @@ final class PuppetScene {
         for n in [1, 0] where players[n].fig.armLayer != "front" {
             items += body(n)
         }
-        for (side, felt) in feels where felt.isWhole { felt.handOver(&items, of: side, at: t) }
+        for player in players {
+            if let felt = feels[player.fig.side], felt.isWhole { felt.handOver(&items, of: player.fig.side, at: t, off: player.offSeat) }
+        }
         return items
     }
 
