@@ -111,12 +111,15 @@ final class LivingPaintingTapTests: TapTestCase {
         }?.identifier ?? "no word of what he feels"
         print("TAPNOTE \(mark), read \(String(format: "%.2f", Date().timeIntervalSince(touched))) s after the touch")
         guard mark.hasPrefix("broadcast-rival-shows") else { return fail("He only looks at the board: \(mark)") }
-        // His film has run, and stays as it ends.
-        Thread.sleep(forTimeInterval: 5)
         see("The words that the game is over never came") {
             $0.last(startingWith: "The Berserker is beaten") != nil
         }
-        shootPart("living-5-over", Self.whole, width: 1_100)
+        // His film and your challenger's grin take three seconds each, and stay as they end. A test Mac without a chip
+        // that reads films needs far longer for them.
+        for (shot, seconds) in [5.0, 20, 20].enumerated() {
+            Thread.sleep(forTimeInterval: seconds)
+            shootPart("living-5-over-\(shot + 1)", Self.whole, width: 1_100)
+        }
     }
 
     /// Where his pieces stand, as the squares say it: it changes when he has moved.
