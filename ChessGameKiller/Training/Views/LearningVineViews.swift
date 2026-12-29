@@ -45,49 +45,100 @@ enum VineGold {
 
 // MARK: - The card on Learn
 
-/// The small card under Today: a gold sprig with this week's leaves, the step in bloom, and the
-/// bud after it. Tap it for the whole vine.
+/// The beveled Liquid Glass vine bridge under Today's hero stage: sculpted 3D gold filigree
+/// leaves and glowing amber blossom on smoked obsidian glass. Tap it for the whole vine.
 struct VineCard: View {
     let vine: LearningVine
     let theme: BoardTheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var breathe = false
+
+    private static let cardShape = RoundedRectangle(cornerRadius: 22, style: .continuous)
 
     var body: some View {
         NavigationLink(value: VineRoute()) {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .firstTextBaseline) {
+            HStack(alignment: .center, spacing: 12) {
+                Image("LearnVineBloom")
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFit()
+                    .frame(width: 72, height: 52)
+                    .shadow(color: Color(hex: 0xF0C060).opacity(breathe ? 0.55 : 0.25), radius: breathe ? 11 : 6)
+                    .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 3) {
                     Text("YOUR VINE")
                         .eyebrow()
-                        .foregroundStyle(VineGold.text(theme))
-                    Spacer(minLength: 8)
+                        .foregroundStyle(Color(hex: 0xE8C27A))
+                    if let bloom = vine.bloom {
+                        (Text("In bloom: ").foregroundStyle(Color(hex: 0xF5F0E6))
+                            + Text(bloom.title).foregroundStyle(Color(hex: 0xCFC7B8)))
+                            .font(.app(.subheadline, weight: .medium))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                    } else {
+                        Text("A new leaf grows each day you train.")
+                            .font(.app(.subheadline))
+                            .foregroundStyle(Color(hex: 0xC6C0B4))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                HStack(spacing: 4) {
                     Text(countLine)
-                        .font(.app(.caption, weight: .medium))
-                        .foregroundStyle(.quiet)
+                        .font(.app(.caption, weight: .medium).monospacedDigit())
+                        .foregroundStyle(Color(hex: 0xC8C2B8))
                     Image(systemName: "chevron.right")
                         .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.tertiary)
-                }
-                VineSprig(leaves: min(vine.leaves.count, 5), hasBloom: vine.bloom != nil, hasBud: !vine.buds.isEmpty,
-                          dark: theme.screenIsDark)
-                    .frame(height: 44)
-                    .accessibilityHidden(true)
-                if let bloom = vine.bloom {
-                    (Text("In bloom: ").foregroundStyle(.primary)
-                        + Text(bloom.title).foregroundStyle(VineGold.text(theme)))
-                        .font(.app(.subheadline, weight: .medium))
-                        .lineLimit(1)
-                } else {
-                    Text("A new leaf grows each day you train.")
-                        .font(.app(.subheadline))
-                        .foregroundStyle(.quiet)
+                        .foregroundStyle(Color(hex: 0x9C9589))
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 14)
+            .padding(.leading, 10)
+            .padding(.trailing, 16)
+            .padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .trainingCard(theme, cornerRadius: 22)
-            .contentShape(Rectangle())
+            .background {
+                ZStack {
+                    Self.cardShape
+                        .fill(LinearGradient(
+                            colors: [Color(hex: 0x1D1E24), Color(hex: 0x121318)],
+                            startPoint: .top, endPoint: .bottom
+                        ))
+                    // Subtle warm amber caustic pool behind the sculpted blossom.
+                    Self.cardShape
+                        .fill(RadialGradient(
+                            colors: [Color(hex: 0xE8C27A).opacity(0.16), .clear],
+                            center: UnitPoint(x: 0.14, y: 0.48),
+                            startRadius: 4,
+                            endRadius: 96
+                        ))
+                }
+            }
+            .overlay {
+                Self.cardShape
+                    .strokeBorder(
+                        LinearGradient(
+                            stops: [
+                                .init(color: Color.white.opacity(0.30), location: 0.0),
+                                .init(color: Color(hex: 0xE8C27A).opacity(0.18), location: 0.35),
+                                .init(color: Color.white.opacity(0.10), location: 1.0),
+                            ],
+                            startPoint: .topLeading, endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 0.9
+                    )
+                    .allowsHitTesting(false)
+            }
+            .shadow(color: Color.black.opacity(0.38), radius: 14, y: 8)
+            .contentShape(Self.cardShape)
         }
         .buttonStyle(TrainingPressStyle())
+        .onAppear {
+            guard !reduceMotion else { return }
+            withAnimation(.easeInOut(duration: 2.8).repeatForever(autoreverses: true)) { breathe = true }
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Your vine. \(countLine)" + (vine.bloom.map { ". In bloom: \($0.title)" } ?? ""))
         .accessibilityAddTraits(.isButton)
