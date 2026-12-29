@@ -224,12 +224,14 @@ do {
         let files = ["puppet-\(hallName)-rig.json", "puppet-\(hallName)-pieces.json", "puppet-\(hallName)-plate.jpg"]
         for f in files where !isThere(f) { missing.append(f) }
         let pictures = scene.meshInfo().keys.sorted() + scene.spriteNames()
+        let films = scene.films()
+        for film in films where !isThere("puppet-\(hallName)-\(film.film).mp4") { missing.append("puppet-\(hallName)-\(film.film).mp4") }
         for item in pictures where !isThere("puppet-\(hallName)-\(item).png") {
             // an animal without see-through parts may be a JPEG; shut eyes and animals may be left out
             if item.hasPrefix("mover-"), isThere("puppet-\(hallName)-\(item).jpg") { continue }
             if PuppetScene.canDoWithout(item) { without.append(item) } else { missing.append("puppet-\(hallName)-\(item).png") }
         }
-        print("\(pad("kit files", 9)) \(files.count + pictures.count) named, \(missing.count) missing \(missing.joined(separator: " "))"
+        print("\(pad("kit files", 9)) \(files.count + pictures.count + films.count) named, \(missing.count) missing \(missing.joined(separator: " "))"
               + (without.isEmpty ? "" : "; done without \(without.joined(separator: " "))"))
         if !missing.isEmpty { failed = true }
     }
@@ -256,7 +258,8 @@ for game in index.games where only == nil || only == game.name {
     let sizes: [[Int]] = game.headers.map { head in
         head.split(separator: ";").map { item -> Int in
             let f = item.split(separator: ",")
-            return f[0] == "m" ? 1 + (Int(f[2])! + 1) * (Int(f[3])! + 1) * 2 : 5
+            // (a little film has its alpha and its seconds before its corners, a mesh only its alpha)
+            return f[0] == "s" ? 5 : (f[0] == "f" ? 2 : 1) + (Int(f[2])! + 1) * (Int(f[3])! + 1) * 2
         }
     }
 
@@ -273,6 +276,7 @@ for game in index.games where only == nil || only == game.name {
     var gameSeconds = 0.0
     var gameEvents = 0
     var resets = [0, 0, 0]                      // by the hands, by glide, nothing to do
+    var lastEnd: (out: Double, down: Double, home: Double)?
     for (n, op) in game.ops.enumerated() {
         switch op.op {
         case "set":
@@ -302,6 +306,7 @@ for game in index.games where only == nil || only == game.name {
                 switch item {
                 case let .mesh(name, cols, rows, _, _): return "m,\(name),\(cols),\(rows)"
                 case let .sprite(name, _, _, _, _, _): return "s,\(name)"
+                case let .film(name, cols, rows, _, _, _): return "f,\(name),\(cols),\(rows)"
                 }
             }
             let want = game.headers[op.h!]
@@ -327,6 +332,13 @@ for game in index.games where only == nil || only == game.name {
                         tally.differ(vertices[v], nums[pos + v]) { "\(game.name) op \(n) t=\(t) item \(k) \(name) corner \(v / 2) \(v % 2 == 0 ? "x" : "y")" }
                     }
                     pos += vertices.count
+                case let .film(name, _, _, vertices, alpha, seconds):
+                    let mine = [alpha, seconds] + vertices
+                    tally.numbers += mine.count
+                    for v in mine.indices where mine[v] != nums[pos + v] {
+                        tally.differ(mine[v], nums[pos + v]) { "\(game.name) op \(n) t=\(t) item \(k) \(name) #\(v) (its alpha, its seconds, its corners)" }
+                    }
+                    pos += mine.count
                 case let .sprite(name, x, y, scale, alpha, turn):
                     let mine = [x, y, scale, alpha, turn]
                     tally.numbers += 5
@@ -413,6 +425,19 @@ for game in index.games where only == nil || only == game.name {
                 }
             }
             pos += 5
+            lastEnd = got
+        case "feels":
+            // [when the player begins to show what he feels about the end, when the rival does]
+            let loser = PuppetSide(rawValue: op.loser!)!, when = lastEnd.map { scene.feelingsAt(loser: loser, $0) } ?? [:]
+            for (k, side) in PuppetSide.allCases.enumerated() {
+                tally.numbers += 1
+                let mine = when[side] ?? .nan
+                if mine != nums[pos + k] {
+                    tally.differ(mine, nums[pos + k]) { "\(game.name) op \(n): when the \(side.rawValue) shows what he feels" }
+                }
+                scene.feel(side, side == loser ? .lost : .won, from: mine)
+            }
+            pos += 2
         default:
             stop("\(game.name): unknown op \(op.op)")
         }

@@ -44,6 +44,34 @@ final class LivingPaintingFilmTests: TapTestCase {
              showing: "e5, black Knight", turns: [[("e1", "e5")], [("d2", "d4"), ("b1", "c3")]])
     }
 
+    /// The game ends, and both show what they feel. You mate him with your queen: his hand lays his king down, he
+    /// hangs his head or hides his face, and your knight grins.
+    func testTheApprenticeIsBeaten() { filmYourWin("apprentice") }
+    func testTheCubIsBeaten() { filmYourWin("cub") }
+    func testTheHunterIsBeaten() { filmYourWin("hunter") }
+    func testTheBerserkerIsBeaten() { filmYourWin("berserker") }
+    func testLionheartIsBeaten() { filmYourWin("lionheart") }
+    func testTheAshenKingIsBeaten() { filmYourWin("masters") }
+
+    private func filmYourWin(_ rival: String) {
+        film(rival, after: "e2e4-e7e5-d1h5-b8c6-f1c4-g8f6", showing: "f6, black Knight", turns: [[("h5", "f7")]], ends: .byYou)
+    }
+
+    /// The other way: you open the door, and he mates you with his queen. He laughs, cheers or raises his fist, and
+    /// the Ashen King's dragons breathe fire.
+    func testTheApprenticeWins() { filmHisWin("apprentice") }
+    func testTheCubWins() { filmHisWin("cub") }
+    func testTheHunterWins() { filmHisWin("hunter") }
+    func testTheBerserkerWins() { filmHisWin("berserker") }
+    func testLionheartWins() { filmHisWin("lionheart") }
+    func testTheAshenKingWins() { filmHisWin("masters") }
+
+    /// So odd an opening that no book of real games knows it: he looks for his move himself, and a mate in one is
+    /// found by every rival, even by the Apprentice.
+    private func filmHisWin(_ rival: String) {
+        film(rival, after: "a2a3-a7a6-h2h3-h7h6-f2f3-e7e5", showing: "e5, black Pawn", turns: [[("g2", "g4")]], ends: .byHim)
+    }
+
     private func film(_ rival: String) {
         // A move each, and a pawn of his for you to take. What you play then depends a little on his answers:
         // each time the first of these that the rules allow.
@@ -56,8 +84,12 @@ final class LivingPaintingFilmTests: TapTestCase {
         ])
     }
 
+    /// Whose move ends the game: your last one, or his answer to it.
+    private enum End { case byYou, byHim }
+
     /// Films a game that goes on after these moves, with that piece of his on the board.
-    private func film(_ rival: String, after moves: String, showing piece: String, turns: [[(from: String, to: String)]]) {
+    /// - Parameter ends: nil when it isn't over yet at the film's end.
+    private func film(_ rival: String, after moves: String, showing piece: String, turns: [[(from: String, to: String)]], ends: End? = nil) {
         launch(["-showcase", "game", "-showcase3D", "YES", "-showcaseRival", rival, "-showcaseClock", "none",
                 "-showcaseMoves", moves, "-showcaseDNA", "YES", "-showcaseArmy", "fresh", "-showcaseHints", "NO",
                 "-livingPaintingsPace", "\(Self.pace)"])
@@ -86,15 +118,20 @@ final class LivingPaintingFilmTests: TapTestCase {
             // Your challenger's hand goes out and comes home, and his goes out as yours lets go: almost
             // seven seconds in all when both take something.
             wait(7.5)
+            if ends == .byYou, played == turns.count - 1 { break }
             // His pieces but for the one you may have taken stand as before until he has moved.
             let left = before.filter { !$0.hasPrefix("\(move.to), ") }
             guard glimpse(for: 480, { self.blackPieces($0) == left ? nil : true }) != nil else {
                 return fail("He never answered \(move.from) to \(move.to)")
             }
         }
-        // Both hands are home, and both players sit a moment longer.
-        wait(1.5)
+        // Both hands are home, and both players sit a moment longer. When it is over, one sees how they take it.
+        wait(ends == nil ? 1.5 : ends == .byYou ? 4 : 9)
         print("TAPNOTE film \(name): the end, \(stamp())")
+        if ends != nil {
+            let mark = glimpse(for: 30) { look in look.things.last { $0.identifier.hasPrefix("broadcast-rival") } }
+            print("TAPNOTE film \(name): \(mark?.identifier ?? "no word of what he feels")")
+        }
     }
 
     /// Plays the first of these moves that the rules allow: a touch on the piece, and one on the

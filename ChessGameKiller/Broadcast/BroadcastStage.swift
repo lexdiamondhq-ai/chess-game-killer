@@ -20,11 +20,14 @@ final class BroadcastStage {
     private(set) var weather: BroadcastWeatherPainter?
     /// How many hoofs have come down hard: the view gives the scene a small jolt with each.
     private(set) var stamps = 0
+    /// What has become of what the rival feels about the end of the game: nil while it goes on. Only the tap tests
+    /// read it, in the mark on his name plate.
+    private(set) var rivalsFate: PuppetProjector.Fate?
 
     /// Runs the living painting for this game. Nil while no scene is on.
     @ObservationIgnored private var show: PuppetShow?
     /// Seconds from the end of the game until the result's words: they wait until the ending has been
-    /// seen, the loser's hand has laid his king down.
+    /// seen, the loser's hand has laid his king down and he shows how he feels about it.
     @ObservationIgnored private(set) var wordsAfter = BroadcastStage.ending
     private static let ending = 3.5
     /// Whether the scene should have its weather, and whether that may flash.
@@ -60,6 +63,10 @@ final class BroadcastStage {
         show.onReady = { [weak self, weak show] painter in
             guard let self, let show, self.show === show else { return }
             self.puppet = painter
+            painter.onRival = { [weak self, weak painter] fate in
+                guard let self, let painter, self.puppet === painter else { return }
+                self.rivalTakesIt(fate)
+            }
             self.joinWeather()
         }
         show.onFailure = { [weak self, weak show] in
@@ -83,6 +90,7 @@ final class BroadcastStage {
         show = nil
         puppet = nil
         puppetFailure = nil
+        rivalsFate = nil
         weather?.stop()
         weather = nil
         wantsWeather = false
@@ -118,7 +126,7 @@ final class BroadcastStage {
             guard let self, let show, self.show === show, self.wantsWeather, self.weather == nil, let kit else { return }
             let weather = BroadcastWeatherPainter(kit: kit, flashes: self.flashes) { [weak self] in
                 // Whose hand is not out sits still, and breathes in the cold.
-                (self?.puppet?.calmFor(.player), self?.puppet?.calmFor(.rival))
+                self?.puppet.map(Self.calm(of:)) ?? (nil, nil, nil)
             }
             weather.isPaused = self.paused
             // What lands on the glass keeps off the board, the buttons and the names.
@@ -126,6 +134,13 @@ final class BroadcastStage {
             self.weather = weather
             self.joinWeather()
         }
+    }
+
+    /// How long the two of a painting, and the rival's animal, have been sitting still. One who shows what he
+    /// feels does not: his mouth is no longer where it was painted. His animal stays as calm as it was.
+    private static func calm(of puppet: PuppetPainter) -> BroadcastWeather.Calm {
+        let rival = puppet.calmFor(.rival)
+        return (puppet.isAsPainted(.player) ? puppet.calmFor(.player) : nil, puppet.isAsPainted(.rival) ? rival : nil, rival)
     }
 
     /// The view says where the board, the words under it, the buttons, the names and the clocks
@@ -143,7 +158,26 @@ final class BroadcastStage {
             // Unless the scene is gone, or the weather unwanted, by now.
             guard let self, self.puppet === puppet, self.weather === weather else { return }
             puppet.bring(weather)
+            self.feelWithHim()
         }
+    }
+
+    /// The hall feels with its rival. Where he has won, the King's dragons breathe fire; where he is beaten,
+    /// lightning lights the Berserker's bowed head. While he waits for his film, so do they.
+    private func feelWithHim() {
+        switch show?.rivalFeels {
+        case nil: weather?.gameGoesOn()
+        case _ where rivalsFate == .late: weather?.rivalWaits()
+        case let feels? where feels.glad: weather?.rivalWins(in: max(0, feels.after))
+        case let feels?: weather?.rivalLoses(in: feels.after)
+        }
+    }
+
+    /// Something new has become of what the rival feels.
+    private func rivalTakesIt(_ fate: PuppetProjector.Fate?) {
+        let waited = rivalsFate == .late
+        rivalsFate = fate
+        if waited || fate == .late { feelWithHim() }
     }
 
     /// A hoof came down.
@@ -175,5 +209,6 @@ final class BroadcastStage {
     func follow(from old: Beat, to new: Beat) {
         wordsAfter = Self.ending
         if let seen = show?.follow(from: old, to: new) { wordsAfter = max(Self.ending, seen + 0.3) }
+        if new.over != old.over || new.game != old.game { feelWithHim() }
     }
 }

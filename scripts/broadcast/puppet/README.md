@@ -2,10 +2,11 @@
 
 The sideways scenes are paintings that move: a rival and the player sit at a little table and move
 the game's own pieces by hand; while they wait they breathe, blink, look about and take it to heart
-when a piece is taken, and the animals around them stir. What moves, and where every corner of every
-picture is at every moment, is worked out by `PuppetCore.swift`, `PuppetArm.swift` and `PuppetPortrait.swift`
-in `ChessGameKiller/Broadcast/Puppet`. They are a port of the workshop's Python engine (`puppet/core.py`),
-where the look is made and judged.
+when a piece is taken, and the animals around them stir. When the game is over the loser lays his king
+down, and both show what they feel, in little films cut out along their edges. What moves, and where every
+corner of every picture is at every moment, is worked out by `PuppetCore.swift`, `PuppetArm.swift`,
+`PuppetPortrait.swift` and `PuppetFeelings.swift` in `ChessGameKiller/Broadcast/Puppet`. They are a port of
+the workshop's Python engine (`puppet/core.py`), where the look is made and judged.
 
 This folder proves that the two are the same engine. Nothing here is a copy: the package compiles
 the app's own files through links.
@@ -13,8 +14,9 @@ the app's own files through links.
     Sources/PuppetCheck/PuppetCore.swift      -> ChessGameKiller/Broadcast/Puppet/PuppetCore.swift
                        /PuppetArm.swift       -> the arms: every corner of one piece from shoulder to wrist
                        /PuppetPortrait.swift  -> a player at one moment: which pictures he is seen in
+                       /PuppetFeelings.swift  -> a player whose game is over: his little film, and how he gets into it
     Sources/PuppetCheck/main.swift            the checker
-    Sources/ChessGameKiller/                  -> the same three files, under the app's module name
+    Sources/ChessGameKiller/                  -> the same four files, under the app's module name
     Tests/PuppetCoreTests/PuppetCoreTests.swift -> ChessGameKillerTests/PuppetCoreTests.swift
 
 ## The proof: every number
@@ -56,6 +58,8 @@ writes down every call and every number that comes back:
     endfar, endfar2    a king on the far row, the same way
     endedge, endedge2  a board with no room for him anywhere: only then does he go down over his edge
     endshut, endnone   a king shut in on both sides (carried to where he has room); a table with no such king
+    feelback, feelback2   the position is put back at nine moments of what each of the two feels: just before his
+                       film comes in, while it does, while he still glides into it, and long after it stands still
     endback  a move taken back after the king is laid down, and mate again
     odd      the rare ways through a position put back: a jump while a taken piece is in the hand; a
              takeback as a pawn becomes a rook in the hand; a jump in the middle of a hurried hand's
@@ -74,7 +78,9 @@ writes down every call and every number that comes back:
              (`idleFrom`): takes on both sides, moves taken back while both still act, a jump, an
              ending, a draw
 
-The Python must be the engine the Swift was ported from (`puppet-engine7`, 27 December 2026, 8.34). Its arms
+In every other game that ends, both are seen in their films too.
+
+The Python must be the engine the Swift was ported from (`puppet-engine7`, 29 December 2026, 8.35). Its arms
 are one piece from the shoulder to the wrist. One that turns over as it goes out is seen in a row of pictures
 of that way, each giving way to the next, and its upper arm in a row of sleeves, by how far the elbow is bent.
 The players lean in from the hips for what is far away. The body takes the whole of a step to go from what the one
@@ -102,17 +108,17 @@ folder (shut eyes and animals it only names: a kit may do without them). `--game
 `--tolerance X` sets how far apart two numbers may be (1e-6 unless given). It ends with `OK` and
 exit code 0, or says where the first differences are and ends with 1.
 
-On the six kits as they are packed for the app with 8.34 (27 December 2026), 38 games each:
+On the six kits as they are packed for the app with 8.35 (29 December 2026), 40 games each:
 
     hall             frames    numbers compared   the same to the last bit   largest difference (px)
-    the Cub          30,013     1,019,544,381                       94.44 %                   1.1e-12
-    the Apprentice   29,748       886,880,517                       93.71 %                   1.0e-12
-    the Hunter       30,042       699,935,063                       93.44 %                   2.3e-12
-    the Berserker    30,021       500,238,208                       95.32 %                   9.7e-13
-    Lionheart        30,228       379,882,091                       91.54 %                   1.4e-12
-    the Ashen King   30,842     1,604,024,011                       88.45 %                   2.8e-12
+    the Cub          34,335     1,103,697,329                       94.61 %                   1.2e-12
+    the Apprentice   34,050       935,847,754                       93.76 %                   1.0e-12
+    the Hunter       34,313       754,453,835                       93.65 %                   2.3e-12
+    the Berserker    34,388       554,883,606                       95.50 %                   9.7e-13
+    Lionheart        34,438       409,504,487                       91.70 %                   1.4e-12
+    the Ashen King   35,239     1,722,932,125                       88.54 %                   2.8e-12
 
-Together 5.1 billion numbers, none further apart than 2.8e-12 of a pixel: what the two
+Together 5.5 billion numbers, none further apart than 2.8e-12 of a pixel: what the two
 machines' cosines round differently in the last digit.
 Run with line coverage, these games go through every line of the engine but the Swift's own extras
 (`isSound`, `playArea`, a scale given to `init`, the guards against nonsense, which `PuppetCoreTests` tries)
@@ -139,7 +145,9 @@ true of the table; and, on the
 Cub's rig with a life of the test's own, that both blink, that an animal answers what the player
 takes and nothing else, that a fire's light comes and goes and moves nothing, that the bull's hoof is
 down when his kit says so, that acting gives way to a hand that goes out, that a taken piece is felt,
-and that a rig that makes no sense is refused. The fixture
+and that a rig that makes no sense is refused; and of what they feel when it is over, that the loser is seen
+in his film and the winner is glad, that nobody ever vanishes on his way into it or back to the table, and what
+happens when a film is late or lost. The fixture
 is made on the kit that is packed in the app, so make it again whenever the Cub's kit is packed again:
 
     python3 tools/golden.py --engine <workshop>/puppet-engine7 --kit <repo>/ChessGameKiller/Broadcast/Puppet/Kits \
@@ -173,8 +181,28 @@ written as a JPEG when that is smaller. Pictures are not cropped or shrunk: a me
 top-left pixel. The cut-outs carry the painting's own colour under all their see-through pixels, which is a third
 of their size; `--trim 4` blacks it out beyond 4 pixels from the painted part (nothing seen changes). It is off
 unless asked for, except for the shut eyes and the movers, where it is always on. The six kits in the app are
-packed with `--trim 4`: 515 files, 19.8 MB together, the Ashen King's the biggest (102 files, 4.5 MB), the
-Hunter's and the Berserker's the smallest (2.6 MB each).
+packed with `--trim 4`: 531 files, 21.3 MB together, the Ashen King's the biggest (102 files, 4.9 MB), the
+Hunter's the smallest (2.8 MB). The little films come on top: 24 files, 15.3 MB.
+
+## What they feel: the little films
+
+Each kit has four films, `puppet-<hall>-<player or rival>-<lost or won>.mp4`: HEVC, sixty pictures a second, about two
+to three and a half seconds long. A picture has the player's colours in its upper half and, in its lower half, how solid
+each of them is, in gray. The rig says where a film lies in the painting, how many pictures it has, at which height he
+runs out into the painting (`join`), how each corner of its grid goes with his breath (`loose`), and how he gets from
+where he sat into the film's first pictures (`start`), measured on the pictures themselves. `on` instead of `join`: it
+shows his face alone, on so many cells of his body's grid. The knight's grin is one of those, in every hall.
+
+When a film comes in, the puppet is seldom quite where he was painted: he breathes, he leans, he has just let go of his
+king, and his head can be twenty pixels away. So the film begins where he is at that moment and gets to its own place
+within 0.45 s, and the puppet beneath it goes the same way (`PuppetDrift`): both have one shape as long as one sees
+both, and no head is there twice. That is not long: the film comes in over the puppet, which then goes, all in 0.15 s,
+so a hand that sets off at once is not seen twice either.
+
+The workshop cuts them out of the endings of the old sideways films (`clip.py` for all of a player, `face.py` for his
+face), measures the way into them (`start.py`) and puts them into a hall (`feel_pack.py`); `kit_pack.py` takes them
+along. In the app `PuppetFilm` reads them a few pictures ahead (`PuppetReel` says which), `PuppetProjector` sees to it
+that they are there in time, and `PuppetShader` puts the two halves together.
 
 ## A film of the real app
 
@@ -191,7 +219,7 @@ out: a hand moves as evenly in the film as on a phone.
 ## When the engine changes
 
 1. Change the Python first, and look at it (the workshop's preview films).
-2. Port the change into the three Swift files, in the Python's shape: same names, same order of
+2. Port the change into the four Swift files, in the Python's shape: same names, same order of
    arithmetic, the Python's stable sorts written out as explicit tie-breaks.
 3. Make the golden set again with the new Python (`--engine`), and the fixture with it (`--kit`,
    on the kit as packed in the app).

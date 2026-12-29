@@ -52,6 +52,30 @@ enum PuppetShader {
         return picture.sample(soft, seen.at, bias(-0.5)) * seen.solid;
     }
 
+    // One picture of a little film of a player (PuppetFilm). His colors are in its upper half, and in its lower
+    // half how solid each of them is, in gray. The phone's film reader gives its light and its color apart, the
+    // color at half the size, in the numbers films are kept in (black is 16 of 255, white 235).
+    constexpr sampler filmPixels(coord::pixel, filter::linear, address::clamp_to_edge);
+
+    // How solid he is at a place of the upper half, in its pixels. Beyond its edge there is nothing. A gray that
+    // is all but black, or all but white, is quite: a film is never kept to the last number.
+    static float puppetSolid(texture2d<float> light, float2 at, float2 size) {
+        float gray = (light.sample(filmPixels, clamp(at, float2(0.5), size - 0.5) + float2(0.0, size.y)).r * 255.0 - 16.0) * (255.0 / 219.0);
+        float2 rim = saturate(min(at, size - at) + 0.5);
+        return saturate((gray - 3.0) / 249.0) * rim.x * rim.y;
+    }
+
+    fragment float4 puppetFilm(PuppetSeen seen [[stage_in]], texture2d<float> light [[texture(0)]],
+                               texture2d<float> color [[texture(1)]]) {
+        float2 size = float2(light.get_width(), light.get_height() / 2);
+        float2 at = seen.at * size;
+        float solid = puppetSolid(light, at, size) * seen.solid;
+        float y = (light.sample(filmPixels, clamp(at, float2(0.5), size - 0.5)).r * 255.0 - 16.0) / 219.0;
+        float2 c = (color.sample(filmPixels, clamp(at * 0.5, float2(0.5), size * 0.5 - 0.5)).rg * 255.0 - 128.0) / 224.0;
+        float3 paint = float3(y + 1.5748 * c.y, y - 0.1873 * c.x - 0.4681 * c.y, y + 1.8556 * c.x);
+        return float4(saturate(paint) * solid, solid);
+    }
+
     // The players' shape, for the weather behind them (PuppetShape): how much of a place is hidden,
     // laid over what hides it already. Each picture is far smaller here than it was painted.
 
@@ -77,6 +101,15 @@ enum PuppetShader {
     fragment float4 puppetHidesWhole(PuppetSeen seen [[stage_in]], texture2d<float> picture [[texture(0)]]) {
         constexpr sampler soft(filter::linear, mip_filter::linear, address::clamp_to_zero);
         return float4(picture.sample(soft, seen.at).a * seen.solid);
+    }
+
+    // A player in a film: where he is solid in this picture of it. Looked at in four places, as it is twice as fine.
+    fragment float4 puppetHidesFilm(PuppetSeen seen [[stage_in]], texture2d<float> light [[texture(0)]]) {
+        float2 size = float2(light.get_width(), light.get_height() / 2);
+        float2 at = seen.at * size;
+        float solid = puppetSolid(light, at + float2(-0.75, -0.75), size) + puppetSolid(light, at + float2(0.75, -0.75), size)
+                    + puppetSolid(light, at + float2(-0.75, 0.75), size) + puppetSolid(light, at + float2(0.75, 0.75), size);
+        return float4(solid * 0.25 * seen.solid);
     }
     """
 }

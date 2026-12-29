@@ -343,13 +343,21 @@ final class PuppetDirectorTests: XCTestCase {
         XCTAssertEqual(director.staged?.land ?? 0, 12.8, accuracy: 1e-9)
     }
 
-    /// The Cub's scene, as it is in the app.
-    private func cub() throws -> PuppetScene {
-        func read<Kit: Decodable>(_ type: Kit.Type, _ name: String) throws -> Kit {
-            let url = try XCTUnwrap(Bundle.main.url(forResource: name, withExtension: "json"), "\(name).json is missing")
-            return try JSONDecoder().decode(type, from: Data(contentsOf: url))
+    /// The Cub's scene, as it is in the app, or without the little films of what the two feel.
+    private func cub(withFilms: Bool = true) throws -> PuppetScene {
+        func read(_ name: String) throws -> Data {
+            try Data(contentsOf: XCTUnwrap(Bundle.main.url(forResource: name, withExtension: "json"), "\(name).json is missing"))
         }
-        return PuppetScene(rig: try read(PuppetRig.self, "puppet-cub-rig"), pieces: try read(PuppetPieces.self, "puppet-cub-pieces"), playerColor: "w")
+        var rig = try read("puppet-cub-rig")
+        if !withFilms {
+            var all = try XCTUnwrap(JSONSerialization.jsonObject(with: rig) as? [String: Any])
+            var figures = try XCTUnwrap(all["figures"] as? [String: [String: Any]])
+            for side in figures.keys { XCTAssertNotNil(figures[side]?.removeValue(forKey: "feelings"), side) }
+            all["figures"] = figures
+            rig = try JSONSerialization.data(withJSONObject: all)
+        }
+        return PuppetScene(rig: try JSONDecoder().decode(PuppetRig.self, from: rig),
+                           pieces: try JSONDecoder().decode(PuppetPieces.self, from: read("puppet-cub-pieces")), playerColor: "w")
     }
 
     /// The same with the real scene: however early his reply is chosen, his hand takes as long for it as for
@@ -374,8 +382,8 @@ final class PuppetDirectorTests: XCTestCase {
         XCTAssertEqual(land - setsOut, times.land - 20, accuracy: 1e-9)
     }
 
-    /// The game ends with your move. It has been seen once the king lies there; and after a draw nobody nods
-    /// while your piece is still in your challenger's hand.
+    /// The game ends with your move. It has been seen once the king lies there and one sees how he takes it; and
+    /// after a draw nobody nods while your piece is still in your challenger's hand.
     func testAnEndingWaitsForTheLastPiece() throws {
         for loser in [PuppetSide.rival, nil] {
             let scene = try cub()
@@ -386,11 +394,54 @@ final class PuppetDirectorTests: XCTestCase {
             let seen = try XCTUnwrap(director.gameEnded(loser: loser, at: 2))
             if loser == nil {
                 XCTAssertEqual(seen, land, accuracy: 1e-9)
+                XCTAssertTrue(scene.feels.isEmpty, "Nobody has won")
             } else {
-                XCTAssertEqual(seen, try XCTUnwrap(scene.events.last { $0.kind == .kingDown }).time, accuracy: 1e-9)
-                XCTAssertGreaterThan(seen, land + 1)
+                let down = try XCTUnwrap(scene.events.last { $0.kind == .kingDown }).time
+                let his = try XCTUnwrap(scene.feels[.rival]), yours = try XCTUnwrap(scene.feels[.player])
+                XCTAssertGreaterThan(down, land + 1)
+                XCTAssertGreaterThan(his.from, down, "His own hand is home first")
+                XCTAssertEqual(seen, his.from + PuppetSceneStage.tells, accuracy: 1e-9)
+                XCTAssertEqual(his.film.film, "rival-lost")
+                // Your knight grins as the king goes over, and not while his own hand is still out.
+                XCTAssertEqual(yours.film.film, "player-won")
+                XCTAssertGreaterThan(yours.from, land)
+                XCTAssertLessThan(yours.from, down)
             }
         }
+    }
+
+    /// A hall whose players have no films of what they feel: it has been seen once the king lies there.
+    func testAnEndingWithoutFilmsIsSeenOnceTheKingLies() throws {
+        for loser in PuppetSide.allCases {
+            let scene = try cub(withFilms: false)
+            let director = PuppetDirector(scene: scene)
+            director.open(fen: afterE4E5)
+            let seen = try XCTUnwrap(director.gameEnded(loser: loser, at: 5))
+            XCTAssertTrue(scene.feels.isEmpty)
+            XCTAssertEqual(seen, try XCTUnwrap(scene.events.last { $0.kind == .kingDown }).time, accuracy: 1e-9)
+        }
+    }
+
+    /// The next game begins: both sit at the table again, and nobody feels anything until that one is over too.
+    func testWhatTheyFeelIsOverWithTheNextGame() throws {
+        let scene = try cub()
+        let director = PuppetDirector(scene: scene)
+        director.open(fen: afterE4E5)
+        let seen = try XCTUnwrap(director.gameEnded(loser: .player, at: 5))
+        XCTAssertEqual(scene.feels[.player]?.film.film, "player-lost")
+        XCTAssertEqual(scene.feels[.rival]?.film.film, "rival-won")
+        director.newGame(fen: start, at: seen + 3)
+        let gone = seen + 3 + PuppetFelt.goes + 0.01
+        for side in PuppetSide.allCases {
+            let felt = try XCTUnwrap(scene.feels[side])
+            XCTAssertEqual(try XCTUnwrap(felt.until), seen + 3, accuracy: 1e-9)
+            XCTAssertTrue(felt.holdsHim(at: seen + 3))
+            XCTAssertFalse(felt.holdsHim(at: gone))
+        }
+        XCTAssertFalse(scene.frame(at: gone).contains { if case .film = $0 { return true } else { return false } })
+        XCTAssertNotNil(director.gameEnded(loser: .rival, at: seen + 9))
+        XCTAssertEqual(scene.feels[.rival]?.film.film, "rival-lost")
+        XCTAssertNil(scene.feels[.rival]?.until)
     }
 
     func testNewsOfYourMoveComingAfterHisHandSetOutChangesNothing() {

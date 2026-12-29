@@ -166,7 +166,6 @@ final class BroadcastWeatherTests: XCTestCase {
         }
     }
 
-    /// iOS's Dim Flashing Lights: the storm stays, without its lightning.
     /// There are only five drawings of a bolt, but none comes down twice at the same place and as large.
     func testNoTwoStrikesAreAlike() {
         for hall in [BroadcastHall.berserker, .ashenKing] {
@@ -193,6 +192,7 @@ final class BroadcastWeatherTests: XCTestCase {
         }
     }
 
+    /// iOS's Dim Flashing Lights: the storm stays, without its lightning.
     func testDimFlashingLightsTakesTheLightningAway() {
         for hall in BroadcastHall.allCases {
             XCTAssertEqual(flashes(over: hall, seconds: 60, captures: 6, dimmed: true), [], hall.rawValue)
@@ -292,12 +292,107 @@ final class BroadcastWeatherTests: XCTestCase {
         XCTAssertNotEqual(last[16].x, 0, "They lean as they turn")
     }
 
+    /// The King has won: his dragons breathe fire with him, the one after the other, and then now and again for
+    /// as long as he has won. Nobody else's sky burns, and his own does not while the game goes on.
+    func testTheDragonsBreatheFireWhenTheKingHasWon() {
+        /// When each dragon began to breathe fire, in a minute and a half. The rival wins at 10 s and shows it two
+        /// seconds later; the next game begins at 50 s.
+        func fires(over hall: BroadcastHall, wins: Bool) -> [[Double]] {
+            var weather = BroadcastWeather(hall: hall), last = weather.now(part: whole), began: [[Double]] = [[], []]
+            for i in 0..<Int(90 / tick) {
+                if i == Int(10 / tick), wins { weather.rivalWins(in: 2) }
+                if i == Int(50 / tick) { weather.gameGoesOn() }
+                weather.step(tick)
+                let now = weather.now(part: whole), time = Double(i + 1) * tick
+                for dragon in 0..<2 {
+                    let (was, burns) = (last[16][2 + dragon], now[16][2 + dragon])
+                    if burns >= 0, was < 0 { began[dragon].append(time - Double(burns)) }
+                    XCTAssertTrue(burns == -1 || burns >= was, "\(hall): a fire burns on until it goes out")
+                    XCTAssertLessThanOrEqual(burns, 2.5)
+                }
+                // The right one makes room, or the big board would hide its fire; none of them jumps.
+                XCTAssertLessThan(abs(now[13].y - last[13].y), 60 * Float(tick), "\(hall), \(time) s")
+                XCTAssertLessThan(abs(now[14].y - last[14].y), 120 * Float(tick), "\(hall), \(time) s")
+                last = now
+            }
+            return began
+        }
+        let king = fires(over: .ashenKing, wins: true)
+        for (dragon, first) in [13.3, 13.75].enumerated() {
+            XCTAssertEqual(king[dragon].first ?? 0, first, accuracy: 0.002)
+            XCTAssertGreaterThanOrEqual(king[dragon].count, 4, "again and again")
+            XCTAssertLessThan(king[dragon].last ?? 99, 50, "until the next game")
+            for (one, next) in zip(king[dragon], king[dragon].dropFirst()) { XCTAssertTrue((7...11.5).contains(next - one), "\(next - one) s apart") }
+        }
+        XCTAssertNotEqual(king[0].dropFirst().first.map { $0 - 13.3 }, king[1].dropFirst().first.map { $0 - 13.75 }, "each in his own time")
+        XCTAssertEqual(fires(over: .ashenKing, wins: false), [[], []])
+        for hall in BroadcastHall.allCases where hall != .ashenKing { XCTAssertEqual(fires(over: hall, wins: true), [[], []], hall.rawValue) }
+    }
+
+    /// In his film, lightning lights the Berserker as he hangs his head. Just then it comes down in his sky as well, and
+    /// from the mate until then no other does. Afterwards the storm goes on as ever.
+    func testLightningComesDownAsItLightsTheBeatenBerserker() {
+        for after in [4.6, 3.2] {
+            let seen = flashes(over: .berserker, seconds: 60, captures: nil, beaten: (10, after))
+            let then = seen.filter { $0 > 10.2 && $0 < 10 + after + 4 }
+            XCTAssertEqual(then.count, 2, "\(then)")
+            for (one, due) in zip(then, [1.18, 1.90]) { XCTAssertEqual(one, 10 + after + due, accuracy: 1.5 * tick) }
+            XCTAssertGreaterThan(seen.filter { $0 > 10 + after + 4 }.count, 6, "The storm goes on")
+        }
+        // Nobody else's film has any, and none comes down when he has been sitting there like that for long.
+        for (hall, after) in BroadcastHall.allCases.filter({ $0 != .berserker }).map({ ($0, 4.6) }) + [(.berserker, -5)] {
+            XCTAssertEqual(flashes(over: hall, seconds: 60, captures: nil, beaten: (10, after)), flashes(over: hall, seconds: 60, captures: nil), hall.rawValue)
+        }
+        XCTAssertEqual(flashes(over: .berserker, seconds: 30, captures: nil, dimmed: true, beaten: (10, 4.6)), [])
+        // The next game begins before he has shown it: his sky waits for nothing.
+        var weather = BroadcastWeather(hall: .berserker)
+        weather.rivalLoses(in: 1)
+        weather.gameGoesOn()
+        run(&weather, 2.25)
+        XCTAssertEqual(weather.now(part: whole)[2].x, 0, "No lightning for one who is not beaten")
+    }
+
+    /// The phone may not have the rival's film ready in time. Then he sits at the table a little longer, and the lightning
+    /// and the fire that belong to his film come with him, not without him.
+    func testTheSkyWaitsWithTheRival() {
+        /// The game is over at 10 s, and he is to show it at 14. He can't before 21.
+        func follow(_ hall: BroadcastHall, _ tell: (inout BroadcastWeather, Double) -> Void, _ look: (Double, [SIMD4<Float>]) -> Void) {
+            var weather = BroadcastWeather(hall: hall)
+            for i in 0..<Int(40 / tick) {
+                if i == Int(10 / tick) { tell(&weather, 4) }
+                if i == Int(14 / tick) { weather.rivalWaits() }
+                if i == Int(21 / tick) { tell(&weather, 0) }
+                weather.step(tick)
+                look(Double(i + 1) * tick, weather.now(part: whole))
+            }
+        }
+        var strikes: [Double] = [], last: Float = 0
+        follow(.berserker) { $0.rivalLoses(in: $1) } _: { time, lines in
+            let light = max(lines[2].x, lines[6].x)
+            if light - last > 0.1 { strikes.append(time) }
+            last = light
+        }
+        XCTAssertEqual(strikes.filter { $0 > 14 && $0 < 18 }, [], "He still looks at the board")
+        for (one, due) in zip(strikes.filter { $0 > 21.5 }, [22.18, 22.90]) { XCTAssertEqual(one, due, accuracy: 1.5 * tick) }
+
+        var fires: [[Double]] = [[], []], was: [SIMD4<Float>]?
+        follow(.ashenKing) { $0.rivalWins(in: $1) } _: { time, lines in
+            for dragon in 0..<2 where lines[16][2 + dragon] >= 0 && (was?[16][2 + dragon] ?? -1) < 0 {
+                fires[dragon].append(time - Double(lines[16][2 + dragon]))
+            }
+            // The right one has begun to make room. It does not jump back when he shows it at last.
+            if let was { XCTAssertLessThan(abs(lines[14].y - was[14].y), 120 * Float(tick), "\(time) s") }
+            was = lines
+        }
+        for (dragon, first) in [22.3, 22.75].enumerated() { XCTAssertEqual(fires[dragon].first ?? 0, first, accuracy: 0.002) }
+    }
+
     /// Breath leaves the mouth of one who sits still, where the mouth is where it was painted, again and
     /// again for as long as he does; not of one who is busy.
     func testBreathInTheCold() {
-        /// How often breath left each mouth in half a minute: your challenger's, the Hunter's, his horse's.
-        func breaths(calm: (_ at: Double) -> (knight: Double?, rival: Double?)) -> [Int] {
-            var weather = BroadcastWeather(hall: .hunter), last = weather.now(part: whole)[15], count = [0, 0, 0]
+        /// How often breath left each mouth in half a minute: your challenger's, the rival's (or his bull's), his horse's.
+        func breaths(in hall: BroadcastHall = .hunter, calm: (_ at: Double) -> BroadcastWeather.Calm) -> [Int] {
+            var weather = BroadcastWeather(hall: hall), last = weather.now(part: whole)[15], count = [0, 0, 0]
             for i in 0..<900 {
                 weather.step(tick, calm: calm(Double(i) * tick))
                 let now = weather.now(part: whole)[15]
@@ -306,13 +401,18 @@ final class BroadcastWeatherTests: XCTestCase {
             }
             return count
         }
-        let both = breaths { ($0, $0) }
-        for (mouth, count) in both.enumerated() {
+        let all = breaths { ($0, $0, $0) }
+        for (mouth, count) in all.enumerated() {
             XCTAssertEqual(count, 3 * BroadcastHall.hunter.breaths[mouth].count, "Mouth \(mouth + 1), three times ten seconds")
         }
-        XCTAssertEqual(breaths { _ in (nil, nil) }, [0, 0, 0])
-        let alone = breaths { (nil, $0) }
-        XCTAssertEqual(alone, [0, both[1], both[2]], "His hand is out, and the Hunter waits")
+        XCTAssertEqual(breaths { _ in (nil, nil, nil) }, [0, 0, 0])
+        XCTAssertEqual(breaths { (nil, $0, $0) }, [0, all[1], all[2]], "His hand is out, and the Hunter waits")
+        // The game is over, and they show what they feel: their heads are not where they were painted. An animal's is.
+        XCTAssertEqual(breaths { (nil, nil, $0) }, [0, 0, all[2]], "The Hunter lowers his eyes, and his horse breathes on")
+        let bull = breaths(in: .berserker) { ($0, $0, $0) }
+        XCTAssertGreaterThan(bull[1], 0)
+        XCTAssertEqual(breaths(in: .berserker) { ($0, nil, $0) }, bull, "The Berserker's own mouth never steamed: it is his bull's")
+        XCTAssertEqual(breaths(in: .berserker) { ($0, $0, nil) }, [bull[0], 0, 0])
     }
 
     // MARK: On the screen
@@ -433,11 +533,14 @@ final class BroadcastWeatherTests: XCTestCase {
     }
 
     /// When the light over a scene jumped up, as an eye would see it.
-    private func flashes(over hall: BroadcastHall, seconds: Double, captures apart: Double?, dimmed: Bool = false) -> [Double] {
+    /// - Parameter beaten: when the rival is beaten, and how long after that he shows it.
+    private func flashes(over hall: BroadcastHall, seconds: Double, captures apart: Double?, dimmed: Bool = false,
+                         beaten: (at: Double, after: Double)? = nil) -> [Double] {
         var weather = BroadcastWeather(hall: hall)
         weather.flashes = !dimmed
         var rises: [Double] = [], last: Float = 0, now = 0.0, next = 3.0
         while now < seconds {
+            if let beaten, now < beaten.at, now + tick >= beaten.at { weather.rivalLoses(in: beaten.after) }
             weather.step(tick)
             now += tick
             if let apart, now >= next {

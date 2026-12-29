@@ -6,15 +6,27 @@ import Foundation
 //
 // The workshop's films were drawn by its Python drawer (puppet/render.py), and this is the same
 // drawing: every picture is laid "over" what is behind it, back to front; a mesh is a picture on a
-// bent grid; a sprite is a picture scaled and turned about its anchor.
+// bent grid; a sprite is a picture scaled and turned about its anchor; a film is a mesh whose picture
+// is another one from moment to moment.
 //
 // The workshop counts a pixel by its middle: the picture's pixel (0, 0) is the point (0, 0). The
 // graphics chip counts from a pixel's corner, half a pixel earlier. So every place in the painting
 // and every place in a picture gets half a pixel added (`half`), and the two drawings agree.
 
-/// One picture of a kit, as the drawer needs it.
+/// One picture of a kit, as the drawer needs it, or one of its little films.
 struct PuppetArt: Equatable {
-    /// Which of the kit's textures it is.
+    /// How a film runs: its pictures a second, and how many it has.
+    struct Film: Equatable {
+        let fps: Double
+        let pictures: Int
+
+        /// Which picture is up when it has run for so many seconds. The last one stays.
+        func picture(after seconds: Double) -> Int {
+            max(0, min(pictures - 1, Int(seconds * fps + 1e-6)))
+        }
+    }
+
+    /// Which of the kit's textures it is. Of a film: which of the kit's films.
     var texture: Int
     /// Its size, in its own pixels.
     var width: Double
@@ -34,11 +46,15 @@ struct PuppetArt: Equatable {
     var top = 0.0
     /// How it hides the weather behind it.
     var hides = PuppetCover.nothing
+    /// Nil for a picture that stands still.
+    var film: Film?
 }
 
 /// One drawing: a picture, and the triangles that show it.
 struct PuppetDraw: Equatable {
     var texture: Int
+    /// Which picture of a film: `texture` is the film's number then. Nil for a picture that stands still.
+    var picture: Int?
     /// The triangles' corners in the kit's list of numbers: where they start and how many.
     var indexStart: Int
     var indexCount: Int
@@ -66,16 +82,6 @@ struct PuppetMoment {
         vertices.removeAll(keepingCapacity: true)
         draws.removeAll(keepingCapacity: true)
         folded.removeAll(keepingCapacity: true)
-    }
-}
-
-extension PuppetItem {
-    /// Which picture it shows.
-    var name: String {
-        switch self {
-        case let .mesh(name, _, _, _, _): return name
-        case let .sprite(name, _, _, _, _, _): return name
-        }
     }
 }
 
@@ -255,6 +261,24 @@ enum PuppetDrawList {
             corner(x + c * right - s * bottom + half, y + s * right + c * bottom + half, 1, 1, solid, &moment.vertices)
             corner(x + c * left - s * bottom + half, y + s * left + c * bottom + half, 0, 1, solid, &moment.vertices)
             return PuppetDraw(texture: picture.texture, indexStart: 0, indexCount: quad.count, baseVertex: base)
+
+        case let .film(_, cols, rows, corners, alpha, seconds):
+            let start = picture.indexStart, count = picture.indexCount
+            guard let film = picture.film, alpha > 0, count > 0, start >= 0, start + count <= numbers.count,
+                  cols > 0, rows > 0, picture.cols == cols, picture.rows == rows,
+                  corners.count == (cols + 1) * (rows + 1) * 2 else { return nil }
+            let solid = Float(min(1, alpha))
+            // Its grid goes from edge to edge of it, however many cells that has.
+            let across = picture.width / Double(cols), down = picture.height / Double(rows)
+            var at = 0
+            for row in 0...rows {
+                let v = (Double(row) * down + half) / picture.height
+                for col in 0...cols {
+                    corner(corners[at] + half, corners[at + 1] + half, (Double(col) * across + half) / picture.width, v, solid, &moment.vertices)
+                    at += 2
+                }
+            }
+            return PuppetDraw(texture: picture.texture, picture: film.picture(after: seconds), indexStart: start, indexCount: count, baseVertex: base)
         }
     }
 
