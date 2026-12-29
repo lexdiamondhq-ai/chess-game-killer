@@ -427,11 +427,13 @@ final class PuppetShowTests: XCTestCase {
         }
         XCTAssertGreaterThanOrEqual(seen.from, due, "A slow Mac may have needed longer to open it")
         XCTAssertNotNil(painter.scene.feels[.player])
-        XCTAssertTrue(try film("rival-lost").has(0) && film("player-won").has(0))
+        // (whichever of their pictures: the places of the first ones have been used again by now)
+        XCTAssertTrue(try film("rival-lost").has(1_000) && film("player-won").has(1_000), "Both are open")
         XCTAssertFalse(try film("rival-won").has(1_000) || film("player-lost").has(1_000), "Nobody asked for these")
         XCTAssertFalse(painter.isAsPainted(.rival), "He hangs his head")
         XCTAssertTrue(painter.isAsPainted(.player), "Your knight only grins: his film is of his face")
-        XCTAssertTrue(zip(pictures, pictures.dropFirst()).allSatisfy(<))
+        // (as the painting goes over to its full rate, the phone may ask for the same moment twice)
+        XCTAssertTrue(zip(pictures, pictures.dropFirst()).allSatisfy(<=), "Its time never runs back")
         XCTAssertNil(try film("rival-lost").failure)
     }
 
