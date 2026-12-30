@@ -386,12 +386,27 @@ final class TrainingStoreTests: XCTestCase {
         XCTAssertEqual(saved, store.progress)
     }
 
-    func testConservatoryVitrineAssetsAreInTheApp() {
-        XCTAssertNotNil(UIImage(named: "LearnHeroStage"), "LearnHeroStage is missing from Assets.xcassets/Learn")
-        XCTAssertNotNil(UIImage(named: "LearnVineBloom"), "LearnVineBloom is missing from Assets.xcassets/Learn")
-        for door in TrainDoor.allCases {
-            XCTAssertNotNil(UIImage(named: door.vitrineImageName), "\(door.vitrineImageName) is missing for \(door.title)")
+    func testLivingCorridorAssetsAreInTheApp() {
+        XCTAssertNotNil(UIImage(named: "LearnVineSpine"), "LearnVineSpine is missing from Assets.xcassets/Learn")
+        for i in 1...3 {
+            XCTAssertNotNil(UIImage(named: "LearnVineTendril\(i)"), "LearnVineTendril\(i) is missing from Assets.xcassets/Learn")
         }
+        for door in TrainDoor.allCases {
+            XCTAssertNotNil(UIImage(named: door.corridorImageName), "\(door.corridorImageName) is missing for \(door.title)")
+            XCTAssertNotNil(UIImage(named: door.tendrilImageName), "\(door.tendrilImageName) is missing for \(door.title)")
+        }
+    }
+
+    func testLearnHeroGameLoopPositionsAreValid() {
+        XCTAssertEqual(LearnHeroGameLoop.positions.count, LearnHeroGameLoop.moves.count + 1)
+        XCTAssertGreaterThanOrEqual(LearnHeroGameLoop.positions.count, 10)
+        // Pieces move between consecutive steps.
+        XCTAssertNotEqual(LearnHeroGameLoop.pieces(atStep: 0), LearnHeroGameLoop.pieces(atStep: 1))
+        // Ping-pong returns cleanly back to the opening position at the end of a full cycle.
+        let period = (LearnHeroGameLoop.positions.count - 1) * 2
+        XCTAssertEqual(LearnHeroGameLoop.positionIndex(forStep: 0), 0)
+        XCTAssertEqual(LearnHeroGameLoop.positionIndex(forStep: period), 0)
+        XCTAssertEqual(LearnHeroGameLoop.positionIndex(forStep: period - 1), 1)
     }
 }
 
