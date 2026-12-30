@@ -108,7 +108,7 @@ final class ArmyQuestTests: XCTestCase {
                                        playRival: { _ in }, close: {}, asRooms: true,
                                        army: card, armyNote: HomeAuroraArmy.shortNote(army))
                         .padding(.horizontal, 16)
-                        .padding(.bottom, 96)
+                        .padding(.bottom, 12)
                 }
                 .background(palette.sheet.ignoresSafeArea())
                 .background(palette.bg.ignoresSafeArea())

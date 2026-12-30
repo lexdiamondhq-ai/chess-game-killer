@@ -401,7 +401,9 @@ struct HomeView: View {
             .padding(.horizontal, 16)
             .frame(maxWidth: 520)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-            .padding(.bottom, 96)
+            // Low, a small even gap above the home line (Alex picked A, 2026-12-30). It sat 96 pt
+            // up to clear the bottom bar, but the bar is blurred and untappable while Rooms is open.
+            .padding(.bottom, 12)
             .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             .zIndex(2)
     }
