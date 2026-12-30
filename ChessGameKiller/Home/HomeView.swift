@@ -397,7 +397,7 @@ struct HomeView: View {
             .accessibilityHidden(true)
         HomeShortcutsPanel(tone: tone, next: upNext.level, underWay: upNext.inProgress, shortcuts: shortcutList,
                            playRival: { level in playRival(level) }, close: closeShortcuts, asRooms: true,
-                           army: roomsArmy, armyNote: HomeAuroraArmy.note(army))
+                           army: roomsArmy, armyNote: HomeAuroraArmy.shortNote(army))
             .padding(.horizontal, 16)
             .frame(maxWidth: 520)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)

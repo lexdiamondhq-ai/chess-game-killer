@@ -106,7 +106,7 @@ final class ArmyQuestTests: XCTestCase {
                     Spacer()
                     HomeShortcutsPanel(tone: tone, next: .club, underWay: false, shortcuts: doors,
                                        playRival: { _ in }, close: {}, asRooms: true,
-                                       army: card, armyNote: HomeAuroraArmy.note(army))
+                                       army: card, armyNote: HomeAuroraArmy.shortNote(army))
                         .padding(.horizontal, 16)
                         .padding(.bottom, 96)
                 }
