@@ -14,6 +14,7 @@ struct TrainingHubView: View {
     @Environment(DailyStore.self) private var daily: DailyStore?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var coachChoice = CoachChoice.shared
     @State private var repertoire = RepertoireStore.live()
     /// The endgame record the whole app shares, so a study finished anywhere shows here.
@@ -283,9 +284,9 @@ struct TrainingHubView: View {
                         ))
                         .frame(height: 1)
 
-                    // Continuous #0D0E11 obsidian Living Corridor with the hammered-gold spine.
+                    // Continuous #0D0E11 obsidian Living Corridor with the hammered-gold spine + living sheen.
                     ZStack(alignment: .topLeading) {
-                        VStack(spacing: -28) {
+                        let spineStack = VStack(spacing: -28) {
                             Image("LearnVineSpine")
                                 .resizable()
                                 .interpolation(.high)
@@ -305,6 +306,29 @@ struct TrainingHubView: View {
                         }
                         .frame(width: 44)
                         .clipped()
+
+                        TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion)) { context in
+                            let t = context.date.timeIntervalSinceReferenceDate
+                            let cycle = t.truncatingRemainder(dividingBy: 6.4)
+                            let pulse = cycle < 2.4 ? CGFloat(cycle / 2.4) : CGFloat(-0.3)
+
+                            spineStack
+                                .overlay {
+                                    if !reduceMotion, pulse >= 0 {
+                                        GeometryReader { spineGeo in
+                                            LinearGradient(
+                                                colors: [.clear, Color(hex: 0xFFF2C6).opacity(0.55), .clear],
+                                                startPoint: .top,
+                                                endPoint: .bottom
+                                            )
+                                            .frame(height: 110)
+                                            .offset(y: spineGeo.size.height * pulse - 55)
+                                            .blendMode(.plusLighter)
+                                        }
+                                        .mask { spineStack }
+                                    }
+                                }
+                        }
                         .offset(x: -6)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
@@ -429,6 +453,7 @@ struct TodayCard: View {
     /// The app-wide daily streak, when the app provides it.
     @Environment(DailyStore.self) private var daily: DailyStore?
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let done = store.trainedToday

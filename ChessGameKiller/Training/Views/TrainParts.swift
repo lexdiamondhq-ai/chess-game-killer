@@ -126,10 +126,56 @@ struct TrainBadge: View {
     }
 }
 
+/// Timing and organic motion math for Learn's Living Corridor vine tendrils.
+/// Driven directly by `TimelineView` so the sliding width mask, leading spark, and
+/// settled living shimmer advance smoothly every frame on iOS 17+.
+enum VineUnfurlMotion {
+    static let duration: Double = 1.65
+    static let shimmerCycle: Double = 5.2
+    static let shimmerSweep: Double = 1.6
+
+    /// Top rows wait briefly for the Learn transition to settle, then stagger rightward;
+    /// lower scrolled rows start gently the first moment they enter the viewport.
+    static func startDelay(for index: Int) -> Double {
+        index < 3 ? 0.35 + Double(index) * 0.40 : 0.15
+    }
+
+    /// Smooth `easeInOutCubic` reveal fraction `0...1`.
+    static func progress(elapsed: Double, delay: Double) -> CGFloat {
+        guard elapsed > delay else { return 0 }
+        let raw = min(1.0, (elapsed - delay) / duration)
+        if raw < 0.5 {
+            return CGFloat(4.0 * raw * raw * raw)
+        }
+        return CGFloat(1.0 - pow(-2.0 * raw + 2.0, 3.0) / 2.0)
+    }
+
+    /// Whisper-gentle breathing sway once a tendril settles into its 3D scene.
+    static func swayDegrees(elapsed: Double, settled: Bool, index: Int) -> Double {
+        guard settled else { return 0 }
+        return 0.65 * sin(elapsed * 1.15 + Double(index) * 1.3)
+    }
+
+    /// Periodic slow champagne light sweep along a settled tendril (`-0.25...1.25`).
+    static func shimmerPosition(elapsed: Double, index: Int) -> CGFloat {
+        let phase = (elapsed + Double(index) * 1.1).truncatingRemainder(dividingBy: shimmerCycle)
+        guard phase < shimmerSweep else { return -0.4 }
+        let t = phase / shimmerSweep
+        return CGFloat(-0.25 + 1.50 * t)
+    }
+}
+
+private struct CorridorRowMinYKey: PreferenceKey {
+    static var defaultValue: CGFloat = .greatestFiniteMagnitude
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = min(value, nextValue())
+    }
+}
+
 /// One door in the Living Chessboard Corridor: zero card boxes. A borderless full-width
 /// obsidian stage pairing editorial serif typography on the left with edge-feathered 3D
 /// diorama art on the right, connected by a hammered-gold tendril that smoothly unfurls
-/// rightward from the main left vine spine on open.
+/// rightward from the main left vine spine on open (and gently shimmers/sways once settled).
 struct DoorTile: View {
     let door: TrainDoor
     let status: String
@@ -137,126 +183,183 @@ struct DoorTile: View {
     let theme: BoardTheme
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var tendrilProgress: CGFloat = 0
+    @State private var unfurlStart: Date?
 
     var body: some View {
         let accent: Color = theme.glows ? theme.trainingAccent : Color(hex: 0xE8C27A)
         let lines: Int = typeSize.isAccessibilitySize ? 2 : 1
+        let delay = VineUnfurlMotion.startDelay(for: door.corridorIndex)
 
-        ZStack(alignment: .leading) {
-            // Right-side 3D diorama art melting smoothly into #0D0E11 obsidian.
-            HStack(spacing: 0) {
-                Spacer(minLength: 0)
-                Image(door.corridorImageName)
-                    .resizable()
-                    .interpolation(.high)
-                    .scaledToFit()
-                    .frame(maxWidth: 215, maxHeight: 138, alignment: .trailing)
-                    .overlay {
-                        // Subtle warm wake-up glow as the golden tendril reaches this scene.
-                        RadialGradient(
-                            colors: [accent.opacity(0.18 * Double(max(0, (tendrilProgress - 0.65) / 0.35))), .clear],
-                            center: UnitPoint(x: 0.42, y: 0.56),
-                            startRadius: 2,
-                            endRadius: 92
-                        )
-                        .blendMode(.plusLighter)
-                        .allowsHitTesting(false)
-                    }
-                    .accessibilityHidden(true)
-            }
-            .frame(maxWidth: .infinity, minHeight: 138, maxHeight: 146, alignment: .trailing)
+        TimelineView(.animation(minimumInterval: 1 / 60, paused: reduceMotion)) { context in
+            let elapsed: Double = unfurlStart.map { max(0, context.date.timeIntervalSince($0)) } ?? 0
+            let reveal: CGFloat = reduceMotion ? 1.0 : VineUnfurlMotion.progress(elapsed: elapsed, delay: delay)
+            let settled = reveal >= 0.99
+            let sway = reduceMotion ? 0.0 : VineUnfurlMotion.swayDegrees(elapsed: elapsed, settled: settled, index: door.corridorIndex)
+            let shimmer = reduceMotion ? CGFloat(-0.4) : VineUnfurlMotion.shimmerPosition(elapsed: elapsed, index: door.corridorIndex)
 
-            // Left editorial typography column (clearly spaced beside the hammered-gold vine spine).
-            VStack(alignment: .leading, spacing: 4) {
-                Text(door.corridorNumber)
-                    .font(.app(.caption2, weight: .semibold))
-                    .tracking(1.6)
-                    .foregroundStyle(accent.opacity(0.92))
-                    .lineLimit(1)
-
-                Text(door.title)
-                    .font(.display(size: 25, weight: .semibold))
-                    .foregroundStyle(Color(hex: 0xF5F0E6))
-                    .lineLimit(lines)
-                    .minimumScaleFactor(0.78)
-
-                HStack(spacing: 6) {
-                    Text(status)
-                        .font(.app(.caption))
-                        .foregroundStyle(Color(hex: 0xBDB6AA))
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.84)
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(accent.opacity(0.75))
-                        .accessibilityHidden(true)
-                }
-
-                if badge > 0 {
-                    Text(door == .games ? (badge == 1 ? "1 to fix" : "\(badge) to fix") : "\(badge) due")
-                        .font(.app(.caption2, weight: .bold).monospacedDigit())
-                        .foregroundStyle(Polish.onMetal)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 3.5)
-                        .background {
-                            Capsule()
-                                .fill(LinearGradient(
-                                    colors: [Color(hex: 0xF6DFA2), Color(hex: 0xC99F52)],
-                                    startPoint: .top, endPoint: .bottom
-                                ))
-                        }
-                        .padding(.top, 2)
-                        .accessibilityHidden(true)
-                }
-            }
-            .padding(.leading, 48)
-            .padding(.trailing, 152)
-            .padding(.top, 14)
-            .padding(.bottom, 30)
-            .frame(maxWidth: .infinity, minHeight: 144, alignment: .leading)
-
-            // Hammered-gold lateral vine tendril growing rightward out of the main left spine.
-            GeometryReader { geo in
-                let tendrilWidth = min(geo.size.width * 0.62, 236)
-                let reveal = reduceMotion ? CGFloat(1.0) : tendrilProgress
-                ZStack(alignment: .bottomLeading) {
-                    Image(door.tendrilImageName)
+            ZStack(alignment: .leading) {
+                // Right-side 3D diorama art melting smoothly into #0D0E11 obsidian.
+                HStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    Image(door.corridorImageName)
                         .resizable()
                         .interpolation(.high)
                         .scaledToFit()
-                        .frame(width: tendrilWidth, height: 38, alignment: .bottomLeading)
-                        .mask(alignment: .leading) {
-                            LinearGradient(
-                                stops: [
-                                    .init(color: .white, location: max(0, reveal - 0.10)),
-                                    .init(color: .clear, location: min(1.0, reveal + 0.02)),
-                                ],
-                                startPoint: .leading,
-                                endPoint: .trailing
+                        .frame(maxWidth: 215, maxHeight: 138, alignment: .trailing)
+                        .overlay {
+                            // Subtle warm wake-up glow as the golden tendril reaches this scene.
+                            let wake = Double(max(0, (reveal - 0.70) / 0.30))
+                            RadialGradient(
+                                colors: [accent.opacity(0.22 * wake), .clear],
+                                center: UnitPoint(x: 0.42, y: 0.56),
+                                startRadius: 2,
+                                endRadius: 96
                             )
-                        }
-
-                    // Warm molten-gold leading spark while the tendril actively grows rightward.
-                    if !reduceMotion, reveal > 0.04, reveal < 0.96 {
-                        Circle()
-                            .fill(RadialGradient(
-                                colors: [Color(hex: 0xFFF4D0), accent.opacity(0.65), .clear],
-                                center: .center, startRadius: 1, endRadius: 11
-                            ))
-                            .frame(width: 22, height: 22)
-                            .position(x: max(12, tendrilWidth * reveal - 6), y: 24)
                             .blendMode(.plusLighter)
+                            .allowsHitTesting(false)
+                        }
+                        .accessibilityHidden(true)
+                }
+                .frame(maxWidth: .infinity, minHeight: 138, maxHeight: 146, alignment: .trailing)
+
+                // Left editorial typography column (clearly spaced beside the hammered-gold vine spine).
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(door.corridorNumber)
+                        .font(.app(.caption2, weight: .semibold))
+                        .tracking(1.6)
+                        .foregroundStyle(accent.opacity(0.92))
+                        .lineLimit(1)
+
+                    Text(door.title)
+                        .font(.display(size: 25, weight: .semibold))
+                        .foregroundStyle(Color(hex: 0xF5F0E6))
+                        .lineLimit(lines)
+                        .minimumScaleFactor(0.78)
+
+                    HStack(spacing: 6) {
+                        Text(status)
+                            .font(.app(.caption))
+                            .foregroundStyle(Color(hex: 0xBDB6AA))
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.84)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(accent.opacity(0.75))
+                            .accessibilityHidden(true)
+                    }
+
+                    if badge > 0 {
+                        Text(door == .games ? (badge == 1 ? "1 to fix" : "\(badge) to fix") : "\(badge) due")
+                            .font(.app(.caption2, weight: .bold).monospacedDigit())
+                            .foregroundStyle(Polish.onMetal)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 3.5)
+                            .background {
+                                Capsule()
+                                    .fill(LinearGradient(
+                                        colors: [Color(hex: 0xF6DFA2), Color(hex: 0xC99F52)],
+                                        startPoint: .top, endPoint: .bottom
+                                    ))
+                            }
+                            .padding(.top, 2)
+                            .accessibilityHidden(true)
                     }
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-                .padding(.leading, 22)
-                .padding(.bottom, 2)
+                .padding(.leading, 48)
+                .padding(.trailing, 152)
+                .padding(.top, 14)
+                .padding(.bottom, 30)
+                .frame(maxWidth: .infinity, minHeight: 144, alignment: .leading)
+
+                // Hammered-gold lateral vine tendril growing rightward out of the main left spine.
+                GeometryReader { geo in
+                    let tendrilWidth = min(geo.size.width * 0.62, 236)
+                    let solidW = max(0, tendrilWidth * reveal - 18)
+                    let featherW: CGFloat = reveal > 0.005 ? 24 : 0
+                    let sparkX = max(8, tendrilWidth * reveal - 4)
+                    let sparkY = 26.0 - 10.0 * pow(Double(reveal), 2.2)
+
+                    ZStack(alignment: .bottomLeading) {
+                        ZStack(alignment: .bottomLeading) {
+                            Image(door.tendrilImageName)
+                                .resizable()
+                                .interpolation(.high)
+                                .scaledToFit()
+                                .frame(width: tendrilWidth, height: 38, alignment: .bottomLeading)
+                                .overlay {
+                                    // Periodic golden sheen pulse traveling along the settled tendril.
+                                    if settled, !reduceMotion, shimmer > -0.25 {
+                                        GeometryReader { sheenGeo in
+                                            Rectangle()
+                                                .fill(LinearGradient(
+                                                    colors: [.clear, Color(hex: 0xFFF3CA).opacity(0.65), .clear],
+                                                    startPoint: .leading,
+                                                    endPoint: .trailing
+                                                ))
+                                                .frame(width: 48)
+                                                .offset(x: sheenGeo.size.width * shimmer - 24)
+                                                .blendMode(.plusLighter)
+                                        }
+                                        .mask {
+                                            Image(door.tendrilImageName)
+                                                .resizable()
+                                                .interpolation(.high)
+                                                .scaledToFit()
+                                        }
+                                    }
+                                }
+                                .mask(alignment: .leading) {
+                                    // Sliding frame-width mask (animates every tick inside TimelineView).
+                                    HStack(spacing: 0) {
+                                        Rectangle()
+                                            .frame(width: solidW)
+                                        LinearGradient(
+                                            colors: [.white, .clear],
+                                            startPoint: .leading,
+                                            endPoint: .trailing
+                                        )
+                                        .frame(width: featherW)
+                                    }
+                                    .frame(maxHeight: .infinity)
+                                }
+                        }
+                        .rotationEffect(.degrees(sway), anchor: .leading)
+
+                        // Warm molten-gold leading spark while the tendril actively grows rightward.
+                        if !reduceMotion, reveal > 0.02, reveal < 0.985 {
+                            Circle()
+                                .fill(RadialGradient(
+                                    colors: [Color(hex: 0xFFF8DC), accent.opacity(0.75), .clear],
+                                    center: .center, startRadius: 1, endRadius: 13
+                                ))
+                                .frame(width: 26, height: 26)
+                                .position(x: sparkX, y: sparkY)
+                                .blendMode(.plusLighter)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                    .padding(.leading, 22)
+                    .padding(.bottom, 2)
+                }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
             }
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
         }
-        .frame(maxWidth: .infinity, minHeight: 138, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: 144, alignment: .leading)
+        .background {
+            // iOS 17-safe viewport visibility check so scrolled rows (04–06) unfurl on entry.
+            GeometryReader { geo in
+                Color.clear
+                    .preference(key: CorridorRowMinYKey.self, value: geo.frame(in: .global).minY)
+            }
+        }
+        .onPreferenceChange(CorridorRowMinYKey.self) { minY in
+            guard unfurlStart == nil, door.corridorIndex >= 3 else { return }
+            let screenH = UIScreen.main.bounds.height
+            if minY < screenH - 12 {
+                unfurlStart = Date()
+            }
+        }
         .overlay(alignment: .bottom) {
             Rectangle()
                 .fill(LinearGradient(
@@ -275,14 +378,8 @@ struct DoorTile: View {
         }
         .contentShape(Rectangle())
         .onAppear {
-            if reduceMotion {
-                tendrilProgress = 1
-                return
-            }
-            guard tendrilProgress == 0 else { return }
-            let delay = door.corridorIndex < 3 ? 0.12 + Double(door.corridorIndex) * 0.24 : 0.08
-            withAnimation(.easeOut(duration: 1.05).delay(delay)) {
-                tendrilProgress = 1
+            if door.corridorIndex < 3, unfurlStart == nil {
+                unfurlStart = Date()
             }
         }
         .accessibilityElement(children: .ignore)

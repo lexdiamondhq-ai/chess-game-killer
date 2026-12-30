@@ -408,6 +408,19 @@ final class TrainingStoreTests: XCTestCase {
         XCTAssertEqual(LearnHeroGameLoop.positionIndex(forStep: period), 0)
         XCTAssertEqual(LearnHeroGameLoop.positionIndex(forStep: period - 1), 1)
     }
+
+    func testVineUnfurlMotionCurveAndDelays() {
+        let d0 = VineUnfurlMotion.startDelay(for: 0)
+        let d1 = VineUnfurlMotion.startDelay(for: 1)
+        let d2 = VineUnfurlMotion.startDelay(for: 2)
+        XCTAssertLessThan(d0, d1)
+        XCTAssertLessThan(d1, d2)
+
+        XCTAssertEqual(VineUnfurlMotion.progress(elapsed: 0, delay: d0), 0)
+        let mid = VineUnfurlMotion.progress(elapsed: d0 + VineUnfurlMotion.duration * 0.5, delay: d0)
+        XCTAssertEqual(mid, 0.5, accuracy: 0.02)
+        XCTAssertEqual(VineUnfurlMotion.progress(elapsed: d0 + VineUnfurlMotion.duration + 0.1, delay: d0), 1.0)
+    }
 }
 
 // MARK: The coach in games
