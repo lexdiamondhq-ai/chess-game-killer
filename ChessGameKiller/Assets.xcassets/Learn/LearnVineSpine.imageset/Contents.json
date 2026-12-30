@@ -1,8 +1,9 @@
 {
   "images": [
     {
-      "filename": "LearnVineBloom.png",
-      "idiom": "universal"
+      "filename": "LearnVineSpine.png",
+      "idiom": "universal",
+      "scale": "1x"
     }
   ],
   "info": {

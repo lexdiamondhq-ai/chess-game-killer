@@ -45,16 +45,41 @@ enum TrainDoor: String, CaseIterable, Identifiable, Hashable {
         }
     }
 
-    /// Bespoke Conservatory Vitrine studio artwork shown on Learn's hub tiles.
-    var vitrineImageName: String {
+    /// Editorial corridor eyebrow label shown above each full-width diorama section.
+    var corridorNumber: String {
         switch self {
-        case .puzzles: return "LearnVitrinePuzzles"
-        case .lessons: return "LearnVitrineLessons"
-        case .openings: return "LearnVitrineOpenings"
-        case .endgames: return "LearnVitrineEndgames"
-        case .calculation: return "LearnVitrineCalculation"
-        case .games: return "LearnVitrineChessDNA"
+        case .puzzles: return "01 · TACTICS"
+        case .lessons: return "02 · MASTERY"
+        case .openings: return "03 · REPERTOIRE"
+        case .endgames: return "04 · PRECISION"
+        case .calculation: return "05 · VISION"
+        case .games: return "06 · SIGNATURE"
         }
+    }
+
+    /// Edge-feathered 3D diorama artwork displayed along the right side of the Living Corridor.
+    var corridorImageName: String {
+        switch self {
+        case .puzzles: return "LearnCorridorPuzzles"
+        case .lessons: return "LearnCorridorLessons"
+        case .openings: return "LearnCorridorOpenings"
+        case .endgames: return "LearnCorridorEndgames"
+        case .calculation: return "LearnCorridorCalculation"
+        case .games: return "LearnCorridorChessDNA"
+        }
+    }
+
+    /// Hammered-gold lateral vine tendril that unfurls rightward from the left spine into this row.
+    var tendrilImageName: String {
+        switch self {
+        case .puzzles, .openings, .endgames: return "LearnVineTendril1"
+        case .lessons, .calculation, .games: return "LearnVineTendril2"
+        }
+    }
+
+    /// Zero-based position down the corridor for staggered Vine Unfurl timing.
+    var corridorIndex: Int {
+        Self.allCases.firstIndex(of: self) ?? 0
     }
 }
 
@@ -101,87 +126,165 @@ struct TrainBadge: View {
     }
 }
 
-/// One door on the hub: a miniature Trophy Hall cylindrical glass vitrine showcasing the
-/// door's relic beside its editorial serif title, live status, and due badge.
+/// One door in the Living Chessboard Corridor: zero card boxes. A borderless full-width
+/// obsidian stage pairing editorial serif typography on the left with edge-feathered 3D
+/// diorama art on the right, connected by a hammered-gold tendril that smoothly unfurls
+/// rightward from the main left vine spine on open.
 struct DoorTile: View {
     let door: TrainDoor
     let status: String
     var badge = 0
     let theme: BoardTheme
     @Environment(\.dynamicTypeSize) private var typeSize
-
-    private static let tileShape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var tendrilProgress: CGFloat = 0
 
     var body: some View {
+        let accent: Color = theme.glows ? theme.trainingAccent : Color(hex: 0xE8C27A)
         let lines: Int = typeSize.isAccessibilitySize ? 2 : 1
-        let rimAccent: Color = theme.glows ? theme.trainingAccent : Color(hex: 0xFFF2D6)
-        ZStack(alignment: .topTrailing) {
-            HStack(alignment: .center, spacing: 8) {
-                Image(door.vitrineImageName)
+
+        ZStack(alignment: .leading) {
+            // Right-side 3D diorama art melting smoothly into #0D0E11 obsidian.
+            HStack(spacing: 0) {
+                Spacer(minLength: 0)
+                Image(door.corridorImageName)
                     .resizable()
                     .interpolation(.high)
                     .scaledToFit()
-                    .frame(width: 62, height: 80)
-                    .background {
-                        // Soft warm overhead halo melting naturally into the smoked glass.
+                    .frame(maxWidth: 215, maxHeight: 138, alignment: .trailing)
+                    .overlay {
+                        // Subtle warm wake-up glow as the golden tendril reaches this scene.
                         RadialGradient(
-                            colors: [Color(hex: 0xE8C27A).opacity(0.14), .clear],
-                            center: UnitPoint(x: 0.5, y: 0.25),
+                            colors: [accent.opacity(0.18 * Double(max(0, (tendrilProgress - 0.65) / 0.35))), .clear],
+                            center: UnitPoint(x: 0.42, y: 0.56),
                             startRadius: 2,
-                            endRadius: 40
+                            endRadius: 92
                         )
+                        .blendMode(.plusLighter)
+                        .allowsHitTesting(false)
                     }
                     .accessibilityHidden(true)
+            }
+            .frame(maxWidth: .infinity, minHeight: 138, maxHeight: 146, alignment: .trailing)
 
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(door.title)
-                        .font(.display(size: 17.5, weight: .semibold))
-                        .foregroundStyle(Color(hex: 0xF5F0E6))
-                        .lineLimit(lines)
-                        .minimumScaleFactor(0.78)
+            // Left editorial typography column (clearly spaced beside the hammered-gold vine spine).
+            VStack(alignment: .leading, spacing: 4) {
+                Text(door.corridorNumber)
+                    .font(.app(.caption2, weight: .semibold))
+                    .tracking(1.6)
+                    .foregroundStyle(accent.opacity(0.92))
+                    .lineLimit(1)
+
+                Text(door.title)
+                    .font(.display(size: 25, weight: .semibold))
+                    .foregroundStyle(Color(hex: 0xF5F0E6))
+                    .lineLimit(lines)
+                    .minimumScaleFactor(0.78)
+
+                HStack(spacing: 6) {
                     Text(status)
                         .font(.app(.caption))
-                        .foregroundStyle(Color(hex: 0xB6B0A6))
+                        .foregroundStyle(Color(hex: 0xBDB6AA))
                         .lineLimit(2)
-                        .minimumScaleFactor(0.82)
+                        .minimumScaleFactor(0.84)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(accent.opacity(0.75))
+                        .accessibilityHidden(true)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.top, badge > 0 ? 14 : 0)
-            }
-            .padding(.leading, 8)
-            .padding(.trailing, 12)
-            .padding(.vertical, 12)
-            .frame(maxWidth: .infinity, minHeight: 108, alignment: .leading)
 
-            if badge > 0 {
-                TrainBadge(count: badge, theme: theme)
-                    .padding(10)
+                if badge > 0 {
+                    Text(door == .games ? (badge == 1 ? "1 to fix" : "\(badge) to fix") : "\(badge) due")
+                        .font(.app(.caption2, weight: .bold).monospacedDigit())
+                        .foregroundStyle(Polish.onMetal)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 3.5)
+                        .background {
+                            Capsule()
+                                .fill(LinearGradient(
+                                    colors: [Color(hex: 0xF6DFA2), Color(hex: 0xC99F52)],
+                                    startPoint: .top, endPoint: .bottom
+                                ))
+                        }
+                        .padding(.top, 2)
+                        .accessibilityHidden(true)
+                }
             }
+            .padding(.leading, 48)
+            .padding(.trailing, 152)
+            .padding(.top, 14)
+            .padding(.bottom, 30)
+            .frame(maxWidth: .infinity, minHeight: 144, alignment: .leading)
+
+            // Hammered-gold lateral vine tendril growing rightward out of the main left spine.
+            GeometryReader { geo in
+                let tendrilWidth = min(geo.size.width * 0.62, 236)
+                let reveal = reduceMotion ? CGFloat(1.0) : tendrilProgress
+                ZStack(alignment: .bottomLeading) {
+                    Image(door.tendrilImageName)
+                        .resizable()
+                        .interpolation(.high)
+                        .scaledToFit()
+                        .frame(width: tendrilWidth, height: 38, alignment: .bottomLeading)
+                        .mask(alignment: .leading) {
+                            LinearGradient(
+                                stops: [
+                                    .init(color: .white, location: max(0, reveal - 0.10)),
+                                    .init(color: .clear, location: min(1.0, reveal + 0.02)),
+                                ],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        }
+
+                    // Warm molten-gold leading spark while the tendril actively grows rightward.
+                    if !reduceMotion, reveal > 0.04, reveal < 0.96 {
+                        Circle()
+                            .fill(RadialGradient(
+                                colors: [Color(hex: 0xFFF4D0), accent.opacity(0.65), .clear],
+                                center: .center, startRadius: 1, endRadius: 11
+                            ))
+                            .frame(width: 22, height: 22)
+                            .position(x: max(12, tendrilWidth * reveal - 6), y: 24)
+                            .blendMode(.plusLighter)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                .padding(.leading, 22)
+                .padding(.bottom, 2)
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
         }
-        .background {
-            Self.tileShape
+        .frame(maxWidth: .infinity, minHeight: 138, alignment: .leading)
+        .overlay(alignment: .bottom) {
+            Rectangle()
                 .fill(LinearGradient(
-                    colors: [Color(hex: 0x18191E), Color(hex: 0x0E0F13)],
-                    startPoint: .top, endPoint: .bottom
+                    stops: [
+                        .init(color: .clear, location: 0.0),
+                        .init(color: accent.opacity(0.24), location: 0.14),
+                        .init(color: Color.white.opacity(0.09), location: 0.65),
+                        .init(color: Color.white.opacity(0.05), location: 1.0),
+                    ],
+                    startPoint: .leading,
+                    endPoint: .trailing
                 ))
-        }
-        .overlay(alignment: .top) {
-            Self.tileShape
-                .strokeBorder(
-                    LinearGradient(
-                        stops: [
-                            .init(color: rimAccent.opacity(theme.glows ? 0.65 : 0.24), location: 0.0),
-                            .init(color: Color.white.opacity(0.08), location: 0.45),
-                            .init(color: Color.white.opacity(0.13), location: 1.0),
-                        ],
-                        startPoint: .topLeading, endPoint: .bottomTrailing
-                    ),
-                    lineWidth: 0.85
-                )
+                .frame(height: 0.6)
+                .padding(.leading, 36)
                 .allowsHitTesting(false)
         }
-        .shadow(color: theme.glows ? theme.trainingAccent.opacity(0.22) : Color.black.opacity(0.36), radius: 12, y: 6)
-        .contentShape(Self.tileShape)
+        .contentShape(Rectangle())
+        .onAppear {
+            if reduceMotion {
+                tendrilProgress = 1
+                return
+            }
+            guard tendrilProgress == 0 else { return }
+            let delay = door.corridorIndex < 3 ? 0.12 + Double(door.corridorIndex) * 0.24 : 0.08
+            withAnimation(.easeOut(duration: 1.05).delay(delay)) {
+                tendrilProgress = 1
+            }
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(door.title). \(status)\(badge > 0 ? ". \(badge) due" : "")")
         .accessibilityAddTraits(.isButton)

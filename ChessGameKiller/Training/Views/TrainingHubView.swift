@@ -202,9 +202,7 @@ struct TrainingHubView: View {
     // MARK: Doors
 
     private var doors: some View {
-        // Two to a row; with very big letters one, or "Calculation" and "Chess DNA" are cut.
-        let columns = Array(repeating: GridItem(.flexible(), spacing: 12), count: typeSize.isAccessibilitySize ? 1 : 2)
-        return LazyVGrid(columns: columns, spacing: 12) {
+        VStack(spacing: 0) {
             ForEach(TrainDoor.allCases) { door in
                 NavigationLink(value: door) {
                     DoorTile(door: door, status: status(of: door), badge: badge(of: door), theme: theme)
@@ -252,36 +250,82 @@ struct TrainingHubView: View {
         }
     }
 
-    /// Learn's own page: today's card, the vine and the six doors.
+    /// Learn's own page: compact coach/streak header, full-bleed sweeping self-playing 3D board,
+    /// gold horizon hairline, and the continuous hammered-gold Living Chessboard Corridor.
     private var hub: some View {
-        ScrollView {
+        let accent: Color = theme.glows ? theme.trainingAccent : Color(hex: 0xD8B97C)
+        return ScrollView {
             if store.library != nil {
-                // Each block rises into place in turn, as on the board home's sheet.
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 0) {
                     coachLine
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 10)
                         .homeRise(0)
-                    TodayCard(plan: today, theme: theme, offersLevelCheck: offersLevelCheck) {
+
+                    TodayCard(plan: today, theme: theme, offersLevelCheck: offersLevelCheck,
+                              heroPaused: filmPlaying || dnaFilmPlaying || session != nil || showingLevelCheck) {
                         session = today ?? store.dailyPlan()
                     } levelCheck: {
                         showingLevelCheck = true
                     }
                     .homeRise(1)
-                    // What's been learned, what's next, and what Premium opens (Alex, 2026-11-14).
-                    VineCard(vine: vine, theme: theme)
-                        .homeRise(2)
-                    // No rank card under the doors (Alex, 2026-11-27: "Let's delete these"):
-                    // the rank still shows on the vine and at the end of each lesson.
-                    doors
-                        .homeRise(3)
+
+                    // Razor-thin champagne-gold horizon hairline separating live board and Living Corridor.
+                    Rectangle()
+                        .fill(LinearGradient(
+                            stops: [
+                                .init(color: accent.opacity(0.08), location: 0.0),
+                                .init(color: accent.opacity(0.75), location: 0.25),
+                                .init(color: accent.opacity(0.75), location: 0.75),
+                                .init(color: accent.opacity(0.08), location: 1.0),
+                            ],
+                            startPoint: .leading, endPoint: .trailing
+                        ))
+                        .frame(height: 1)
+
+                    // Continuous #0D0E11 obsidian Living Corridor with the hammered-gold spine.
+                    ZStack(alignment: .topLeading) {
+                        VStack(spacing: -28) {
+                            Image("LearnVineSpine")
+                                .resizable()
+                                .interpolation(.high)
+                                .scaledToFill()
+                                .frame(width: 44)
+                            Image("LearnVineSpine")
+                                .resizable()
+                                .interpolation(.high)
+                                .scaledToFill()
+                                .frame(width: 44)
+                                .scaleEffect(y: -1)
+                            Image("LearnVineSpine")
+                                .resizable()
+                                .interpolation(.high)
+                                .scaledToFill()
+                                .frame(width: 44)
+                        }
+                        .frame(width: 44)
+                        .clipped()
+                        .offset(x: -6)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+
+                        VStack(alignment: .leading, spacing: 0) {
+                            VineCard(vine: vine, theme: theme)
+                            doors
+                        }
+                        .padding(.bottom, 34)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color(hex: 0x0D0E11))
+                    .clipped()
+                    .homeRise(2)
                 }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 28)
             } else {
                 missingContent
             }
         }
         .scrollBounceBehavior(.basedOnSize)
-        .background { TrainingBackdrop(theme: theme) }
+        .background { Color(hex: 0x0D0E11).ignoresSafeArea() }
         // The tab that opens it says Learn, so the page does too (Alex, 2026-11-08).
         .navigationTitle("Learn")
         .navigationBarTitleDisplayMode(.large)
@@ -372,192 +416,126 @@ struct TrainingHubView: View {
     }
 }
 
-/// Today's session as the Conservatory Macro Hero Stage: dramatic low-angle walnut & Nero Portoro
-/// marble fork photograph above a frosted smoked-glass scrim with a brushed-champagne Start CTA.
+/// Today's session as an unboxed full-bleed live 3D board stage: the real walnut-and-ivory
+/// board gently sweeps back and forth while the sculpted pieces play a classic tactical game.
 struct TodayCard: View {
     let plan: SessionPlan?
     let theme: BoardTheme
     var offersLevelCheck = false
+    var heroPaused = false
     let start: () -> Void
     var levelCheck: () -> Void = {}
     @Environment(TrainingStore.self) private var store
     /// The app-wide daily streak, when the app provides it.
     @Environment(DailyStore.self) private var daily: DailyStore?
     @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var arcPhase: CGFloat = 0
-
-    private static let heroShape = RoundedRectangle(cornerRadius: 26, style: .continuous)
-    private static let scrimShape = RoundedRectangle(cornerRadius: 20, style: .continuous)
 
     var body: some View {
         let done = store.trainedToday
-        let rimColor: Color = theme.glows ? theme.trainingAccent.opacity(0.75) : Color(hex: 0xFFF2D6).opacity(0.24)
+        let accent: Color = theme.glows ? theme.trainingAccent : Color(hex: 0xE8C27A)
 
-        VStack(spacing: -18) {
-            Color.clear
+        ZStack(alignment: .bottomLeading) {
+            LearnHeroBoard(paused: heroPaused)
                 .frame(maxWidth: .infinity)
-                .frame(height: 154)
-                .overlay {
-                    Image("LearnHeroStage")
-                        .resizable()
-                        .interpolation(.high)
-                        .scaledToFill()
-                }
-                .overlay {
-                    // Gentle traveling warm-gold shimmer hovering along the tactical fork arc.
-                    if !reduceMotion {
-                        GeometryReader { geo in
-                            let w = geo.size.width
-                            let h = geo.size.height
-                            Circle()
-                                .fill(RadialGradient(
-                                    colors: [Color(hex: 0xFFF3CF).opacity(0.75), Color(hex: 0xE8C27A).opacity(0.28), .clear],
-                                    center: .center, startRadius: 1, endRadius: 12
-                                ))
-                                .frame(width: 24, height: 24)
-                                .position(forkArcPoint(t: arcPhase, width: w, height: h))
-                                .blendMode(.plusLighter)
-                        }
-                        .allowsHitTesting(false)
-                    }
-                }
-                .overlay {
-                    LinearGradient(
-                        stops: [
-                            .init(color: Color(hex: 0x0D0E11).opacity(0.14), location: 0.0),
-                            .init(color: .clear, location: 0.24),
-                            .init(color: .clear, location: 0.68),
-                            .init(color: Color(hex: 0x0E0F13).opacity(0.82), location: 1.0),
-                        ],
-                        startPoint: .top, endPoint: .bottom
-                    )
-                }
-                .clipped()
-                .accessibilityHidden(true)
+                .frame(height: 318)
 
-            scrim(done: done)
-                .padding(.horizontal, 10)
-                .padding(.bottom, 10)
+            // Seamless atmospheric fade into #0D0E11 obsidian so open typography reads razor-sharp.
+            LinearGradient(
+                stops: [
+                    .init(color: Color(hex: 0x0D0E11).opacity(0.22), location: 0.0),
+                    .init(color: .clear, location: 0.28),
+                    .init(color: Color(hex: 0x0D0E11).opacity(0.55), location: 0.56),
+                    .init(color: Color(hex: 0x0D0E11).opacity(0.92), location: 0.80),
+                    .init(color: Color(hex: 0x0D0E11), location: 1.0),
+                ],
+                startPoint: .top, endPoint: .bottom
+            )
+            .allowsHitTesting(false)
+
+            // Subtle left-edge vignette for effortless headline legibility with ZERO container box.
+            LinearGradient(
+                stops: [
+                    .init(color: Color(hex: 0x0D0E11).opacity(0.68), location: 0.0),
+                    .init(color: .clear, location: 0.68),
+                ],
+                startPoint: .leading, endPoint: .trailing
+            )
+            .allowsHitTesting(false)
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text(eyebrow(done: done))
+                    .font(.app(.caption2, weight: .semibold))
+                    .tracking(1.9)
+                    .foregroundStyle(accent)
+                    .shadow(color: .black.opacity(0.75), radius: 6, y: 1)
+
+                Text(title)
+                    .font(.display(size: 32, weight: .semibold))
+                    .foregroundStyle(Color(hex: 0xF7F3EB))
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.75)
+                    .shadow(color: .black.opacity(0.75), radius: 10, y: 2)
+
+                Text(reason)
+                    .font(.app(.footnote))
+                    .foregroundStyle(Color(hex: 0xDCD5C8))
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: typeSize.isAccessibilitySize ? .infinity : 300, alignment: .leading)
+                    .shadow(color: .black.opacity(0.8), radius: 8, y: 1)
+
+                HStack(spacing: 10) {
+                    Button(action: start) {
+                        Label(done ? "Train more" : "Start", systemImage: "play.fill")
+                            .font(.app(.subheadline, weight: .bold))
+                            .lineLimit(1)
+                            .padding(.horizontal, 20)
+                            .padding(.vertical, 10)
+                            .foregroundStyle(done ? Color(hex: 0xF5F0E6) : Polish.onMetal)
+                            .background {
+                                if done {
+                                    Capsule()
+                                        .fill(Color.white.opacity(0.12))
+                                        .overlay { Capsule().strokeBorder(accent.opacity(0.55), lineWidth: 0.85) }
+                                } else {
+                                    Capsule()
+                                        .fill(LinearGradient(
+                                            colors: [Color(hex: 0xF7E2AA), Color(hex: 0xCAA054)],
+                                            startPoint: .top, endPoint: .bottom
+                                        ))
+                                        .overlay { Capsule().strokeBorder(Color(hex: 0xFFF4D4).opacity(0.7), lineWidth: 0.7) }
+                                }
+                            }
+                    }
+                    .buttonStyle(TrainingTapStyle())
+                    .disabled(plan == nil)
+                    .shadow(color: Color.black.opacity(done ? 0 : 0.42), radius: 10, y: 4)
+                }
+                .padding(.top, 2)
+
+                if let plan {
+                    steps(plan)
+                        .padding(.top, 2)
+                }
+
+                if offersLevelCheck {
+                    Button(action: levelCheck) {
+                        Text("Already a strong player? Find your level in 2 minutes")
+                            .font(.app(.caption, weight: .medium))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(accent)
+                    .padding(.top, 2)
+                }
+            }
+            .padding(.horizontal, 18)
+            .padding(.bottom, 18)
+            .padding(.top, 24)
         }
         .frame(maxWidth: .infinity)
-        .background(Color(hex: 0x0D0E11))
-        .clipShape(Self.heroShape)
-        .overlay {
-            Self.heroShape
-                .strokeBorder(
-                    LinearGradient(
-                        stops: [
-                            .init(color: rimColor, location: 0.0),
-                            .init(color: Color.white.opacity(0.08), location: 0.48),
-                            .init(color: Color(hex: 0xE8C27A).opacity(0.18), location: 1.0),
-                        ],
-                        startPoint: .topLeading, endPoint: .bottomTrailing
-                    ),
-                    lineWidth: 0.9
-                )
-                .allowsHitTesting(false)
-        }
-        .shadow(color: theme.glows ? theme.trainingAccent.opacity(0.26) : Color.black.opacity(0.45), radius: 18, y: 10)
-        .onAppear {
-            guard !reduceMotion else { return }
-            withAnimation(.easeInOut(duration: 3.4).repeatForever(autoreverses: false)) {
-                arcPhase = 1
-            }
-        }
-    }
-
-    private func forkArcPoint(t: CGFloat, width w: CGFloat, height h: CGFloat) -> CGPoint {
-        let p0 = CGPoint(x: w * 0.44, y: h * 0.60)
-        let p1 = CGPoint(x: w * 0.59, y: h * 0.14)
-        let p2 = CGPoint(x: w * 0.74, y: h * 0.58)
-        let u = 1 - t
-        let x = u * u * p0.x + 2 * u * t * p1.x + t * t * p2.x
-        let y = u * u * p0.y + 2 * u * t * p1.y + t * t * p2.y
-        return CGPoint(x: x, y: y)
-    }
-
-    private func scrim(done: Bool) -> some View {
-        let stack = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
-            : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
-        return VStack(alignment: .leading, spacing: 10) {
-            stack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(eyebrow(done: done))
-                        .eyebrow()
-                        .foregroundStyle(Color(hex: 0xE8C27A))
-                    Text(title)
-                        .font(.display(.title2, weight: .semibold))
-                        .foregroundStyle(Color(hex: 0xF5F0E6))
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.78)
-                    Text(reason)
-                        .font(.app(.footnote))
-                        .foregroundStyle(Color(hex: 0xC8C2B8))
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                Button(action: start) {
-                    Label(done ? "Train more" : "Start", systemImage: "play.fill")
-                        .font(.app(.subheadline, weight: .bold))
-                        .lineLimit(1)
-                        .padding(.horizontal, 18)
-                        .padding(.vertical, 11)
-                        .foregroundStyle(done ? Color(hex: 0xF5F0E6) : Polish.onMetal)
-                        .background {
-                            if done {
-                                Capsule()
-                                    .fill(Color.white.opacity(0.10))
-                                    .overlay { Capsule().strokeBorder(Color(hex: 0xE8C27A).opacity(0.45), lineWidth: 0.85) }
-                            } else {
-                                Capsule()
-                                    .fill(LinearGradient(
-                                        colors: [Color(hex: 0xF7E2AA), Color(hex: 0xCAA054)],
-                                        startPoint: .top, endPoint: .bottom
-                                    ))
-                                    .overlay { Capsule().strokeBorder(Color(hex: 0xFFF4D4).opacity(0.7), lineWidth: 0.7) }
-                            }
-                        }
-                }
-                .buttonStyle(TrainingTapStyle())
-                .disabled(plan == nil)
-                .shadow(color: Color.black.opacity(done ? 0 : 0.35), radius: 8, y: 4)
-            }
-
-            if let plan {
-                steps(plan)
-            }
-
-            if offersLevelCheck {
-                Button(action: levelCheck) {
-                    Text("Already a strong player? Find your level in 2 minutes")
-                        .font(.app(.caption, weight: .medium))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(Color(hex: 0xE8C27A))
-            }
-        }
-        .padding(.horizontal, 15)
-        .padding(.vertical, 13)
-        .background {
-            Self.scrimShape
-                .fill(Color(hex: 0x15161B).opacity(0.84))
-                .background(.ultraThinMaterial, in: Self.scrimShape)
-        }
-        .overlay {
-            Self.scrimShape
-                .strokeBorder(
-                    LinearGradient(
-                        colors: [Color.white.opacity(0.24), Color.white.opacity(0.06)],
-                        startPoint: .top, endPoint: .bottom
-                    ),
-                    lineWidth: 0.75
-                )
-                .allowsHitTesting(false)
-        }
+        .frame(minHeight: 300)
+        .clipped()
     }
 
     /// The card's words once some training is done today. The streak is only called safe when

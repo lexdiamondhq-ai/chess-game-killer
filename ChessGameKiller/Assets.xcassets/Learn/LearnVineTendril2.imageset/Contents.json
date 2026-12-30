@@ -1,8 +1,9 @@
 {
   "images": [
     {
-      "filename": "LearnHeroStage.jpg",
-      "idiom": "universal"
+      "filename": "LearnVineTendril2.png",
+      "idiom": "universal",
+      "scale": "1x"
     }
   ],
   "info": {
