@@ -1,28 +1,32 @@
 import SwiftUI
 import UIKit
 
-// Between screens on the big jumps (Alex picked his own Obsidian and Kintsugi Knight, with gold
-// eyes, 2026-12-13): a black stone knight with gold seams rises over an obsidian veil, its seams
-// light up, a hairline gold ring opens like an iris and the next screen shows through it.
-// Choreography from Alex's TRANSITION_SPEC.md ("Kintsugi Iris Vault"). The tabs, the You panel
-// and Play keep their own moves: Play already has the rival's film.
+// Screen-to-screen transitions built for Beauty of Chess (Alex, 2026-12-31):
+// - Twin Royal Guard: sculpted champagne-gold King & smoked-crystal Queen meet in a warm royal
+//   glow and part like sovereign guards (Rivals Hall, Throne Road).
+// - Ribbon Knight Glide: sculpted gold ribbon Knight sweeps diagonally on a luminous champagne
+//   silk arc (Analyze, Your games, Army, Puzzles, Chess DNA).
+// - Living Vine Veil: mirrored hammered-gold botanical vines glide inward to a radiant center
+//   blossom and part directly onto Learn's Living Chessboard Corridor.
+// Trophy Hall, Famous Games and Dungeon keep Castle Doors; Play keeps the rival's film.
 
-/// Plays the knight between two screens. It runs in a window of its own above everything, so it
-/// covers full-screen covers and sheets as they open, which are set up at the veil's darkest
-/// moment without their own slide.
+/// Plays a transition curtain between two screens in a window above everything, covering
+/// full-screen covers and sheets as they swap cleanly at the veil's darkest midpoint.
 @MainActor
 enum KintsugiCurtain {
     private static var window: UIWindow?
 
-    /// The knight is on the screen.
+    /// A transition curtain is currently up.
     static var isUp: Bool { window != nil }
 
-    /// Covers the screen with the knight and calls `swap` once the veil is at its darkest, so
-    /// the new screen is already there as the veil lifts. While the knight is up a second jump
-    /// just happens, without a second knight.
-    static func play(_ mode: KintsugiTransitionOverlay.Mode, swap: @escaping () -> Void) {
+    /// Covers the screen with the chosen transition style and calls `swap` once the veil is at
+    /// its darkest midpoint, so the new screen is already in place as the curtain opens.
+    static func play(_ mode: KintsugiTransitionOverlay.Mode,
+                     style: KintsugiTransitionOverlay.Style? = nil,
+                     swap: @escaping () -> Void) {
+        let resolved = style ?? mode.defaultStyle
         present(swap: swap) { midpoint, complete in
-            KintsugiTransitionOverlay(mode: mode, onMidpoint: midpoint, onComplete: complete)
+            KintsugiTransitionOverlay(mode: mode, style: resolved, onMidpoint: midpoint, onComplete: complete)
         }
     }
 
@@ -67,37 +71,63 @@ enum KintsugiCurtain {
     }
 }
 
-/// The knight's move itself. `onMidpoint` comes at 45% (the veil at its darkest), `onComplete`
-/// when it has faded away.
+/// The three signature Beauty of Chess screen transitions.
+/// `onMidpoint` fires at 46% (the veil at its peak), `onComplete` when the curtain clears.
 struct KintsugiTransitionOverlay: View {
     enum Mode {
-        /// 0.46 s: a door on Home to its screen (Analyze, Your games, the army).
+        /// 0.50 s: brisk tactical jump (Analyze, Your games, Army, Puzzles, Chess DNA).
         case fast
-        /// 0.72 s: into a room of the castle, the rivals' hall or the road to the throne.
+        /// 0.72 s: grand sovereign or corridor jump (Learn, Rivals Hall, Throne Road).
         case hero
 
-        var duration: TimeInterval { self == .fast ? 0.46 : 0.72 }
+        var duration: TimeInterval { self == .fast ? 0.50 : 0.72 }
+
+        var defaultStyle: Style {
+            self == .fast ? .ribbonKnight : .twinRoyalGuard
+        }
+    }
+
+    enum Style: String, CaseIterable, Identifiable {
+        case twinRoyalGuard
+        case ribbonKnight
+        case livingVine
+
+        var id: String { rawValue }
     }
 
     let mode: Mode
+    let style: Style
     var onMidpoint: () -> Void
     var onComplete: () -> Void
-    /// For pictures: hold the move at this point (0...1) instead of playing it.
+    /// For pictures: hold the transition at this point (0...1) instead of playing it.
     var stillAt: Double? = nil
+
+    init(mode: Mode,
+         style: Style? = nil,
+         onMidpoint: @escaping () -> Void,
+         onComplete: @escaping () -> Void,
+         stillAt: Double? = nil) {
+        self.mode = mode
+        self.style = style ?? mode.defaultStyle
+        self.onMidpoint = onMidpoint
+        self.onComplete = onComplete
+        self.stillAt = stillAt
+    }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("haptics") private var hapticsOn = true
 
     @State private var startedAt: Date?
     @State private var swapped = false
-    @State private var ringPulsed = false
+    @State private var hapticFired = false
     @State private var completed = false
 
     private static let obsidian = Color(red: 0.051, green: 0.055, blue: 0.067) // #0D0E11
-    private static let champagne = Color(red: 0.914, green: 0.812, blue: 0.561) // #E9CF8F
+    private static let champagne = Color(red: 0.925, green: 0.824, blue: 0.569) // #ECD291
+    private static let ivoryGold = Color(red: 1.000, green: 0.957, blue: 0.827) // #FFF4D3
     private static let gold = Color(red: 0.831, green: 0.686, blue: 0.216) // #D4AF37
 
-    /// With Reduce Motion on: a short plain fade with the knight still.
+    /// With Reduce Motion on: a calm 0.24 s still fade.
     private var duration: TimeInterval { reduceMotion ? 0.24 : mode.duration }
 
     var body: some View {
@@ -121,13 +151,13 @@ struct KintsugiTransitionOverlay: View {
 
     private func advance(progress p: Double) {
         guard stillAt == nil else { return }
-        if !ringPulsed, p >= 0.18 {
-            ringPulsed = true
+        if !hapticFired, p >= 0.44 {
+            hapticFired = true
             if hapticsOn, !reduceMotion {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred(intensity: 0.65)
+                UIImpactFeedbackGenerator(style: .light).impactOccurred(intensity: 0.6)
             }
         }
-        if !swapped, p >= 0.45 {
+        if !swapped, p >= 0.46 {
             swapped = true
             onMidpoint()
         }
@@ -137,92 +167,356 @@ struct KintsugiTransitionOverlay: View {
         }
     }
 
+    @ViewBuilder
     private func stage(progress p: Double) -> some View {
-        let veil: Double = p < 0.25 ? smooth(p / 0.25) * 0.94
+        switch style {
+        case .twinRoyalGuard:
+            twinRoyalGuardStage(progress: p)
+        case .ribbonKnight:
+            ribbonKnightStage(progress: p)
+        case .livingVine:
+            livingVineStage(progress: p)
+        }
+    }
+
+    // MARK: - 1. Twin Royal Guard (Gold King + Smoked-Crystal Queen)
+
+    private func twinRoyalGuardStage(progress p: Double) -> some View {
+        let veil: Double = p < 0.22 ? smooth(p / 0.22) * 0.94
             : p < 0.62 ? 0.94
             : (1 - smooth((p - 0.62) / 0.38)) * 0.94
-        let shown: Double = p < 0.18 ? smooth(p / 0.18)
-            : p < 0.68 ? 1
-            : 1 - smooth((p - 0.68) / 0.32)
-        let size: CGFloat = mode == .hero ? 240 : 196
-        return ZStack {
-            Self.obsidian.opacity(veil)
-            if reduceMotion {
-                knight(size: size).opacity(shown)
-            } else {
-                animatedKnight(progress: p, size: size).opacity(shown)
+
+        let isClosing = p < 0.46
+        let pieceOpacity: Double
+        let sepFactor: Double
+        if reduceMotion {
+            sepFactor = 0
+            pieceOpacity = p < 0.22 ? smooth(p / 0.22) : (p < 0.68 ? 1 : 1 - smooth((p - 0.68) / 0.32))
+        } else if isClosing {
+            let u = easeInOutCubic(p / 0.46)
+            sepFactor = 1 - u
+            pieceOpacity = smooth(p / 0.16)
+        } else {
+            let u = easeInOutCubic((p - 0.46) / 0.54)
+            sepFactor = u
+            pieceOpacity = 1 - smooth(max(0, (p - 0.66) / 0.34))
+        }
+
+        let meet = exp(-pow((p - 0.46) / 0.15, 2))
+        let scale = 0.94 + 0.07 * meet
+
+        return GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+            let pieceHeight = min(h * 0.34, w * 0.70, 278)
+            let closeSep = pieceHeight * 0.24
+            let edgeSep = isClosing ? w * 0.56 : w * 0.60
+            let sep = closeSep + (edgeSep - closeSep) * sepFactor
+            let haloSize = min(w * 0.80, 310)
+            let pedestalBase = min(w * 0.58, 224)
+            let pedestalSpread = min(w * 0.24, 92)
+
+            ZStack {
+                Self.obsidian.opacity(veil)
+
+                // Warm royal champagne light pool blooming between the King and Queen at midpoint.
+                Circle()
+                    .fill(RadialGradient(
+                        colors: [Self.ivoryGold.opacity(0.45 * meet), Self.champagne.opacity(0.24 * meet + 0.10 * pieceOpacity), .clear],
+                        center: .center, startRadius: 6, endRadius: haloSize * 0.5
+                    ))
+                    .frame(width: haloSize, height: haloSize)
+                    .blendMode(.plusLighter)
+
+                // Hairline gold pedestal ellipse beneath the royal pair.
+                Ellipse()
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: [.clear, Self.champagne.opacity(0.72), Self.ivoryGold.opacity(0.92), Self.champagne.opacity(0.72), .clear],
+                            startPoint: .leading, endPoint: .trailing
+                        ),
+                        lineWidth: 1.1
+                    )
+                    .frame(width: pedestalBase + pedestalSpread * (1 - meet), height: max(14, pieceHeight * 0.10))
+                    .offset(y: pieceHeight * 0.47)
+                    .opacity(pieceOpacity * 0.85)
+
+                Image("TransitionGoldKing")
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFit()
+                    .frame(height: pieceHeight)
+                    .scaleEffect(scale)
+                    .offset(x: -sep, y: 0)
+                    .opacity(pieceOpacity)
+                    .shadow(color: Self.champagne.opacity(0.22 * meet), radius: 22)
+
+                Image("TransitionCrystalQueen")
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFit()
+                    .frame(height: pieceHeight * 0.95)
+                    .scaleEffect(scale)
+                    .offset(x: sep, y: pieceHeight * 0.025)
+                    .opacity(pieceOpacity)
+                    .shadow(color: Self.champagne.opacity(0.22 * meet), radius: 22)
             }
+            .frame(width: w, height: h)
         }
     }
 
-    private func knight(size: CGFloat) -> some View {
-        Image("ObsidianKintsugiKnight")
-            .resizable()
-            .interpolation(.high)
-            .scaledToFit()
-            .frame(width: size, height: size)
-    }
+    // MARK: - 2. Ribbon Knight Glide (Sculpted Gold Ribbon Knight on Champagne Silk Arc)
 
-    private func animatedKnight(progress p: Double, size: CGFloat) -> some View {
-        let enter = smooth(min(p / 0.35, 1))
-        let exit = smooth(max((p - 0.68) / 0.32, 0))
-        let scale = 0.88 + 0.12 * enter + 0.06 * exit
-        let yaw = -11.0 * (1 - enter) + 6.0 * exit
-        let sheen = smooth(min(max((p - 0.14) / 0.56, 0), 1))
-        let ring = smooth(min(max((p - 0.18) / 0.64, 0), 1))
-        return ZStack {
-            iris(size: size, grow: ring, exit: exit)
-            knight(size: size)
-            veins(size: size, sheen: sheen, exit: exit)
-        }
-        .frame(width: size, height: size)
-        .scaleEffect(scale)
-        .offset(y: -12 * exit)
-        .rotation3DEffect(.degrees(yaw), axis: (x: 0, y: 1, z: 0), perspective: 0.45)
-    }
+    private func ribbonKnightStage(progress p: Double) -> some View {
+        let e = reduceMotion ? 0.5 : easeInOutCubic(p)
+        let bell = sin(p * .pi)
+        let veil = (p < 0.22 ? smooth(p / 0.22) : (p < 0.62 ? 1.0 : 1.0 - smooth((p - 0.62) / 0.38))) * 0.88
+        let pieceOpacity: Double = p < 0.14 ? smooth(p / 0.14)
+            : p < 0.82 ? 1.0
+            : 1.0 - smooth((p - 0.82) / 0.18)
 
-    /// The hairline gold ring under the knight's collar, opening out like an iris.
-    private func iris(size: CGFloat, grow: Double, exit: Double) -> some View {
-        Ellipse()
-            .strokeBorder(
-                LinearGradient(colors: [Self.champagne.opacity(0.85), Self.gold.opacity(0.45), Self.champagne.opacity(0.85)],
-                               startPoint: .leading, endPoint: .trailing),
-                lineWidth: max(0.8, 1.6 - 0.7 * grow)
-            )
-            .frame(width: size * (0.44 + 2.8 * grow), height: size * (0.095 + 0.62 * grow))
-            .position(x: size * 0.482, y: size * 0.942)
-            .opacity((1 - exit) * (1 - 0.55 * grow))
-    }
+        return GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+            let knightHeight = min(h * 0.34, w * 0.66, 272)
+            let haloSize = min(w * 0.64, 240)
 
-    /// The gold seams, collar and eyes, with a warm light running through them.
-    private func veins(size: CGFloat, sheen: Double, exit: Double) -> some View {
-        Image("ObsidianKintsugiKnightVeins")
-            .resizable()
-            .interpolation(.high)
-            .scaledToFit()
-            .frame(width: size, height: size)
-            .overlay {
-                LinearGradient(stops: [
-                    .init(color: .clear, location: max(0, sheen * 1.4 - 0.45)),
-                    .init(color: Self.champagne.opacity(0.95), location: min(1, max(0, sheen * 1.4 - 0.15))),
-                    .init(color: .clear, location: min(1, sheen * 1.4 + 0.15)),
-                ], startPoint: .bottomLeading, endPoint: .topTrailing)
-                .blendMode(.sourceAtop)
+            let startPt = CGPoint(x: -w * 0.24, y: h * 0.66)
+            let endPt = CGPoint(x: w * 1.24, y: h * 0.34)
+            let ctrlPt = CGPoint(x: w * 0.50, y: h * 0.28)
+            let pos = quadBezier(t: e, p0: startPt, p1: ctrlPt, p2: endPt)
+
+            ZStack {
+                // Silky obsidian sweep veil following the gliding Knight.
+                Self.obsidian.opacity(veil)
+
+                if !reduceMotion {
+                    // Luminous dual-layer champagne silk ribbon trailing behind the Knight.
+                    let trailStart = max(0, e - 0.42)
+                    SilkArcShape(p0: startPt, p1: ctrlPt, p2: endPt)
+                        .trim(from: trailStart, to: e)
+                        .stroke(
+                            LinearGradient(
+                                colors: [.clear, Self.champagne.opacity(0.42 * bell), Self.ivoryGold.opacity(0.85 * bell)],
+                                startPoint: .bottomLeading, endPoint: .topTrailing
+                            ),
+                            style: StrokeStyle(lineWidth: 14, lineCap: .round)
+                        )
+                        .blur(radius: 5)
+                        .blendMode(.plusLighter)
+
+                    SilkArcShape(p0: startPt, p1: ctrlPt, p2: endPt)
+                        .trim(from: max(0, e - 0.34), to: e)
+                        .stroke(
+                            LinearGradient(
+                                colors: [.clear, Self.champagne.opacity(0.75 * bell), Self.ivoryGold.opacity(0.95 * bell)],
+                                startPoint: .bottomLeading, endPoint: .topTrailing
+                            ),
+                            style: StrokeStyle(lineWidth: 2.2, lineCap: .round)
+                        )
+                        .blendMode(.plusLighter)
+                }
+
+                // Warm golden halo riding behind the sculpted Ribbon Knight.
+                Circle()
+                    .fill(RadialGradient(
+                        colors: [Self.ivoryGold.opacity(0.35 * pieceOpacity), Self.champagne.opacity(0.18 * pieceOpacity), .clear],
+                        center: .center, startRadius: 8, endRadius: haloSize * 0.5
+                    ))
+                    .frame(width: haloSize, height: haloSize)
+                    .position(x: pos.x, y: pos.y)
+                    .blendMode(.plusLighter)
+
+                Image("TransitionRibbonKnight")
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFit()
+                    .frame(height: knightHeight)
+                    .scaleEffect(0.96 + 0.08 * bell)
+                    .rotationEffect(.degrees(reduceMotion ? 0 : (-12.0 + 20.0 * e)))
+                    .position(x: pos.x, y: pos.y)
+                    .opacity(pieceOpacity)
+                    .shadow(color: Self.champagne.opacity(0.26 * bell), radius: 18)
             }
-            .compositingGroup()
-            .blendMode(.plusLighter)
-            .opacity(0.92 * (1 - exit * 0.4))
+            .frame(width: w, height: h)
+        }
     }
+
+    // MARK: - 3. Living Vine Veil (Mirrored Hammered-Gold Botanical Vines + Center Blossom)
+
+    private func livingVineStage(progress p: Double) -> some View {
+        let isClosing = p < 0.46
+        let close: Double
+        if reduceMotion {
+            close = p < 0.22 ? smooth(p / 0.22) : (p < 0.68 ? 1 : 1 - smooth((p - 0.68) / 0.32))
+        } else if isClosing {
+            close = easeInOutCubic(p / 0.46)
+        } else {
+            close = 1 - easeInOutCubic((p - 0.46) / 0.54)
+        }
+
+        let kiss = exp(-pow((p - 0.46) / 0.11, 2))
+        let vineOpacity = 0.22 + 0.78 * close
+
+        return GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+            let half = w * 0.5
+            let reach = half * close + 16 * close
+            let panelW = min(half, reach)
+            let spineW = max(24, min(w * 0.145, 56))
+            let tendrilW = min(w * 0.48, 195)
+            let blossomSize = min(w * 0.60, 230)
+
+            ZStack {
+                // Mirrored smoked-obsidian curtains sweeping inward from left & right edges.
+                HStack(spacing: 0) {
+                    Self.obsidian.opacity(0.94)
+                        .frame(width: max(0, panelW))
+                        .overlay(alignment: .trailing) {
+                            LinearGradient(colors: [.clear, Self.champagne.opacity(0.22 * close)],
+                                           startPoint: .leading, endPoint: .trailing)
+                                .frame(width: 22)
+                        }
+                    Spacer(minLength: 0)
+                    Self.obsidian.opacity(0.94)
+                        .frame(width: max(0, panelW))
+                        .overlay(alignment: .leading) {
+                            LinearGradient(colors: [Self.champagne.opacity(0.22 * close), .clear],
+                                           startPoint: .leading, endPoint: .trailing)
+                                .frame(width: 22)
+                        }
+                }
+                .frame(width: w, height: h)
+
+                // Left & right sculpted hammered-gold vine spines gliding inward & parting.
+                vineSpineColumn(width: spineW, height: h)
+                    .position(x: reach - spineW * 0.25, y: h * 0.5)
+                    .opacity(vineOpacity)
+
+                vineSpineColumn(width: spineW, height: h)
+                    .scaleEffect(x: -1, y: 1)
+                    .position(x: w - reach + spineW * 0.25, y: h * 0.5)
+                    .opacity(vineOpacity)
+
+                // Three tiers of mirrored branching tendrils intertwining toward center.
+                ForEach(0..<3, id: \.self) { tier in
+                    let ty = h * (0.25 + Double(tier) * 0.25)
+                    let imgName = tier == 1 ? "LearnVineTendril2" : "LearnVineTendril1"
+                    Image(imgName)
+                        .resizable()
+                        .interpolation(.high)
+                        .scaledToFit()
+                        .frame(width: tendrilW, height: 54)
+                        .position(x: reach - spineW * 0.5, y: ty)
+                        .opacity(vineOpacity * 0.95)
+
+                    Image(imgName)
+                        .resizable()
+                        .interpolation(.high)
+                        .scaledToFit()
+                        .frame(width: tendrilW, height: 54)
+                        .scaleEffect(x: -1, y: 1)
+                        .position(x: w - reach + spineW * 0.5, y: ty)
+                        .opacity(vineOpacity * 0.95)
+                }
+
+                // Radiant golden 6-petal blossom blooming at center when the two vines meet.
+                if kiss > 0.03 {
+                    ZStack {
+                        Circle()
+                            .fill(RadialGradient(
+                                colors: [Self.ivoryGold.opacity(0.85 * kiss), Self.champagne.opacity(0.35 * kiss), .clear],
+                                center: .center, startRadius: 4, endRadius: blossomSize * 0.5
+                            ))
+                            .frame(width: blossomSize, height: blossomSize)
+                            .blendMode(.plusLighter)
+
+                        ForEach(0..<6, id: \.self) { idx in
+                            let angle = Double(idx) * (.pi / 3.0) + p * 1.1
+                            let dist = min(w * 0.06, 22.0) * kiss
+                            let petalSize = min(w * 0.05, 18.0) * kiss
+                            Circle()
+                                .strokeBorder(Self.ivoryGold.opacity(0.85 * kiss), lineWidth: 1.5)
+                                .frame(width: petalSize, height: petalSize)
+                                .offset(x: cos(angle) * dist, y: sin(angle) * dist)
+                        }
+                    }
+                    .position(x: w * 0.5, y: h * 0.5)
+                }
+            }
+            .frame(width: w, height: h)
+        }
+    }
+
+    private func vineSpineColumn(width: CGFloat, height: CGFloat) -> some View {
+        VStack(spacing: -26) {
+            Image("LearnVineSpine")
+                .resizable()
+                .interpolation(.high)
+                .scaledToFill()
+                .frame(width: width)
+            Image("LearnVineSpine")
+                .resizable()
+                .interpolation(.high)
+                .scaledToFill()
+                .frame(width: width)
+                .scaleEffect(y: -1)
+        }
+        .frame(width: width, height: height)
+        .clipped()
+    }
+
+    // MARK: - Curves
 
     private func smooth(_ x: Double) -> Double {
         let t = min(max(x, 0), 1)
         return t * t * (3 - 2 * t)
     }
+
+    private func easeInOutCubic(_ x: Double) -> Double {
+        let t = min(max(x, 0), 1)
+        return t < 0.5 ? 4 * t * t * t : 1 - pow(-2 * t + 2, 3) / 2
+    }
+
+    private func quadBezier(t: Double, p0: CGPoint, p1: CGPoint, p2: CGPoint) -> CGPoint {
+        let u = 1 - t
+        let x = u * u * p0.x + 2 * u * t * p1.x + t * t * p2.x
+        let y = u * u * p0.y + 2 * u * t * p1.y + t * t * p2.y
+        return CGPoint(x: x, y: y)
+    }
 }
 
-#Preview("Kintsugi knight") {
+private struct SilkArcShape: Shape {
+    let p0: CGPoint
+    let p1: CGPoint
+    let p2: CGPoint
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: p0)
+        path.addQuadCurve(to: p2, control: p1)
+        return path
+    }
+}
+
+#Preview("Twin Royal Guard") {
     ZStack {
         Color.gray
-        KintsugiTransitionOverlay(mode: .hero, onMidpoint: {}, onComplete: {})
+        KintsugiTransitionOverlay(mode: .hero, style: .twinRoyalGuard, onMidpoint: {}, onComplete: {}, stillAt: 0.46)
+    }
+}
+
+#Preview("Ribbon Knight Glide") {
+    ZStack {
+        Color.gray
+        KintsugiTransitionOverlay(mode: .fast, style: .ribbonKnight, onMidpoint: {}, onComplete: {}, stillAt: 0.46)
+    }
+}
+
+#Preview("Living Vine Veil") {
+    ZStack {
+        Color.gray
+        KintsugiTransitionOverlay(mode: .hero, style: .livingVine, onMidpoint: {}, onComplete: {}, stillAt: 0.46)
     }
 }

@@ -866,19 +866,49 @@ final class HomeSnapshotTests: XCTestCase {
         window.isHidden = true
     }
 
-    /// Alex's kintsugi knight between screens (2026-12-13), held at four points of its move:
-    /// rising in, the seams lit and the ring opening, the veil at its darkest, lifting away.
+    /// Alex's three signature screen transitions (2026-12-31) — Twin Royal Guard, Ribbon Knight
+    /// Glide, and Living Vine Veil — held across four timestamps plus asset existence checks.
     func testTheKintsugiKnightBetweenScreens() throws {
-        let points: [Double] = [0.15, 0.35, 0.5, 0.8]
-        let study = HStack(spacing: 0) {
-            ForEach(points, id: \.self) { point in
-                ZStack {
-                    LinearGradient(colors: [Color(hex: 0x3A3326), Color(hex: 0x15120E)], startPoint: .top, endPoint: .bottom)
-                    KintsugiTransitionOverlay(mode: .hero, onMidpoint: {}, onComplete: {}, stillAt: point)
+        XCTAssertNotNil(UIImage(named: "TransitionGoldKing"))
+        XCTAssertNotNil(UIImage(named: "TransitionCrystalQueen"))
+        XCTAssertNotNil(UIImage(named: "TransitionRibbonKnight"))
+        XCTAssertNotNil(UIImage(named: "LearnVineSpine"))
+        XCTAssertNotNil(UIImage(named: "LearnVineTendril1"))
+        XCTAssertNotNil(UIImage(named: "LearnVineTendril2"))
+        let points: [Double] = [0.22, 0.46, 0.68, 0.85]
+        let rows: [(KintsugiTransitionOverlay.Style, String)] = [
+            (.twinRoyalGuard, "Twin Royal Guard · Rivals & Throne Road"),
+            (.ribbonKnight, "Ribbon Knight Glide · Analyze, Games, Army, Puzzles, DNA"),
+            (.livingVine, "Living Vine Veil · Learn"),
+        ]
+        let study = VStack(spacing: 10) {
+            ForEach(rows, id: \.0) { style, label in
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(label)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Color(hex: 0xECD291))
+                        .padding(.horizontal, 6)
+                    HStack(spacing: 6) {
+                        ForEach(points, id: \.self) { point in
+                            ZStack {
+                                LinearGradient(colors: [Color(hex: 0x3A3326), Color(hex: 0x15120E)], startPoint: .top, endPoint: .bottom)
+                                KintsugiTransitionOverlay(mode: .hero, style: style, onMidpoint: {}, onComplete: {}, stillAt: point)
+                            }
+                            .aspectRatio(9.0 / 19.5, contentMode: .fit)
+                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .strokeBorder(Color(hex: 0xECD291).opacity(0.22), lineWidth: 0.75)
+                            )
+                        }
+                    }
                 }
-                .clipped()
             }
         }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 58)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(hex: 0x090A0D))
         let window = try show(study, wait: 1)
         try save(window, "study-kintsugi-knight")
         window.isHidden = true
