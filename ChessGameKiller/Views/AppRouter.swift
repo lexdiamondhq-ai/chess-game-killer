@@ -18,6 +18,9 @@ final class AppRouter {
         case army
         case welcomeFilm(choice: WelcomeChoice)
         case nextRivalFilm(level: MatchController.Level, setup: MatchController.Setup)
+        /// The scene after a rival falls for the first time: the road to the next one
+        /// (`VictorySceneView`). The Trophy Hall plays them again on its own.
+        case victory(beaten: MatchController.Level)
         case lesson(Lesson)
         case session(SessionPlan)
         case talk(TalkSession)
@@ -31,6 +34,7 @@ final class AppRouter {
             case .army: return "army"
             case .welcomeFilm(let choice): return "welcomeFilm.\(choice.experience.level.rawValue)"
             case .nextRivalFilm(let level, _): return "nextRivalFilm.\(level.rawValue)"
+            case .victory(let beaten): return "victory.\(beaten.rawValue)"
             case .lesson(let lesson): return "lesson.\(lesson.id)"
             case .session(let plan): return "session.\(plan.id.uuidString)"
             case .talk(let session): return "talk.\(ObjectIdentifier(session).hashValue)"
@@ -51,7 +55,7 @@ final class AppRouter {
         var coversMusic: Bool {
             switch self {
             case .training, .daily, .puzzles, .games, .army, .lesson, .session, .talk,
-                 .welcomeFilm, .nextRivalFilm:
+                 .welcomeFilm, .nextRivalFilm, .victory:
                 return true
             }
         }

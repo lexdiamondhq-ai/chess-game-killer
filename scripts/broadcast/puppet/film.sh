@@ -82,9 +82,18 @@ print() {
     shape=$(ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of csv=p=0:s=x "$film")
     turn="transpose=cclock,"
     [ "${shape%x*}" -gt "${shape#*x}" ] && turn=""
+    timing="settb=1/90000,setpts='if(eq(N,0),0,PREV_OUTPTS+min(PTS-PREV_INPTS,$most)*$pace)',fps=60"
+    size="scale=1748:-2"
+    # A film of a screen that stands upright and keeps its own clock (<name>.upright, the victory
+    # scenes): no turn, and every second kept, so her voice can be laid under it afterwards.
+    if [ -e "$name.upright" ]; then
+      turn=""
+      timing="setpts=PTS*$pace,fps=30"
+      size="scale=720:-2"
+    fi
     # The recording is read once only: a storm's takes two gigabytes, and minutes to read.
     ffmpeg -nostdin -v error -y -i "$film" -an \
-      -vf "settb=1/90000,setpts='if(eq(N,0),0,PREV_OUTPTS+min(PTS-PREV_INPTS,$most)*$pace)',fps=60,${turn}scale=1748:-2:flags=lanczos,format=yuv420p" \
+      -vf "$timing,${turn}${size}:flags=lanczos,format=yuv420p" \
       -c:v libx264 -preset ultrafast -crf 10 -colorspace bt709 -color_primaries bt709 -color_trc bt709 "$name.life.mp4" || return
     for quality in 22 26 30 35; do
       ffmpeg -nostdin -v error -y -i "$name.life.mp4" \

@@ -13,6 +13,8 @@ struct ContentView: View {
     /// Tracks the sheet/cover being dismissed so `onDismiss` runs the right post-dismiss hook.
     @State private var lastSheet: AppRouter.Sheet?
     @State private var lastCover: AppRouter.Cover?
+    /// The rival whose victory scene the game just finished earned, until it plays.
+    @State private var victoryDue: MatchController.Level?
     private let openNewGameOnAppear: Bool
     @State private var openedInitialSheet = false
 
@@ -370,6 +372,9 @@ struct ContentView: View {
                 // Before the game is saved: the marks are counted against what was earned before it.
                 recordMarks()
                 recordGame()
+                // The first win over a rival earns its victory scene; it plays before the summary.
+                victoryDue = VictoryScenes.earned(by: match.savedGame(), among: vault.games,
+                                                  remembered: vault.rememberedBefore[match.gameID]?.beaten ?? [])
                 // A game played to its end makes the day; resigning before a move doesn't.
                 if match.game.plyCount > 0 { daily.record(.game) }
                 // Let the last move land and the ending play out on the board (the king goes
@@ -380,13 +385,13 @@ struct ContentView: View {
                 Task { @MainActor in
                     try? await Task.sleep(for: .seconds(wait))
                     guard match.isOver, match.gameNumber == number, router.sheet != .newGame else { return }
-                    setCoach(expanded: true)
+                    openSummaryOrVictory()
                 }
             }
             // Tapping past the torchlight finale opens the summary at once.
             .onChange(of: match.finaleSkipped) { _, skipped in
                 guard skipped, match.isOver, router.sheet != .newGame else { return }
-                setCoach(expanded: true)
+                openSummaryOrVictory()
             }
             // Every pane's gilded edge is cut from this look's metal (see Polish).
             .environment(\.polishMetal, theme.polishMetal)
@@ -493,6 +498,12 @@ struct ContentView: View {
                 startGame(setup, underFilm: { router.cover = nil })
             }, close: { router.cover = nil })
             .environment(vault)
+        case .victory(let beaten):
+            VictorySceneView(beaten: beaten) {
+                router.cover = nil
+                // The summary, with the rival's coin and the next rival's offer, waits under it.
+                if match.isOver { setCoach(expanded: true) }
+            }
         case .lesson(let lesson):
             LessonScreen(lesson: lesson, theme: chosenTheme)
                 .environment(training).environment(daily)
@@ -781,7 +792,11 @@ struct ContentView: View {
             case "army": router.present(.army)
             case "games": router.present(.games(opening: nil, ply: nil))
             case "premium": router.present(.premium)
-            default: break
+            default:
+                // `-showcaseOpen victory-1000s`: the scene after that rival falls.
+                if let beaten = MatchController.Level.allCases.first(where: { "victory-\($0.rival.slug)" == screen }) {
+                    router.present(.victory(beaten: beaten))
+                }
             }
         }
     }
@@ -1512,6 +1527,22 @@ struct ContentView: View {
     }
 
     /// Keeps the game for Rewind. Called again as late grades arrive; the vault updates it in place.
+    /// After a game's ending has played out: the victory scene first when this game is the
+    /// first win over its rival (once, `VictoryScenes`), else the summary.
+    private func openSummaryOrVictory() {
+        guard let beaten = victoryDue, router.cover == nil else {
+            // Over another screen it waits in the Trophy Hall instead.
+            victoryDue = nil
+            setCoach(expanded: true)
+            return
+        }
+        victoryDue = nil
+        VictoryScenes.mark(beaten)
+        // The win's bell and choir give way to her voice.
+        SoundPlayer.shared.stopAll(fade: 0.4)
+        router.present(.victory(beaten: beaten))
+    }
+
     private func recordGame() {
         guard let game = match.savedGame() else { return }
         vault.record(game)
