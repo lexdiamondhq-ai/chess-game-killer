@@ -22,13 +22,7 @@ struct VictorySceneView: View {
 
     var body: some View {
         TimelineView(.animation(paused: director.finished)) { frame in
-            let time = director.time(at: frame.date)
-            ZStack {
-                Canvas(rendersAsynchronously: false) { context, size in
-                    VictoryPainter(story: story, art: director.art, size: size, time: time).paint(context)
-                }
-                words(at: time)
-            }
+            VictoryFrame(story: story, art: director.art, time: director.time(at: frame.date))
         }
         .background(Color.black)
         .ignoresSafeArea()
@@ -50,6 +44,23 @@ struct VictorySceneView: View {
         guard !director.finished else { return }
         director.end()
         done()
+    }
+}
+
+/// One picture of a victory scene, `time` seconds in: the painting and the words over it. The
+/// scene shows it on its clock; the film tests draw it picture by picture.
+struct VictoryFrame: View {
+    let story: VictoryStory
+    let art: VictoryArt
+    let time: Double
+
+    var body: some View {
+        ZStack {
+            Canvas(rendersAsynchronously: false) { context, size in
+                VictoryPainter(story: story, art: art, size: size, time: time).paint(context)
+            }
+            words(at: time)
+        }
     }
 
     // MARK: Words over the picture
@@ -103,26 +114,29 @@ struct VictorySceneView: View {
         .accessibilityHidden(shown < 0.5)
     }
 
-    /// Her line, as she says it, in the ivory italic of the films' subtitles.
+    /// Her line, as she says it, in the ivory italic of the films' subtitles. It fades in and out
+    /// on the scene's own clock, so a film drawn picture by picture shows it the same.
     @ViewBuilder
     private func subtitle(at spoken: Double) -> some View {
         let line = story.line(at: spoken)
-        ZStack {
-            if let line {
-                Text(line.text)
-                    .font(.custom("CormorantGaramond-MediumItalic", size: 23, relativeTo: .title3))
-                    .foregroundStyle(Color(red: 0.96, green: 0.92, blue: 0.84))
-                    .multilineTextAlignment(.center)
-                    .lineLimit(3)
-                    .minimumScaleFactor(0.8)
-                    .shadow(color: .black, radius: 6)
-                    .shadow(color: .black.opacity(0.8), radius: 14)
-                    .id(line.text)
-                    .transition(.opacity)
-            }
-        }
-        .frame(minHeight: 90, alignment: .bottom)
-        .animation(.easeInOut(duration: 0.35), value: line?.text)
+        let shown = line.map { Self.fade($0, at: spoken) } ?? 0
+        Text(line?.text ?? " ")
+            .font(.custom("CormorantGaramond-MediumItalic", size: 23, relativeTo: .title3))
+            .foregroundStyle(Color(red: 0.96, green: 0.92, blue: 0.84))
+            .multilineTextAlignment(.center)
+            .lineLimit(3)
+            .minimumScaleFactor(0.8)
+            .shadow(color: .black, radius: 6)
+            .shadow(color: .black.opacity(0.8), radius: 14)
+            .opacity(max(0, shown))
+            .frame(minHeight: 90, alignment: .bottom)
+    }
+
+    /// 0 to 1: a line fades in over a third of a second as she starts it, and out after she ends.
+    private static func fade(_ line: VictoryStory.Line, at spoken: Double) -> Double {
+        let rising = (spoken - (line.start - 0.15)) / 0.3
+        let falling = (line.end + 0.55 - spoken) / 0.3
+        return max(0, min(1, rising, falling))
     }
 }
 

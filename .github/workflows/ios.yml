@@ -150,7 +150,7 @@ jobs:
         run: |
           status=0
           # Test runner variables reach the tests without the prefix, as SNAPSHOT_DIR and SNAPSHOT_TONE.
-          TEST_RUNNER_SNAPSHOT_DIR="$PWD/snapshots" TEST_RUNNER_SNAPSHOT_TONE="${{ inputs.tone }}" xcodebuild test \
+          TEST_RUNNER_SNAPSHOT_DIR="$PWD/snapshots" TEST_RUNNER_SNAPSHOT_TONE="${{ inputs.tone }}" TEST_RUNNER_VICTORY_FILMS="${{ inputs.pictures }}" xcodebuild test \
             -project ChessGameKiller.xcodeproj \
             -scheme ChessGameKiller \
             -destination "id=${{ steps.sim.outputs.udid }}" \
@@ -468,3 +468,9 @@ jobs:
             base64 -w 3000 /tmp/small.jpg
             echo "END-SCREEN"
           done < mine.txt
+          # The victory scenes drawn picture by picture (VictoryFilmTests), one film a part.
+          ls snapshots/victory-film-*.mp4 2>/dev/null | sort | sed -n "$(( ${{ matrix.part }} + 1 ))p" | while read -r f; do
+            echo "BEGIN-FILM $(basename "$f")"
+            base64 -w 3000 "$f"
+            echo "END-FILM"
+          done
