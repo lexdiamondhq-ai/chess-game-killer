@@ -270,79 +270,13 @@ struct DoorTile: View {
                 .padding(.top, 14)
                 .padding(.bottom, 30)
                 .frame(maxWidth: .infinity, minHeight: 144, alignment: .leading)
-
-                // Hammered-gold lateral vine tendril growing rightward out of the main left spine.
-                GeometryReader { geo in
-                    let tendrilWidth = min(geo.size.width * 0.62, 236)
-                    let solidW = max(0, tendrilWidth * reveal - 18)
-                    let featherW: CGFloat = reveal > 0.005 ? 24 : 0
-                    let sparkX = max(8, tendrilWidth * reveal - 4)
-                    let sparkY = 26.0 - 10.0 * pow(Double(reveal), 2.2)
-
-                    ZStack(alignment: .bottomLeading) {
-                        ZStack(alignment: .bottomLeading) {
-                            Image(door.tendrilImageName)
-                                .resizable()
-                                .interpolation(.high)
-                                .scaledToFit()
-                                .frame(width: tendrilWidth, height: 38, alignment: .bottomLeading)
-                                .overlay {
-                                    // Periodic golden sheen pulse traveling along the settled tendril.
-                                    if settled, !reduceMotion, shimmer > -0.25 {
-                                        GeometryReader { sheenGeo in
-                                            Rectangle()
-                                                .fill(LinearGradient(
-                                                    colors: [.clear, Color(hex: 0xFFF3CA).opacity(0.65), .clear],
-                                                    startPoint: .leading,
-                                                    endPoint: .trailing
-                                                ))
-                                                .frame(width: 48)
-                                                .offset(x: sheenGeo.size.width * shimmer - 24)
-                                                .blendMode(.plusLighter)
-                                        }
-                                        .mask {
-                                            Image(door.tendrilImageName)
-                                                .resizable()
-                                                .interpolation(.high)
-                                                .scaledToFit()
-                                        }
-                                    }
-                                }
-                                .mask(alignment: .leading) {
-                                    // Sliding frame-width mask (animates every tick inside TimelineView).
-                                    HStack(spacing: 0) {
-                                        Rectangle()
-                                            .frame(width: solidW)
-                                        LinearGradient(
-                                            colors: [.white, .clear],
-                                            startPoint: .leading,
-                                            endPoint: .trailing
-                                        )
-                                        .frame(width: featherW)
-                                    }
-                                    .frame(maxHeight: .infinity)
-                                }
-                        }
-                        .rotationEffect(.degrees(sway), anchor: .leading)
-
-                        // Warm molten-gold leading spark while the tendril actively grows rightward.
-                        if !reduceMotion, reveal > 0.02, reveal < 0.985 {
-                            Circle()
-                                .fill(RadialGradient(
-                                    colors: [Color(hex: 0xFFF8DC), accent.opacity(0.75), .clear],
-                                    center: .center, startRadius: 1, endRadius: 13
-                                ))
-                                .frame(width: 26, height: 26)
-                                .position(x: sparkX, y: sparkY)
-                                .blendMode(.plusLighter)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-                    .padding(.leading, 22)
-                    .padding(.bottom, 2)
-                }
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
+            }
+            .overlay {
+                // One gold vine grows from the left spine all the way to the right edge and is the row's divider.
+                CorridorVine(reveal: reveal, shimmer: settled ? shimmer : -0.4, sway: sway,
+                             index: door.corridorIndex, accent: accent, glowing: !reduceMotion)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
             }
         }
         .frame(maxWidth: .infinity, minHeight: 144, alignment: .leading)
@@ -359,22 +293,6 @@ struct DoorTile: View {
             if minY < screenH - 12 {
                 unfurlStart = Date()
             }
-        }
-        .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(LinearGradient(
-                    stops: [
-                        .init(color: .clear, location: 0.0),
-                        .init(color: accent.opacity(0.24), location: 0.14),
-                        .init(color: Color.white.opacity(0.09), location: 0.65),
-                        .init(color: Color.white.opacity(0.05), location: 1.0),
-                    ],
-                    startPoint: .leading,
-                    endPoint: .trailing
-                ))
-                .frame(height: 0.6)
-                .padding(.leading, 36)
-                .allowsHitTesting(false)
         }
         .contentShape(Rectangle())
         .onAppear {
@@ -530,5 +448,172 @@ struct StreakPill: View {
         .glassPane(Capsule())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Training streak: \(streak) \(streak == 1 ? "day" : "days")")
+    }
+}
+
+/// Learn's row divider: one hammered-gold vine drawn in code that grows from the left spine
+/// across the whole row, with three leaves and a curl at the right edge (Alex picked A, 2027-01-01:
+/// the vine goes "all the way from the left to the right", no straight line after it).
+struct CorridorVine: View {
+    var reveal: CGFloat
+    var shimmer: CGFloat
+    var sway: Double
+    var index: Int
+    var accent: Color
+    var glowing: Bool
+
+    /// Where the leaves sit along the stem, as fractions of its length.
+    static let leafStops: [CGFloat] = [0.22, 0.47, 0.72]
+    static let samples = 72
+
+    /// The stem's points, left to right: it rises out of the spine, waves once, and lifts a touch at the end.
+    static func stem(in size: CGSize, index: Int) -> [CGPoint] {
+        let x0: CGFloat = 22
+        let x1 = max(x0 + 40, size.width - 18)
+        let base = size.height - 11
+        let phase = index.isMultiple(of: 2) ? 0.0 : Double.pi
+        return (0...samples).map { i in
+            let t = Double(i) / Double(samples)
+            let wave = 3.0 * sin(t * 2 * .pi * 1.15 + phase)
+            let lift = -9.0 * pow(1 - t, 4)
+            let settle = -3.0 * pow(t, 3)
+            return CGPoint(x: x0 + (x1 - x0) * CGFloat(t), y: base + CGFloat(wave + lift + settle))
+        }
+    }
+
+    /// The point and direction (radians) at a fraction of the stem.
+    static func point(_ points: [CGPoint], at f: CGFloat) -> (CGPoint, Double) {
+        let s = CGFloat(points.count - 1) * min(max(f, 0), 1)
+        let i = min(Int(s), points.count - 2)
+        let a = points[i], b = points[i + 1], u = s - CGFloat(i)
+        let p = CGPoint(x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u)
+        return (p, atan2(Double(b.y - a.y), Double(b.x - a.x)))
+    }
+
+    /// The stem from its start up to a fraction.
+    static func stemPath(_ points: [CGPoint], to f: CGFloat) -> Path {
+        var path = Path()
+        guard f > 0, let first = points.first else { return path }
+        path.move(to: first)
+        let end = CGFloat(points.count - 1) * min(f, 1)
+        var i = 1
+        while CGFloat(i) <= end {
+            path.addLine(to: points[i])
+            i += 1
+        }
+        path.addLine(to: point(points, at: f).0)
+        return path
+    }
+
+    /// A pointed leaf lying along +x from the origin.
+    static func leafPath(length l: CGFloat) -> Path {
+        var p = Path()
+        p.move(to: .zero)
+        p.addCurve(to: CGPoint(x: l, y: 0), control1: CGPoint(x: l * 0.23, y: -l * 0.33), control2: CGPoint(x: l * 0.68, y: -l * 0.36))
+        p.addCurve(to: .zero, control1: CGPoint(x: l * 0.68, y: l * 0.36), control2: CGPoint(x: l * 0.23, y: l * 0.33))
+        return p
+    }
+
+    private static let goldLight = Color(hex: 0xF0D28E)
+    private static let goldMid = Color(hex: 0xC99F52)
+    private static let goldDeep = Color(hex: 0xB88C44)
+
+    private static func ease(_ x: CGFloat) -> CGFloat {
+        let t = min(max(x, 0), 1)
+        return t * t * (3 - 2 * t)
+    }
+
+    var body: some View {
+        Canvas { gc, size in
+            let points = Self.stem(in: size, index: index)
+            let stem = Self.stemPath(points, to: reveal)
+            let left = CGPoint(x: points.first?.x ?? 0, y: 0)
+            let right = CGPoint(x: points.last?.x ?? size.width, y: 0)
+            let gold = GraphicsContext.Shading.linearGradient(
+                Gradient(colors: [Self.goldMid, Self.goldLight, Self.goldDeep]), startPoint: left, endPoint: right)
+            let round = StrokeStyle(lineWidth: 2.1, lineCap: .round, lineJoin: .round)
+
+            // Stem: soft shadow, gold body, a fine highlight on top.
+            gc.stroke(stem.offsetBy(dx: 0, dy: 1.1), with: .color(.black.opacity(0.5)), style: round.with(width: 3.8))
+            gc.stroke(stem, with: gold, style: round)
+            gc.stroke(stem.offsetBy(dx: 0, dy: -0.55), with: .color(Color(hex: 0xFFF3CA).opacity(0.45)), style: round.with(width: 0.6))
+
+            // Leaves open one by one as the stem passes them, alternating up and down.
+            for (n, stop) in Self.leafStops.enumerated() {
+                let grow = Self.ease((reveal - stop) / 0.12)
+                guard grow > 0 else { continue }
+                let (p, angle) = Self.point(points, at: stop)
+                let up = n.isMultiple(of: 2)
+                let side: Double = up ? -1 : 1
+                let stalkAngle = angle + side * 0.95
+                let stalkEnd = CGPoint(x: p.x + CGFloat(cos(stalkAngle)) * 4.5 * grow,
+                                       y: p.y + CGFloat(sin(stalkAngle)) * 4.5 * grow)
+                var stalk = Path()
+                stalk.move(to: p)
+                stalk.addQuadCurve(to: stalkEnd, control: CGPoint(x: p.x + 3 * grow, y: p.y))
+                gc.stroke(stalk, with: gold, style: round.with(width: 1.0))
+                let flutter: Double = sway * Double.pi / 60 * side
+                let leafLength: CGFloat = (up ? 13 : 11) * grow
+                drawLeaf(in: gc, at: stalkEnd, angle: angle + side * 0.66 + flutter, length: leafLength)
+            }
+
+            // A curl and a leaf where the vine ends, at the right edge.
+            let endGrow = Self.ease((reveal - 0.9) / 0.1)
+            if endGrow > 0, let tip = points.last {
+                var curl = Path()
+                curl.move(to: tip)
+                curl.addCurve(to: CGPoint(x: tip.x + 6, y: tip.y - 13), control1: CGPoint(x: tip.x + 7, y: tip.y - 2), control2: CGPoint(x: tip.x + 11, y: tip.y - 9))
+                curl.addCurve(to: CGPoint(x: tip.x + 1, y: tip.y - 7), control1: CGPoint(x: tip.x + 2, y: tip.y - 16), control2: CGPoint(x: tip.x - 3, y: tip.y - 10))
+                curl.addCurve(to: CGPoint(x: tip.x + 5, y: tip.y - 8), control1: CGPoint(x: tip.x + 3, y: tip.y - 5), control2: CGPoint(x: tip.x + 5, y: tip.y - 6))
+                gc.stroke(curl.trimmedPath(from: 0, to: endGrow), with: gold, style: round.with(width: 1.4))
+                drawLeaf(in: gc, at: CGPoint(x: tip.x - 3, y: tip.y - 1), angle: -2.05 + sway * Double.pi / 60, length: 12 * endGrow)
+            }
+
+            // A slow champagne light that travels along the grown vine now and then.
+            if shimmer > -0.25, let first = points.first, let last = points.last {
+                let x = first.x + (last.x - first.x) * shimmer
+                let sheen = GraphicsContext.Shading.linearGradient(
+                    Gradient(colors: [.clear, Color(hex: 0xFFF3CA).opacity(0.85), .clear]),
+                    startPoint: CGPoint(x: x - 26, y: 0), endPoint: CGPoint(x: x + 26, y: 0))
+                var glow = gc
+                glow.blendMode = .plusLighter
+                glow.stroke(stem, with: sheen, style: round.with(width: 2.4))
+            }
+
+            // A warm spark at the growing tip.
+            if glowing, reveal > 0.02, reveal < 0.985 {
+                let tip = Self.point(points, at: reveal).0
+                var spark = gc
+                spark.blendMode = .plusLighter
+                spark.fill(Path(ellipseIn: CGRect(x: tip.x - 12, y: tip.y - 12, width: 24, height: 24)),
+                           with: .radialGradient(Gradient(colors: [Color(hex: 0xFFF8DC), accent.opacity(0.7), .clear]),
+                                                 center: tip, startRadius: 1, endRadius: 12))
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func drawLeaf(in gc: GraphicsContext, at base: CGPoint, angle: Double, length: CGFloat) {
+        guard length > 0.5 else { return }
+        var leaf = gc
+        leaf.translateBy(x: base.x, y: base.y)
+        leaf.rotate(by: .radians(angle))
+        let shape = Self.leafPath(length: length)
+        leaf.fill(shape, with: .linearGradient(Gradient(colors: [Color(hex: 0xF6DFA2), Color(hex: 0xA8803C)]),
+                                               startPoint: CGPoint(x: 0, y: -length * 0.36),
+                                               endPoint: CGPoint(x: 0, y: length * 0.36)))
+        leaf.stroke(shape, with: .color(Color(hex: 0x7A5A26)), lineWidth: 0.5)
+        var vein = Path()
+        vein.move(to: CGPoint(x: length * 0.05, y: 0))
+        vein.addLine(to: CGPoint(x: length * 0.85, y: 0))
+        leaf.stroke(vein, with: .color(Color(hex: 0x8A6A30)), lineWidth: 0.6)
+    }
+}
+
+private extension StrokeStyle {
+    func with(width: CGFloat) -> StrokeStyle {
+        var copy = self
+        copy.lineWidth = width
+        return copy
     }
 }
