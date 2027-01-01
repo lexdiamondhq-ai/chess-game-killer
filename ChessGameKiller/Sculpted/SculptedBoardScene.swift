@@ -30,9 +30,11 @@ struct SculptedCoachArrow: Hashable {
     var analysis = false
     /// For analysis: the best move's fuller arrow, or the next best's.
     var best = true
+    /// A game's hint: the gold arrow from the hinted piece to the edge of its target's ring.
+    var hint = false
 
     var proportions: ArrowOutline.Proportions {
-        analysis ? .analysis(best: best) : .coach(dashed: dashed)
+        hint ? .hint : analysis ? .analysis(best: best) : .coach(dashed: dashed)
     }
 }
 
@@ -1706,7 +1708,7 @@ final class SculptedBoardScene {
             new.checkedKing.map { "\($0)" } ?? "-",
             new.hints.map { "\($0.from)\($0.to)\($0.isBest ? "!" : "")" }.sorted().joined(),
             new.coachMarks.map { "\($0.square)\($0.color)" }.sorted().joined(),
-            new.coachArrows.map { "\($0.from)\($0.to)\($0.color)\($0.dashed)\($0.analysis)\($0.best)" }.sorted().joined(),
+            new.coachArrows.map { "\($0.from)\($0.to)\($0.color)\($0.dashed)\($0.analysis)\($0.best)\($0.hint)" }.sorted().joined(),
             new.finale == nil ? "live" : "end",
             new.framing.lying ? "flat" : "stand",
         ].joined(separator: "|")
@@ -1714,7 +1716,8 @@ final class SculptedBoardScene {
         if newStaticKey != staticMarksKey {
             staticMarksKey = newStaticKey
             staticMarksNode.childNodes.forEach { $0.removeFromParentNode() }
-            if let last = new.lastMove {
+            // While a hint shows, the last move steps back: only the hint draws the eye.
+            if best == nil, let last = new.lastMove {
                 for square in [last.from, last.to] {
                     addMark(lastMoveMark, at: square, height: 0.0015, to: staticMarksNode)
                 }

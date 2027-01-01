@@ -6,7 +6,8 @@ import UIKit
 /// the square it should go to stay lit, and the move is said in words under the board.
 /// Only the best move is ever lit, so there is one thing to look at. The piece to move also
 /// lifts a little and wears a thin gold halo round its own shape (`HintHalo`), so the eye finds
-/// the piece, not only where it goes.
+/// the piece, not only where it goes, and a thin gold arrow runs from it to its square (`HintArrow`).
+/// While a hint shows, the last move's squares step back, so only the hint draws the eye.
 enum HintSpotlight {
     /// The warm light on the two lit squares, the same on every look.
     static let gold = Color(red: 1, green: 0.84, blue: 0.47)
@@ -23,6 +24,26 @@ enum HintSpotlight {
     static let haloWidth3D: Float = 0.018
     /// How much larger the gold copy behind a flat piece (3D board, seen from above) is drawn.
     static let haloScaleFlat: CGFloat = 1.12
+    /// The gold arrow from the hinted piece to its square, 0xRRGGBB: the spotlight's own gold.
+    /// The glow alone didn't show where the piece goes (Alex, 2027-01-01: "I can't determine
+    /// where the hint is bringing me"), so a thin gold arrow points there, on every board.
+    static let arrowHex: UInt32 = 0xFFD678
+    /// How solid the flat board's hint arrow is.
+    static let arrowOpacity: Double = 0.94
+}
+
+/// The hint's gold arrow on the flat board, from just past the hinted piece to its target's ring.
+struct HintArrow: View {
+    let from: CGPoint
+    let to: CGPoint
+    let squareSize: CGFloat
+
+    var body: some View {
+        CrispArrow(from: from, to: to, squareSize: squareSize, dashed: false, color: HintSpotlight.gold,
+                   proportions: .hint, edge: .white, opacity: HintSpotlight.arrowOpacity, rim: ArrowColors.rim)
+            .shadow(color: HintSpotlight.gold.opacity(0.55), radius: squareSize * 0.06)
+            .accessibilityHidden(true)
+    }
 }
 
 /// The hinted piece on the flat board: it rises a little and wears a thin gold halo round its
