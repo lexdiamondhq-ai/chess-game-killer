@@ -6,8 +6,8 @@ import SwiftUI
 /// Which of the three paintings the You page shows, by the player's Light / Middle / Dark
 /// setting (Alex, 2027-01-01): the storm night, a gold sunset in the rain, a silver morning
 /// just after the storm. Each has its own looping film (water gushing from the gargoyle's
-/// mouth, the dragon beating its wings), made from its painting, so the painting is the film's
-/// first and last picture.
+/// mouth, the dragon beating its wings); the painting is the film's own
+/// first picture, so nothing jumps when it starts.
 enum YouCastleMood: String, CaseIterable {
     case dark, middle, light
 
