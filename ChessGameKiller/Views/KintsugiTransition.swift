@@ -39,6 +39,18 @@ enum KintsugiCurtain {
         }
     }
 
+    /// Into Training (Alex picked The Forge, 2027-01-01): a short film of a hammer striking a
+    /// white-hot gold knight on an anvil; its sparks fill the screen and fade onto the lesson.
+    static func forge(swap: @escaping () -> Void) {
+        guard ForgeFilmOverlay.plays else {
+            swap()
+            return
+        }
+        present(swap: swap) { midpoint, complete in
+            ForgeFilmOverlay(onMidpoint: midpoint, onComplete: complete)
+        }
+    }
+
     private static func present<Overlay: View>(swap: @escaping () -> Void,
                                                overlay make: (@escaping () -> Void, @escaping () -> Void) -> Overlay) {
         guard window == nil, let scene = activeScene else {

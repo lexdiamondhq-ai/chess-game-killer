@@ -43,6 +43,11 @@ enum GameSound: String, CaseIterable {
     case checkmateHorn = "checkmate-horn"
     /// The chime as the app opens.
     case welcome
+    /// Tapping Training: one heavy hammer blow on the anvil with a burst of crackling sparks,
+    /// timed to The Forge film (`ForgeFilmOverlay`, Alex's pick 2027-01-01). Made with
+    /// ElevenLabs sound effects; the file starts with 0.48 s of quiet so the clang lands on the
+    /// film's strike.
+    case trainingForge = "training-forge"
 
     /// Sets how the sounds sit against each other. The soft tocks of a move, capture or castle
     /// sit well under full volume, and check's two knocks a little above them. The files carry the
@@ -62,13 +67,14 @@ enum GameSound: String, CaseIterable {
         case .victory: return 0.7
         case .checkmateHorn: return 0.8
         case .welcome: return 0.4
+        case .trainingForge: return 0.7
         }
     }
 
     /// The longer cues: the endings and the welcome. They fade out when something new begins.
     var isLong: Bool {
         switch self {
-        case .win, .gameOver, .defeat, .victory, .checkmateHorn, .welcome: return true
+        case .win, .gameOver, .defeat, .victory, .checkmateHorn, .welcome, .trainingForge: return true
         case .move, .clockMove, .rivalMove, .rivalCapture, .select, .capture, .check, .castle: return false
         }
     }
