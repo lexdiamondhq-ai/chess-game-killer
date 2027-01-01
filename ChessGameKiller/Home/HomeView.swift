@@ -492,7 +492,7 @@ struct HomeView: View {
                 // A far castle fills the screen behind the panel, zoomed in, darker, as if seen
                 // through light frosted glass; only its top half shows (Alex picked A Light
                 // frost, 2026-12-14).
-                YouCastleWall()
+                YouCastleWall(mood: YouCastleMood(toneMode))
             }
         }
         .ignoresSafeArea()
@@ -509,7 +509,7 @@ struct HomeView: View {
                 .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.35, anchor: fromTop ? .top : .bottom)))
         }
         HomeYouPanel(tone: tone, piecesLine: piecesLine, gamesLine: gamesLine, actions: actions, fromTop: fromTop, close: closeYou,
-                     friends: openFriends, friendsLine: friendsLine)
+                     friends: openFriends, friendsLine: friendsLine, mood: YouCastleMood(toneMode))
             .padding(.horizontal, 16)
             .padding(.top, fromTop ? 6 : 0)
             .padding(.bottom, fromTop ? 0 : 10)

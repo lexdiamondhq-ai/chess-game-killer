@@ -665,6 +665,8 @@ struct HomeYouPanel: View {
     /// Opens Play a friend, where the player's people are. Nil where friend games are off.
     var friends: (() -> Void)? = nil
     var friendsLine = ""
+    /// Which painting the panel sits over: over the silver morning its glass is pale, with dark ink.
+    var mood: YouCastleMood = .dark
 
     @AccessibilityFocusState private var titleFocused: Bool
     @State private var dragOffset: CGFloat = 0
@@ -674,12 +676,13 @@ struct HomeYouPanel: View {
 
     /// Risen from the bar, the panel sits over the gargoyle's night and takes its look (Alex, 2027-01-01).
     private var night: Bool { !fromTop }
+    private var silver: Bool { night && mood == .light }
 
     @ViewBuilder
     private func door(glyph: String, stone: HomeAuroraJewel.Stone, title: String, detail: String,
                       action: @escaping () -> Void) -> some View {
         if night {
-            YouNightRow(glyph: glyph, title: title, detail: detail, action: action)
+            YouNightRow(glyph: glyph, title: title, detail: detail, silver: silver, action: action)
         } else {
             HomeLinkRow(glyph: glyph, stone: stone, title: title, detail: detail, tone: tone, action: action)
         }
@@ -687,7 +690,7 @@ struct HomeYouPanel: View {
 
     @ViewBuilder
     private var hairline: some View {
-        if night { YouNightHairline() } else { HomeHairline(tone: tone, inset: 54) }
+        if night { YouNightHairline(silver: silver) } else { HomeHairline(tone: tone, inset: 54) }
     }
 
     var body: some View {
@@ -704,7 +707,7 @@ struct HomeYouPanel: View {
             HStack(alignment: .center) {
                 Text("You")
                     .font(night ? YouNight.title : HomeType.section)
-                    .foregroundStyle(night ? YouNight.ivory : tone.ink)
+                    .foregroundStyle(night ? (silver ? YouNight.ink : YouNight.ivory) : tone.ink)
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityFocused($titleFocused)
                 Spacer(minLength: 0)
@@ -747,7 +750,7 @@ struct HomeYouPanel: View {
         .padding(.horizontal, HomeMetrics.inset)
         .padding(.top, 8)
         .padding(.bottom, 4)
-        .modifier(YouPanelPane(night: night, fromTop: fromTop, tone: tone))
+        .modifier(YouPanelPane(night: night, silver: silver, fromTop: fromTop, tone: tone))
         .offset(y: fromTop ? min(dragOffset, 0) : max(dragOffset, 0))
         .gesture(
             DragGesture(minimumDistance: 12)
@@ -786,12 +789,25 @@ struct HomeYouPanel: View {
 /// from the top, the Home card with the gold light behind it, warmest at the edge it came from.
 struct YouPanelPane: ViewModifier {
     let night: Bool
+    var silver = false
     let fromTop: Bool
     let tone: HomeTone
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: HomeMetrics.cardRadius, style: .continuous)
-        if night {
+        if silver {
+            // Over the silver morning: pale frosted glass, a deeper gold edge.
+            content
+                .background {
+                    ZStack {
+                        shape.fill(.regularMaterial)
+                        shape.fill(YouNight.pearl.opacity(0.55))
+                    }
+                    .environment(\.colorScheme, .light)
+                }
+                .overlay(shape.strokeBorder(YouNight.deepGold.opacity(0.35), lineWidth: 1).allowsHitTesting(false))
+                .shadow(color: .black.opacity(0.18), radius: 22, y: 8)
+        } else if night {
             content
                 .background {
                     ZStack {
@@ -862,26 +878,37 @@ struct YouBloom: View {
 /// the painting (YouCastleStorm.swift). It fades in and drifts slowly closer while the panel rises.
 struct YouCastleWall: View {
     /// The black the painting fades into, so wider screens fill with the same color (Alex: black,
-    /// not gold, 2026-12-14).
+    /// not gold, 2026-12-14). The silver morning fades into its own pale mist instead.
     static let base = Color.black
+
+    /// Which painting and film: the player's Light / Middle / Dark (Alex, 2027-01-01).
+    var mood: YouCastleMood = .dark
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var settled = false
 
     var body: some View {
         GeometryReader { geo in
-            ZStack(alignment: .top) {
-                Self.base
-                Image("YouCastleWall")
+            let map = YouCastleMap(size: geo.size)
+            ZStack(alignment: .topLeading) {
+                mood.base
+                // The painting and its film lie on the same spot, so the film's first picture
+                // is the painting and nothing jumps when it starts. With Reduce Motion the
+                // painting stays still.
+                Image(mood.painting)
                     .resizable()
                     .interpolation(.high)
-                    .scaledToFill()
-                    .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
-                    .clipped()
-                YouCastleDragon()
-                YouCastleStorm()
+                    .frame(width: map.width, height: map.height)
+                    .offset(x: map.left)
+                if !reduceMotion, let url = mood.filmURL {
+                    YouCastleFilm(url: url)
+                        .frame(width: map.width, height: map.height)
+                        .offset(x: map.left)
+                        .id(mood)
+                }
+                YouCastleStorm(mood: mood)
             }
-            .frame(width: geo.size.width, height: geo.size.height)
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
             .clipped()
             .scaleEffect(settled || reduceMotion ? 1 : 1.07, anchor: .top)
         }

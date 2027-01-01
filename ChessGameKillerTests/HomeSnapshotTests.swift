@@ -941,25 +941,42 @@ final class HomeSnapshotTests: XCTestCase {
         window.isHidden = true
     }
 
-    /// The You panel risen from the bar over the gargoyle's night (Alex picked it, 2027-01-01):
-    /// the painting with its live storm and hovering dragon above, the dark glass panel below.
+    /// The You panel risen from the bar over the gargoyle's painting (Alex picked it, 2027-01-01),
+    /// one for each of Light / Middle / Dark: the storm night, the gold sunset, the silver morning,
+    /// each with its looping film and live weather above, the panel's glass below.
     func testTheCastleBehindTheYouPanel() throws {
-        XCTAssertNotNil(UIImage(named: "YouCastleWall"))
-        XCTAssertNotNil(UIImage(named: "YouCastleDragon"))
         let tone = HomeTone.of(.gilded)
-        let study = ZStack {
-            YouCastleWall().ignoresSafeArea()
-            // With Friends and Premium, as on a phone signed in to friend games.
-            HomeYouPanel(tone: tone, piecesLine: "16 pieces", gamesLine: "44 games to replay and rewrite",
-                         actions: HomeActions(premium: {}), fromTop: false, close: {},
-                         friends: {}, friendsLine: "@alex · 3 friends")
-                .padding(.horizontal, 16)
-                .padding(.bottom, 10)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        for (mood, name) in [(YouCastleMood.dark, "study-you-castle"), (.middle, "study-you-castle-middle"),
+                             (.light, "study-you-castle-light")] {
+            let study = ZStack {
+                YouCastleWall(mood: mood).ignoresSafeArea()
+                // With Friends and Premium, as on a phone signed in to friend games.
+                HomeYouPanel(tone: tone, piecesLine: "16 pieces", gamesLine: "44 games to replay and rewrite",
+                             actions: HomeActions(premium: {}), fromTop: false, close: {},
+                             friends: {}, friendsLine: "@alex · 3 friends", mood: mood)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 10)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            }
+            let window = try show(study, wait: 2.5)
+            try save(window, name)
+            window.isHidden = true
         }
-        let window = try show(study, wait: 2.5)
-        try save(window, "study-you-castle")
-        window.isHidden = true
+    }
+
+    /// Each of Light / Middle / Dark has its painting and its film in the app, and the player's
+    /// setting picks the right one.
+    func testEachToneHasItsPaintingAndFilm() throws {
+        XCTAssertNil(UIImage(named: "YouCastleDragon"), "the dragon now flies in the films")
+        for mood in YouCastleMood.allCases {
+            XCTAssertNotNil(UIImage(named: mood.painting), "no painting for \(mood)")
+            let url = try XCTUnwrap(mood.filmURL, "no film for \(mood)")
+            let size = try XCTUnwrap(try url.resourceValues(forKeys: [.fileSizeKey]).fileSize)
+            XCTAssertGreaterThan(size, 100_000)
+        }
+        XCTAssertEqual(YouCastleMood(.light), .light)
+        XCTAssertEqual(YouCastleMood(.middle), .middle)
+        XCTAssertEqual(YouCastleMood(.dark), .dark)
     }
 
     /// The painting fills a phone by its height, cut evenly at both sides, and a wider screen by
@@ -997,17 +1014,6 @@ final class HomeSnapshotTests: XCTestCase {
         }
         XCTAssertGreaterThan(lit, 0)
         XCTAssertLessThan(Double(lit) / Double(steps), 0.15)
-    }
-
-    /// The dragon hovers gently: a few points up and down, a degree or two of tilt, never more.
-    func testTheDragonHoversGently() {
-        for i in 0..<400 {
-            let h = YouCastleDragon.hover(at: Double(i) * 0.05)
-            XCTAssertLessThanOrEqual(abs(h.y), YouCastleDragon.rise + 0.01)
-            XCTAssertLessThanOrEqual(abs(h.x), 5.01)
-            XCTAssertLessThanOrEqual(abs(h.tilt), 1.61)
-            XCTAssertEqual(h.wings, 1, accuracy: 0.021)
-        }
     }
 
     /// Lightning strikes once in each stretch and is over before the next begins; between
