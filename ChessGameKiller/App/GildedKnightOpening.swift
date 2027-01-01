@@ -3,19 +3,20 @@ import CoreText
 import SwiftUI
 import UIKit
 
-/// The opening as the app starts, on every open: "Kintsugi Resonance" (Alex's pick, 2026-12-14).
+/// The opening as the app starts, on every open: "Gilded Ribbon Descent" (Alex's pick).
 ///
 /// Out of the black launch screen (`LaunchDark`) onto the Home Dark Obsidian stage (`#0D0E11`
-/// with warm champagne overhead aurora), "Beauty / of / Chess" gathers in fine ivory and
-/// 18k champagne-gold dots in the middle of the screen (`0 -> 0.45s`), then floats gracefully
-/// upward into its middle-band crown (`0.55s -> 1.65s`) as the Obsidian Kintsugi knight
-/// (264 pt on an 844 pt screen) descends dead-vertical (`0 deg`) down the central champagne
-/// precision spine (`0.45s -> 2.45s`). As it passes, dots near the knight bulge outward as if
-/// seen through a glass lens while golden dust drifts upward. On touchdown (`2.45s`), a subtle
-/// perspective dark-obsidian chessboard floor emerges inside the spotlight pool, a bottom-to-top
-/// molten-gold ignition wave illuminates the knight's kintsugi seams, an acoustic gold ring and
-/// 36 radial floor micro-sparks shimmer outward, and a soft haptic plays. The whole scene pushes
-/// in slowly (`5%`), then dissolves into Home (`3.2s -> 3.7s`).
+/// with warm champagne overhead aurora), monumental "Beauty / of / Chess" gathers in fine ivory
+/// and 18k champagne-gold dots in the middle of the screen (`0 -> 0.45s`), then floats gracefully
+/// upward into its crown (`0.55s -> 1.65s`) as the Sculpted Gold Ribbon Knight descends
+/// dead-vertical (`0 deg`) down the central champagne precision spine (`0.45s -> 2.45s`). As it
+/// passes, dots near the knight bulge outward as if seen through a glass lens while golden dust
+/// drifts upward. On touchdown (`2.45s`), the dots resolve smoothly into crisp illuminated
+/// Cormorant Garamond serif (`2.35s -> 2.82s`), a perspective dark-obsidian chessboard floor
+/// emerges inside the spotlight pool, a bottom-to-top liquid-gold sheen wave sweeps up the
+/// knight's sculpted ribbons, dual acoustic gold rings and 36 radial floor micro-sparks shimmer
+/// outward, and a soft haptic plays alongside `opening-drop.mp3`. The whole scene pushes in
+/// slowly (`5%`), then dissolves into Home (`3.2s -> 3.7s`).
 struct GildedKnightOpening: View {
     /// Called once the picture has faded away (or was tapped away).
     var finished: () -> Void = {}
@@ -227,14 +228,23 @@ struct GildedKnightOpening: View {
             drawPerspectiveFloorGrid(in: &scene, cx: cx, floorY: floorY, glowR: glowR, near: near, scale: s, width: size.width)
         }
 
-        // Expanding acoustic gold floor ring + 36 radial molten micro-sparks on touchdown.
+        // Expanding dual concentric acoustic gold floor rings + 36 radial molten micro-sparks on touchdown.
         if t > Beat.lands && lu < 1 {
-            let rx = (50 + lu * 136) * s
+            let rx = (52 + lu * 144) * s
             scene.stroke(
                 Path(ellipseIn: CGRect(x: cx - rx, y: floorY - rx * 0.16, width: rx * 2, height: rx * 0.32)),
-                with: .color(Color(red: 242 / 255, green: 208 / 255, blue: 140 / 255).opacity(0.56 * (1 - lu))),
-                lineWidth: 1.1 * s
+                with: .color(Color(red: 245 / 255, green: 214 / 255, blue: 146 / 255).opacity(0.62 * (1 - lu))),
+                lineWidth: 1.2 * s
             )
+            let lu2 = Self.clamp((t - Beat.lands - 0.11) / 0.78)
+            if lu2 > 0 && lu2 < 1 {
+                let rx2 = (44 + lu2 * 124) * s
+                scene.stroke(
+                    Path(ellipseIn: CGRect(x: cx - rx2, y: floorY - rx2 * 0.16, width: rx2 * 2, height: rx2 * 0.32)),
+                    with: .color(Color(red: 238 / 255, green: 200 / 255, blue: 126 / 255).opacity(0.38 * (1 - lu2))),
+                    lineWidth: 0.9 * s
+                )
+            }
         }
         if t > Beat.lands && t < Beat.lands + 0.85 {
             drawFloorSparks(field, in: &scene, time: t, cx: cx, floorY: floorY, scale: s)
@@ -284,22 +294,22 @@ struct GildedKnightOpening: View {
 
         drawDust(field, in: &scene, time: t)
 
-        // Obsidian Kintsugi knight piece (dead-vertical, zero rotation).
+        // Sculpted Gold Ribbon Knight (dead-vertical, zero rotation).
         var piece = scene
         piece.translateBy(x: cx, y: knight.y)
         let pieceRect = CGRect(x: -kw / 2, y: -kh / 2, width: kw, height: kh)
         piece.draw(image, in: pieceRect)
 
-        // Progressive bottom-to-top molten-gold vein ignition wave at touchdown (2.42s -> 3.18s).
+        // Progressive bottom-to-top liquid-gold bevel sheen wave at touchdown (2.42s -> 3.18s).
         if t >= 2.42 && t <= 3.18 {
-            let waveProgress = Self.clamp((t - 2.42) / 0.46)
-            let fadeTail = 1.0 - Self.smoothstep(2.90, 3.18, t) * 0.42
+            let waveProgress = Self.clamp((t - 2.42) / 0.48)
+            let fadeTail = 1.0 - Self.smoothstep(2.90, 3.18, t) * 0.48
             let frontY = pieceRect.maxY - CGFloat(waveProgress) * pieceRect.height
-            let bandH = pieceRect.height * 0.18
+            let bandH = pieceRect.height * 0.22
 
             var glowLayer = piece
             glowLayer.blendMode = .plusLighter
-            glowLayer.opacity = fadeTail
+            glowLayer.opacity = 0.78 * fadeTail
             glowLayer.drawLayer { veinCtx in
                 veinCtx.draw(veinsImage, in: pieceRect)
                 var waveMask = veinCtx
@@ -308,9 +318,9 @@ struct GildedKnightOpening: View {
                     Path(pieceRect),
                     with: .linearGradient(
                         Gradient(stops: [
-                            .init(color: .black.opacity(0.62), location: 0.0),
+                            .init(color: .black.opacity(0.45), location: 0.0),
                             .init(color: .black.opacity(1.00), location: 0.5),
-                            .init(color: .black.opacity(0.12), location: 1.0),
+                            .init(color: .black.opacity(0.10), location: 1.0),
                         ]),
                         startPoint: CGPoint(x: 0, y: frontY + bandH),
                         endPoint: CGPoint(x: 0, y: frontY - bandH * 0.7)
@@ -329,12 +339,12 @@ struct GildedKnightOpening: View {
     ) {
         let s = layout.scale
 
-        // Vertical champagne precision spine (above and below the settled wordmark band).
+        // Whisper-thin vertical champagne precision spine above and below the settled wordmark band.
         let axisBloom = Self.smoothstep(1.35, 2.25, t)
         if axisBloom > 0.005 {
             let segments: [(CGFloat, CGFloat, Double, Double)] = [
-                (108 * s, layout.baselines[0] - 54 * s, 0.0, 0.14 * axisBloom),
-                (layout.baselines[2] + 16 * s, layout.floorY, 0.14 * axisBloom, 0.04 * axisBloom),
+                (82 * s, layout.baselines[0] - 74 * s, 0.0, 0.14 * axisBloom),
+                (layout.baselines[2] + 18 * s, layout.floorY, 0.14 * axisBloom, 0.04 * axisBloom),
             ]
             for (y0, y1, a0, a1) in segments where y1 > y0 {
                 ctx.fill(
@@ -344,19 +354,6 @@ struct GildedKnightOpening: View {
                         startPoint: CGPoint(x: cx, y: y0),
                         endPoint: CGPoint(x: cx, y: y1)
                     )
-                )
-            }
-        }
-
-        // Centered horological compass rings framing wordmark and sculpture together.
-        let ringBloom = Self.smoothstep(0.65, 2.35, t)
-        if ringBloom > 0.005 {
-            let compassCenterY = height * 0.50
-            for (radius, alphaPeak) in [(158 * s, 0.060), (222 * s, 0.038)] {
-                ctx.stroke(
-                    Path(ellipseIn: CGRect(x: cx - radius, y: compassCenterY - radius, width: radius * 2, height: radius * 2)),
-                    with: .color(Self.champagneAccent.opacity(alphaPeak * ringBloom)),
-                    lineWidth: 0.6 * s
                 )
             }
         }
@@ -451,14 +448,15 @@ struct GildedKnightOpening: View {
         }
     }
 
-    /// Draws the two-tone wordmark dots (ivory "Beauty"/"Chess", champagne "of") and flanking editorial brackets.
+    /// Draws the monumental two-tone wordmark dots (ivory "Beauty"/"Chess", champagne "of"),
+    /// flanking editorial brackets, and smooth touchdown resolution into crisp Cormorant Garamond serif.
     private func drawDots(_ field: GoldDustField, in ctx: inout GraphicsContext, time t: TimeInterval, cx: CGFloat, width: CGFloat) {
         let s = field.layout.scale
-        let bracketAlpha = Self.smoothstep(1.80, 2.30, t) * 0.48
+        let bracketAlpha = Self.smoothstep(1.80, 2.30, t) * 0.52
         if bracketAlpha > 0.005 {
-            let by = field.layout.baselines[1] - 9 * s
-            let innerX = 24 * s
-            let outerX = 56 * s
+            let by = field.layout.baselines[1] - 12 * s
+            let innerX = 28 * s
+            let outerX = 66 * s
             for side in [-1.0, 1.0] as [CGFloat] {
                 let xInner = cx + side * innerX
                 let xOuter = cx + side * outerX
@@ -474,6 +472,8 @@ struct GildedKnightOpening: View {
             }
         }
 
+        let resolve = Self.smoothstep(2.35, 2.82, t)
+        let dotEnvelope = 1.0 - 0.84 * resolve
         let gather = Self.clamp((t - Beat.wordsGather) / Beat.wordsLength)
         let frame = field.frameIndex(at: t)
         let bucketCount = 8
@@ -486,7 +486,7 @@ struct GildedKnightOpening: View {
             let appear = Self.clamp(gather * 1.35 - delay)
             guard appear > 0 else { continue }
             let twinkle = 0.86 + 0.14 * sin(t * 3.2 + Double(field.phase[i]))
-            let alpha = min(1, appear * twinkle * Double(field.shade[i]))
+            let alpha = min(1, appear * twinkle * Double(field.shade[i]) * dotEnvelope)
             let (x, y, ds) = field.position(i, at: t, frame: frame)
             let r = baseR * CGFloat(ds)
             let rect = CGRect(x: CGFloat(x) - r, y: CGFloat(y) - r, width: r * 2, height: r * 2)
@@ -518,6 +518,14 @@ struct GildedKnightOpening: View {
             let opacity = (Double(b) + 0.5) / Double(bucketCount)
             if !ivoryBuckets[b].isEmpty { ctx.fill(ivoryBuckets[b], with: .color(ivoryColor.opacity(opacity))) }
             if !goldBuckets[b].isEmpty { ctx.fill(goldBuckets[b], with: .color(champagneColor.opacity(opacity))) }
+        }
+
+        // Smooth touchdown resolution from shimmering dots into crisp illuminated Cormorant Garamond serif.
+        if resolve > 0.005, let crisp = field.crispWordmark {
+            var crispCtx = ctx
+            crispCtx.opacity = resolve
+            let resolved = crispCtx.resolve(Image(uiImage: crisp))
+            crispCtx.draw(resolved, in: CGRect(origin: .zero, size: field.layout.size))
         }
     }
 
@@ -627,12 +635,13 @@ final class GoldDustField {
 
     struct Layout {
         let size: CGSize
-        /// Laid out on a 390 x 844 design and scaled to the screen; the title lifts from dead
-        /// center into its middle-band crown while the 264 pt knight seats at 59.4% height.
+        /// Laid out on a 390 x 844 design and scaled to the screen; the monumental title lifts from
+        /// center into its upper crown while the 274 pt Sculpted Gold Ribbon Knight seats at 62.6% height.
         let scale: CGFloat
         let baselines: [CGFloat]
+        let titleSizes: [CGFloat]
         let knightHeight: CGFloat
-        let knightAspect: CGFloat = 729.0 / 1400.0
+        let knightAspect: CGFloat = 763.0 / 1400.0
         let startY: CGFloat
         let landY: CGFloat
         let floorY: CGFloat
@@ -640,25 +649,35 @@ final class GoldDustField {
         let gap: CGFloat
         let dotRadius: CGFloat
 
-        static let initialCenterDropPt: CGFloat = 92
+        static let initialCenterDropPt: CGFloat = 88
 
         init(size: CGSize) {
             self.size = size
             let s = min(size.width / 390, size.height / 844)
             scale = s
-            let titleCentre = size.height * 0.306
+            // Compute monumental title sizes (94pt / 54pt / 94pt) clamped so "Beauty" always breathes cleanly.
+            let desiredMain = 94 * s
+            let desiredOf = 54 * s
+            let probeFont = UIFont(name: GildedKnightOpening.titleFont, size: desiredMain) ?? UIFont.systemFont(ofSize: desiredMain)
+            let probeLine = CTLineCreateWithAttributedString(NSAttributedString(string: "Beauty", attributes: [.font: probeFont]))
+            let probeW = CGFloat(CTLineGetTypographicBounds(probeLine, nil, nil, nil))
+            let maxAllowedW = max(120, size.width - 44 * s)
+            let fit = probeW > maxAllowedW ? (maxAllowedW / probeW) : 1.0
+            titleSizes = [desiredMain * fit, desiredOf * fit, desiredMain * fit]
+
+            let titleCentre = size.height * 0.282
             baselines = [
-                titleCentre - 22 * s,
-                titleCentre + 20 * s,
-                titleCentre + 76 * s,
+                titleCentre - 26 * s * fit,
+                titleCentre + 24 * s * fit,
+                titleCentre + 94 * s * fit,
             ]
-            knightHeight = 264 * s
+            knightHeight = 274 * s
             startY = -knightHeight / 2 - 22 * s
-            landY = size.height * 0.594
-            floorY = landY + knightHeight * 0.482
-            lensRadius = max(knightHeight * 0.62, 168 * s)
-            gap = 1.95 * s
-            dotRadius = 0.78 * s
+            landY = size.height * 0.626
+            floorY = landY + knightHeight * 0.492
+            lensRadius = max(knightHeight * 0.60, 168 * s)
+            gap = 2.05 * s
+            dotRadius = 0.84 * s
         }
 
         struct Knight { var visible: Bool; var y: CGFloat; var rotation: Double; var scale: Double }
@@ -682,6 +701,8 @@ final class GoldDustField {
     private(set) var lineIdx: [UInt8] = []
     private(set) var phase: [Float] = []
     private(set) var shade: [Float] = []
+    /// Pre-rendered crisp Cormorant Garamond wordmark locked to exact dot baselines for touchdown resolution.
+    private(set) var crispWordmark: UIImage?
     var count: Int { homeX.count }
     private let dropPx: Float
 
@@ -792,16 +813,15 @@ final class GoldDustField {
                                   space: CGColorSpaceCreateDeviceGray(),
                                   bitmapInfo: CGImageAlphaInfo.none.rawValue)
         else { return }
-        let s = layout.scale
         let lines: [(String, String, CGFloat)] = [
-            ("Beauty", GildedKnightOpening.titleFont, 78),
-            ("of", GildedKnightOpening.titleItalicFont, 44),
-            ("Chess", GildedKnightOpening.titleFont, 78),
+            ("Beauty", GildedKnightOpening.titleFont, layout.titleSizes[0]),
+            ("of", GildedKnightOpening.titleItalicFont, layout.titleSizes[1]),
+            ("Chess", GildedKnightOpening.titleFont, layout.titleSizes[2]),
         ]
         for (index, line) in lines.enumerated() {
             ctx.setFillColor(gray: 0, alpha: 1)
             ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
-            let font = UIFont(name: line.1, size: line.2 * s) ?? UIFont.systemFont(ofSize: line.2 * s)
+            let font = UIFont(name: line.1, size: line.2) ?? UIFont.systemFont(ofSize: line.2)
             let text = NSAttributedString(string: line.0, attributes: [
                 .font: font,
                 .foregroundColor: UIColor.white,
@@ -829,6 +849,41 @@ final class GoldDustField {
                     x += layout.gap
                 }
                 y += layout.gap
+            }
+        }
+        renderCrispWordmark(lines: lines)
+    }
+
+    /// Renders crisp illuminated Cormorant Garamond text onto an offscreen Retina canvas using the
+    /// exact same `CTLineDraw` coordinates as `sampleWords`, guaranteeing pixel-locked resolution.
+    private func renderCrispWordmark(lines: [(String, String, CGFloat)]) {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = min(UIScreen.main.scale, 3.0)
+        format.opaque = false
+        let renderer = UIGraphicsImageRenderer(size: layout.size, format: format)
+        crispWordmark = renderer.image { uiCtx in
+            let cg = uiCtx.cgContext
+            cg.translateBy(x: 0, y: layout.size.height)
+            cg.scaleBy(x: 1, y: -1)
+            let w = layout.size.width
+            let h = layout.size.height
+            let ivory = UIColor(red: 247 / 255, green: 241 / 255, blue: 229 / 255, alpha: 1)
+            let champagne = UIColor(red: 236 / 255, green: 198 / 255, blue: 122 / 255, alpha: 1)
+            let halo = UIColor(red: 236 / 255, green: 198 / 255, blue: 122 / 255, alpha: 0.38).cgColor
+            for (index, line) in lines.enumerated() {
+                let font = UIFont(name: line.1, size: line.2) ?? UIFont.systemFont(ofSize: line.2)
+                let color = index == 1 ? champagne : ivory
+                let text = NSAttributedString(string: line.0, attributes: [
+                    .font: font,
+                    .foregroundColor: color,
+                ])
+                let ctLine = CTLineCreateWithAttributedString(text)
+                let width = CGFloat(CTLineGetTypographicBounds(ctLine, nil, nil, nil))
+                cg.saveGState()
+                cg.setShadow(offset: .zero, blur: index == 1 ? 10 * layout.scale : 8 * layout.scale, color: halo)
+                cg.textPosition = CGPoint(x: (w - width) / 2, y: h - layout.baselines[index])
+                CTLineDraw(ctLine, cg)
+                cg.restoreGState()
             }
         }
     }
