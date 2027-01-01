@@ -941,10 +941,11 @@ final class HomeSnapshotTests: XCTestCase {
         window.isHidden = true
     }
 
-    /// The You panel risen from the bar over the frosted castle (Alex picked A Light frost,
-    /// 2026-12-14): the castle shows in the top half, the bottom half is black.
+    /// The You panel risen from the bar over the gargoyle's night (Alex picked it, 2027-01-01):
+    /// the painting with its live storm and hovering dragon above, the dark glass panel below.
     func testTheCastleBehindTheYouPanel() throws {
         XCTAssertNotNil(UIImage(named: "YouCastleWall"))
+        XCTAssertNotNil(UIImage(named: "YouCastleDragon"))
         let tone = HomeTone.of(.gilded)
         let study = ZStack {
             YouCastleWall().ignoresSafeArea()
@@ -957,6 +958,54 @@ final class HomeSnapshotTests: XCTestCase {
         let window = try show(study, wait: 2.5)
         try save(window, "study-you-castle")
         window.isHidden = true
+    }
+
+    /// The painting fills a phone by its height, cut evenly at both sides, and a wider screen by
+    /// its width from the top; the weather's spots land where they were measured.
+    func testTheCastleMapFollowsThePainting() {
+        let phone = YouCastleMap(size: CGSize(width: 390, height: 844))
+        XCTAssertEqual(phone.height, 844, accuracy: 0.5)
+        XCTAssertEqual(phone.left, (390 - phone.width) / 2, accuracy: 0.01)
+        XCTAssertEqual(phone.scale, 1, accuracy: 0.01)
+        let wide = YouCastleMap(size: CGSize(width: 1024, height: 1366))
+        XCTAssertEqual(wide.width, 1024, accuracy: 0.01)
+        XCTAssertEqual(wide.left, 0, accuracy: 0.01)
+        // The gargoyle's water starts at its mouth and ends low, left of it.
+        let mouth = YouCastleStorm.streamPoint(0, phone)
+        let end = YouCastleStorm.streamPoint(1, phone)
+        XCTAssertGreaterThan(end.y, mouth.y + 200)
+        XCTAssertLessThan(end.x, mouth.x)
+        // Every torch and the dragon are on the screen.
+        for (u, v) in YouCastleSpots.torches {
+            let p = phone.point(u, v)
+            XCTAssertTrue((-20...410).contains(p.x) && (0...844).contains(p.y), "torch off screen at \(p)")
+        }
+        let d = YouCastleSpots.dragon
+        XCTAssertTrue(CGRect(x: 0, y: 0, width: 390, height: 844).intersects(phone.rect(d.u, d.v, d.w, d.h)))
+    }
+
+    /// Lightning lights the sky once in each stretch, briefly, and the sky is dark most of the time.
+    func testTheStormLightningIsBriefAndRare() {
+        var lit = 0
+        let steps = 6_000
+        for i in 0..<steps {
+            let f = YouCastleStorm.lightning(at: Double(i) * 0.01 + 123)
+            XCTAssertTrue((0...1).contains(f))
+            if f > 0.05 { lit += 1 }
+        }
+        XCTAssertGreaterThan(lit, 0)
+        XCTAssertLessThan(Double(lit) / Double(steps), 0.15)
+    }
+
+    /// The dragon hovers gently: a few points up and down, a degree or two of tilt, never more.
+    func testTheDragonHoversGently() {
+        for i in 0..<400 {
+            let h = YouCastleDragon.hover(at: Double(i) * 0.05)
+            XCTAssertLessThanOrEqual(abs(h.y), YouCastleDragon.rise + 0.01)
+            XCTAssertLessThanOrEqual(abs(h.x), 5.01)
+            XCTAssertLessThanOrEqual(abs(h.tilt), 1.61)
+            XCTAssertEqual(h.wings, 1, accuracy: 0.021)
+        }
     }
 
     /// Lightning strikes once in each stretch and is over before the next begins; between

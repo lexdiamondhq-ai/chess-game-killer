@@ -672,6 +672,24 @@ struct HomeYouPanel: View {
     @State private var rowsShown = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    /// Risen from the bar, the panel sits over the gargoyle's night and takes its look (Alex, 2027-01-01).
+    private var night: Bool { !fromTop }
+
+    @ViewBuilder
+    private func door(glyph: String, stone: HomeAuroraJewel.Stone, title: String, detail: String,
+                      action: @escaping () -> Void) -> some View {
+        if night {
+            YouNightRow(glyph: glyph, title: title, detail: detail, action: action)
+        } else {
+            HomeLinkRow(glyph: glyph, stone: stone, title: title, detail: detail, tone: tone, action: action)
+        }
+    }
+
+    @ViewBuilder
+    private var hairline: some View {
+        if night { YouNightHairline() } else { HomeHairline(tone: tone, inset: 54) }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             if !fromTop {
@@ -685,8 +703,8 @@ struct HomeYouPanel: View {
             }
             HStack(alignment: .center) {
                 Text("You")
-                    .font(HomeType.section)
-                    .foregroundStyle(tone.ink)
+                    .font(night ? YouNight.title : HomeType.section)
+                    .foregroundStyle(night ? YouNight.ivory : tone.ink)
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityFocused($titleFocused)
                 Spacer(minLength: 0)
@@ -706,21 +724,21 @@ struct HomeYouPanel: View {
             VStack(spacing: 0) {
                 if let friends {
                     Group {
-                        HomeLinkRow(glyph: Glyphs.challenge, stone: .sapphire, title: "Friends", detail: friendsLine, tone: tone) { go(friends) }
-                        HomeHairline(tone: tone, inset: 54)
+                        door(glyph: Glyphs.challenge, stone: .sapphire, title: "Friends", detail: friendsLine) { go(friends) }
+                        hairline
                     }
                     .modifier(YouRowIn(shown: rowsShown, index: 2, still: reduceMotion))
                 }
-                HomeLinkRow(glyph: Glyphs.games, stone: .jade, title: "Your games", detail: gamesLine, tone: tone) { go(actions.rewind) }
+                door(glyph: Glyphs.games, stone: .jade, title: "Your games", detail: gamesLine) { go(actions.rewind) }
                     .modifier(YouRowIn(shown: rowsShown, index: 4, still: reduceMotion))
-                HomeHairline(tone: tone, inset: 54)
+                hairline
                     .modifier(YouRowIn(shown: rowsShown, index: 4, still: reduceMotion))
-                HomeLinkRow(glyph: Glyphs.settings, stone: .slate, title: "Settings", detail: "Board look, sound, hints", tone: tone) { go(actions.settings) }
+                door(glyph: Glyphs.settings, stone: .slate, title: "Settings", detail: "Board look, sound, hints") { go(actions.settings) }
                     .modifier(YouRowIn(shown: rowsShown, index: 5, still: reduceMotion))
                 if let premium = actions.premium {
                     Group {
-                        HomeHairline(tone: tone, inset: 54)
-                        HomeLinkRow(glyph: "crown.fill", stone: .amber, title: "Premium", detail: Premium.shared.youLine, tone: tone) { go(premium) }
+                        hairline
+                        door(glyph: "crown.fill", stone: .amber, title: "Premium", detail: Premium.shared.youLine) { go(premium) }
                     }
                     .modifier(YouRowIn(shown: rowsShown, index: 6, still: reduceMotion))
                 }
@@ -729,15 +747,7 @@ struct HomeYouPanel: View {
         .padding(.horizontal, HomeMetrics.inset)
         .padding(.top, 8)
         .padding(.bottom, 4)
-        // The gold light behind the panel shows through its glass, warmest at the edge it rose from.
-        .background {
-            LinearGradient(colors: [YouBloom.gold.opacity(0), YouBloom.gold.opacity(0.2)],
-                           startPoint: fromTop ? .bottom : .top, endPoint: fromTop ? .top : .bottom)
-                .clipShape(RoundedRectangle(cornerRadius: HomeMetrics.cardRadius, style: .continuous))
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-        }
-        .homePane(RoundedRectangle(cornerRadius: HomeMetrics.cardRadius, style: .continuous), tone: tone)
+        .modifier(YouPanelPane(night: night, fromTop: fromTop, tone: tone))
         .offset(y: fromTop ? min(dragOffset, 0) : max(dragOffset, 0))
         .gesture(
             DragGesture(minimumDistance: 12)
@@ -765,11 +775,44 @@ struct HomeYouPanel: View {
         }
     }
 
-
     /// Closes the panel, then opens what was picked.
     private func go(_ action: @escaping () -> Void) {
         close()
         action()
+    }
+}
+
+/// The You panel's glass: over the gargoyle's night, dark glass with a fine gold edge; pulled down
+/// from the top, the Home card with the gold light behind it, warmest at the edge it came from.
+struct YouPanelPane: ViewModifier {
+    let night: Bool
+    let fromTop: Bool
+    let tone: HomeTone
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: HomeMetrics.cardRadius, style: .continuous)
+        if night {
+            content
+                .background {
+                    ZStack {
+                        shape.fill(.ultraThinMaterial)
+                        shape.fill(Color(red: 0.04, green: 0.035, blue: 0.03).opacity(0.62))
+                    }
+                    .environment(\.colorScheme, .dark)
+                }
+                .overlay(shape.strokeBorder(YouNight.gold.opacity(0.25), lineWidth: 1).allowsHitTesting(false))
+                .shadow(color: .black.opacity(0.5), radius: 24, y: 10)
+        } else {
+            content
+                .background {
+                    LinearGradient(colors: [YouBloom.gold.opacity(0), YouBloom.gold.opacity(0.2)],
+                                   startPoint: fromTop ? .bottom : .top, endPoint: fromTop ? .top : .bottom)
+                        .clipShape(shape)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+                .homePane(shape, tone: tone)
+        }
     }
 }
 
@@ -813,11 +856,12 @@ struct YouBloom: View {
     }
 }
 
-/// The castle behind the You panel when it rises from the bar: a full-screen picture, already
-/// zoomed, darkened, softly frosted and faded to black below its middle (YouCastleWall in the asset
-/// catalog). It fades in and drifts slowly closer while the panel rises.
+/// The castle behind the You panel when it rises from the bar: the gargoyle's watch (Alex picked
+/// it, 2027-01-01). A painted night: a stone gargoyle pours rain into the gorge, the lake castle
+/// burns its torches below, a dragon hovers in the storm. The storm and the dragon are live over
+/// the painting (YouCastleStorm.swift). It fades in and drifts slowly closer while the panel rises.
 struct YouCastleWall: View {
-    /// The black the picture fades into, so wider screens fill with the same color (Alex: black,
+    /// The black the painting fades into, so wider screens fill with the same color (Alex: black,
     /// not gold, 2026-12-14).
     static let base = Color.black
 
@@ -834,8 +878,12 @@ struct YouCastleWall: View {
                     .scaledToFill()
                     .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
                     .clipped()
-                    .scaleEffect(settled || reduceMotion ? 1 : 1.07, anchor: .top)
+                YouCastleDragon()
+                YouCastleStorm()
             }
+            .frame(width: geo.size.width, height: geo.size.height)
+            .clipped()
+            .scaleEffect(settled || reduceMotion ? 1 : 1.07, anchor: .top)
         }
         .onAppear {
             guard !reduceMotion else { return }
