@@ -27,6 +27,14 @@ struct HomeAuroraArmy: View {
         return games == 1 ? "1 game together" : "\(games) games together"
     }
 
+    /// The same count, short, for the Rooms panel: beside the YOUR ARMY title there is only room
+    /// for "41 games" ("41 games together" was cut to "41 games toge...", 2026-12-30).
+    static func shortNote(_ army: ArmyStore) -> String? {
+        let games: Int = army.gamesPlayed
+        guard games > 0 else { return nil }
+        return games == 1 ? "1 game" : "\(games) games"
+    }
+
     var body: some View {
         let champion: ArmySlot? = army.champion
         let quest: ArmyQuest? = ArmyQuest.of(army, next: nextRival)
