@@ -77,6 +77,33 @@ enum TrainDoor: String, CaseIterable, Identifiable, Hashable {
         }
     }
 
+    /// How far across this row's picture the vine reaches (a fraction of the picture's width), so its
+    /// leafy tip lands on the board, the queen's step or the book (Alex, 2027-01-01: "the line from the
+    /// left continues all the way from the left to the right and falls on either the board, the piece,
+    /// or the book").
+    var tendrilReach: CGFloat {
+        switch self {
+        case .puzzles: return 0.24
+        case .lessons: return 0.27
+        case .openings: return 0.24
+        case .endgames: return 0.30
+        case .calculation: return 0.22
+        case .games: return 0.26
+        }
+    }
+
+    /// How tall the vine is drawn in this row: taller rises higher at its tip.
+    var tendrilHeight: CGFloat {
+        switch self {
+        case .puzzles: return 58
+        case .lessons: return 52
+        case .openings: return 60
+        case .endgames: return 60
+        case .calculation: return 56
+        case .games: return 54
+        }
+    }
+
     /// Zero-based position down the corridor for staggered Vine Unfurl timing.
     var corridorIndex: Int {
         Self.allCases.firstIndex(of: self) ?? 0
@@ -185,6 +212,20 @@ struct DoorTile: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var unfurlStart: Date?
 
+    /// The leafy tip's width for each point of height (LearnVineTip is 170 × 264).
+    static let tipAspect: CGFloat = 170.0 / 264.0
+
+    /// The row picture's width as drawn: fit inside 215 × 138, like the Image frame below.
+    static func artWidth(_ door: TrainDoor) -> CGFloat {
+        guard let size = UIImage(named: door.corridorImageName)?.size, size.height > 0 else { return 215 }
+        return min(215, 138 * size.width / size.height)
+    }
+
+    /// Where the row picture starts, from the row's left edge (the picture hugs the right edge).
+    static func artLeft(_ door: TrainDoor, rowWidth: CGFloat) -> CGFloat {
+        rowWidth - artWidth(door)
+    }
+
     var body: some View {
         let accent: Color = theme.glows ? theme.trainingAccent : Color(hex: 0xE8C27A)
         let lines: Int = typeSize.isAccessibilitySize ? 2 : 1
@@ -273,19 +314,30 @@ struct DoorTile: View {
 
                 // Hammered-gold lateral vine tendril growing rightward out of the main left spine.
                 GeometryReader { geo in
-                    let tendrilWidth = min(geo.size.width * 0.62, 236)
+                    // The vine runs from the left spine to where its tip lands on this row's picture.
+                    let tendrilHeight = door.tendrilHeight
+                    let tipWidth = tendrilHeight * Self.tipAspect
+                    let tendrilWidth = max(tipWidth + 40, Self.artLeft(door, rowWidth: geo.size.width)
+                        + Self.artWidth(door) * door.tendrilReach - 22)
                     let solidW = max(0, tendrilWidth * reveal - 18)
                     let featherW: CGFloat = reveal > 0.005 ? 24 : 0
                     let sparkX = max(8, tendrilWidth * reveal - 4)
-                    let sparkY = 26.0 - 10.0 * pow(Double(reveal), 2.2)
+                    let sparkY = Double(tendrilHeight) - 6.0 - Double(tendrilHeight) * 0.6 * pow(Double(reveal), 6)
 
                     ZStack(alignment: .bottomLeading) {
                         ZStack(alignment: .bottomLeading) {
-                            Image(door.tendrilImageName)
-                                .resizable()
-                                .interpolation(.high)
-                                .scaledToFit()
-                                .frame(width: tendrilWidth, height: 38, alignment: .bottomLeading)
+                            // A long stem that stretches across, then the leafy tip at its true shape.
+                            HStack(spacing: -1) {
+                                Image("LearnVineStem")
+                                    .resizable()
+                                    .interpolation(.high)
+                                    .frame(width: tendrilWidth - tipWidth + 1, height: tendrilHeight)
+                                Image("LearnVineTip")
+                                    .resizable()
+                                    .interpolation(.high)
+                                    .frame(width: tipWidth, height: tendrilHeight)
+                            }
+                            .frame(width: tendrilWidth, height: tendrilHeight, alignment: .bottomLeading)
                                 .overlay {
                                     // Periodic golden sheen pulse traveling along the settled tendril.
                                     if settled, !reduceMotion, shimmer > -0.25 {
@@ -301,10 +353,12 @@ struct DoorTile: View {
                                                 .blendMode(.plusLighter)
                                         }
                                         .mask {
-                                            Image(door.tendrilImageName)
-                                                .resizable()
-                                                .interpolation(.high)
-                                                .scaledToFit()
+                                            HStack(spacing: -1) {
+                                                Image("LearnVineStem").resizable()
+                                                    .frame(width: tendrilWidth - tipWidth + 1)
+                                                Image("LearnVineTip").resizable()
+                                                    .frame(width: tipWidth)
+                                            }
                                         }
                                     }
                                 }
@@ -337,6 +391,7 @@ struct DoorTile: View {
                                 .blendMode(.plusLighter)
                         }
                     }
+                    .frame(width: tendrilWidth, height: tendrilHeight, alignment: .bottomLeading)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
                     .padding(.leading, 22)
                     .padding(.bottom, 2)
@@ -359,22 +414,6 @@ struct DoorTile: View {
             if minY < screenH - 12 {
                 unfurlStart = Date()
             }
-        }
-        .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(LinearGradient(
-                    stops: [
-                        .init(color: .clear, location: 0.0),
-                        .init(color: accent.opacity(0.24), location: 0.14),
-                        .init(color: Color.white.opacity(0.09), location: 0.65),
-                        .init(color: Color.white.opacity(0.05), location: 1.0),
-                    ],
-                    startPoint: .leading,
-                    endPoint: .trailing
-                ))
-                .frame(height: 0.6)
-                .padding(.leading, 36)
-                .allowsHitTesting(false)
         }
         .contentShape(Rectangle())
         .onAppear {
