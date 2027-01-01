@@ -22,7 +22,6 @@ import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.filled.Visibility
@@ -104,7 +103,6 @@ fun CoachPanel(
     onPoint: (Pick) -> Unit,
     onPlay: (Pick) -> Unit,
     onTalk: () -> Unit,
-    onAnalyze: () -> Unit,
     onResign: () -> Unit,
     modifier: Modifier = Modifier,
     talk: @Composable () -> Unit,
@@ -198,7 +196,7 @@ fun CoachPanel(
         Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             // The Ashen King allows no help of any kind: no Talk it through either.
             if (rival.allowsHelp) PanelAction("Talk it through", Icons.Filled.Forum, on = talking, modifier = Modifier.weight(1f).testTag("coach-talk"), onClick = onTalk)
-            PanelAction("Analyze", Icons.Filled.Search, modifier = Modifier.weight(1f).testTag("coach-analyze"), enabled = rival.allowsHelp, onClick = onAnalyze)
+            // No Analyze while a game is on: it lives on Home, and Review game follows the game (Alex, 2027-01-01).
             PanelAction("Resign", Icons.Filled.Flag, modifier = Modifier.weight(1f).testTag("coach-resign"), enabled = canResign, onClick = onResign)
         }
     }

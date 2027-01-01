@@ -1127,13 +1127,10 @@ private struct CoachPanel: View {
             if gameCoach != nil, match.setup.level.allowsHelp {
                 ThinkActionButton(match: match, theme: theme)
             }
-            if let analyze, match.setup.level.allowsHelp {
-                // Analyze moved here from the dock; Flip is still on the dock.
-                ActionButton(title: "Analyze", symbol: Glyphs.analyze, theme: theme) {
-                    collapse()
-                    analyze()
-                }
-            } else {
+            // No Analyze while a game is on (Alex, 2027-01-01): it lives on Home, and Review game
+            // follows the game. Where Analyze used to stand, the slot stays empty; Flip keeps
+            // its place where it stood before (games with no Analyze, and the Ashen King).
+            if analyze == nil || !match.setup.level.allowsHelp {
                 ActionButton(title: "Flip", symbol: Glyphs.flip, theme: theme) {
                     withAnimation(.snappy(duration: 0.45)) { match.flipBoard() }
                 }

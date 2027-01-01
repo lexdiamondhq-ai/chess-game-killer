@@ -18,7 +18,6 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material.icons.filled.Visibility
@@ -118,7 +117,7 @@ import kotlinx.coroutines.launch
 /** A game against one rival: you, the board, the rival's moves from Stockfish, and Leo to talk it through. */
 @Composable
 fun GameScreen(
-    rival: Rival, playWhite: Boolean, onExit: () -> Unit, onAnalyze: (String) -> Unit, onPractice: () -> Unit = {},
+    rival: Rival, playWhite: Boolean, onExit: () -> Unit, onPractice: () -> Unit = {},
     /** Review game: opens the kept game in Rewind, by its id. */
     onRewind: ((String) -> Unit)? = null,
     /** Resume: the id of the game under way to pick up (KeptGames), instead of a new one. */
@@ -511,12 +510,6 @@ fun GameScreen(
                             onClick = { menuOpen = false; confirmResign = true },
                             modifier = Modifier.testTag("resign"),
                         )
-                        DropdownMenuItem(
-                            text = { Text("Analyze this position", style = Type.body) },
-                            leadingIcon = { Icon(Icons.Filled.Search, null, tint = Palette.ink) },
-                            onClick = { menuOpen = false; onAnalyze(game.position.fen) },
-                            modifier = Modifier.testTag("game-analyze"),
-                        )
                         // ☆ Save keeps the game for Analyze › Your games, while it is still being played too.
                         val starred = com.chessgamekiller.app.games.Vault.isStarred(savedId)
                         DropdownMenuItem(
@@ -683,7 +676,6 @@ fun GameScreen(
                             onPoint = { pick -> helped = true; hint = position.fen to pick.move; shownHints.note(position.fen, pick.move.uci); coachOpen = false },
                             onPlay = { pick -> helped = true; coachOpen = false; play(pick.move, graded = false) },
                             onTalk = { talking = !talking },
-                            onAnalyze = { coachOpen = false; onAnalyze(game.position.fen) },
                             onResign = { confirmResign = true },
                             modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
                         ) {

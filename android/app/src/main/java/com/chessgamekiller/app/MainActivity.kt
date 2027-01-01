@@ -252,7 +252,6 @@ fun App() {
                 rival = Rival.valueOf(rivalName),
                 playWhite = playWhite,
                 onExit = { screen = "home" },
-                onAnalyze = { fen -> analyze(AnalyzeStart.POSITION, fen, "game") },
                 onPractice = { learnRoute = "fix:ALL"; screen = "learn" },
                 onRewind = { rewindId = it; rewindFrom = "game"; rewindReview = false; screen = "rewind" },
                 resumeId = resumeId,
