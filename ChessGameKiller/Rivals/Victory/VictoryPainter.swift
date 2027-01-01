@@ -122,9 +122,11 @@ struct VictoryPainter {
         let shown = rivalShown
         guard shown > 0.01 else { return }
         let breath = 1 + 0.012 * CGFloat(sin(time * 0.7))
-        let width = w * 1.08 * breath
-        let height = width * 16 / 9
-        let bottom = horizon + h * 0.05 + (1 - shown) * h * 0.05
+        // Sized so his whole head is on the screen, under the name, with his body sinking
+        // behind the gate into the mist.
+        let height = min(h * 0.74, w * 0.92 * 16 / 9) * breath
+        let width = height * 9 / 16
+        let bottom = horizon + h * 0.2 + (1 - shown) * h * 0.04
         let frame = CGRect(x: center - width / 2, y: bottom - height, width: width, height: height)
         let image = Image(uiImage: figure)
         let veil = Color(hex: story.skyLow).opacity(0.3 * Double(1 - shown * 0.5))
