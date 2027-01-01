@@ -127,6 +127,7 @@ struct VictorySceneView: View {
 }
 
 /// Keeps the scene's clock, which stops while the app is away, and its sound.
+@MainActor
 @Observable
 final class VictoryDirector {
     let story: VictoryStory
@@ -170,7 +171,8 @@ final class VictoryDirector {
         if !filming { sound.start() }
         startedAt = Date().addingTimeInterval(filming ? 1.5 : 0)
         ticker = Timer.scheduledTimer(withTimeInterval: 1.0 / 30, repeats: true) { [weak self] _ in
-            self?.tick()
+            // A timer scheduled here fires on the main run loop.
+            MainActor.assumeIsolated { self?.tick() }
         }
     }
 
