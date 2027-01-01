@@ -2,8 +2,8 @@ import XCTest
 @testable import ChessGameKiller
 
 /// The scenes after a rival falls for the first time (Alex, 2027-01-01): one for every rival,
-/// each told by Beatrice in 20 to 35 seconds, the last one the throne. Checked here without
-/// playing them: the words, their timing against her recordings, and when a scene is earned.
+/// each a short film told by Beatrice in 20 to 35 seconds, the last one the throne. Checked here
+/// without playing them: the films are in the app, her words, and when a scene is earned.
 @MainActor
 final class VictorySceneTests: XCTestCase {
 
@@ -20,8 +20,7 @@ final class VictorySceneTests: XCTestCase {
 
     func testEveryRivalHasItsOwnSceneAndTheKingsEndsTheRoad() {
         XCTAssertEqual(VictoryStory.all.map(\.beaten), MatchController.Level.allCases)
-        XCTAssertEqual(Set(VictoryStory.all.map(\.weather)).count, VictoryStory.all.count,
-                       "Each road looks and sounds different")
+        XCTAssertEqual(Set(VictoryStory.all.map(\.filmName)).count, VictoryStory.all.count, "One film each")
         for story in VictoryStory.all.dropLast() {
             XCTAssertEqual(story.next?.place, story.beaten.place + 1, "The road leads to the next rival")
         }
@@ -31,7 +30,7 @@ final class VictorySceneTests: XCTestCase {
 
     func testHerLinesFollowHerRecordingInOrder() {
         for story in VictoryStory.all {
-            let name = story.voiceName
+            let name = story.filmName
             XCTAssertGreaterThanOrEqual(story.voiceLength, 20, "\(name): twenty to thirty-odd seconds of story")
             XCTAssertLessThanOrEqual(story.voiceLength, 36, name)
             XCTAssertFalse(story.lines.isEmpty, name)
@@ -43,10 +42,6 @@ final class VictorySceneTests: XCTestCase {
                 XCTAssertFalse(line.text.contains("\u{2014}"), "No long dashes on screen")
                 last = line.end
             }
-            XCTAssertLessThan(story.crackAt, story.revealAt, "\(name): the coin breaks before the next one shows")
-            XCTAssertLessThanOrEqual(story.revealAt, story.nameAt, name)
-            XCTAssertLessThan(story.nameAt, story.voiceLength, name)
-            XCTAssertEqual(story.beats, story.beats.sorted(), name)
             XCTAssertGreaterThan(story.length, story.voiceLength + 3, "\(name): it holds on the name a moment")
         }
     }
@@ -60,14 +55,13 @@ final class VictorySceneTests: XCTestCase {
         XCTAssertTrue(try XCTUnwrap(VictoryStory.after(.grandmaster).lines.last).text.contains("Beauty of Chess"))
     }
 
-    func testHerVoiceAndTheMusicShipWithTheApp() {
+    /// Each film is a real movie, cut from six shots, with her voice, the music and her words in it.
+    func testTheFilmsShipWithTheApp() throws {
         for story in VictoryStory.all {
-            XCTAssertNotNil(story.voiceURL, "\(story.voiceName).mp3 is in the app")
-            let music = story.next ?? .grandmaster
-            XCTAssertNotNil(RivalFilm.of(music).themeURL, "The music under it")
-        }
-        for level in MatchController.Level.allCases.dropFirst() {
-            XCTAssertNotNil(VictoryArt.figure(of: level), "\(level.rival.name) can stand in the smoke")
+            let url = try XCTUnwrap(story.filmURL, "\(story.filmName).mp4 is in the app")
+            let size = try XCTUnwrap(try url.resourceValues(forKeys: [.fileSizeKey]).fileSize)
+            XCTAssertGreaterThan(size, 1_000_000, "\(story.filmName): a whole film")
+            XCTAssertLessThan(size, 8_000_000, "\(story.filmName): small enough for the phone")
         }
     }
 
@@ -90,12 +84,5 @@ final class VictorySceneTests: XCTestCase {
         store.set(true, forKey: "victoryScenesSeen")
         let win = game(.win, .novice)
         XCTAssertNil(VictoryScenes.earned(by: win, among: [win], remembered: [], defaults: store))
-    }
-
-    func testTheSceneFadesInAndOut() {
-        let story = VictoryStory.after(.club)
-        XCTAssertEqual(VictoryPainter.curtain(at: 0, length: story.length), 1)
-        XCTAssertEqual(VictoryPainter.curtain(at: 10, length: story.length), 0)
-        XCTAssertEqual(VictoryPainter.curtain(at: story.length, length: story.length), 1, accuracy: 0.001)
     }
 }

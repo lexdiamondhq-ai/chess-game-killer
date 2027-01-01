@@ -1,17 +1,20 @@
 import Foundation
 
-/// The little scene after a rival falls for the first time (Alex, 2027-01-01: "mini scenes after
-/// each rival is defeated ... strictly within the code ... behind some smoke you see the next
-/// rival up. It needs to sound ominous, each one needs to sound different as well, with the last
-/// one being the crescendo"). Alex picked "B. Road to the next gate": the beaten rival's coin cracks
-/// on the road, the road climbs into mist, and the next rival waits in his gate. Each one is told
-/// by Beatrice, a medieval storyteller (Alex's pick of three women's voices), in 25 to 35 seconds
-/// ("There needs to be more of a story"). Six in all: five roads to the next gate, the Lionheart's
-/// the crescendo up to the Ashen King, and one last one when the King himself falls.
+/// The little film after a rival falls for the first time (Alex, 2027-01-01: "mini scenes after
+/// each rival is defeated ... behind some smoke you see the next rival up. It needs to sound
+/// ominous, each one needs to sound different as well, with the last one being the crescendo";
+/// then "more of a story", twenty to thirty seconds each, told by a medieval woman's voice).
 ///
-/// Everything you see and most of what you hear is made here, by code, from the rivals' own art
-/// and themes; only her voice was recorded (ElevenLabs, voice "Beatrice", eleven_v4), once, into
-/// `victory-<slug of the beaten rival>.mp3`.
+/// Six in all, each more ominous than the last: five roads to the next rival, the Lionheart's the
+/// crescendo up to the Ashen King, and one last one when the King himself falls and the throne is
+/// yours. Alex turned down the first version, drawn by the app's own code ("These are way bad,
+/// lets get Hollywood level here"), and picked "Cut like a real movie": six real shots per film,
+/// no magic morphing, the next rival watching you from the dark.
+///
+/// Each film is one file, `victory-<slug of the beaten rival>.mp4`: the shots (fal: nano-banana
+/// stills, Kling v3 film), Beatrice's voice (ElevenLabs, voice "Beatrice", eleven_v4), the next
+/// rival's theme slowed and darkened under it, and her words on screen. The lines here are what
+/// she says, timed from the start of her voice, which starts `voiceDelay` into the film.
 struct VictoryStory: Equatable {
     /// One line of hers, as it shows on the screen, timed from the start of her voice.
     struct Line: Equatable {
@@ -20,62 +23,29 @@ struct VictoryStory: Equatable {
         let end: Double
     }
 
-    /// What hangs in the air of the road, and what the road is lined with.
-    enum Weather: Equatable {
-        /// The Apprentice's stove: embers rising, pages of his notebook blowing away.
-        case embers
-        /// The Black Wood: leaves falling between bare trees.
-        case leaves
-        /// The open plain under the Berserker's storm: rain and lightning.
-        case storm
-        /// The road up to the Lionheart's hall: the rain stops and torches light one by one.
-        case torchesLight
-        /// The stairs to the throne: the torches go out one by one, and ash falls.
-        case torchesDie
-        /// The throne is yours: the ash clears and gold light comes through the last gate.
-        case dawn
-    }
-
     /// The rival just beaten for the first time.
     let beaten: MatchController.Level
     /// Her lines, in order.
     let lines: [Line]
-    /// Seconds into her voice when the beaten rival's coin cracks in two.
-    let crackAt: Double
-    /// Seconds into her voice when the next rival starts to show in his gate through the mist.
-    let revealAt: Double
-    /// Seconds into her voice when his name is carved in gold over the gate.
-    let nameAt: Double
-    let weather: Weather
-    /// The sky from its top down to the horizon, and the light behind the gate.
-    let skyTop: UInt32
-    let skyLow: UInt32
-    let gateLight: UInt32
     /// How long her recording runs.
     let voiceLength: Double
-    /// Times into her voice of the storm's lightning, the torches lighting or going out, the
-    /// finale's six coins: whatever this road counts out.
-    let beats: [Double]
 
-    /// Her voice starts this long after the scene opens, once the road is there.
+    /// Her voice starts this long after the film opens.
     static let voiceDelay: Double = 1.2
-    /// The scene holds this long after her last word, on the next rival's name.
+    /// The film holds this long after her last word, on the next rival's name.
     static let tail: Double = 3.4
 
     /// The rival waiting at the end of this road: nil after the Ashen King, when the road ends at
     /// his empty throne.
     var next: MatchController.Level? { MatchController.Level(rawValue: beaten.rawValue + 1) }
 
-    /// 0 for the Apprentice's road up to 5 for the King's own: how loud and how dark it is.
-    var step: Int { beaten.place }
-
-    /// The whole scene, from the first picture to the last.
+    /// The whole film, from the first picture to the last.
     var length: Double { Self.voiceDelay + voiceLength + Self.tail }
 
-    var voiceName: String { "victory-\(beaten.rival.slug)" }
-    var voiceURL: URL? { Bundle.main.url(forResource: voiceName, withExtension: "mp3") }
+    var filmName: String { "victory-\(beaten.rival.slug)" }
+    var filmURL: URL? { Bundle.main.url(forResource: filmName, withExtension: "mp4") }
 
-    /// The line showing `voice` seconds into her voice, if any.
+    /// The line on screen `voice` seconds into her voice, if any.
     func line(at voice: Double) -> Line? {
         lines.last { $0.start - 0.15 <= voice && voice < $0.end + 0.55 }
     }
@@ -94,7 +64,7 @@ struct VictoryStory: Equatable {
 
     static let all: [VictoryStory] = MatchController.Level.allCases.map(VictoryStory.after)
 
-    // MARK: The six roads. Times come from her recording, word by word.
+    // MARK: The six stories. Times come from her recording, word by word.
 
     private static let apprentice = VictoryStory(
         beaten: .novice,
@@ -109,9 +79,7 @@ struct VictoryStory: Equatable {
             Line(text: "It has already caught your scent.", start: 23.6, end: 25.76),
             Line(text: "It is only a cub. For now.", start: 25.84, end: 28.32),
         ],
-        crackAt: 11.9, revealAt: 20.4, nameAt: 25.9, weather: .embers,
-        skyTop: 0x07080A, skyLow: 0x2A1A0E, gateLight: 0xE0A35A, voiceLength: 28.29,
-        beats: [])
+        voiceLength: 28.29)
 
     private static let cub = VictoryStory(
         beaten: .beginner,
@@ -130,9 +98,7 @@ struct VictoryStory: Equatable {
             Line(text: "He waits.", start: 28.08, end: 29.2),
             Line(text: "And he never misses twice.", start: 29.28, end: 31.2),
         ],
-        crackAt: 8.1, revealAt: 15.6, nameAt: 26.1, weather: .leaves,
-        skyTop: 0x05080A, skyLow: 0x18221C, gateLight: 0x9FB7C4, voiceLength: 31.16,
-        beats: [])
+        voiceLength: 31.16)
 
     private static let hunter = VictoryStory(
         beaten: .casual,
@@ -148,10 +114,7 @@ struct VictoryStory: Equatable {
             Line(text: "He has never lost a fight he started.", start: 24.0, end: 26.8),
             Line(text: "And he is starting one with you.", start: 26.88, end: 29.04),
         ],
-        crackAt: 10.8, revealAt: 18.6, nameAt: 26.9, weather: .storm,
-        skyTop: 0x06060B, skyLow: 0x1C1A2A, gateLight: 0xB9C6FF, voiceLength: 29.0,
-        // Lightning: as the sky turns black, as the ground shakes, as he laughs, and on his name.
-        beats: [15.6, 17.2, 19.4, 24.4, 26.9])
+        voiceLength: 29.0)
 
     private static let berserker = VictoryStory(
         beaten: .club,
@@ -167,10 +130,7 @@ struct VictoryStory: Equatable {
             Line(text: "They call him the Lionheart.", start: 25.52, end: 27.64),
             Line(text: "He is the last gate before the throne.", start: 27.92, end: 30.48),
         ],
-        crackAt: 7.3, revealAt: 15.9, nameAt: 26.5, weather: .torchesLight,
-        skyTop: 0x07060A, skyLow: 0x2A1C10, gateLight: 0xF2B45C, voiceLength: 30.43,
-        // The last roll of thunder, then each pair of torches lighting up the road, nearest last.
-        beats: [2.2, 12.9, 13.5, 14.1, 14.7, 15.3, 15.9])
+        voiceLength: 30.43)
 
     private static let lionheart = VictoryStory(
         beaten: .expert,
@@ -189,11 +149,7 @@ struct VictoryStory: Equatable {
             Line(text: "He does not learn. He does not forgive.", start: 29.76, end: 32.43),
             Line(text: "The Ashen King is awake.", start: 32.96, end: 34.96),
         ],
-        crackAt: 8.6, revealAt: 26.0, nameAt: 34.1, weather: .torchesDie,
-        skyTop: 0x060404, skyLow: 0x2A0F0A, gateLight: 0xC8402A, voiceLength: 35.0,
-        // Each pair of torches going out: the farthest on "going out", one on "One", one on
-        // "By one", then the rest, nearest last, into the dark.
-        beats: [11.9, 12.96, 14.3, 15.0, 15.6, 16.2])
+        voiceLength: 35.0)
 
     private static let king = VictoryStory(
         beaten: .grandmaster,
@@ -208,11 +164,7 @@ struct VictoryStory: Equatable {
             Line(text: "The throne is cold… but it is yours now.", start: 18.24, end: 21.12),
             Line(text: "This… is the Beauty of Chess.", start: 22.06, end: 24.64),
         ],
-        // No next rival: "reveal" opens the last gate on gold light, "name" carves the title.
-        crackAt: 2.0, revealAt: 16.5, nameAt: 22.06, weather: .dawn,
-        skyTop: 0x0A0806, skyLow: 0x3A2A14, gateLight: 0xFFD98A, voiceLength: 24.6,
-        // Each of the six coins lights as she names its rival.
-        beats: [4.96, 6.4, 7.52, 8.72, 10.0, 11.52])
+        voiceLength: 24.6)
 }
 
 /// Which victory scenes have played: each plays once, the first time its rival falls, and
