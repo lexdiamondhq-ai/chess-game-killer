@@ -215,6 +215,7 @@ struct BoardView: View {
         ZStack(alignment: .topLeading) {
             squares(size: sq)
             pieces(size: sq)
+            hintArrow(size: sq)
             if theme.spritePieces {
                 dotsOverPieces(size: sq)
             }
@@ -427,7 +428,8 @@ struct BoardView: View {
             if let gridLine = theme.gridLine {
                 Rectangle().strokeBorder(gridLine, lineWidth: 0.5)
             }
-            if let last = game.lastMove, last.from == square || last.to == square {
+            // While a hint shows, the last move steps back: only the hint draws the eye.
+            if best == nil, let last = game.lastMove, last.from == square || last.to == square {
                 Rectangle().fill(theme.lastMove)
                 if let ring = theme.lastMoveRing {
                     Rectangle().strokeBorder(ring, lineWidth: ringWidth)
@@ -538,6 +540,17 @@ struct BoardView: View {
             selected: game.selected, targets: game.targets,
             piece: { game.piece(at: $0) }, isSolid: isSolid
         )
+    }
+
+    /// The hint's gold arrow, over the pieces, from the piece that moves to its square. It waits
+    /// while a piece is being dragged, and once the game is over.
+    @ViewBuilder private func hintArrow(size sq: CGFloat) -> some View {
+        if let best = match.bestHint, draggingSquare == nil, shownEnding == nil {
+            HintArrow(from: center(of: best.from, size: sq), to: center(of: best.to, size: sq), squareSize: sq)
+                .frame(width: sq * 8, height: sq * 8)
+                .id("\(best.from)\(best.to)")
+                .transition(.opacity.animation(.easeInOut(duration: 0.3)))
+        }
     }
 
     // MARK: Pieces

@@ -46,6 +46,11 @@ enum ArrowOutline {
                         dotted: !best)
         }
 
+        /// The hint's gold arrow in a game: straight, from just past the piece to the edge of the
+        /// target's ring, so you see where the hint goes in one look (Alex, 2027-01-01, option A).
+        static let hint = Proportions(shaft: 0.13, headLength: 0.36, headWidth: 0.44, startInset: clearOfPiece,
+                                      tipInset: 0.4)
+
         /// Moves shorter than this many squares (one square, straight or diagonal) are short moves.
         static let shortMove: CGFloat = 1.5
 

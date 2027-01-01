@@ -242,6 +242,10 @@ struct SculptedBoardView: View {
             finale: finale,
             truce: truce
         )
+        // The hint's gold arrow, from the piece to its square (Alex, 2027-01-01, option A).
+        if let best = match.bestHint, finale == nil {
+            state.coachArrows = [SculptedCoachArrow(from: best.from, to: best.to, color: HintSpotlight.arrowHex, hint: true)]
+        }
         state.framing = framing
         state.floating = floating
         state.walnutSlab = walnutSlab
