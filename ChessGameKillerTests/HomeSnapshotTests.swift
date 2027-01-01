@@ -949,8 +949,10 @@ final class HomeSnapshotTests: XCTestCase {
         let tone = HomeTone.of(.gilded)
         let study = ZStack {
             YouCastleWall().ignoresSafeArea()
+            // With Friends and Premium, as on a phone signed in to friend games.
             HomeYouPanel(tone: tone, piecesLine: "16 pieces", gamesLine: "44 games to replay and rewrite",
-                         actions: HomeActions(), fromTop: false, close: {})
+                         actions: HomeActions(premium: {}), fromTop: false, close: {},
+                         friends: {}, friendsLine: "@alex · 3 friends")
                 .padding(.horizontal, 16)
                 .padding(.bottom, 10)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
