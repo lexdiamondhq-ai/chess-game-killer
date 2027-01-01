@@ -1,6 +1,5 @@
 import ChessKit
 import UIKit
-import SwiftUI
 import XCTest
 @testable import ChessGameKiller
 
@@ -423,20 +422,19 @@ final class TrainingStoreTests: XCTestCase {
         XCTAssertEqual(VineUnfurlMotion.progress(elapsed: d0 + VineUnfurlMotion.duration + 0.1, delay: d0), 1.0)
     }
 
-    /// Alex, 2027-01-01: each Learn row's vine must reach from the left spine to the right edge,
-    /// with no straight line finishing the job.
-    func testCorridorVineCrossesTheWholeRow() {
-        let size = CGSize(width: 402, height: 144)
-        let points = CorridorVine.stem(in: size, index: 0)
-        XCTAssertEqual(points.first?.x ?? 0, 22, accuracy: 0.5)
-        XCTAssertGreaterThan(points.last?.x ?? 0, size.width - 20)
-        XCTAssertTrue(points.allSatisfy { $0.y > size.height - 30 && $0.y < size.height })
-
-        let grown = CorridorVine.stemPath(points, to: 1).boundingRect
-        XCTAssertGreaterThan(grown.width, size.width * 0.9)
-        let half = CorridorVine.stemPath(points, to: 0.5).boundingRect
-        XCTAssertEqual(half.maxX, (points.first!.x + points.last!.x) / 2, accuracy: 2)
-        XCTAssertTrue(CorridorVine.stemPath(points, to: 0).isEmpty)
+    /// Alex, 2027-01-01: each row's vine runs from the left spine across the row and its tip lands
+    /// on that row's picture (the board, the piece or the book), with no straight line after it.
+    func testEachVineReachesItsRowsPicture() {
+        XCTAssertNotNil(UIImage(named: "LearnVineStem"))
+        XCTAssertNotNil(UIImage(named: "LearnVineTip"))
+        let rowWidth: CGFloat = 402
+        for door in TrainDoor.allCases {
+            let artLeft = DoorTile.artLeft(door, rowWidth: rowWidth)
+            let tipX = 22 + artLeft + DoorTile.artWidth(door) * door.tendrilReach - 22
+            XCTAssertGreaterThan(tipX, artLeft + 20, "\(door.title)'s vine stops before its picture")
+            XCTAssertLessThan(tipX, rowWidth - 60, "\(door.title)'s vine runs past its picture")
+            XCTAssertLessThanOrEqual(door.tendrilHeight, 64, "\(door.title)'s vine would rise into the words")
+        }
     }
 }
 
