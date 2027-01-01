@@ -538,8 +538,12 @@ extension HomeView {
             play: { playNext(upNext) },
             change: { secondary(upNext) },
             dailyMove: actions.dailyMove,
+            // Training opens through The Forge: a hammer strikes a white-hot gold knight and its
+            // sparks fill the screen (Alex picked it, every tap, 2027-01-01).
             coach: {
-                if let plan { actions.trainToday(plan) } else { actions.train() }
+                KintsugiCurtain.forge {
+                    if let plan { actions.trainToday(plan) } else { actions.train() }
+                }
             },
             learn: { KintsugiCurtain.play(.hero, style: .livingVine, swap: actions.train) },
             analyze: { KintsugiCurtain.play(.fast, style: .ribbonKnight, swap: actions.analyze) },
