@@ -55,8 +55,8 @@ targets:
           - CFBundleURLName: com.chessgamekiller.app
             CFBundleURLSchemes: [chessgamekiller]
         # Geist, the app's typeface (Shared/Fonts, Shared/AppFont.swift); Cinzel Decorative, the
-        # inscription carved into Home's marble (ChessGameKiller/Home/Fonts, OFL); Cormorant Garamond,
-        # the opening's title (ChessGameKiller/App/Fonts, OFL). Creepster and New Rocker, once the
+        # inscription carved into Home's marble (ChessGameKiller/Home/Fonts, OFL); Cinzel and Cormorant
+        # Garamond, the carved titles and the opening's title (Shared/Fonts, OFL, so the widget has them too). Creepster and New Rocker, once the
         # rivals' taunts, are gone: nothing was written in them any more.
         UIAppFonts: [Geist-Regular.ttf, Geist-Medium.ttf, Geist-SemiBold.ttf, Geist-Bold.ttf, CinzelDecorative-Bold.ttf, Cinzel-Bold.ttf, CormorantGaramond-SemiBold.ttf, CormorantGaramond-MediumItalic.ttf]
         # The game under way on the Lock Screen and in the Dynamic Island (Shared/LiveGame).
@@ -122,7 +122,8 @@ targets:
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
-        UIAppFonts: [Geist-Regular.ttf, Geist-Medium.ttf, Geist-SemiBold.ttf, Geist-Bold.ttf]
+        # Cinzel and Cormorant's italic for the rival's dare on the Lock Screen (DailyActivity.swift).
+        UIAppFonts: [Geist-Regular.ttf, Geist-Medium.ttf, Geist-SemiBold.ttf, Geist-Bold.ttf, Cinzel-Bold.ttf, CormorantGaramond-MediumItalic.ttf]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.chessgamekiller.app.widget
