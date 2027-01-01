@@ -77,6 +77,26 @@ final class CastleRoomTests: XCTestCase {
         XCTAssertEqual(player.index, 0)
     }
 
+    /// Every Monolith Meridian plate has a bundled 3D sculpture asset, climax notation, and
+    /// in-bounds 8×8 climax vector coordinates.
+    func testEveryMonolithPlateHasValidSculptureAndVectors() {
+        let games = GrandmasterContent.shared.games.sorted { $0.year < $1.year }
+        XCTAssertEqual(games.count, 11)
+        for (index, game) in games.enumerated() {
+            let plate = FamousGamePlate.plate(for: game, index: index)
+            XCTAssertNotNil(UIImage(named: plate.sculpture.assetName), "Missing sculpture asset for \(game.id)")
+            XCTAssertFalse(plate.titleLines.isEmpty, "Missing title for \(game.id)")
+            XCTAssertFalse(plate.climaxLines.isEmpty, "Missing climax notation for \(game.id)")
+            XCTAssertFalse(plate.vectors.isEmpty, "Missing climax vectors for \(game.id)")
+            for vector in plate.vectors {
+                XCTAssertTrue((0...7).contains(vector.fromFile), "\(game.id) fromFile out of bounds")
+                XCTAssertTrue((0...7).contains(vector.fromRank), "\(game.id) fromRank out of bounds")
+                XCTAssertTrue((0...7).contains(vector.toFile), "\(game.id) toFile out of bounds")
+                XCTAssertTrue((0...7).contains(vector.toRank), "\(game.id) toRank out of bounds")
+            }
+        }
+    }
+
     // MARK: The Dungeon
 
     /// The doors are numbered as a castle would: I to IX, one for each cell.
