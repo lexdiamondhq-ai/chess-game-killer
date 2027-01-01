@@ -62,43 +62,44 @@ struct DailyActivityStreak: View {
 
 /// Who dares you to solve today's move: one of the six rivals, a different one each day
 /// (Alex, 2027-01-01: "The Dare", with "additional rivals in there, not just the Ashen King. It
-/// can rotate"). Each brings his coin, his light and a line in his own voice. The widget can't
+/// can rotate"). Each brings his face, his light and a line in his own voice. The widget can't
 /// see the app's `Rival`, so the little it needs lives here, weakest first.
 struct DailyDare: Equatable {
     /// "THE ASHEN KING".
     let name: String
-    /// The coin in DareCoins.xcassets, beside this file (small, so the Lock Screen draws it).
-    let coin: String
+    /// His face as Home shows it (the still from his welcome film, cut square, HomeRivalFrame),
+    /// small in DareFaces.xcassets beside this file, so the Lock Screen draws it.
+    let face: String
     /// Said in his voice; each fits two lines.
     let lines: [String]
     /// What the button says.
     let button: String
-    /// The light round his coin, and the sparks in the air.
+    /// The light round his face, and the sparks in the air.
     let glow: UInt32
     let spark: UInt32
 
     static let all: [DailyDare] = [
-        DailyDare(name: "THE APPRENTICE", coin: "dare-coin-600s",
+        DailyDare(name: "THE APPRENTICE", face: "dare-face-600s",
                   lines: ["I couldn't solve this one. Can you?", "I've been stuck on it all night.",
                           "I hid the answer. Sort of.", "Is there a trick? I can't see it."],
                   button: "HELP HIM", glow: 0x4A2E12, spark: 0xFFC27A),
-        DailyDare(name: "THE CUB", coin: "dare-coin-1000s",
+        DailyDare(name: "THE CUB", face: "dare-face-1000s",
                   lines: ["Small teeth found it first.", "The answer is in the dark. Hungry?",
                           "Mother solved it. You won't.", "I smell a win. Do you?"],
                   button: "PROVE HIM WRONG", glow: 0x4A2A0E, spark: 0xFFA94D),
-        DailyDare(name: "THE HUNTER", coin: "dare-coin-1200s",
+        DailyDare(name: "THE HUNTER", face: "dare-face-1200s",
                   lines: ["The trail is there. You'll miss it.", "I found it by moonlight.",
                           "One move. I'm watching you look.", "You walked right past it."],
                   button: "PROVE HIM WRONG", glow: 0x16331F, spark: 0xB8E07A),
-        DailyDare(name: "THE BERSERKER", coin: "dare-coin-1600s",
+        DailyDare(name: "THE BERSERKER", face: "dare-face-1600s",
                   lines: ["Break it, or I break you.", "One blow wins. Swing, coward.",
                           "Even I found it. Can you?", "Stop thinking. Strike."],
                   button: "PROVE HIM WRONG", glow: 0x4F0E0C, spark: 0xFF6A3D),
-        DailyDare(name: "THE LIONHEART", coin: "dare-coin-2000s",
+        DailyDare(name: "THE LIONHEART", face: "dare-face-2000s",
                   lines: ["Kings solve this. Peasants stare.", "Kneel, or find the move.",
                           "The crown sees it. Do you?", "I solved it before breakfast."],
                   button: "PROVE HIM WRONG", glow: 0x47300C, spark: 0xFFD37A),
-        DailyDare(name: "THE ASHEN KING", coin: "dare-coin-masters",
+        DailyDare(name: "THE ASHEN KING", face: "dare-face-masters",
                   lines: ["You will not find it.", "I solved this before you were born.",
                           "Stare all day. It won't help.", "Go on. Disappoint me."],
                   button: "PROVE HIM WRONG", glow: 0x4A1410, spark: 0xFF9A4D),
@@ -113,7 +114,32 @@ struct DailyDare: Equatable {
     }
 }
 
-/// The Lock Screen card: the rival's dare (Alex picked "I. The Dare", 2027-01-01). His coin in
+/// The rival's face in Home's gold frame (HomeRivalFrame): the still cut square on his face.
+struct DailyDareFace: View {
+    let dare: DailyDare
+    let side: CGFloat
+
+    var body: some View {
+        let pad = side * 0.055
+        Image(dare.face)
+            .resizable()
+            .interpolation(.high)
+            .frame(width: side - 2 * pad, height: side - 2 * pad)
+            .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
+            .padding(pad)
+            .background(
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .fill(LinearGradient(stops: [.init(color: LiveGamePalette.color(0xF3D99A), location: 0),
+                                                 .init(color: LiveGamePalette.color(0x9C6B2C), location: 0.45),
+                                                 .init(color: LiveGamePalette.color(0xE9C47C), location: 0.7),
+                                                 .init(color: LiveGamePalette.color(0x7E5520), location: 1)],
+                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+            )
+            .accessibilityHidden(true)
+    }
+}
+
+/// The Lock Screen card: the rival's dare (Alex picked "I. The Dare", 2027-01-01). His face in
 /// his own light with sparks in the air, his name carved, his line in Cormorant's italic, the
 /// puzzle small in the corner, and a button that dares you back. At most 160 points tall, as
 /// iOS allows.
@@ -133,12 +159,9 @@ struct DailyActivityLockView: View {
         let line = today.line
         let spark = LiveGamePalette.color(dare.spark)
         HStack(alignment: .center, spacing: 12) {
-            Image(dare.coin)
-                .resizable()
-                .interpolation(.high)
-                .frame(width: 112, height: 112)
-                .shadow(color: .black.opacity(0.85), radius: 7, y: 4)
-                .shadow(color: spark.opacity(0.35), radius: 12)
+            DailyDareFace(dare: dare, side: 112)
+                .shadow(color: .black.opacity(0.85), radius: 8, y: 5)
+                .shadow(color: spark.opacity(0.3), radius: 12)
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .top, spacing: 8) {
                     VStack(alignment: .leading, spacing: 5) {
@@ -201,7 +224,7 @@ struct DailyActivityLockView: View {
     /// Cold bone, the rivals' letters (RivalLetters).
     static let bone = Color(red: 0.937, green: 0.918, blue: 0.878)
 
-    /// His light behind the coin, fading to night, with the sparks over it.
+    /// His light behind his face, fading to night, with the sparks over it.
     private func backdrop(_ dare: DailyDare) -> some View {
         let glow = LiveGamePalette.color(dare.glow)
         let spark = LiveGamePalette.color(dare.spark)
@@ -278,10 +301,7 @@ enum DailyActivityIsland {
             let dare = today.dare
             let line = today.line
             HStack(spacing: 10) {
-                Image(dare.coin)
-                    .resizable()
-                    .interpolation(.high)
-                    .frame(width: 52, height: 52)
+                DailyDareFace(dare: dare, side: 52)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(dare.name)
                         .font(.custom("Cinzel-Bold", fixedSize: 8.5))

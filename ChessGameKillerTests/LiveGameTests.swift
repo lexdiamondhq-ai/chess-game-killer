@@ -124,7 +124,7 @@ final class LiveGameTests: XCTestCase {
         XCTAssertNotEqual(DailyDare.of(number: 6).line, DailyDare.of(number: 0).line)
         XCTAssertEqual(DailyDare.of(number: -3).dare, DailyDare.of(number: 0).dare)
         for dare in DailyDare.all {
-            XCTAssertNotNil(UIImage(named: dare.coin), dare.coin)
+            XCTAssertNotNil(UIImage(named: dare.face), dare.face)
             XCTAssertTrue(dare.lines.allSatisfy { $0.count <= 36 }, dare.name)
         }
     }
