@@ -117,6 +117,18 @@ final class LiveGameTests: XCTestCase {
         XCTAssertEqual(DailyActivityAttributes(puzzle: win, resets: .now).title, "Find the win")
     }
 
+    func testEachRivalDaresInTurn() {
+        let six = (0..<6).map { DailyDare.of(number: $0).dare.name }
+        XCTAssertEqual(six, ["THE APPRENTICE", "THE CUB", "THE HUNTER", "THE BERSERKER", "THE LIONHEART", "THE ASHEN KING"])
+        XCTAssertEqual(DailyDare.of(number: 6).dare, DailyDare.of(number: 0).dare)
+        XCTAssertNotEqual(DailyDare.of(number: 6).line, DailyDare.of(number: 0).line)
+        XCTAssertEqual(DailyDare.of(number: -3).dare, DailyDare.of(number: 0).dare)
+        for dare in DailyDare.all {
+            XCTAssertNotNil(UIImage(named: dare.coin), dare.coin)
+            XCTAssertTrue(dare.lines.allSatisfy { $0.count <= 36 }, dare.name)
+        }
+    }
+
     func testTheLinkOpensTheGame() throws {
         XCTAssertTrue(LiveGameLink.matches(LiveGameLink.url))
         XCTAssertTrue(LiveGameLink.matches(try XCTUnwrap(URL(string: "ChessGameKiller://game"))))
@@ -184,6 +196,12 @@ final class LiveGameTests: XCTestCase {
                                              title: "Mate in one", side: "White to play",
                                              resets: Date.now.addingTimeInterval(6 * 3600 + 42 * 60))
         try render(card(DailyActivityLockView(puzzle: puzzle, state: .init(streak: 27))), "zz-live-daily")
+        // The dare of every rival, one a day (Alex, 2027-01-01).
+        for day in 0..<DailyDare.all.count {
+            let dared = DailyActivityAttributes(number: day, fen: puzzle.fen, solverIsWhite: false, title: "Find the win",
+                                                side: "Black to play", resets: puzzle.resets)
+            try render(card(DailyActivityLockView(puzzle: dared, state: .init(streak: 3))), "zz-live-dare-\(day)")
+        }
 
         // The other small boards in Noir: from Black's side, the home screen widget's diagram,
         // and the tiny Chess DNA and Lessons boards.

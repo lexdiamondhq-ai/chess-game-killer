@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "dare-coin-600s.png",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}
