@@ -60,7 +60,7 @@ struct GildedKnightOpening: View {
         Bundle.main.url(forResource: "opening-drop", withExtension: "mp3")
     }
 
-    /// The title's faces: Cormorant Garamond (OFL, App/Fonts), "of" in its italic.
+    /// The title's faces: Cormorant Garamond (OFL, Shared/Fonts), "of" in its italic.
     static let titleFont = "CormorantGaramond-SemiBold"
     static let titleItalicFont = "CormorantGaramond-MediumItalic"
 

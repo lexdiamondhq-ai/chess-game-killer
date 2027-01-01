@@ -1169,7 +1169,7 @@ struct LicensesView: View {
         Credit(name: "Piece sounds", license: "Pixabay License",
                detail: "The wooden moves, captures and castling: a real recording of chess pieces by simone_ds, from Pixabay under the Pixabay Content License.",
                url: URL(string: "https://pixabay.com/sound-effects/film-special-effects-chess-pieces-60890/")!),
-        // The typefaces. Each one's OFL.txt ships beside its font files (Shared/Fonts, Home/Fonts, App/Fonts).
+        // The typefaces. Each one's OFL.txt ships beside its font files (Shared/Fonts, Home/Fonts).
         Credit(name: "Geist", license: "SIL OFL 1.1",
                detail: "The app's typeface, by Vercel with Basement Studio. Copyright the Geist Project Authors.",
                url: URL(string: "https://github.com/vercel/geist-font")!),

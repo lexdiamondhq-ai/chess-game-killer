@@ -1307,7 +1307,7 @@ struct HomeAuroraCarving: View {
     /// would flatten it and the grooves would stop multiplying with the marble.
     var reveal: Double = 1
 
-    /// Cinzel Decorative Bold and Cinzel Bold (both SIL OFL), bundled in Home/Fonts.
+    /// Cinzel Decorative Bold (SIL OFL, Home/Fonts) and Cinzel Bold (SIL OFL, Shared/Fonts).
     static let fontName = "CinzelDecorative-Bold"
     static let plainFontName = "Cinzel-Bold"
 
