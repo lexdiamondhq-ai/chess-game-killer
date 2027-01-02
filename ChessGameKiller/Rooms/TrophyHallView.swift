@@ -123,7 +123,7 @@ struct TrophyHallView: View {
 
     // MARK: Victory scenes, to watch again
 
-    /// Each beaten rival's victory scene, played once after the first win and kept here.
+    /// Each beaten rival's victory scene, played after every win over him and kept here.
     @ViewBuilder
     private func scenes(_ records: TrophyHallRecords) -> some View {
         let beaten = records.rivals.filter(\.beaten).map(\.level)

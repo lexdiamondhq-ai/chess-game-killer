@@ -372,7 +372,7 @@ struct ContentView: View {
                 // Before the game is saved: the marks are counted against what was earned before it.
                 recordMarks()
                 recordGame()
-                // The first win over a rival earns its victory scene; it plays before the summary.
+                // Every win over a rival earns its victory scene; it plays before the summary.
                 victoryDue = VictoryScenes.earned(by: match.savedGame(), among: vault.games,
                                                   remembered: vault.rememberedBefore[match.gameID]?.beaten ?? [])
                 // A game played to its end makes the day; resigning before a move doesn't.
@@ -1527,8 +1527,8 @@ struct ContentView: View {
     }
 
     /// Keeps the game for Rewind. Called again as late grades arrive; the vault updates it in place.
-    /// After a game's ending has played out: the victory scene first when this game is the
-    /// first win over its rival (once, `VictoryScenes`), else the summary.
+    /// After a game's ending has played out: the victory scene first when this game is a
+    /// win over a rival (`VictoryScenes`), else the summary.
     private func openSummaryOrVictory() {
         guard let beaten = victoryDue, router.cover == nil else {
             // Over another screen it waits in the Trophy Hall instead.

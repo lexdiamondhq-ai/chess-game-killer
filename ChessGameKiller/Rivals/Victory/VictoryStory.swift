@@ -1,6 +1,6 @@
 import Foundation
 
-/// The little film after a rival falls for the first time (Alex, 2027-01-01: "mini scenes after
+/// The little film after each win over a rival (Alex, 2027-01-01: "mini scenes after
 /// each rival is defeated ... behind some smoke you see the next rival up. It needs to sound
 /// ominous, each one needs to sound different as well, with the last one being the crescendo";
 /// then "more of a story", twenty to thirty seconds each, told by a medieval woman's voice).
@@ -23,7 +23,7 @@ struct VictoryStory: Equatable {
         let end: Double
     }
 
-    /// The rival just beaten for the first time.
+    /// The rival just beaten.
     let beaten: MatchController.Level
     /// Her lines, in order.
     let lines: [Line]
@@ -167,7 +167,7 @@ struct VictoryStory: Equatable {
         voiceLength: 24.6)
 }
 
-/// Which victory scenes have played: each plays once, the first time its rival falls, and
+/// Which victory scenes have played: each plays after every win over its rival, and once seen
 /// waits in the Trophy Hall to be watched again.
 enum VictoryScenes {
     static let key = "rivals.victoryScenesSeen"
@@ -186,12 +186,15 @@ enum VictoryScenes {
         defaults.set(all, forKey: key)
     }
 
-    /// The scene a finished game earns: the rival's, when this game is the player's first win
-    /// over him (the same test as the Trophy Hall's coin) and his scene has not played yet.
+    /// The scene a finished game earns: the rival's, after every win over him (Alex, 2027-01-02,
+    /// "Every win, plus Next rival"; it had been the first win only). A helped win, a practice
+    /// game or an imported one earns nothing. `among` and `remembered` are kept for the callers.
     static func earned(by game: SavedGame?, among games: [SavedGame], remembered: Set<String>,
                        defaults: UserDefaults = .standard) -> MatchController.Level? {
-        guard let game, let coin = RivalCoinWon(by: game, among: games, remembered: remembered),
-              !seen(coin.level, defaults: defaults) else { return nil }
-        return coin.level
+        guard let game, game.countsAsBeatingRival, !game.isImported,
+              let level = game.level.flatMap(MatchController.Level.init(rawValue:)),
+              game.opponent.lowercased() == level.rival.name.lowercased(),
+              !defaults.bool(forKey: "victoryScenesSeen") else { return nil }
+        return level
     }
 }
