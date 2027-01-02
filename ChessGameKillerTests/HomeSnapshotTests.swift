@@ -989,10 +989,10 @@ final class HomeSnapshotTests: XCTestCase {
         let wide = YouCastleMap(size: CGSize(width: 1024, height: 1366))
         XCTAssertEqual(wide.width, 1024, accuracy: 0.01)
         XCTAssertEqual(wide.left, 0, accuracy: 0.01)
-        // The gargoyle's water starts at its mouth and ends low, left of it.
+        // The gargoyle's water starts at its mouth and lands in the lake, left of it.
         let mouth = YouCastleStorm.streamPoint(0, phone)
         let end = YouCastleStorm.streamPoint(1, phone)
-        XCTAssertGreaterThan(end.y, mouth.y + 200)
+        XCTAssertGreaterThan(end.y, mouth.y + 150)
         XCTAssertLessThan(end.x, mouth.x)
         // Every torch and the dragon are on the screen.
         for (u, v) in YouCastleSpots.torches {

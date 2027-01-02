@@ -123,15 +123,13 @@ struct YouCastleMap {
 }
 
 /// The painted spots the weather keeps to: where the gargoyle's water falls, the torches of the
-/// lake castle, the lake, the moon. Measured on the painting itself.
+/// lake castle, the moon. Measured on the painting itself.
 enum YouCastleSpots {
-    /// From the gargoyle's mouth down into the gorge.
-    static let stream: [(CGFloat, CGFloat)] = [(0.591, 0.334), (0.527, 0.363), (0.488, 0.436), (0.458, 0.509),
-                                                 (0.430, 0.580), (0.410, 0.668)]
+    /// From the gargoyle's mouth to where its water lands in the lake, just above the panel.
+    static let stream: [(CGFloat, CGFloat)] = [(0.590, 0.323), (0.558, 0.361), (0.527, 0.411), (0.494, 0.474),
+                                                 (0.462, 0.546)]
     static let torches: [(CGFloat, CGFloat)] = [(0.109, 0.425), (0.232, 0.431), (0.336, 0.434), (0.384, 0.438),
                                                   (0.417, 0.418), (0.056, 0.443)]
-    /// The lake, left of the gargoyle's wall: from and to, across and down.
-    static let lake = (u: (CGFloat(0.0), CGFloat(0.70)), v: (CGFloat(0.50), CGFloat(0.60)))
     static let moon: (CGFloat, CGFloat) = (0.319, 0.178)
     /// Where the dragon hovers in the paintings' sky.
     static let dragon: (u: CGFloat, v: CGFloat, w: CGFloat, h: CGFloat) = (123.0 / 1536, 376.0 / 2752,
@@ -139,7 +137,7 @@ enum YouCastleSpots {
 }
 
 /// The weather over the painting's film, all drawn live so it never repeats the same way:
-/// slanting rain, rain pocking the lake, fog and cloud drifting, lightning lighting the sky now
+/// slanting rain, fog and cloud drifting, lightning lighting the sky now
 /// and then, and drops landing on the glass that fade, some running down (as the sideways
 /// scenes, Alex's "Some run down").
 struct YouCastleStorm: View {
@@ -163,7 +161,7 @@ struct YouCastleStorm: View {
     static let lightningEvery: Double = 5
 
     /// The film already has the gargoyle's water, the dragon and the torches; the code adds what
-    /// should never repeat: rain, rain pocking the lake, fog, lightning and drops on the glass.
+    /// should never repeat: rain, fog, lightning and drops on the glass.
     /// The night gets all of it; the sunset a lighter rain; the silver morning a drizzle.
     static func draw(_ context: inout GraphicsContext, size: CGSize, t: Double, flashes: Bool,
                      mood: YouCastleMood = .dark) {
@@ -172,24 +170,21 @@ struct YouCastleStorm: View {
         case .dark:
             moon(&context, map, t)
             clouds(&context, map, t)
-            ripples(&context, map, t, strength: 1)
             fog(&context, map, t, color: Color(red: 0.59, green: 0.65, blue: 0.73), opacity: 0.1)
             rain(&context, size, map, t, drops: rainDrops, color: rainColor, strength: 1)
             if flashes { lightning(&context, size, t) }
             glass(&context, size, map, t, slots: glassSlots)
         case .middle:
-            ripples(&context, map, t, strength: 0.8)
             fog(&context, map, t, color: Color(red: 0.98, green: 0.78, blue: 0.5), opacity: 0.06)
             rain(&context, size, map, t, drops: 120, color: Color(red: 1, green: 0.9, blue: 0.75), strength: 0.8)
             glass(&context, size, map, t, slots: 10)
         case .light:
-            ripples(&context, map, t, strength: 0.5)
             rain(&context, size, map, t, drops: 60, color: Color(red: 0.42, green: 0.46, blue: 0.52), strength: 0.7)
             glass(&context, size, map, t, slots: 8)
         }
     }
 
-    /// A steady number in 0..<1 for each drop, cloud or ripple and each of its rounds.
+    /// A steady number in 0..<1 for each drop or cloud and each of its rounds.
     static func noise(_ i: Int, _ k: Int = 0) -> Double {
         let x = sin(Double(i) * 12.9898 + Double(k) * 78.233) * 43_758.5453
         return x - x.rounded(.down)
@@ -226,25 +221,7 @@ struct YouCastleStorm: View {
         }
     }
 
-    static let rippleSlots = 24
-    static let rippleLasts: Double = 0.9
-
-    private static func ripples(_ context: inout GraphicsContext, _ map: YouCastleMap, _ t: Double, strength: Double) {
-        let lake = YouCastleSpots.lake
-        for k in 0..<rippleSlots {
-            let local = t / rippleLasts + noise(k, 9)
-            let round = Int(local.rounded(.down))
-            let p = local - Double(round)
-            let u = lake.u.0 + (lake.u.1 - lake.u.0) * CGFloat(noise(k, round))
-            let v = lake.v.0 + (lake.v.1 - lake.v.0) * CGFloat(noise(k, round + 7_919))
-            let c = map.point(u, v)
-            let r = CGFloat(2 + p * 14) * map.scale
-            let ring = Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r * 0.28, width: r * 2, height: r * 0.56))
-            context.stroke(ring, with: .color(rainColor.opacity(0.3 * strength * (1 - p))), lineWidth: 0.8)
-        }
-    }
-
-    /// A point along the gargoyle's stream, 0 at the mouth and 1 where it falls out of sight.
+    /// A point along the gargoyle's stream, 0 at the mouth and 1 where it lands in the lake.
     static func streamPoint(_ f: Double, _ map: YouCastleMap) -> CGPoint {
         let spots = YouCastleSpots.stream
         let scaled = min(max(f, 0), 1) * Double(spots.count - 1)
