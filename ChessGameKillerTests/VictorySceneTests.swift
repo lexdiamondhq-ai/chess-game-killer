@@ -65,18 +65,19 @@ final class VictorySceneTests: XCTestCase {
         }
     }
 
-    func testOnlyTheFirstWinOverARivalEarnsItsSceneAndOnlyOnce() throws {
+    /// Alex, 2027-01-02: "Every win, plus Next rival".
+    func testEveryWinOverARivalEarnsItsScene() throws {
         let store = try defaults()
         let first = game(.win, .casual, day: 1)
         XCTAssertEqual(VictoryScenes.earned(by: first, among: [first], remembered: [], defaults: store), .casual)
         XCTAssertNil(VictoryScenes.earned(by: game(.loss, .casual), among: [], remembered: [], defaults: store), "A loss earns nothing")
+        XCTAssertNil(VictoryScenes.earned(by: game(.draw, .casual), among: [], remembered: [], defaults: store), "Nor a draw")
         let again = game(.win, .casual, day: 2)
-        XCTAssertNil(VictoryScenes.earned(by: again, among: [first, again], remembered: [], defaults: store),
-                     "The second win over him does not")
         VictoryScenes.mark(.casual, defaults: store)
-        XCTAssertTrue(VictoryScenes.seen(.casual, defaults: store))
+        XCTAssertEqual(VictoryScenes.earned(by: again, among: [first, again], remembered: ["the hunter"], defaults: store), .casual,
+                       "The second win over him plays it again")
+        XCTAssertTrue(VictoryScenes.seen(.casual, defaults: store), "Seen once, it waits in the Trophy Hall")
         XCTAssertFalse(VictoryScenes.seen(.club, defaults: store))
-        XCTAssertNil(VictoryScenes.earned(by: first, among: [first], remembered: [], defaults: store), "Once played, never again by itself")
     }
 
     func testTapTestsCanSkipThem() throws {
