@@ -677,6 +677,8 @@ struct HomeYouPanel: View {
     /// Risen from the bar, the panel sits over the gargoyle's night and takes its look (Alex, 2027-01-01).
     private var night: Bool { !fromTop }
     private var silver: Bool { night && mood == .light }
+    /// The title, the X and the grabber follow the glass they sit on, not the page behind it.
+    private var paneInk: Color { night ? (silver ? YouNight.ink : YouNight.ivory) : tone.ink }
 
     @ViewBuilder
     private func door(glyph: String, stone: HomeAuroraJewel.Stone, title: String, detail: String,
@@ -697,7 +699,7 @@ struct HomeYouPanel: View {
         VStack(alignment: .leading, spacing: 4) {
             if !fromTop {
                 Capsule()
-                    .fill(tone.ink.opacity(0.25))
+                    .fill(paneInk.opacity(0.25))
                     .frame(width: 38, height: 4)
                     .frame(maxWidth: .infinity)
                     .padding(.top, 4)
@@ -707,14 +709,14 @@ struct HomeYouPanel: View {
             HStack(alignment: .center) {
                 Text("You")
                     .font(night ? YouNight.title : HomeType.section)
-                    .foregroundStyle(night ? (silver ? YouNight.ink : YouNight.ivory) : tone.ink)
+                    .foregroundStyle(paneInk)
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityFocused($titleFocused)
                 Spacer(minLength: 0)
                 Button(action: close) {
                     Image(systemName: "xmark")
                         .font(.app(.body, weight: .semibold))
-                        .foregroundStyle(tone.ink2)
+                        .foregroundStyle(paneInk.opacity(0.8))
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
