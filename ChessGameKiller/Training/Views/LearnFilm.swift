@@ -48,6 +48,10 @@ enum DNAFilm {
 /// small in the corner; at its end the film gives way to the page under it.
 struct LearnFilmView: View {
     var url: URL? = LearnFilm.url
+    /// Who holds the phone's sound while it plays, and what VoiceOver calls Skip: Learn's film by
+    /// default; the victory films pass their own.
+    var soundOwner: SoundAudioOwner = .learnFilm
+    var skipLabel = "Skip the film"
     let done: () -> Void
     @State private var player: AVPlayer?
     @State private var finished = false
@@ -71,7 +75,7 @@ struct LearnFilmView: View {
                 FilmSkipButton(action: finish)
                     .padding(.top, 3)
                     .padding(.trailing, 20)
-                    .accessibilityLabel("Skip the film")
+                    .accessibilityLabel(skipLabel)
             }
             .statusBarHidden()
             .onAppear(perform: start)
@@ -95,7 +99,7 @@ struct LearnFilmView: View {
         }
         // Learn already rests Home's strings. The film has Leo's voice, so it plays with the ring
         // switch off, like the intro and the rival films.
-        SoundBoss.shared.claimAudio(.learnFilm, mode: .playback)
+        SoundBoss.shared.claimAudio(soundOwner, mode: .playback)
         soundHeld = true
         let made = AVPlayer(url: url)
         made.actionAtItemEnd = .pause
@@ -126,7 +130,7 @@ struct LearnFilmView: View {
         guard soundHeld else { return }
         soundHeld = false
         // Everything after the film is quiet on silent again.
-        SoundBoss.shared.releaseAudio(.learnFilm)
+        SoundBoss.shared.releaseAudio(soundOwner)
     }
 }
 

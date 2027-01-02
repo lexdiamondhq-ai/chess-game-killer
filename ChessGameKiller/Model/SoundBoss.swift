@@ -192,6 +192,7 @@ enum SoundAudioOwner: Hashable {
     case rivalWelcome
     case coachPreview
     case lessonVoice
+    case victoryScene
 }
 
 /// Session behavior requested by an active `SoundAudioOwner`.

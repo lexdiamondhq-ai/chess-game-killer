@@ -68,6 +68,8 @@ struct TrophyHallView: View {
     @Environment(PuzzleStore.self) private var puzzles: PuzzleStore?
     /// The best win being watched again.
     @State private var watching: SavedGame?
+    /// The victory scene being watched again.
+    @State private var replaying: MatchController.Level?
 
     private var records: TrophyHallRecords {
         TrophyHallRecords(games: vault?.games ?? [], ladder: RivalLadder())
@@ -83,6 +85,7 @@ struct TrophyHallView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 4)
                 shelf(records)
+                scenes(records)
                 CastleSectionTitle(text: "Best wins")
                 bestWins(records)
                 CastleSectionTitle(text: "Records")
@@ -116,6 +119,61 @@ struct TrophyHallView: View {
                 .foregroundStyle(beaten == 0 ? CastleStyle.ink2 : CastleStyle.gold)
                 .multilineTextAlignment(.center)
         }
+    }
+
+    // MARK: Victory scenes, to watch again
+
+    /// Each beaten rival's victory scene, played once after the first win and kept here.
+    @ViewBuilder
+    private func scenes(_ records: TrophyHallRecords) -> some View {
+        let beaten = records.rivals.filter(\.beaten).map(\.level)
+        if !beaten.isEmpty {
+            CastleSectionTitle(text: "Victory scenes")
+            CastleCard(padding: 0) {
+                VStack(spacing: 0) {
+                    ForEach(Array(beaten.enumerated()), id: \.element) { index, level in
+                        Button {
+                            replaying = level
+                        } label: {
+                            sceneRow(level)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint("Plays the scene after this rival fell")
+                        if index < beaten.count - 1 {
+                            Rectangle().fill(CastleStyle.edge).frame(height: 0.5).padding(.leading, 60)
+                        }
+                    }
+                }
+            }
+            .fullScreenCover(item: $replaying) { level in
+                VictorySceneView(beaten: level) { replaying = nil }
+            }
+        }
+    }
+
+    private func sceneRow(_ level: MatchController.Level) -> some View {
+        HStack(spacing: 12) {
+            RivalCoin(rival: level.rival, size: 34)
+                .frame(width: 34)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(VictoryStory.after(level).next.map { "The road to \($0.rival.name.midSentence)" } ?? "The throne")
+                    .font(.app(.body, weight: .semibold))
+                    .foregroundStyle(CastleStyle.ink)
+                    .lineLimit(1)
+                Text("After \(level.rival.name.midSentence) fell")
+                    .font(.app(.caption))
+                    .foregroundStyle(CastleStyle.ink2)
+            }
+            Spacer(minLength: 8)
+            Image(systemName: "play.fill")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(CastleStyle.gold)
+                .accessibilityHidden(true)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: Best wins
